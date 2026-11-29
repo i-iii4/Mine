@@ -22,6 +22,7 @@ import type { LightElement, PreviewElement } from "@/types";
 import { CloudRecommendationNotice } from "@/components/CloudRecommendation";
 import { IndexingProgress } from "@/components/IndexingProgress";
 import { FirstElementMarkerNotice } from "@/components/FirstElementMarker";
+import { EditRecoveryNoticePanel } from "@/components/EditRecoveryNotice";
 import { EmptySpaceOnboarding } from "@/components/EmptySpaceOnboarding";
 import { SpaceUnavailable } from "@/components/SpaceUnavailable";
 import {
@@ -383,6 +384,17 @@ export function EdgeStatesSection() {
         >
           <FirstElementMarkerNotice
             fileName="Sunset over the bay.md"
+            onReveal={() => {}}
+            onClose={() => {}}
+          />
+        </StateCase>
+
+        <StateCase
+          name="Несохранённый текст"
+          when="При открытии пространства и после сеанса правки, текст которого не дошёл до заметки: Mine хранит копию в своих данных. Закрытие не удаляет копию, уведомление больше не называет её."
+        >
+          <EditRecoveryNoticePanel
+            notes={["Elements/Sunset over the bay.md"]}
             onReveal={() => {}}
             onClose={() => {}}
           />

@@ -97,6 +97,12 @@ pub const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("report_note_edits", Effect::Reads),
     ("end_note_edit", Effect::Reads),
     ("report_edits_flushed", Effect::Reads),
+    // The copies of the editor's text that did not reach its note
+    // (SPEC_EDITING.md, Л3.10): the derived store, no source.
+    ("keep_unsaved_edits", Effect::Reads),
+    ("discard_unsaved_edits", Effect::Reads),
+    ("list_edit_recovery", Effect::Reads),
+    ("dismiss_edit_recovery", Effect::Reads),
     // Which editor holds the focus, for the Edit menu: a page's state in
     // memory and the menu's items (SPEC_EDITING.md, Л12).
     ("report_focused_editor", Effect::Reads),
@@ -656,10 +662,22 @@ mod tests {
     /// download into the space, the opening's pass.
     const READS_THAT_WRITE: &[&str] = &[
         "complete_first_element_marker",
+        "discard_unsaved_edits",
         "dismiss_cloud_recommendation",
+        "dismiss_edit_recovery",
+        "keep_unsaved_edits",
+        "list_edit_recovery",
         "set_article_audio_position",
         "start_source_video_download",
         "start_vault_sync",
+    ];
+
+    /// The commands that write a space's derived store before its identity
+    /// is read, each with why it may (SPEC_EDITING.md, Л3.10).
+    const WRITES_BEFORE_IDENTITY: &[(&str, &str)] = &[
+        ("keep_unsaved_edits", "the person's text the note could not take: not keeping it loses it"),
+        ("discard_unsaved_edits", "removes only a copy whose text is in its note"),
+        ("list_edit_recovery", "removes only a copy whose text is in its note"),
     ];
 
     /// SPEC_VAULT_LIFECYCLE.md, П22а: nothing writes a space whose identity
@@ -672,8 +690,14 @@ mod tests {
         for name in READS_THAT_WRITE {
             assert!(effects.contains(name), "{name} is not a registered command");
         }
+        for (name, _) in WRITES_BEFORE_IDENTITY {
+            assert!(READS_THAT_WRITE.contains(name), "{name} is not listed as a command that writes");
+        }
         for (name, effect) in COMMAND_EFFECTS {
             if *effect == Effect::Reads && !READS_THAT_WRITE.contains(name) {
+                continue;
+            }
+            if WRITES_BEFORE_IDENTITY.iter().any(|(listed, _)| listed == name) {
                 continue;
             }
             let body = modules

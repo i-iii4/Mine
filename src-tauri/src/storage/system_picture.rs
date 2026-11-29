@@ -14,7 +14,7 @@ use std::path::Path;
 
 use anyhow::{bail, Result};
 
-type CFTypeRef = *const c_void;
+pub(crate) type CFTypeRef = *const c_void;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -200,38 +200,67 @@ pub fn reduced_picture(source: &Path, max_side: u32) -> Result<image::RgbaImage>
         bail!("ImageIO gave a reduced picture of {width}×{height}: {}", source.display());
     }
 
-    let bytes_per_row = width * 4;
-    let mut pixels = vec![0u8; bytes_per_row * height];
+    // SAFETY: `reduced` is a live CGImage of `width` × `height`.
+    unsafe { straight_rgba(reduced.0, out_width, out_height) }
+        .ok_or_else(|| anyhow::anyhow!("CoreGraphics could not draw the reduced picture: {}", source.display()))
+}
+
+/// The `CGImage` at `image`, of `width` × `height`, drawn into an sRGB
+/// bitmap Mine owns, as straight (not premultiplied) RGBA. `None` when
+/// CoreGraphics gives no colour space or no bitmap context. The video frame
+/// of `system_video` is drawn here too, so a frame and a picture leave the
+/// system decoders in the same form.
+///
+/// # Safety
+///
+/// `image` is a live `CGImage` whose size is `width` × `height`.
+pub(crate) unsafe fn straight_rgba(image: CFTypeRef, width: u32, height: u32) -> Option<image::RgbaImage> {
+    let (columns, rows) = (width as usize, height as usize);
+    let bytes_per_row = columns * 4;
+    let mut pixels = vec![0u8; bytes_per_row * rows];
     // SAFETY: `kCGColorSpaceSRGB` is a constant name of the framework.
-    let Some(space) = Owned::new(unsafe { CGColorSpaceCreateWithName(kCGColorSpaceSRGB) }) else {
-        bail!("CoreGraphics: no sRGB color space");
-    };
-    // SAFETY: `pixels` holds `bytes_per_row × height` bytes and outlives the
-    // context, which is released before `pixels` is read.
+    let space = Owned::new(unsafe { CGColorSpaceCreateWithName(kCGColorSpaceSRGB) })?;
+    // SAFETY: `pixels` holds `bytes_per_row × rows` bytes and outlives the
+    // context, which is released before `pixels` is read; `image` is live
+    // by the contract of this function.
     unsafe {
-        let Some(context) = Owned::new(CGBitmapContextCreate(
+        let context = Owned::new(CGBitmapContextCreate(
             pixels.as_mut_ptr().cast(),
-            width,
-            height,
+            columns,
+            rows,
             8,
             bytes_per_row,
             space.0,
             RGBA_PREMULTIPLIED_LAST,
-        )) else {
-            bail!("CoreGraphics: no bitmap context of {width}×{height}");
-        };
+        ))?;
         let rect = CGRect {
             origin: CGPoint { x: 0.0, y: 0.0 },
             size: CGSize {
-                width: f64::from(out_width),
-                height: f64::from(out_height),
+                width: f64::from(width),
+                height: f64::from(height),
             },
         };
-        CGContextDrawImage(context.0, rect, reduced.0);
+        CGContextDrawImage(context.0, rect, image);
     }
     unpremultiply(&mut pixels);
-    image::RgbaImage::from_raw(out_width, out_height, pixels)
-        .ok_or_else(|| anyhow::anyhow!("reduced picture buffer of the wrong size: {}", source.display()))
+    image::RgbaImage::from_raw(width, height, pixels)
+}
+
+/// The `CGImage` at `image` at its own size, drawn as [`straight_rgba`]
+/// draws it. `None` for an image without pixels.
+///
+/// # Safety
+///
+/// `image` is a live `CGImage`.
+pub(crate) unsafe fn image_rgba(image: CFTypeRef) -> Option<image::RgbaImage> {
+    // SAFETY: `image` is live by the contract of this function.
+    let (width, height) = unsafe { (CGImageGetWidth(image), CGImageGetHeight(image)) };
+    let (width, height) = (u32::try_from(width).ok()?, u32::try_from(height).ok()?);
+    if width == 0 || height == 0 {
+        return None;
+    }
+    // SAFETY: the size was read from `image` itself.
+    unsafe { straight_rgba(image, width, height) }
 }
 
 /// Straight alpha from premultiplied: a bitmap context stores colour times

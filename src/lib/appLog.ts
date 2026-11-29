@@ -31,3 +31,12 @@ export function logInfo(message: string): void {
     console.info(message, logError);
   });
 }
+
+/** Write a line of a trouble the person was told of on screen to Mine's
+ *  log at warning: the log keeps how often it happens (SPEC_EDITING.md,
+ *  Л3.10). A log that cannot be reached leaves the line to the console. */
+export function logWarning(message: string): void {
+  void invoke("plugin:log|log", { level: WARN_LEVEL, message, location: "page" }).catch((logError: unknown) => {
+    console.warn(message, logError);
+  });
+}

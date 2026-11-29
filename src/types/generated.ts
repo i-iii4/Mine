@@ -813,6 +813,44 @@ start: number; end: number;
 caption: string }
 
 /**
+ * What [`keep_unsaved_edits`] keeps.
+ */
+export type KeepUnsavedEditsParams = {
+/**
+ * The note the session edits.
+ */
+slug: string;
+/**
+ * The editor's text, as a write would send it.
+ */
+body: string; reason: UnsavedReason;
+/**
+ * The session's copy, after its first keep; `None` makes one.
+ */
+copy: string | null }
+
+/**
+ * A copy the notice names (Л3.10).
+ */
+export type KeptEdits = {
+/**
+ * The copy's file name in the folder.
+ */
+copy: string;
+/**
+ * The note's path in the space, `Elements/Note.md`.
+ */
+note: string;
+/**
+ * When the text was kept, local wall-clock time `YYYY-MM-DDTHH:MM:SS`.
+ */
+kept_at: string;
+/**
+ * The copy's full path, for Reveal in Finder.
+ */
+path: string }
+
+/**
  * A part of a row's label that matched the query: `[start, end)` in UTF-16
  * code units.
  */
@@ -2493,6 +2531,49 @@ export type UnavailableVaultReason =
  * space (SPEC_DEEP_AUDIT.md, Е2.13).
  */
 "not_this_space"
+
+/**
+ * Why the editor's text is not in its note (Л3.10). The log line and the
+ * copy's header name it.
+ */
+export type UnsavedReason =
+/**
+ * The file changed on disk while the editor held edits it has not (Л4.3).
+ */
+"conflict" |
+/**
+ * The note's file is gone (Л4.9).
+ */
+"note_gone" |
+/**
+ * The note's contents went to iCloud (Л4.5).
+ */
+"in_cloud" |
+/**
+ * The note or its folder cannot be written (Л4.6).
+ */
+"read_only" |
+/**
+ * The tab shows no space.
+ */
+"no_vault" |
+/**
+ * The space's identity file is in iCloud: the space is open for reading.
+ */
+"space_identity_in_cloud" |
+/**
+ * The text would make the note a collection page (Л3.3, step 5).
+ */
+"not_an_element" |
+/**
+ * Another failure of the write.
+ */
+"internal" |
+/**
+ * The write did not answer before the element, the tab or Mine closed
+ * (Л3.10, `EDIT_KEEP_WAIT_MS`).
+ */
+"not_written_in_time"
 
 /**
  * Failures are distinct; a signed staged archive is never reported as installed.

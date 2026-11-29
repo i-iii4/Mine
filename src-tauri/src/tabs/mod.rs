@@ -1322,7 +1322,8 @@ fn close_page_now(app: &AppHandle, label: &str) {
         let _ = page.close();
     }
     let state = app.state::<AppState>();
-    state.edit_sessions.end_page(label);
+    let with_copies = state.edit_sessions.end_page(label);
+    crate::commands::edit_recovery::announce_released(app, with_copies);
     state.focused_editors.forget(label);
     let space = state.space_for(label);
     state.tabs.remove(label);

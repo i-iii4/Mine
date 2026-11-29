@@ -17,6 +17,7 @@ pub mod collection_order;
 pub mod cloud_recommendation;
 pub mod conflicts;
 pub mod edit_menu;
+pub mod edit_recovery;
 pub mod edit_sessions;
 pub mod effects;
 pub mod feed_read_log;

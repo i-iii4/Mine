@@ -71,7 +71,7 @@
 | rusqlite | SQLite + FTS5 — поисковый индекс и связи между элементами |
 | notify | File watcher — отслеживание изменений в vault |
 | image + ab_glyph + imageproc | Генерация thumbnails (изображения — resize, статьи — text-to-image) |
-| mp4 + openh264 | Извлечение видеокадра для thumbnails (H.264 MP4, native decoder) |
+| AVFoundation (objc2) + mp4 | Кадр видео для thumbnails через системный декодер в процессе приложения (`storage/system_video.rs`, SPEC_THUMBNAILS.md П12); `mp4` читает размеры видео из заголовка |
 | fastembed | Локальные multilingual semantic embeddings для Hybrid Search |
 | whatlang | Определение языка текста (article speech prep) |
 | ureq | Синхронный HTTP-клиент (импорт Are.na) |

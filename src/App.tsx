@@ -370,6 +370,7 @@ import { VaultPicker } from "@/components/VaultPicker";
 import { SpaceUnavailable } from "@/components/SpaceUnavailable";
 import { CloudRecommendation } from "@/components/CloudRecommendation";
 import { FirstElementMarkerNotice } from "@/components/FirstElementMarker";
+import { EditRecoveryNotice } from "@/components/EditRecoveryNotice";
 import { NotificationAnchor, NoticePanel } from "@/components/NoticePanel";
 import { ActionFailureNotices } from "@/components/ActionFailureNotices";
 import { IndexErrorsNotice } from "@/components/IndexErrorsNotice";
@@ -6174,6 +6175,11 @@ export function AppWithVault({
               // The notes the space's passes could not read (Е6.17): a
               // notice of the space, so its lead tab gives it.
               <IndexErrorsNotice key={`${vaultPath}:index-errors`} />
+            )}
+            {showConflictsNotice && (
+              // The editor's text that did not reach its note (SPEC_EDITING.md,
+              // Л3.10): a notice of the space, so its lead tab gives it.
+              <EditRecoveryNotice key={`${vaultPath}:edit-recovery`} />
             )}
             {showIndexingNotice && indexingStep !== null && (
               // The opening counts out loud in the corner (О13): one element,

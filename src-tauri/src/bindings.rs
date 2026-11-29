@@ -71,6 +71,8 @@ use crate::storage::note_edit::{
 };
 use crate::storage::note_links::{LabelMatch, NoteLinkQuery, NoteLinkSuggestion};
 use crate::commands::edit_sessions::{FlushEditsPayload, NoteChangedPayload};
+use crate::commands::edit_recovery::KeepUnsavedEditsParams;
+use crate::storage::edit_recovery::{KeptEdits, UnsavedReason};
 use crate::commands::element_folder::ElementFolderMovedPayload;
 use crate::domain::edit_menu::{EditMenuCommand, FocusedEditor};
 use crate::watcher::handler::ScanResult;
@@ -224,6 +226,9 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<NoteChangedPayload>()
         .register::<ElementFolderMovedPayload>()
         .register::<FlushEditsPayload>()
+        .register::<KeepUnsavedEditsParams>()
+        .register::<KeptEdits>()
+        .register::<UnsavedReason>()
         .register::<EditMenuCommand>()
         .register::<FocusedEditor>()
         .register::<MergeElementsError>()

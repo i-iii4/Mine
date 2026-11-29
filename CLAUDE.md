@@ -94,7 +94,7 @@
 | rusqlite | SQLite + FTS5 — поисковый индекс и связи между элементами |
 | notify | File watcher — отслеживание изменений в vault |
 | image + ab_glyph + imageproc + zune-jpeg | Генерация thumbnails (изображения — resize, статьи — text-to-image); `zune-jpeg` читает размеры JPEG из заголовка до декодирования (SPEC_THUMBNAILS.md, П11) |
-| mp4 + openh264 | Извлечение видеокадра для thumbnails (H.264 MP4, native decoder) |
+| AVFoundation (objc2) + mp4 | Кадр видео для thumbnails через системный декодер в процессе приложения (`storage/system_video.rs`, SPEC_THUMBNAILS.md П12); `mp4` читает размеры видео из заголовка |
 | fastembed | Локальные multilingual semantic embeddings для Hybrid Search |
 | whatlang | Определение языка текста (article speech prep) |
 | ureq | Синхронный HTTP-клиент (импорт Are.na) |
@@ -231,6 +231,8 @@ local-arena/
 │   │   │   ├── files.rs        # File operations (copy, move, delete)
 │   │   │   ├── cloud_files.rs  # Одно правило iCloud: выгрузка по флагу SF_DATALESS, принадлежность по isUbiquitousItem
 │   │   │   ├── system_picture.rs # Уменьшенная копия картинки сверх предела через ImageIO (macOS)
+│   │   │   ├── system_video.rs # Кадр видео для превью через AVFoundation (macOS)
+│   │   │   ├── edit_recovery.rs # Копия текста редактора, который не удалось записать
 │   │   │   ├── layout_copy.rs  # Копия раскладки .mine/layout.json на этом Маке: действия не ждут iCloud
 │   │   │   ├── mine_file_copy.rs # Общая копия служебного файла .mine/ на этом Маке: отпечаток, чтение, запись
 │   │   │   ├── collection_order.rs # Порядок коллекций .mine/collection-order.json: чтение, копия, блокировка, запись, переход, слияние

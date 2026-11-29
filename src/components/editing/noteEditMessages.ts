@@ -4,7 +4,7 @@
 // line: it is a state of the file the editor waits out, not a failure. The
 // words are a proposal the user approves, like the texts of windows.
 
-import type { NoteEditError, NoteSaveError } from "@/types";
+import type { NoteEditError, NoteSaveError, UnsavedReason } from "@/types";
 import {
   NO_SPACE_FOR_TASK,
   TASK_NOTE_CHANGED,
@@ -107,4 +107,22 @@ export function asNoteSaveError(error: unknown): NoteSaveError {
     return error as NoteSaveError;
   }
   return { kind: "internal", message: error instanceof Error ? error.message : String(error) };
+}
+
+/** Why the editor's text is not in its note, for its copy (Л3.10). */
+export function unsavedReason(error: NoteSaveError): UnsavedReason {
+  switch (error.kind) {
+    case "stale_body":
+    case "changed":
+      return "conflict";
+    case "source_not_found":
+      return "note_gone";
+    case "in_cloud":
+    case "read_only":
+    case "no_vault":
+    case "space_identity_in_cloud":
+    case "not_an_element":
+    case "internal":
+      return error.kind;
+  }
 }

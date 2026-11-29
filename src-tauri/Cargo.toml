@@ -79,7 +79,9 @@ zune-jpeg = "0.5"
 ab_glyph = "0.2"
 imageproc = "0.25"
 
-# Video frame extraction (MP4/H.264 thumbnail generation)
+# MP4 header reading: video dimensions for `media_dimensions`
+# (`storage/media_dimensions.rs`). The frame of a video preview comes from
+# AVFoundation (`storage/system_video.rs`), not from a decoder here.
 mp4 = "0.14"
 
 # Base64 (data URL decoding for screenshots)
@@ -112,8 +114,6 @@ specta-typescript = { version = "=0.0.9", optional = true }
 
 # OS trash
 trash = "5"
-# H.264 decoding for video thumbnails
-openh264 = "0.6"
 # Local embeddings for semantic search
 fastembed = "5"
 

@@ -13,7 +13,8 @@ use crate::tabs::{self, TabBarState, TabBootstrap};
 #[tauri::command]
 pub fn get_tab_bootstrap(app: AppHandle, webview: Webview) -> Option<TabBootstrap> {
     let state = app.state::<super::state::AppState>();
-    state.edit_sessions.end_page(webview.label());
+    let with_copies = state.edit_sessions.end_page(webview.label());
+    super::edit_recovery::announce_released(&app, with_copies);
     state.focused_editors.forget(webview.label());
     tabs::drag::forget_element_reports(webview.label());
     tabs::bootstrap(&app, webview.label())

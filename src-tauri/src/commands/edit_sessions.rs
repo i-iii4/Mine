@@ -58,6 +58,9 @@ struct Session {
     vault_id: String,
     /// The page holds edits not yet in the file.
     unsaved: bool,
+    /// The copy of the editor's text the session keeps while its text is
+    /// not in the file (Л3.10): no notice names it while the session lives.
+    copy: Option<String>,
 }
 
 /// The sessions, by page label and note slug, and the flushes waiting for
@@ -138,6 +141,7 @@ impl EditSessions {
             Session {
                 vault_id: vault_id.to_string(),
                 unsaved: false,
+                copy: None,
             },
         );
     }
@@ -153,26 +157,59 @@ impl EditSessions {
             .or_insert_with(|| Session {
                 vault_id: vault_id.to_string(),
                 unsaved,
+                copy: None,
             });
         session.unsaved = unsaved;
     }
 
-    /// The page `label` stopped editing `slug`.
-    pub fn end(&self, label: &str, slug: &str) {
+    /// The page `label` stopped editing `slug`. Returns the space of the
+    /// session when it ended with a copy of its text (Л3.10): the notice of
+    /// that space names the copy from now on.
+    pub fn end(&self, label: &str, slug: &str) -> Option<String> {
         let mut registry = self.registry();
-        registry.sessions.remove(&(label.to_string(), slug.to_string()));
+        let ended = registry.sessions.remove(&(label.to_string(), slug.to_string()));
         registry.settle_requests();
         drop(registry);
         self.answered.notify_all();
+        ended.filter(|session| session.copy.is_some()).map(|session| session.vault_id)
     }
 
-    /// The page `label` closed or started again: its sessions end.
-    pub fn end_page(&self, label: &str) {
+    /// The page `label` closed or started again: its sessions end. Returns
+    /// the spaces of the sessions that ended with a copy of their text.
+    pub fn end_page(&self, label: &str) -> BTreeSet<String> {
         let mut registry = self.registry();
-        registry.sessions.retain(|(page, _), _| page != label);
+        let mut with_copies = BTreeSet::new();
+        registry.sessions.retain(|(page, _), session| {
+            if page != label {
+                return true;
+            }
+            if session.copy.is_some() {
+                with_copies.insert(session.vault_id.clone());
+            }
+            false
+        });
         registry.settle_requests();
         drop(registry);
         self.answered.notify_all();
+        with_copies
+    }
+
+    /// The session of the page `label` for `slug` keeps the copy `copy` of
+    /// its text (Л3.10), or no longer does (`None`).
+    pub fn hold_copy(&self, label: &str, slug: &str, copy: Option<String>) {
+        if let Some(session) = self.registry().sessions.get_mut(&(label.to_string(), slug.to_string())) {
+            session.copy = copy;
+        }
+    }
+
+    /// The copies the live sessions of the space `vault_id` keep.
+    pub fn held_copies(&self, vault_id: &str) -> BTreeSet<String> {
+        self.registry()
+            .sessions
+            .values()
+            .filter(|session| session.vault_id == vault_id)
+            .filter_map(|session| session.copy.clone())
+            .collect()
     }
 
     /// The note `from` of the space `vault_id` is now `to` (Л4.8): its
@@ -588,10 +625,11 @@ pub fn report_note_edits(webview: Webview, state: State<'_, AppState>, slug: Str
 /// the deferred preview of the note is made now (Л3.3 step 8).
 #[tauri::command(rename_all = "snake_case")]
 pub fn end_note_edit(app: AppHandle, webview: Webview, state: State<'_, AppState>, slug: String) {
-    state.edit_sessions.end(webview.label(), &slug);
+    let with_copy = state.edit_sessions.end(webview.label(), &slug);
     if let Some(space) = state.space_for(webview.label()) {
         super::note_edit::make_preview_due(&app, space.vault_id(), &slug);
     }
+    super::edit_recovery::announce_released(&app, with_copy);
 }
 
 /// The calling page wrote its unsaved edits for the flush `request_id`: the
@@ -692,6 +730,34 @@ mod tests {
         assert!(sessions.wait(request.id, Duration::from_millis(EDIT_FLUSH_DEADLINE_MS)).is_empty());
         assert!(started.elapsed() < Duration::from_millis(EDIT_FLUSH_DEADLINE_MS));
         closing.join().unwrap();
+    }
+
+    /// Л3.10: a live session holds its copy, which no notice names; the end
+    /// of the session or of its page lets it go and names the space whose
+    /// tabs list the copies again. A session without a copy names none.
+    #[test]
+    fn a_session_holds_its_copy_until_it_ends() {
+        let sessions = EditSessions::default();
+        sessions.begin("tab-a", "space-x", "Note");
+        sessions.begin("tab-b", "space-x", "Other");
+        sessions.begin("tab-c", "space-y", "Note");
+        sessions.hold_copy("tab-a", "Note", Some("Note copy.md".into()));
+        sessions.hold_copy("tab-b", "Other", Some("Other copy.md".into()));
+        sessions.rename("space-x", "Note", "Renamed");
+        assert_eq!(
+            sessions.held_copies("space-x"),
+            ["Note copy.md".to_string(), "Other copy.md".to_string()].into_iter().collect()
+        );
+        assert!(sessions.held_copies("space-y").is_empty());
+
+        assert_eq!(sessions.end("tab-a", "Renamed"), Some("space-x".to_string()));
+        assert_eq!(sessions.end("tab-c", "Note"), None);
+        sessions.hold_copy("tab-b", "Other", None);
+        assert!(sessions.end_page("tab-b").is_empty(), "a discarded copy was announced");
+        sessions.begin("tab-b", "space-x", "Other");
+        sessions.hold_copy("tab-b", "Other", Some("Other copy.md".into()));
+        assert_eq!(sessions.end_page("tab-b"), ["space-x".to_string()].into_iter().collect());
+        assert!(sessions.held_copies("space-x").is_empty());
     }
 
     /// Л3.9: a page's report opens its session when `begin_note_edit`

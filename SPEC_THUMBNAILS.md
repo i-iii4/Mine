@@ -1,6 +1,6 @@
 # SPEC: Thumbnail Pipeline
 
-**Состояние:** реализовано, ручная проверка открыта. Источник: PLAN.md, Phase 12 «Thumbnail pipeline»; раздел «Implemented contract» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов; 29.11.2026, правила П11 (включая превью сверх предела через ImageIO) и «Имя файла превью», Phase D (крейты видео).
+**Состояние:** реализовано, ручная проверка открыта. Источник: PLAN.md, Phase 12 «Thumbnail pipeline»; раздел «Implemented contract» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов; 29.11.2026, правила П11 (включая превью сверх предела через ImageIO), П12 (кадр видео через AVFoundation) и «Имя файла превью», Phase D (крейты видео).
 
 Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [DEVLOG.md](DEVLOG.md)
 
@@ -864,6 +864,103 @@ JPEG 16384×8192 (134 Мп; целиком 384 МиБ в RGB) превращае
 главного пакета процесса; приложение запускается из `Mine.app` и этого не
 платит.
 
+**П12. Кадр видео строит AVFoundation (29.11.2026).** Решение пользователя
+29.11.2026.
+
+Причина. Журнал приложения 24–26.11.2026 пишет `first-video thumb failed …:
+failed to decode any frame from H.264 stream` 725 раз у 24 элементов
+пространства «Mine. Очень дляинноеназвание» (47 адресов: до и после переезда
+папки элементов). Пост с таким видео получал вместо кадра текстовую заглушку.
+Замер 29.11.2026 тем же алгоритмом на копии кода: `openh264` 0.6.6 по своему
+README декодирует только Constrained Baseline. В потоке High с B-кадрами он
+отказывает на каждом B-кадре: из первых 30 сэмплов 19–23 ошибки, остаются
+7–11 I- и P-кадров первой секунды. У всех 23 видео, которые лежат на диске,
+эти кадры темнее порога 40: среднее 16–37, совпадает с `signalstats` ffmpeg.
+Это записи тёмных интерфейсов и видео на тёмном фоне. Rust отбрасывал тёмные
+кадры и отвечал ошибкой. Остальные 130 видео High той же папки проходили,
+потому что их I- и P-кадры первой секунды светлые. HEVC `openh264` не читает
+вовсе, поворот видео не применял.
+
+Правило. На macOS кадр видео для превью, основной миниатюры и плитки ленты,
+строит AVFoundation в процессе приложения: `system_video::poster_frame`
+(`storage/system_video.rs`), его вызывает `generate_video_thumbnail`.
+
+- `AVAssetImageGenerator` с `appliesPreferredTrackTransform`: кадр повёрнут
+  так, как видео показывается. `maximumSize` 640 × 640, сторона превью
+  (`DEFAULT_MAX_SIZE`): декодер уменьшает кадр сам, кадр 4K целиком Mine не
+  получает. Кадр рисуется в sRGB тем же `system_picture::image_rgba`, что и
+  картинка ImageIO, и кодируется в JPEG (П6: у кадра нет прозрачности).
+- Точка кадра та же, что у браузера (`extractVideoFrame` в
+  `src/hooks/useThumbnailUpgrade.ts`): моменты 0,1; 0,5; 1 и 2 с, каждый не
+  позже 0,9 длительности, ровно в момент (допуски нулевые, как перемотка
+  `<video>`). Берётся первый кадр, у которого среднее красного, зелёного и
+  синего не меньше 40. Если темнее все, берётся последний из них: тёмное видео
+  получает свой тёмный кадр, а не текст. Основание: все готовые превью видео
+  в пространствах пользователя построил браузер по этому правилу, поэтому
+  новый кадр совпадает с ними по моменту.
+- Все кадры одного видео укладываются в 10 с, как у браузера
+  (`VIDEO_DECODE_TIMEOUT_MS`). Дольше — генерация отменяется, превью
+  получает ошибку.
+- Файл сначала открывается через `cloud_files::open`, как перед ImageIO:
+  отказ чтения iCloud остаётся отказом и не скачивает файл.
+- Если AVFoundation файл не открыл (WebM, повреждённый файл), каскад идёт
+  дальше, как прежде: заглушка, затем браузер. WebM AVFoundation не читает, а
+  WebKit читает, поэтому путь браузера для видео остаётся.
+- `browser_rebuilds` не меняется: устаревшую картинку видео (только после
+  смены версии генератора, П8) пересобирает браузер, по тому же правилу кадра.
+- Вне macOS кадра нет: `generate_video_thumbnail` отвечает ошибкой, превью
+  ждёт браузер. Mine для других систем не собирается.
+
+Почему в процессе приложения, а не в Swift-помощнике. Помощник платил бы на
+каждое видео запуск процесса и подготовку AVFoundation и VideoToolbox: в
+замере первый кадр процесса стоит 0,36–0,41 с, следующие 0,04–0,4 с. Тот же
+довод принят для ImageIO (П11). Память в процессе приложения мала, замер ниже.
+
+Замер 29.11.2026: отдельный процесс с этим кодом, запущенный не из
+`target/debug/deps`, 23 видео пользователя, на которых отказывал `openh264`
+(в том числе 3840×2160). Все 23 дали кадр, 39–411 мс на видео, пик памяти
+процесса за все 23 видео 33 МБ. Прежний путь на видео 3840×2160 занимал
+229 МБ, на 3096×1952 171 МБ: кадр целиком в YUV и RGB. Тестовый двоичный
+файл из `target/debug/deps` на первом видео тратит 1,2 с и 110 МБ на
+просмотр этой папки как главного пакета процесса, как при ImageIO;
+приложение запускается из `Mine.app` и этого не платит.
+
+Крейты. `openh264` убран из зависимостей вместе с `openh264-sys2` и
+`nasm-rs`. `mp4` остаётся: им `extract_video_dimensions`
+(`storage/media_dimensions.rs`) читает размеры видео для
+`media_dimensions`. Перевод размеров на AVFoundation отложен: размеры
+читает индексирование каждого видео, и крейт делает это без Objective-C.
+Поворот крейт не применяет: для видео, показанного 36 × 64, он отвечает
+64 × 36. Повёрнутых видео в пространстве «Mine. Очень дляинноеназвание» 0 из
+177. Пропорции плитки берутся из размеров превью
+([SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md)), а превью
+теперь повёрнуто.
+
+Превью, которые сбой кадра уже оставил заглушкой. Такое превью — текстовая
+заглушка с записью (П7), `PreviewReadiness::Placeholder`, не `Finished`.
+Проход превью (`reconcile_all_previews`, `reconcile_slug`) строит заново
+только превью, которые не `Finished` или источник которых изменился. Поэтому
+первый обычный проход после обновления строит кадр этим элементам, а готовые
+превью не трогает. Версия генератора не меняется, массовой пересборки нет.
+Замер 29.11.2026: в производном хранилище «Mine. Очень дляинноеназвание» у
+всех 157 элементов с видео основная миниатюра и уровни — JPEG; браузер
+собрал их 26.11.2026. Заглушка держалась между записью Rust и пересборкой
+браузером. В остальных пространствах заглушек у элементов с видео тоже нет.
+
+Проверки (`storage/thumbnails.rs`, фикстуры 2–4 КБ в `storage/fixtures/`):
+`a_dark_h264_high_video_gives_its_dark_frame`,
+`an_hevc_video_gives_its_frame`,
+`a_turned_video_gives_its_frame_as_it_is_shown`,
+`a_black_opening_gives_the_first_frame_that_is_not_near_black`,
+`a_video_frame_is_no_larger_than_the_preview`,
+`a_post_with_a_dark_video_gets_the_frame_and_not_its_text`; в
+`storage/derived_preview.rs`
+`a_placeholder_of_a_failed_video_frame_gets_the_frame_and_finished_previews_stay`:
+заглушка от сбоя кадра получает кадр и уровни, готовые превью другого
+элемента не переписываются. В `storage/system_video.rs` точки кадра короткого
+ролика и отказ на файле, который не видео. Все проверки, кроме последних двух,
+падали на прежнем декодере.
+
 ### Что известно о поведении памяти
 
 Когда элемент покидает окно отрисовки ленты и его `<img>` удаляется, WebKit
@@ -1248,6 +1345,8 @@ const bytes = new Uint8Array(await response.arrayBuffer());
 ```
 
 Video support detail: current plan is Option B — main thread does video upgrade using `<video>` element (attach to hidden DOM, `seek(0.1)`, `drawImage` on canvas at `loadeddata` event). Worker handles images only. Video upgrade slower (~300ms per video due to buffering) but works unconditionally.
+
+С 29.11.2026 кадр видео, которое открывает AVFoundation, строит Rust (П12), и браузер получает видео, только если Rust кадра не дал: WebM или отказ. Браузер перематывает к 0,1; 0,5; 1 и 2 с и берёт первый кадр не темнее порога 40, иначе последний; Rust берёт кадр по тому же правилу.
 
 Video decode uses two separate timeouts: `VIDEO_METADATA_TIMEOUT_MS = 15_000`
 waiting for `loadedmetadata` (covers time queued in the media-decoder pool) plus
@@ -1742,17 +1841,15 @@ Remove dead dependencies now that WebView handles exotic formats:
 
 **Result:** native host binary ~5MB smaller, fewer dependencies, simpler Cargo.toml. No functional change.
 
-**Сверка с кодом 29.11.2026: пункты 2–4 сейчас неверны.** Кадр видео
-по-прежнему извлекает Rust: `generate_video_thumbnail` вызывают
-`storage/derived_preview.rs` и проходы превью в `storage/thumbnails.rs`, ему
-нужны `mp4` и `openh264`. Крейт `mp4` нужен и без кадра: им
+**Сверка с кодом 29.11.2026: пункты 2–4 выполнены иначе (П12).** Кадр видео
+строит не WebView, а AVFoundation в процессе приложения
+(`storage/system_video.rs`); `generate_video_thumbnail` осталась, теперь
+через AVFoundation. `openh264` удалён. `mp4` остаётся: им
 `extract_video_dimensions` (`src-tauri/src/storage/media_dimensions.rs`)
 читает размеры видео из заголовка MP4 для `media_dimensions` при индексации
-(`storage/index.rs`). Эти размеры источника читают профиль autoplay
-(`feed_playback`), строка `Resolution` и область оригинала в Detail
-(SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Размеры источника»). Удаление `mp4` требует другого
-чтения размеров видео, удаление `openh264` и функции кадра требует
-перевода кадра видео в WebView.
+(`storage/index.rs`). Эти размеры читают профиль autoplay (`feed_playback`),
+строка `Resolution` и область оригинала в Detail
+(SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Размеры источника»).
 
 ## Performance Budget
 
@@ -1775,6 +1872,7 @@ Remove dead dependencies now that WebView handles exotic formats:
 | Sidebar DOM (virtualized, 30 visible × 10 thumbs) | ~5 MB |
 | Worker decode buffers (peak during upgrade) | ~30 MB |
 | Превью картинки сверх предела П11 (ImageIO) | 25–50 МБ для PNG и прогрессивного JPEG; размер файла и около 50 МБ для базового JPEG |
+| Кадр видео П12 (AVFoundation) | 33 МБ пика процесса на 23 видео подряд, в том числе 3840×2160 |
 | Main thread heap during scroll | <100 MB |
 
 ### Scalability
@@ -1855,8 +1953,8 @@ Testing matrix:
 - Save element with JPEG → Phase 1 thumb, no Phase 2
 - Save element with VP8X WebP → Phase 1 placeholder, Phase 2 upgrade visible
 - Save element with HEIC → same as webp
-- Save element with MP4 H.264 → Phase 1 placeholder, Phase 2 video frame
-- Save element with fragmented MP4 → same
+- Save element with MP4 H.264 or HEVC → Phase 1 video frame from AVFoundation (П12), no Phase 2
+- Save element with WebM → Phase 1 placeholder, Phase 2 video frame
 - Save pure text article → Phase 1 text thumb, no Phase 2
 - Open vault with 100 channels → sidebar scrolls at 60+ FPS
 - Open vault with 10k elements → initial paint < 1s

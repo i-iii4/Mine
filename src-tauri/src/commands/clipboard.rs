@@ -133,6 +133,16 @@ mod tests {
 
     use super::file_paths;
 
+    /// NSPasteboard is not thread-safe: two tests writing and reading their
+    /// own unique pasteboards on parallel test threads read each other's
+    /// items (seen 29.11.2026: a web address read back as a file, a second
+    /// file missing). The tests take turns.
+    static PASTEBOARD_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn pasteboard_turn() -> std::sync::MutexGuard<'static, ()> {
+        PASTEBOARD_TURN.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// A private pasteboard with a unique name: the clipboard the person uses
     /// is never touched.
     fn pasteboard_with(urls: Vec<Retained<NSURL>>) -> Retained<NSPasteboard> {
@@ -153,6 +163,7 @@ mod tests {
 
     #[test]
     fn reads_copied_files_in_order_including_a_file_reference() {
+        let _turn = pasteboard_turn();
         let dir = tempfile::tempdir().expect("temp dir");
         let dir = dir.path().canonicalize().expect("canonical temp dir");
         let first = dir.join("Моё фото #1.jpg");
@@ -178,6 +189,7 @@ mod tests {
 
     #[test]
     fn a_web_address_is_not_a_file() {
+        let _turn = pasteboard_turn();
         let web = NSURL::URLWithString(&NSString::from_str("https://example.com/a.jpg")).unwrap();
         let pasteboard = pasteboard_with(vec![web]);
         let paths = file_paths(&pasteboard);

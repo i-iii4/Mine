@@ -167,7 +167,7 @@ pub enum ThumbDiskState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExpectedThumb {
     /// Rust can definitively produce a JPEG from the element's media
-    /// (source is sniffed JPEG/PNG/GIF, or H.264 MP4 via openh264).
+    /// (source is sniffed JPEG/PNG/GIF, or a video frame from AVFoundation).
     /// Only a JPEG thumb is considered fresh.
     OnlyJpeg,
     /// Element has no usable media — only a text placeholder PNG makes
@@ -1223,156 +1223,26 @@ pub fn generate_text_thumbnail(
         .with_context(|| format!("text thumbnail has a zero dimension: {}", dest.display()))
 }
 
-/// Generate a thumbnail from the first frame of an MP4 video.
+/// Generate a thumbnail from a frame of a video.
 ///
-/// - Parses MP4 container, finds H.264 video track
-/// - Extracts SPS/PPS + first video sample
-/// - Decodes H.264 to YUV via OpenH264, converts to RGB
-/// - Resizes and saves as JPEG
+/// - Opens the file through [`crate::storage::cloud_files::open`], the one
+///   door of reads of space files, so a read iCloud refuses fails here as it
+///   does for a picture
+/// - Takes the frame from the system decoder, turned as the video is shown
+///   and reduced to `max_size` inside it (SPEC_THUMBNAILS.md, «Кадр видео
+///   строит AVFoundation»)
+/// - Saves it as JPEG: a frame has no transparency (П6)
 pub fn generate_video_thumbnail(
     source: &Path,
     dest: &Path,
     max_size: u32,
 ) -> Result<PreviewDimensions> {
-    use mp4::TrackType;
-    use openh264::decoder::Decoder;
-    use openh264::formats::YUVSource;
-
-    let file = crate::storage::cloud_files::open(source)
-        .with_context(|| format!("failed to open video: {}", source.display()))?;
-    let size = file.metadata()?.len();
-    let reader = std::io::BufReader::new(file);
-    let mut mp4_reader =
-        mp4::Mp4Reader::read_header(reader, size).with_context(|| "failed to parse MP4 header")?;
-
-    // Find H.264 video track
-    let video_track_id = mp4_reader
-        .tracks()
-        .iter()
-        .find(|(_, t)| t.track_type().ok() == Some(TrackType::Video))
-        .map(|(&id, _)| id)
-        .ok_or_else(|| anyhow::anyhow!("no video track found in MP4"))?;
-
-    let track = mp4_reader
-        .tracks()
-        .get(&video_track_id)
-        .ok_or_else(|| anyhow::anyhow!("track disappeared"))?;
-
-    // Extract SPS/PPS from AVCC configuration (needed to initialize decoder)
-    let avc1 = track
-        .trak
-        .mdia
-        .minf
-        .stbl
-        .stsd
-        .avc1
-        .as_ref()
-        .ok_or_else(|| anyhow::anyhow!("not an AVC/H.264 track"))?;
-
-    let mut h264_stream: Vec<u8> = Vec::new();
-
-    // Prepend SPS NAL units with Annex B start codes
-    for sps in &avc1.avcc.sequence_parameter_sets {
-        h264_stream.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
-        h264_stream.extend_from_slice(&sps.bytes);
-    }
-    // Prepend PPS NAL units
-    for pps in &avc1.avcc.picture_parameter_sets {
-        h264_stream.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
-        h264_stream.extend_from_slice(&pps.bytes);
-    }
-
-    let nal_length_size = avc1.avcc.length_size_minus_one + 1;
-    let sample_count = mp4_reader.sample_count(video_track_id).unwrap_or(1).min(30); // Check up to 30 samples to skip black frames
-
-    // Decode with OpenH264
-    let mut decoder =
-        Decoder::new().map_err(|e| anyhow::anyhow!("failed to create H.264 decoder: {:?}", e))?;
-
-    // Feed SPS/PPS first
-    for packet in openh264::nal_units(&h264_stream) {
-        let _ = decoder.decode(packet);
-    }
-
-    let mut decoded_frame = None;
-    for sample_id in 1..=sample_count {
-        let Some(sample) = mp4_reader
-            .read_sample(video_track_id, sample_id)
-            .with_context(|| format!("failed to read video sample {}", sample_id))?
-        else {
-            continue;
-        };
-
-        // Convert AVCC → Annex B
-        let mut sample_stream: Vec<u8> = Vec::new();
-        let data = &sample.bytes;
-        let mut offset = 0;
-        while offset + nal_length_size as usize <= data.len() {
-            let nal_len = match nal_length_size {
-                4 => u32::from_be_bytes([
-                    data[offset],
-                    data[offset + 1],
-                    data[offset + 2],
-                    data[offset + 3],
-                ]) as usize,
-                2 => u16::from_be_bytes([data[offset], data[offset + 1]]) as usize,
-                1 => data[offset] as usize,
-                _ => {
-                    return Err(anyhow::anyhow!(
-                        "unsupported NAL length size: {}",
-                        nal_length_size
-                    ))
-                }
-            };
-            offset += nal_length_size as usize;
-            if offset + nal_len > data.len() {
-                break;
-            }
-            sample_stream.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
-            sample_stream.extend_from_slice(&data[offset..offset + nal_len]);
-            offset += nal_len;
-        }
-
-        // Decode sample
-        for packet in openh264::nal_units(&sample_stream) {
-            if let Ok(Some(yuv)) = decoder.decode(packet) {
-                let (w_usize, h_usize) = yuv.dimensions();
-                let (w, h) = (w_usize as u32, h_usize as u32);
-                let mut rgb_buf = vec![0u8; yuv.estimate_rgb_u8_size()];
-                yuv.write_rgb8(&mut rgb_buf);
-
-                // Skip near-black frames (average brightness < 40)
-                let avg_brightness: u64 =
-                    rgb_buf.iter().map(|&b| b as u64).sum::<u64>() / rgb_buf.len().max(1) as u64;
-                if avg_brightness < 40 {
-                    continue;
-                }
-
-                decoded_frame = Some((rgb_buf, w, h));
-                break;
-            }
-        }
-        if decoded_frame.is_some() {
-            break;
-        }
-    }
-
-    let (rgb_buf, w, h) = decoded_frame
-        .ok_or_else(|| anyhow::anyhow!("failed to decode any frame from H.264 stream"))?;
-
-    let img = RgbImage::from_raw(w, h, rgb_buf)
-        .ok_or_else(|| anyhow::anyhow!("RGB buffer size mismatch"))?;
-
-    let dyn_img = image::DynamicImage::ImageRgb8(img);
-    let resized = if w <= max_size && h <= max_size {
-        dyn_img
-    } else {
-        dyn_img.resize(max_size, max_size, image::imageops::FilterType::Lanczos3)
-    };
-
-    let (rw, rh) = resized.dimensions();
-
-    let rgb = resized.to_rgb8();
+    drop(
+        crate::storage::cloud_files::open(source)
+            .with_context(|| format!("failed to open video: {}", source.display()))?,
+    );
+    let rgb = video_frame(source, max_size)?;
+    let (rw, rh) = rgb.dimensions();
 
     write_thumb_atomically(dest, |writer| {
         let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(writer, JPEG_QUALITY);
@@ -1386,6 +1256,19 @@ pub fn generate_video_thumbnail(
             dest.display()
         )
     })
+}
+
+/// The frame of the video at `source` that stands for it, from AVFoundation.
+#[cfg(target_os = "macos")]
+fn video_frame(source: &Path, max_size: u32) -> Result<RgbImage> {
+    crate::storage::system_video::poster_frame(source, max_size)
+}
+
+/// Mine is built for macOS alone; elsewhere there is no system video decoder,
+/// and the browser's queue keeps the element's placeholder.
+#[cfg(not(target_os = "macos"))]
+fn video_frame(source: &Path, _max_size: u32) -> Result<RgbImage> {
+    anyhow::bail!("no system video decoder for {}", source.display())
 }
 
 /// Simple word-wrap: splits text into lines that fit within `max_width` pixels.
@@ -1573,9 +1456,9 @@ pub enum ThumbSource {
 /// 5. Article → text-only baked PNG from title + body
 ///
 /// At each step a failure falls through to the next source. Video frame
-/// extraction specifically falls through to text fallback on failure,
-/// because openh264 can fail on exotic profiles (HEVC, fragmented MP4)
-/// and we don't want the element to disappear from sidebar previews.
+/// extraction specifically falls through to text fallback on failure (a
+/// container AVFoundation does not open, such as WebM, or a damaged file),
+/// so the element does not disappear from sidebar previews.
 ///
 /// This is the SINGLE source of truth for thumbnail generation — both
 /// the native host (at clip time) and the watcher handler (at full_scan
@@ -1936,7 +1819,7 @@ fn generate_for_element_inner(
     }
 
     // 6. Universal fallback for media-bearing elements with
-    //    non-Rust-decodable media (HEIC, VP8X WebP, AVIF, HEVC video,
+    //    non-Rust-decodable media (HEIC, VP8X WebP, AVIF, WebM video,
     //    missing file, etc.): write a text placeholder using the best
     //    available label. New media clips intentionally do not synthesize
     //    frontmatter.title and have an empty body, so fallback_label
@@ -3910,5 +3793,108 @@ mod tests {
 
         assert_eq!(source, ThumbSource::Text);
         assert_eq!(preview_readiness(&thumb, epoch), PreviewReadiness::Placeholder);
+    }
+
+    // ─── Video frames from AVFoundation (29.11.2026) ─────────────────────────
+
+    /// 64×36, H.264 High with B-frames, dark grey (RGB 20) for its 3 seconds,
+    /// as the 23 screen recordings of dark interfaces whose frames openh264
+    /// refused: it decoded only the I- and P-frames of the first second,
+    /// all below the near-black threshold.
+    const DARK_H264_HIGH: &[u8] = include_bytes!("fixtures/dark-h264-high.mp4");
+    /// 64×36 HEVC (`hvc1`), green (48, 192, 96), 3 seconds.
+    const GREEN_HEVC: &[u8] = include_bytes!("fixtures/green-hevc.mp4");
+    /// Coded 64×36, red over blue, with a display matrix that turns it by
+    /// 90°: shown as 36×64, red and blue side by side.
+    const RED_OVER_BLUE_ROTATED: &[u8] = include_bytes!("fixtures/red-over-blue-rotated.mp4");
+    /// 64×36 H.264 High with B-frames: black for 0.7 s, then light grey.
+    const FADE_IN_H264_HIGH: &[u8] = include_bytes!("fixtures/fade-in-h264-high.mp4");
+
+    fn video_frame_of(bytes: &[u8]) -> (PreviewDimensions, RgbImage) {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("clip.mp4");
+        std::fs::write(&source, bytes).unwrap();
+        let dest = dir.path().join("clip.jpg");
+        let dimensions = generate_video_thumbnail(&source, &dest, DEFAULT_MAX_SIZE).unwrap();
+        assert_eq!(files::image_type(&dest), Some(ImageType::Jpeg));
+        (dimensions, image::open(&dest).unwrap().to_rgb8())
+    }
+
+    /// Within 40 of each channel: the clips are YUV 4:2:0 at a low bit rate,
+    /// and the frame passes the colour conversion of the decoder and JPEG.
+    fn near(pixel: image::Rgb<u8>, want: [u8; 3]) -> bool {
+        pixel.0.iter().zip(want).all(|(got, want)| got.abs_diff(want) <= 40)
+    }
+
+    /// A dark video is a picture of itself: its frame, not the element's text.
+    #[test]
+    fn a_dark_h264_high_video_gives_its_dark_frame() {
+        let (dimensions, frame) = video_frame_of(DARK_H264_HIGH);
+
+        assert_eq!((dimensions.width, dimensions.height), (64, 36));
+        let mean = crate::storage::system_video::mean_value(&frame);
+        assert!(mean < crate::storage::system_video::NEAR_BLACK_MEAN, "a dark frame, mean {mean}");
+        assert!(near(*frame.get_pixel(32, 18), [20, 20, 20]), "{:?}", frame.get_pixel(32, 18));
+    }
+
+    #[test]
+    fn an_hevc_video_gives_its_frame() {
+        let (dimensions, frame) = video_frame_of(GREEN_HEVC);
+
+        assert_eq!((dimensions.width, dimensions.height), (64, 36));
+        assert!(near(*frame.get_pixel(32, 18), [48, 192, 96]), "{:?}", frame.get_pixel(32, 18));
+    }
+
+    #[test]
+    fn a_turned_video_gives_its_frame_as_it_is_shown() {
+        let (dimensions, frame) = video_frame_of(RED_OVER_BLUE_ROTATED);
+
+        assert_eq!((dimensions.width, dimensions.height), (36, 64), "portrait, as shown");
+        let (left, right) = (*frame.get_pixel(4, 32), *frame.get_pixel(31, 32));
+        let red = [255, 0, 0];
+        let blue = [0, 0, 255];
+        assert!(
+            (near(left, red) && near(right, blue)) || (near(left, blue) && near(right, red)),
+            "red and blue side by side: {left:?}, {right:?}"
+        );
+        assert_eq!(
+            near(*frame.get_pixel(4, 4), red),
+            near(*frame.get_pixel(4, 60), red),
+            "one colour from top to bottom"
+        );
+    }
+
+    /// A black opening is passed over: 0.1 and 0.5 s are black, 1 s is not.
+    #[test]
+    fn a_black_opening_gives_the_first_frame_that_is_not_near_black() {
+        let (_, frame) = video_frame_of(FADE_IN_H264_HIGH);
+
+        assert!(near(*frame.get_pixel(32, 18), [224, 224, 224]), "{:?}", frame.get_pixel(32, 18));
+    }
+
+    /// A large frame is reduced to the preview's side and keeps its shape.
+    #[test]
+    fn a_video_frame_is_no_larger_than_the_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("clip.mp4");
+        std::fs::write(&source, GREEN_HEVC).unwrap();
+        let dest = dir.path().join("clip.jpg");
+
+        let dimensions = generate_video_thumbnail(&source, &dest, 32).unwrap();
+
+        assert_eq!((dimensions.width, dimensions.height), (32, 18));
+    }
+
+    /// The element of a dark video post gets the video's frame from the
+    /// cascade, where until 29.11.2026 it got its text.
+    #[test]
+    fn a_post_with_a_dark_video_gets_the_frame_and_not_its_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = make_vault(dir.path());
+        std::fs::write(dir.path().join("night (video 1).mp4"), DARK_H264_HIGH).unwrap();
+        let element = make_article("night", "good night\n\n![[night (video 1).mp4]]\n");
+
+        assert_eq!(generate_for_element(&element, &vault), ThumbSource::Video);
+        assert_eq!(preview_origin(&vault.thumb_path("night")), Some(PreviewOrigin::Picture));
     }
 }

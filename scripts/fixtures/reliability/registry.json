@@ -2875,6 +2875,7 @@
       "paths": [
         "src-tauri/src/storage/thumbnails.rs",
         "src-tauri/src/storage/system_picture.rs",
+        "src-tauri/src/storage/system_video.rs",
         "src-tauri/src/storage/derived_preview.rs",
         "src-tauri/src/storage/preview_plan.rs",
         "src-tauri/src/storage/index.rs",
@@ -2886,6 +2887,7 @@
       "tests": [
         "src-tauri/src/storage/thumbnails.rs",
         "src-tauri/src/storage/system_picture.rs",
+        "src-tauri/src/storage/system_video.rs",
         "src-tauri/src/storage/derived_preview.rs",
         "src-tauri/src/commands/thumbnails.rs",
         "src-tauri/src/commands/vault.rs"
@@ -4754,6 +4756,39 @@
       "tests": [
         "src/components/editing/NoteEditor.test.tsx",
         "src/dev/EditingPage.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src-tauri/src/storage/edit_recovery.rs",
+        "src-tauri/src/commands/edit_recovery.rs"
+      ],
+      "requirement": "SPEC_EDITING.md### Л3. Сохранение",
+      "tests": [
+        "src-tauri/src/storage/edit_recovery.rs",
+        "src-tauri/src/commands/edit_recovery.rs",
+        "src-tauri/src/commands/edit_sessions.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src/lib/editRecovery.ts",
+        "src/lib/editRecovery.test.ts",
+        "src/lib/editing/recoveryKeeper.ts",
+        "src/lib/editing/recoveryKeeper.test.ts",
+        "src/components/editing/noteEditLog.ts",
+        "src/components/editing/editRecovery.test.tsx",
+        "src/components/EditRecoveryNotice.tsx",
+        "src/components/EditRecoveryNotice.test.tsx"
+      ],
+      "requirement": "SPEC_EDITING.md### Л3. Сохранение",
+      "tests": [
+        "src/lib/editRecovery.test.ts",
+        "src/lib/editing/recoveryKeeper.test.ts",
+        "src/components/editing/editRecovery.test.tsx",
+        "src/components/EditRecoveryNotice.test.tsx"
       ],
       "command": "test:frontend"
     },

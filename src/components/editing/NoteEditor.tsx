@@ -7,7 +7,9 @@
 // that fails says so in the tab's notice and is tried again. The file's own
 // changes come in by themselves while nothing is unsaved, and never overwrite
 // unsaved edits (Л4); the session follows its note through a rename and holds
-// its text when the note is gone (Л4.8, Л4.9).
+// its text when the note is gone (Л4.8, Л4.9). Text the file did not take, by
+// a failed write, a conflict, a note gone or a session that ends first, is
+// kept in a copy in the app's data until the file holds it (Л3.10).
 //
 // This module is its own part of the bundle, loaded when the editor is first
 // shown (Л0.6): `Detail` reaches it only through a dynamic import.
@@ -62,6 +64,8 @@ import { externalChange, externalChangeSpec } from "@/lib/editing/reloadDiff";
 import { revealField } from "@/lib/editing/reveal";
 import { caretAtTextEnd, caretAtTextStart, focusTextEnd, focusTextStart } from "@/lib/editing/textEnd";
 import { SaveQueue, type SaveAnswer } from "@/lib/editing/saveQueue";
+import { EDIT_KEEP_WAIT_MS, RecoveryKeeper } from "@/lib/editing/recoveryKeeper";
+import { discardUnsavedEdits, keepUnsavedEdits } from "@/lib/editRecovery";
 import { mineMarkdownLanguage, NODE } from "@/lib/editing/syntax";
 import { safeMarkdownUrl } from "@/lib/markdownUrl";
 import { watchNoteDownload, type NoteDownloadWatch } from "@/lib/noteDownloads";
@@ -72,7 +76,7 @@ import { matchHeading, parseArticleAnchor, sourceHeadings, type ArticleAnchor } 
 import { openLinkInBrowser } from "@/lib/systemActions";
 import type { MineTextSelectionDragPayload } from "@/lib/textSelectionDrag";
 import { cn } from "@/lib/utils";
-import type { FlushEditsPayload, IndexedElement, NoteChangedPayload, NoteEditError, NoteSaveError } from "@/types";
+import type { FlushEditsPayload, IndexedElement, NoteChangedPayload, NoteEditError, NoteSaveError, UnsavedReason } from "@/types";
 import { EditorWidgets, WidgetPortals, type EditorArticleHost } from "./EditorWidgets";
 import {
   asNoteSaveError,
@@ -82,13 +86,17 @@ import {
   noteEditErrorLine,
   noteSaveDisposition,
   noteSaveErrorLine,
+  unsavedReason,
 } from "./noteEditMessages";
+import { noteEditTroubleLog } from "./noteEditLog";
 import { focusReturnsFromMenuPanel } from "@/lib/menuPanelSource";
 
 /** The log lines of the session's quiet failures. */
 export const NOTE_CONFLICT_LOG = "The note changed outside the editor";
 export const NOTE_SESSION_LOG = "Could not report the edit session";
 export const NOTE_SUGGEST_LOG = "Could not suggest note links";
+export const NOTE_KEEP_LOG = "Could not keep a copy of the unsaved text";
+export const NOTE_DISCARD_LOG = "Could not remove the copy of the text the note now holds";
 
 /** The class of the editor's root: `editor.css` styles by it. */
 const EDITOR_ROOT_CLASS = "mine-note-editor";
@@ -451,6 +459,25 @@ function EditorSession({
       checkDisk();
     };
 
+    // The text the file did not take (Л3.10): its copy follows every change
+    // while the writes cannot go, and goes once the file holds the text.
+    const troubles = noteEditTroubleLog();
+    let unsavedBecause: UnsavedReason = "internal";
+    const keeper = new RecoveryKeeper<UnsavedReason>({
+      keep: (request) => keepUnsavedEdits({
+        slug: request.slug,
+        body: request.body,
+        reason: request.reason,
+        copy: request.copy,
+      }),
+      discard: (copy) => discardUnsavedEdits(slugRef.current, copy),
+      failed: (what, error) => logFailure(what === "keep" ? NOTE_KEEP_LOG : NOTE_DISCARD_LOG, error),
+    });
+    const keepText = (reason: UnsavedReason) => {
+      unsavedBecause = reason;
+      void keeper.keep(slugRef.current, readBody(), reason);
+    };
+
     const queue = new SaveQueue<NoteSaveAnswer>(opened.body_hash, opened.body, {
       save: async (request) => {
         const saved = await saveNoteBody({
@@ -478,13 +505,24 @@ function EditorSession({
         }
         latest.current.onSaved(answer.element);
         if (!queue.dirty) report(false);
+        // The file holds the editor's text: a copy of it is not needed.
+        if (!queue.dirty && queue.state === "idle") {
+          troubles.recovered();
+          void keeper.discard();
+        }
         askAfterWriteIfWaiting();
       },
       onFailed: (error) => {
         const failure: NoteSaveError = asNoteSaveError(error);
         // The note is gone (Л4.9): the text stays in the editor, nothing is
         // written until the note is back.
-        if (failure.kind === "source_not_found") gone = true;
+        if (failure.kind === "source_not_found") {
+          gone = true;
+          troubles.gone(slugRef.current);
+        } else {
+          troubles.failed(slugRef.current, failure.kind);
+        }
+        keepText(unsavedReason(failure));
         reportActionFailure({
           kind: "note-save",
           title: NOTE_SAVE_FAILED_TITLE,
@@ -495,9 +533,10 @@ function EditorSession({
       // A conflict (Л4.3): the queue stops, the text and the file stay. The
       // tab's notice says so until the file holds the editor's text again;
       // the choice between the two sides waits for the user's decision ЛВ2
-      // (а), the log keeps the reason.
+      // (а), the log keeps the reason, the copy the text (Л3.10).
       onConflict: (error) => {
-        logFailure(NOTE_CONFLICT_LOG, error);
+        troubles.conflict(slugRef.current, asNoteSaveError(error).kind);
+        keepText("conflict");
         reportActionFailure({
           kind: "note-save",
           title: NOTE_NOT_SAVED_TITLE,
@@ -524,6 +563,7 @@ function EditorSession({
       // The file holds the document's text: neither side lacks anything.
       if (readBody() === disk.body) {
         queue.rebase(disk.bodyHash, disk.body);
+        void keeper.discard();
         return;
       }
       if (disk.bodyHash === queue.base) {
@@ -676,7 +716,10 @@ function EditorSession({
             if (!update.docChanged) return;
             const own = update.transactions.some((tr) => tr.docChanged && tr.annotation(externalChange) !== true);
             if (!own) return;
+            // While the writes cannot go, the copy follows the text (Л3.10).
+            const failing = queue.state === "failed" || queue.state === "conflict" || queue.state === "stopped";
             queue.edited();
+            if (failing) keepText(unsavedBecause);
             report(true);
           }),
         ],
@@ -775,9 +818,24 @@ function EditorSession({
       focusAtStart: ({ scroll }) => focusTextStart(created, scroll),
     });
 
+    /** Write what the editor holds (Л3.2, Л3.9); what the file does not
+     *  take is in a copy once this is done (Л3.10). A write that has not
+     *  answered after `EDIT_KEEP_WAIT_MS` has its text kept meanwhile: the
+     *  page may be gone before it answers. */
+    const writeOrKeep = async (): Promise<void> => {
+      if (queue.dirty) {
+        const late = setTimeout(() => keepText("not_written_in_time"), EDIT_KEEP_WAIT_MS);
+        const outcome = await queue.flush();
+        clearTimeout(late);
+        if (outcome.saved) void keeper.discard();
+        else keepText(unsavedReason(asNoteSaveError(outcome.error)));
+      }
+      await keeper.settled();
+    };
+
     // The backend's flush (Л3.9): write now, then answer.
     const flushRequests = listenPage<FlushEditsPayload>("flush-edits", (event) => {
-      void queue.flush().finally(() => {
+      void writeOrKeep().finally(() => {
         void reportEditsFlushed(event.payload.request_id).catch((error: unknown) => logFailure(NOTE_SESSION_LOG, error));
       });
     });
@@ -828,8 +886,11 @@ function EditorSession({
       ended = true;
       editor = null;
       sessionRef.current = null;
-      lastEnd.current = queue.flush().finally(() => {
+      lastEnd.current = writeOrKeep().finally(() => {
         queue.dispose();
+        // The text is in its copy now, not in an editor: the notice of the
+        // copy speaks of it, not the tab's `Not saved` (Л3.10).
+        if (keeper.kept) dismissActionFailure("note-save");
         return endNoteEdit(slugRef.current).catch((error: unknown) => logFailure(NOTE_SESSION_LOG, error));
       });
       created.destroy();

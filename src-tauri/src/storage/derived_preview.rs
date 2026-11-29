@@ -2818,6 +2818,77 @@ mod tests {
         assert_eq!((settled.ready, settled.regenerated), (1, 0), "{settled:?}");
     }
 
+    /// 64×36 H.264 High with B-frames, dark for its 3 seconds: the kind of
+    /// video whose frame openh264 never gave (SPEC_THUMBNAILS.md, «Кадр видео
+    /// строит AVFoundation»).
+    const DARK_H264_HIGH: &[u8] = include_bytes!("fixtures/dark-h264-high.mp4");
+
+    /// The state a failed video frame left until 29.11.2026: the text
+    /// placeholder where the frame belongs, no tile, and the wait for the
+    /// browser in the index. The next ordinary pass over the space makes the
+    /// frame of that element alone; the finished previews of another element
+    /// with the same kind of video are not made again.
+    #[test]
+    fn a_placeholder_of_a_failed_video_frame_gets_the_frame_and_finished_previews_stay() {
+        let (_source, vault, conn) = setup();
+        for slug in ["Night", "Evening"] {
+            std::fs::write(vault.root().join(format!("{slug} (video 1).mp4")), DARK_H264_HIGH).unwrap();
+            let mut element = image_element(slug, "unused.txt");
+            element.frontmatter.frontmatter_type = FrontmatterType::Article;
+            element.frontmatter.file = None;
+            element.body = format!("{slug}\n\n![[{slug} (video 1).mp4]]\n");
+            files::write_element_file(&vault, &element).unwrap();
+        }
+        reconcile::reconcile_vault(&conn, &vault).unwrap();
+        let first = reconcile_all_previews(&conn, &vault).unwrap();
+        assert_eq!(first.ready, 2, "{first:?}");
+
+        let night = preview_files(&conn, &vault, "Night");
+        assert_eq!(night.len(), 2, "a primary preview and a tile: {night:?}");
+        thumbnails::generate_text_thumbnail(Some("Night"), "Night", &night[0]).unwrap();
+        thumbnails::generate_thumb_levels(&vault, "Night");
+        std::fs::remove_file(&night[1]).unwrap();
+        conn.execute(
+            "UPDATE elements SET preview_state = 'failed', preview_error_kind = 'browser_decode_required'
+             WHERE slug = 'Night'",
+            [],
+        )
+        .unwrap();
+        let mut evening = preview_files(&conn, &vault, "Evening");
+        evening.extend(
+            crate::domain::vault::ThumbLevel::ALL
+                .into_iter()
+                .map(|level| vault.thumb_level_path("Evening", level)),
+        );
+        let evening_before: Vec<(Vec<u8>, std::time::SystemTime)> = evening
+            .iter()
+            .map(|path| (std::fs::read(path).unwrap(), std::fs::metadata(path).unwrap().modified().unwrap()))
+            .collect();
+
+        let report = reconcile_all_previews(&conn, &vault).unwrap();
+
+        assert_eq!((report.ready, report.regenerated), (2, 1), "{report:?}");
+        assert_eq!(report.changed_slugs, ["Night"], "{report:?}");
+        for path in &night {
+            assert_eq!(
+                thumbnails::preview_origin(path),
+                Some(thumbnails::PreviewOrigin::Picture),
+                "{}",
+                path.display()
+            );
+        }
+        assert_eq!(
+            thumbnails::preview_origin(&vault.thumb_level_path("Night", crate::domain::vault::ThumbLevel::Micro)),
+            Some(thumbnails::PreviewOrigin::Picture),
+            "the levels follow the frame"
+        );
+        assert_eq!(stored_state(&conn, "Night"), ("ready".to_string(), None));
+        for (path, before) in evening.iter().zip(&evening_before) {
+            let after = (std::fs::read(path).unwrap(), std::fs::metadata(path).unwrap().modified().unwrap());
+            assert_eq!(&after, before, "{} is not made again", path.display());
+        }
+    }
+
     #[test]
     fn an_emptied_preview_file_is_built_again_by_the_next_pass() {
         assert_damaged_preview_files_are_built_again(|_| Vec::new());

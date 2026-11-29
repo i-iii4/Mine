@@ -13,6 +13,7 @@ pub mod cloud_waits;
 pub mod cold_space_audit;
 pub mod db;
 pub mod derived_preview;
+pub mod edit_recovery;
 pub mod feed_changes;
 pub mod files;
 pub mod file_identity;
@@ -39,6 +40,8 @@ pub mod search_projection;
 pub mod source_mutation;
 #[cfg(target_os = "macos")]
 pub mod system_picture;
+#[cfg(target_os = "macos")]
+pub mod system_video;
 pub mod task_toggle;
 pub mod thumbnails;
 pub mod vault_conflicts;
