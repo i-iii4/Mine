@@ -44,6 +44,7 @@ import { fileURLToPath } from "node:url";
 import { PNG } from "pngjs";
 import { chromium } from "playwright";
 import { build } from "vite";
+import { sendAppPage } from "./app-style-policy.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const ENTRY = "virtual:sidebar-strip-entry";
@@ -199,8 +200,8 @@ await build({
   const manifest = JSON.parse(readFileSync(join(buildFolder, ".vite/manifest.json"), "utf8"));
   const chunk = Object.values(manifest).find((item) => item.isEntry);
   if (!chunk) throw new Error("The build has no entry");
-  writeFileSync(join(buildFolder, "strip.html"), `<!doctype html><html><head><meta charset="utf-8">${(chunk.css ?? []).map((css) => `<link rel="stylesheet" href="/${css}">`).join("")}</head>`
-    + `<body style="margin:0"><div id="root"></div><script type="module" src="/${chunk.file}"></script></body></html>`);
+  writeFileSync(join(buildFolder, "strip.html"), `<!doctype html><html><head><meta charset="utf-8"><style>body { margin: 0; }</style>${(chunk.css ?? []).map((css) => `<link rel="stylesheet" href="/${css}">`).join("")}</head>`
+    + `<body><div id="root"></div><script type="module" src="/${chunk.file}"></script></body></html>`);
 }
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm" };
@@ -224,6 +225,11 @@ const server = await new Promise((resolveServer) => {
     if (!path.startsWith(`${buildFolder}${sep}`) || !existsSync(path) || !statSync(path).isFile()) {
       response.writeHead(404);
       response.end();
+      return;
+    }
+    // As Tauri serves the page: the app's `style-src` (ARCHITECTURE.md, 078).
+    if (extname(path) === ".html") {
+      sendAppPage(response, path);
       return;
     }
     response.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream" });

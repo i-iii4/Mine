@@ -688,6 +688,7 @@ pub(crate) fn kept_names_hold(root: &Path, relative: &str) -> Option<bool> {
 
 /// A resolver over the kept names of the space at `vault`
 /// ([`kept_link_index`]), for the lookups of one batch of watcher events.
+#[cfg(feature = "desktop")]
 pub(crate) fn kept_names_resolver(vault: &VaultLayout) -> Result<media_refs::MediaResolver<'_>> {
     Ok(media_refs::MediaResolver::with_link_index(
         vault,
@@ -1084,7 +1085,7 @@ fn reconcile_source_pass(
             .is_some_and(|state| dependencies_changed(vault, &state.stamp.dependencies));
         let projection_stale =
             previous.is_some_and(|state| indexed_kinds.get(slug) != Some(&state.kind));
-        let source_changed = previous.map_or(true, |state| state.stamp.markdown != markdown_stamp)
+        let source_changed = previous.is_none_or(|state| state.stamp.markdown != markdown_stamp)
             || dependency_changed
             || projection_stale
             || identity_affected.contains(slug);
@@ -1260,7 +1261,7 @@ fn reconcile_source_pass(
         .collect();
     for (old_slug, new_slug) in moved {
         if indexed_kinds.get(old_slug) == Some(&SourceKind::Element)
-            && indexed_kinds.get(new_slug).is_none()
+            && !indexed_kinds.contains_key(new_slug)
         {
             index::rename_slug(&tx, old_slug, new_slug)
                 .with_context(|| format!("preserve moved source identity {old_slug} -> {new_slug}"))
@@ -1875,7 +1876,7 @@ pub(crate) mod timed_space {
         match note % 4 {
             0 | 1 => Some(format!("Media/picture-{note:05}.jpg")),
             2 => Some(format!("Media/thumbnail-{note:05}.png")),
-            _ if note % 3 == 0 => Some(format!("Media/inline-{note:05}.jpg")),
+            _ if note.is_multiple_of(3) => Some(format!("Media/inline-{note:05}.jpg")),
             _ => None,
         }
     }
@@ -2049,7 +2050,7 @@ mod tests {
             &conn,
             &vault.index_db_path(),
             db::busy_index::ANOTHER_WRITE,
-            || reread_notes_naming(&conn, &vault, &[landed.clone()], &BTreeSet::new()),
+            || reread_notes_naming(&conn, &vault, std::slice::from_ref(&landed), &BTreeSet::new()),
         );
 
         let reread = reread.unwrap();
@@ -2141,7 +2142,7 @@ mod tests {
         test_seam::mark_offloaded(&away);
 
         let pass = reconcile_vault_for_action(&conn, &vault).unwrap();
-        assert_eq!(pass.deferred, [away.clone()]);
+        assert_eq!(pass.deferred, std::slice::from_ref(&away));
         assert!(!db::index_is_ready(&conn).unwrap());
         assert!(index::get_element(&conn, "Here").unwrap().is_some());
         assert!(index::get_element(&conn, "Away").unwrap().is_none());
@@ -2154,7 +2155,7 @@ mod tests {
         std::fs::write(&away, "# Away\n\nChanged on another Mac.\n").unwrap();
         test_seam::mark_offloaded(&away);
         let pass = reconcile_vault_for_action(&conn, &vault).unwrap();
-        assert_eq!(pass.deferred, [away.clone()]);
+        assert_eq!(pass.deferred, std::slice::from_ref(&away));
         assert!(db::index_is_ready(&conn).unwrap());
         assert!(index::get_element(&conn, "Away").unwrap().unwrap().body.contains("First text"));
         assert_eq!(test_seam::reads_of(&away), 1, "only the background pass read it");

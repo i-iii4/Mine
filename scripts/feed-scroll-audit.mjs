@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { PNG } from "pngjs";
 import { build } from "vite";
+import { sendAppPage } from "./app-style-policy.mjs";
 
 /** How long the first page of the run may take to show. */
 const COLD_START_MS = 120_000;
@@ -734,7 +735,7 @@ async function servePage() {
     const manifest = JSON.parse(readFileSync(join(folder, ".vite/manifest.json"), "utf8"));
     const chunk = Object.values(manifest).find((item) => item.isEntry);
     if (!chunk) throw new Error("The build has no entry");
-    writeFileSync(join(folder, "feed.html"), `<!doctype html><html><head><meta charset="utf-8">${(chunk.css ?? []).map((css) => `<link rel="stylesheet" href="/${css}">`).join("")}</head>`
+    writeFileSync(join(folder, "feed.html"), `<!doctype html><html><head><meta charset="utf-8"><style></style>${(chunk.css ?? []).map((css) => `<link rel="stylesheet" href="/${css}">`).join("")}</head>`
       + `<body><div id="root"></div><script type="module" src="/${chunk.file}"></script></body></html>`);
   } catch (error) {
     rmSync(folder, { recursive: true, force: true });
@@ -747,6 +748,11 @@ async function servePage() {
     if (!path.startsWith(`${folder}${sep}`) || !existsSync(path) || !statSync(path).isFile()) {
       response.writeHead(404);
       response.end();
+      return;
+    }
+    // As Tauri serves the page: the app's `style-src` (ARCHITECTURE.md, 078).
+    if (extname(path) === ".html") {
+      sendAppPage(response, path);
       return;
     }
     response.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream" });

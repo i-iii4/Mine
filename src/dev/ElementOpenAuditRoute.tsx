@@ -7,13 +7,20 @@
 // A press of the element opens it over a made-up backend that answers with the
 // whole note, as a file read from the disk through the IPC does: serialized
 // and parsed, in a task of its own after the one that asked. Every frame
-// from the press is recorded: when the element showed the whole article, in the
-// reading surface or in the editor. The check builds this page for
-// production; no dev route leads to it.
+// from the press is recorded: when the element showed the start of the
+// article down past the bottom of its view, when the whole article, in the
+// reading surface or in the editor, and where the text that showed first
+// stands (SPEC_READING_MODE.md, Ч0.7). `?surface=reading` opens the element
+// in the reading surface, as a note that cannot be edited opens (the editor
+// switched off, SPEC_EDITING.md, Л1.2); the page then scrolls the article in
+// the frame after its start showed and records the scroll while the rest of
+// the article comes. The check builds this page for production; no dev
+// route leads to it.
 
 import { Suspense, useEffect, useState } from "react";
 import { DndContext } from "@dnd-kit/core";
 import { DetailView, useDetailPreload, whenDetailPreloaded } from "@/components/DetailView";
+import { NoteEditingSwitch } from "@/components/editing/noteEditingSwitch";
 import { reportElementsRendered, scheduleAfterNextPaint } from "@/lib/startup";
 import type { IndexedElement, LightElement } from "@/types";
 import { ELEMENT_OPEN_ARTICLE_END, ELEMENT_OPEN_ARTICLE_TITLE, elementOpenArticle } from "./elementOpenArticle";
@@ -73,15 +80,32 @@ const WHOLE_ELEMENT: IndexedElement = {
   tags: [],
 };
 
+/** How far the reading surface scrolls in the frame after its start showed,
+ *  px: less than a screen, so the start still shows. */
+const READING_SCROLL_PX = 120;
+
 /** One frame after the press. */
 interface OpenFrame {
-  /** When the frame began and when its drawing was done, ms from the press. */
+  /** When the frame began, when its layout was done (read in the frame's
+   *  callback, which lays the page out) and when its drawing was done (a
+   *  task queued from the callback, which runs after the frame and after the
+   *  tasks queued before it), ms from the press. */
   at: number;
+  laidOut: number;
   drawn: number;
+  /** The element shows the article's start, from the whole note, down past
+   *  the bottom of its view: in the reading surface or in the editor. */
+  visible: boolean;
   /** The whole article stands in the reading surface. */
   article: boolean;
   /** The editor holds the note. */
   editor: boolean;
+  /** Where the text that showed at the bottom of the view in the first
+   *  frame with the start stands now, px from the top of the view, and
+   *  how far the view is scrolled; `null` before that frame and once the
+   *  text is gone (the editor took its place). */
+  watchedTop: number | null;
+  scrollTop: number | null;
 }
 
 /** What the check reads from the page. */
@@ -93,8 +117,13 @@ interface ElementOpenRecord {
   unknown: string[];
   /** Whether the open element's parts of the build were loaded before the press. */
   loadedBeforePress: boolean | null;
-  /** The frames from the press until the editor held the note. */
+  /** The surface the element opens in. */
+  surface: "editor" | "reading";
+  /** The frames from the press until the editor held the note, or, in the
+   *  reading surface, until the whole article stood. */
   frames: OpenFrame[];
+  /** How far the reading surface was scrolled, px. */
+  scrolled: number | null;
   /** Whether the recording is over. */
   done: boolean;
 }
@@ -141,7 +170,9 @@ function installBackend(): ElementOpenRecord {
     calls: [],
     unknown: [],
     loadedBeforePress: null,
+    surface: openSurface(),
     frames: [],
+    scrolled: null,
     done: false,
   };
   let nextId = 1;
@@ -198,23 +229,69 @@ function installBackend(): ElementOpenRecord {
   return record;
 }
 
+/** The surface the page opens the element in (`?surface=reading`). */
+function openSurface(): "editor" | "reading" {
+  return new URLSearchParams(window.location.search).get("surface") === "reading" ? "reading" : "editor";
+}
+
 /** Whether the reading surface under `root` shows the article to its end. */
 function showsWholeArticle(root: ParentNode): boolean {
   const last = root.querySelector("[data-article-body] > :last-child");
   return last?.textContent?.includes(ELEMENT_OPEN_ARTICLE_END) === true;
 }
 
-/** Records every frame from `pressedAt` until the editor holds the note:
- *  what the element shows as the frame begins, and when the frame's drawing was
- *  done, which a task queued from the frame's callback runs right after. */
+/** The box that scrolls the open element. */
+function viewNode(): HTMLElement | null {
+  return document.querySelector<HTMLElement>("[data-detail-scroll]");
+}
+
+/** The bottom of what the open element shows, px from the top of the window. */
+function viewBottom(view: HTMLElement): number {
+  return Math.min(window.innerHeight, view.getBoundingClientRect().bottom);
+}
+
+/** Whether the element shows the article's start down past the bottom of its
+ *  view, from the whole note: the feed's start of it is shorter than a screen. */
+function showsStart(view: HTMLElement | null): boolean {
+  if (!view) return false;
+  const editor = document.querySelector<HTMLElement>(".cm-content");
+  const article = document.querySelector<HTMLElement>("[data-article-body]");
+  const surface = editor ?? article;
+  if (!surface || surface.getBoundingClientRect().bottom < viewBottom(view)) return false;
+  if (editor) return true;
+  const markdownBlocks = article?.querySelectorAll(":scope > [data-mine-md-end]");
+  const end = Number(markdownBlocks?.[markdownBlocks.length - 1]?.getAttribute("data-mine-md-end"));
+  return Number.isFinite(end) && end > LIGHT_BODY_CHARS;
+}
+
+/** The last Markdown block of the reading surface whose top shows in the view. */
+function lastShownMarkdownBlock(view: HTMLElement): HTMLElement | null {
+  const bottom = viewBottom(view);
+  let found: HTMLElement | null = null;
+  for (const markdownBlock of document.querySelectorAll<HTMLElement>("[data-article-body] > [data-mine-md-start]")) {
+    if (markdownBlock.getBoundingClientRect().top >= bottom) break;
+    found = markdownBlock;
+  }
+  return found;
+}
+
+/**
+ * Records every frame from `pressedAt` until the editor holds the note, or
+ * the reading surface the whole article: what the element shows as the frame
+ * begins, when its layout was done, read right then, and when its drawing
+ * was done, which a task queued from the frame's callback runs after. In the
+ * reading surface the text at the bottom of the view in the first frame with
+ * the start is watched, and the article is scrolled in the frame after it.
+ */
 function recordFrames(record: ElementOpenRecord, pressedAt: number) {
   const done = new MessageChannel();
   let frame: OpenFrame | null = null;
+  let watched: { start: string; top: number } | null = null;
   done.port1.onmessage = () => {
     if (!frame) return;
     frame.drawn = performance.now() - pressedAt;
     record.frames.push(frame);
-    if (frame.editor) {
+    if (record.surface === "editor" ? frame.editor : frame.article) {
       record.done = true;
       done.port1.close();
       return;
@@ -222,11 +299,31 @@ function recordFrames(record: ElementOpenRecord, pressedAt: number) {
     requestAnimationFrame(step);
   };
   const step = () => {
+    const at = performance.now() - pressedAt;
+    const view = viewNode();
+    const visible = showsStart(view);
+    if (view && visible && record.surface === "reading") {
+      if (!watched) {
+        const markdownBlock = lastShownMarkdownBlock(view);
+        const start = markdownBlock?.getAttribute("data-mine-md-start");
+        if (markdownBlock && start) watched = { start, top: markdownBlock.getBoundingClientRect().top };
+      } else if (record.scrolled === null) {
+        record.scrolled = Math.min(READING_SCROLL_PX, view.scrollHeight - view.clientHeight);
+        view.scrollTop = record.scrolled;
+      }
+    }
+    const watchedMarkdownBlock = watched && view
+      ? document.querySelector<HTMLElement>(`[data-article-body] > [data-mine-md-start="${watched.start}"]`)
+      : null;
     frame = {
-      at: performance.now() - pressedAt,
+      at,
+      laidOut: performance.now() - pressedAt,
       drawn: 0,
+      visible,
       article: showsWholeArticle(document),
       editor: document.querySelector(".cm-content") !== null,
+      watchedTop: watched && watchedMarkdownBlock ? watchedMarkdownBlock.getBoundingClientRect().top - watched.top : null,
+      scrollTop: view && watched ? view.scrollTop : null,
     };
     done.port2.postMessage(null);
   };
@@ -247,6 +344,22 @@ export function ElementOpenAuditRoute() {
     void whenDetailPreloaded().then(() => setLoaded(true));
   }, []);
   const [open, setOpen] = useState(false);
+  const detail = (
+    <DetailView
+      element={LIGHT_ELEMENT}
+      vaultPath="/vault"
+      thumbsRootPath="/thumbs"
+      tags={[]}
+      onClose={noop}
+      onNavigate={noop}
+      onToggleTag={noop}
+      onCreateAndAssign={noop}
+      onTagsChanged={noop}
+      onRequestRename={noop}
+      onRequestDelete={noop}
+      onOpenRelatedNote={noop}
+    />
+  );
   return (
     <DndContext>
       <div style={{ display: "flex", height: "100vh" }}>
@@ -268,20 +381,9 @@ export function ElementOpenAuditRoute() {
           </button>
           {open && (
             <Suspense fallback={null}>
-              <DetailView
-                element={LIGHT_ELEMENT}
-                vaultPath="/vault"
-                thumbsRootPath="/thumbs"
-                tags={[]}
-                onClose={noop}
-                onNavigate={noop}
-                onToggleTag={noop}
-                onCreateAndAssign={noop}
-                onTagsChanged={noop}
-                onRequestRename={noop}
-                onRequestDelete={noop}
-                onOpenRelatedNote={noop}
-              />
+              {record.surface === "reading"
+                ? <NoteEditingSwitch.Provider value={false}>{detail}</NoteEditingSwitch.Provider>
+                : detail}
             </Suspense>
           )}
         </main>

@@ -567,7 +567,7 @@ pub async fn list_orphan_media(
     tauri::async_runtime::spawn_blocking(move || {
         let vault_id = space_id_of(&vault)?;
         let elements = super::state::read_owned_projection(&app, &vault, |conn| {
-            Ok(index::list_elements(conn)?)
+            index::list_elements(conn)
         })?;
         let orphans = scan_orphans_with_referenced(
             &vault,

@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
 import path from "path";
+import { viteStylePolicy } from "./scripts/app-style-policy.mjs";
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -60,61 +61,68 @@ function coldSpaceAuditPlugin(): Plugin {
   };
 }
 
-export default defineConfig(async () => ({
-  plugins: [react(), tailwindcss(), coldSpaceAuditPlugin()],
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
-  },
-  build: {
-    rollupOptions: {
-      // One HTML entry per kind of page: a tab, the settings window and the
-      // tab bar of every tab window (SPEC_TABS.md, «Термины»).
-      input: {
-        main: path.resolve(__dirname, "index.html"),
-        settings: path.resolve(__dirname, "settings.html"),
-        tabbar: path.resolve(__dirname, "tabbar.html"),
-        // The menu panel, the window menus are drawn in (DESIGN_SYSTEM.md,
-        // «Меню в отдельном окне»).
-        menuPanel: path.resolve(__dirname, "menu-panel.html"),
-        // The outside window: what does not fit in an app window
-        // (SPEC_OUTSIDE_WINDOW.md, НО1).
-        outsideWindow: path.resolve(__dirname, "outside-window.html"),
+export default defineConfig(async ({ command }) => {
+  // The dev server gives its pages the app's `style-src` with a nonce, so a
+  // `<style>` without it is refused here as in Mine (ARCHITECTURE.md, 078).
+  const style = viteStylePolicy(command);
+  return {
+    plugins: [react(), tailwindcss(), coldSpaceAuditPlugin()],
+    html: style.html,
+    resolve: {
+      alias: {
+        "@": path.resolve(__dirname, "./src"),
       },
     },
-  },
-  test: {
-    globals: true,
-    environment: "jsdom",
-    setupFiles: ["./src/test/setup.ts"],
-    include: [
-      "src/**/*.test.{ts,tsx}",
-      "extension/**/*.test.{ts,tsx}",
-    ],
-  },
-  clearScreen: false,
-  server: {
-    port: 1420,
-    strictPort: true,
-    host: host || false,
-    hmr: host
-      ? {
-          protocol: "ws",
-          host,
-          port: 1421,
-        }
-      : undefined,
-    watch: {
-      ignored: ["**/src-tauri/**"],
+    build: {
+      rollupOptions: {
+        // One HTML entry per kind of page: a tab, the settings window and the
+        // tab bar of every tab window (SPEC_TABS.md, «Термины»).
+        input: {
+          main: path.resolve(__dirname, "index.html"),
+          settings: path.resolve(__dirname, "settings.html"),
+          tabbar: path.resolve(__dirname, "tabbar.html"),
+          // The menu panel, the window menus are drawn in (DESIGN_SYSTEM.md,
+          // «Меню в отдельном окне»).
+          menuPanel: path.resolve(__dirname, "menu-panel.html"),
+          // The outside window: what does not fit in an app window
+          // (SPEC_OUTSIDE_WINDOW.md, НО1).
+          outsideWindow: path.resolve(__dirname, "outside-window.html"),
+        },
+      },
     },
-    // A worktree's node_modules can be a link to the main checkout's: the
-    // files behind it (KaTeX fonts) are served from their real path.
-    fs: {
-      allow: [
-        searchForWorkspaceRoot(process.cwd()),
-        ...(fs.existsSync("node_modules") ? [fs.realpathSync("node_modules")] : []),
+    test: {
+      globals: true,
+      environment: "jsdom",
+      setupFiles: ["./src/test/setup.ts"],
+      include: [
+        "src/**/*.test.{ts,tsx}",
+        "extension/**/*.test.{ts,tsx}",
       ],
     },
-  },
-}));
+    clearScreen: false,
+    server: {
+      headers: style.headers,
+      port: 1420,
+      strictPort: true,
+      host: host || false,
+      hmr: host
+        ? {
+            protocol: "ws",
+            host,
+            port: 1421,
+          }
+        : undefined,
+      watch: {
+        ignored: ["**/src-tauri/**"],
+      },
+      // A worktree's node_modules can be a link to the main checkout's: the
+      // files behind it (KaTeX fonts) are served from their real path.
+      fs: {
+        allow: [
+          searchForWorkspaceRoot(process.cwd()),
+          ...(fs.existsSync("node_modules") ? [fs.realpathSync("node_modules")] : []),
+        ],
+      },
+    },
+  };
+});

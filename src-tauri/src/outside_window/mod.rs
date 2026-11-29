@@ -398,6 +398,11 @@ pub fn prepare(app: &AppHandle, caller: &Webview, page: &str) -> OutsideWindowSt
 
 fn make(app: &AppHandle) {
     let rest = geometry::PREVIEW_WIDTH_PX + 2.0 * SHADOW_FIELD_PX;
+    // At rest in a corner of the main display, or of the check screen in the
+    // native shell check (SPEC_SYSTEM_RELIABILITY.md, INV-05).
+    let (rest_x, rest_y) = crate::commands::native_shell_smoke::rest_corner(
+        crate::commands::native_shell_smoke::check_area(),
+    );
     let built = WebviewWindowBuilder::new(app, OUTSIDE_LABEL, WebviewUrl::App(OUTSIDE_PAGE.into()))
         .title("")
         .decorations(false)
@@ -409,7 +414,7 @@ fn make(app: &AppHandle) {
         .visible(false)
         .skip_taskbar(true)
         .inner_size(rest, rest)
-        .position(0.0, 0.0)
+        .position(rest_x, rest_y)
         // The page keeps running though nothing on it is seen for long.
         .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .build();

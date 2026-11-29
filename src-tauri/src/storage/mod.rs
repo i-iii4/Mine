@@ -37,6 +37,8 @@ pub mod save_operations;
 pub mod search_engine;
 pub mod search_projection;
 pub mod source_mutation;
+#[cfg(target_os = "macos")]
+pub mod system_picture;
 pub mod task_toggle;
 pub mod thumbnails;
 pub mod vault_conflicts;

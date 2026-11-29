@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::domain::vault::VaultLayout;
 use crate::storage::files;
-use mine_core::save::{next_plan_action, next_save_action, PublicationEvidence, SaveAction, SaveEvidence, SavePhase};
+use mine_core::save::{next_plan_action, SaveAction, SavePhase};
 
 const RECORD_VERSION: u32 = 1;
 

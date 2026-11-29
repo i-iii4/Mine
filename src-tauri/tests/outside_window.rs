@@ -15,9 +15,12 @@
 //! No standard harness (`harness = false` in Cargo.toml): AppKit makes a
 //! window on the process's main thread only. Nothing comes to the screen and
 //! nothing takes the focus: no window is ordered in, and the process may not
-//! be activated (activation policy `prohibited`: no Dock icon). With no window
-//! server (a build machine with no one logged in) the test is skipped and says
-//! why.
+//! be activated (activation policy `prohibited`: no Dock icon). The window's
+//! frames are on the check screen (`mine_lib::check_screen`: the built-in
+//! display while it is on, else the main one; SPEC_SYSTEM_RELIABILITY.md,
+//! INV-05), at the same places from its top left corner as from the main
+//! display's before. With no window server (a build machine with no one
+//! logged in) the test is skipped and says why.
 
 #[cfg(target_os = "macos")]
 mod appkit {
@@ -27,12 +30,13 @@ mod appkit {
     use std::rc::Rc;
     use std::time::Duration;
 
+    use mine_lib::check_screen::{check_screen, CheckScreen};
     use mine_lib::outside_window_parts::{dress, dressed, place, OutsideUse, ScreenRect, DRAG_LEVEL, PREVIEW_LEVEL};
     use objc2::rc::{autoreleasepool, Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
     use objc2::{class, msg_send};
     use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
-    use tao::dpi::LogicalSize;
+    use tao::dpi::{LogicalPosition, LogicalSize};
     use tao::event_loop::{EventLoop, EventLoopBuilder};
     use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, WindowExtMacOS};
     use tao::window::WindowBuilder;
@@ -41,7 +45,8 @@ mod appkit {
     const ACTIVATION_PROHIBITED: isize = 2;
     /// `NSViewWidthSizable | NSViewHeightSizable`, as wry lays a page out.
     const FILLS_ITS_PARENT: usize = (1 << 1) | (1 << 4);
-    /// A preview's column and a dragged element's frame, in points.
+    /// A preview's column and a dragged element's frame, in points from the
+    /// check screen's top left corner (`on`).
     const COLUMN: ScreenRect = ScreenRect { x: 736.0, y: 3.0, width: 284.0, height: 1124.0 };
     const ELEMENT: ScreenRect = ScreenRect { x: 420.0, y: 300.0, width: 284.0, height: 380.0 };
     /// The whole test takes about a second; one that hangs ends here.
@@ -68,8 +73,21 @@ mod appkit {
     }
 
     pub enum Outcome {
-        Passed,
+        Passed(&'static str),
         Skipped(&'static str),
+    }
+
+    /// `frame`, given from the top left corner of the check screen's visible
+    /// area, from the main display's top left as the outside window is
+    /// placed; no taller than the area, so the window stays on it.
+    fn on(screen: &CheckScreen, frame: ScreenRect) -> ScreenRect {
+        let area = screen.visible_from_top();
+        ScreenRect {
+            x: area.x + frame.x,
+            y: area.y + frame.y,
+            width: frame.width.min(area.width - frame.x),
+            height: frame.height.min(area.height - frame.y),
+        }
     }
 
     fn ensure(holds: bool, what: &str) -> Result<(), String> {
@@ -140,8 +158,10 @@ mod appkit {
     /// One window, as Tauri makes the outside window: tao's, unfocusable,
     /// unseen, its page in its content view as wry lays it out; dressed,
     /// placed for both uses, and gone with its page.
-    unsafe fn one_round(event_loop: &EventLoop<()>) -> Result<(), String> {
+    unsafe fn one_round(event_loop: &EventLoop<()>, screen: &CheckScreen) -> Result<(), String> {
+        let corner = screen.visible_from_top();
         let tao_window = WindowBuilder::new()
+            .with_position(LogicalPosition::new(corner.x, corner.y))
             .with_visible(false)
             .with_focused(false)
             .with_focusable(false)
@@ -174,9 +194,9 @@ mod appkit {
             class_name(window) == watched_class,
             &format!("dressing changed the window's class from {watched_class} to {}", class_name(window)),
         )?;
-        takes(window, COLUMN, OutsideUse::Preview, PREVIEW_LEVEL)?;
-        takes(window, ELEMENT, OutsideUse::Drag, DRAG_LEVEL)?;
-        takes(window, COLUMN, OutsideUse::Preview, PREVIEW_LEVEL)?;
+        takes(window, on(screen, COLUMN), OutsideUse::Preview, PREVIEW_LEVEL)?;
+        takes(window, on(screen, ELEMENT), OutsideUse::Drag, DRAG_LEVEL)?;
+        takes(window, on(screen, COLUMN), OutsideUse::Preview, PREVIEW_LEVEL)?;
         ensure(dressed(window).holds(), "the window lost its flags as it moved")?;
 
         let _: () = msg_send![&*page, removeFromSuperview];
@@ -224,17 +244,20 @@ mod appkit {
                 policy == ACTIVATION_PROHIBITED,
                 "the process could not be kept out of the Dock and from activation",
             )?;
-            part("the first window", || one_round(&event_loop))?;
-            part("a second window after the first went", || one_round(&event_loop))?;
+            let Some(screen) = check_screen() else {
+                return Ok(Outcome::Skipped("AppKit knows no display"));
+            };
+            part("the first window", || one_round(&event_loop, &screen))?;
+            part("a second window after the first went", || one_round(&event_loop, &screen))?;
+            Ok(Outcome::Passed(screen.name()))
         }
-        Ok(Outcome::Passed)
     }
 }
 
 fn main() {
     #[cfg(target_os = "macos")]
     match appkit::run() {
-        Ok(appkit::Outcome::Passed) => println!("outside_window: ok"),
+        Ok(appkit::Outcome::Passed(screen)) => println!("outside_window: ok, the window on {screen}"),
         Ok(appkit::Outcome::Skipped(why)) => println!("outside_window: skipped, {why}"),
         Err(why) => {
             eprintln!("outside_window: FAILED, {why}");

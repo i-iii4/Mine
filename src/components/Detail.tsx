@@ -2047,7 +2047,14 @@ function DetailElementContent({
   const displayTitle = getDisplayTitle(element);
   const navigationLabel = getNavigationLabel(element);
   const sourceVideo = parseYoutubeSource(element.url);
-  const bodyVideoReferences = useMemo(() => localBodyVideoReferences(body, previewManifest), [body, previewManifest]);
+  // The body's videos decide only what leads an element with a video, a
+  // file of its own or a YouTube source; the body of any other is not read
+  // for them, and a long article is read in parts as it is drawn (Ч0.7).
+  const readsBodyVideos = content.source === "video" || !!element.media_file || sourceVideo !== null;
+  const bodyVideoReferences = useMemo(
+    () => (readsBodyVideos ? localBodyVideoReferences(body, previewManifest) : []),
+    [body, previewManifest, readsBodyVideos],
+  );
   const mainVideoIsInBody = !!element.media_file && bodyVideoReferences.some((source) => (
     source === element.media_file || (!source.includes("/") && element.media_file?.endsWith(`/${source}`))
   ));
@@ -3758,15 +3765,16 @@ function ArticleBody({
   // Phase 18.H.2: wikilinks are rewritten into standard markdown before
   // the pipeline reads the body (`ArticleMarkdown`); the lead video's image
   // is found in the same rendered text.
-  const processedBody = useMemo(() => preprocessWikilinks(body), [body]);
   // The lead video's own image in the body: the first one of its source, the
-  // one `bodyHasMoreThanEmbed` sets aside and the player's Remove names.
+  // one `bodyHasMoreThanEmbed` sets aside and the player's Remove names. Only
+  // a body under a lead video is pre-processed whole here; any other is read
+  // by its article, in parts when it is long (Ч0.7).
   const omittedSource = omittedEmbed?.source ?? null;
   const omittedImageOffset = useMemo(
     () => omittedSource === null
       ? null
-      : leadEmbedImageOffset(processedBody, previewManifest, omittedSource),
-    [omittedSource, previewManifest, processedBody],
+      : leadEmbedImageOffset(preprocessWikilinks(body), previewManifest, omittedSource),
+    [body, omittedSource, previewManifest],
   );
   const noteEmbeds = useNoteEmbedLookups(sourceSlug);
   const tasks = useTaskToggles(sourceSlug, sourceBodyHash ?? null, {
@@ -3774,13 +3782,18 @@ function ArticleBody({
     onStale: onBodyStale,
   });
 
+  // Whether the article shows the whole body: a long one is drawn in parts
+  // after its start (Ч0.7).
+  const [articleWhole, setArticleWhole] = useState(false);
   // The place the element opened at, once jumped to: a body written later (a
   // task box) keeps the reader where they are.
   const jumpedAnchorRef = useRef<string | null>(null);
   useEffect(() => {
     const anchor = scrollAnchor ? parseArticleAnchor(scrollAnchor) : null;
     const jump = `${sourceSlug ?? ""}\u0000${scrollAnchor ?? ""}`;
-    if (!anchor || !articleRef.current || jumpedAnchorRef.current === jump) return;
+    // The place may stand in a part not drawn yet: the jump waits for the
+    // whole article, and the parts drawn after the place's do not move it.
+    if (!anchor || !articleRef.current || jumpedAnchorRef.current === jump || !articleWhole) return;
     const root = articleRef.current;
     // ↵ in the search opened the element at its place: the jump lands at once
     // at every level; a click on a result scrolls by the level (В5). Read
@@ -3809,7 +3822,7 @@ function ArticleBody({
       current = false;
       if (frame !== null) window.cancelAnimationFrame(frame);
     };
-  }, [body, noteEmbeds, scrollAnchor, sourceSlug]);
+  }, [articleWhole, body, noteEmbeds, scrollAnchor, sourceSlug]);
 
   const media = useMemo<ArticleMediaState>(
     () => ({
@@ -3853,6 +3866,7 @@ function ArticleBody({
       rootRef={articleRef}
       onMouseUp={scheduleTextSelectionHandleUpdate}
       onKeyUp={scheduleTextSelectionHandleUpdate}
+      onWholeChange={setArticleWhole}
       data-article-body
       data-content-font=""
       body={body}

@@ -854,6 +854,47 @@ describe("Detail", () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
+  // SPEC_READING_MODE.md, Ч0.7: a long article is drawn in parts after its
+  // start, and the place it opened at may stand in a later part: the jump
+  // waits for the whole article, then lands on that place.
+  it("opens a long article at a heading of a part drawn after its start", async () => {
+    const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
+    const own = HTMLElement.prototype.getBoundingClientRect;
+    // The article's start reaches past the bottom of the window.
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("mine-article")) return new DOMRect(0, 0, 680, 2 * window.innerHeight);
+      return own.call(this);
+    });
+    try {
+      const paragraph = "A paragraph of the article that goes on for a while. ".repeat(8);
+      const sections = Array.from({ length: 30 }, (_, index) => `## Section ${index + 1}\n\n${paragraph}\n\n${paragraph}`);
+      const body = `# Long\n\n${sections.join("\n\n")}`;
+      scrollIntoView.mockClear();
+      render(
+        <Detail
+          element={element({ slug: "Elements/Long", body })}
+          scrollAnchor="Section 29"
+          vaultPath="/tmp/test-vault"
+          thumbsRootPath="/tmp/thumbs"
+          onClose={vi.fn()}
+          onNavigate={vi.fn()}
+          tags={[]}
+          onToggleTag={vi.fn()}
+          onCreateAndAssign={vi.fn()}
+          onTagsChanged={vi.fn()}
+          onRequestRename={vi.fn()}
+          onRequestDelete={vi.fn()}
+          onOpenRelatedNote={vi.fn()}
+        />,
+      );
+      expect(screen.queryByText("Section 29")).toBeNull();
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1), { timeout: 5_000 });
+      expect((scrollIntoView.mock.contexts[0] as Element).textContent).toBe("Section 29");
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("opens nested note wikilinks through source resolution and leaves external links external", async () => {
     resolveNoteLinkMock.mockResolvedValue("Notes/Peer");
     const onOpenRelatedNote = vi.fn();

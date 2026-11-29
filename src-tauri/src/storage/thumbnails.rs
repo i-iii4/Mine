@@ -596,8 +596,18 @@ pub fn browser_rebuilds(source: &Path, kind: PreviewMediaKind) -> bool {
     kind == PreviewMediaKind::Video || !is_rust_decodable(source)
 }
 
+/// Whether the browser may be asked to decode `source` at all. A picture over
+/// a decode limit never is where the system decoder builds it
+/// ([`SYSTEM_DECODER`]): WebKit decodes a picture whole, a gigabyte for one of
+/// 259 Mp (SPEC_THUMBNAILS.md, П11), and it decodes through the same ImageIO,
+/// so a picture ImageIO could not reduce the browser could not read either.
+pub fn browser_may_decode(source: &Path, kind: PreviewMediaKind) -> bool {
+    kind == PreviewMediaKind::Video || !SYSTEM_DECODER || decode_limit_breach(source).is_none()
+}
+
 /// Whether the preview at `preview` waits for the browser to decode `source`:
 /// there is no picture yet, or there is an outdated one the browser rebuilds.
+/// Never for a source the browser may not decode ([`browser_may_decode`]).
 pub fn waits_for_browser(
     preview: &Path,
     epoch: GeneratorEpoch,
@@ -606,7 +616,9 @@ pub fn waits_for_browser(
 ) -> bool {
     match preview_readiness(preview, epoch) {
         PreviewReadiness::Finished => false,
-        PreviewReadiness::Absent | PreviewReadiness::Placeholder => true,
+        PreviewReadiness::Absent | PreviewReadiness::Placeholder => {
+            browser_may_decode(source, kind)
+        }
         PreviewReadiness::Outdated => browser_rebuilds(source, kind),
     }
 }
@@ -842,9 +854,15 @@ pub const MAX_DECODE_FILE_BYTES: u64 = DECODE_ALLOC_LIMIT;
 
 const _: () = assert!(MAX_DECODE_PIXELS == 8192 * 8192);
 
-/// Why Rust does not decode a picture: it is over one of the limits read
-/// before decoding (SPEC_THUMBNAILS.md, П11). The browser builds such a
-/// picture instead.
+/// Whether Rust builds a preview of a picture over a decode limit through the
+/// system decoder, ImageIO, without decoding the picture whole
+/// (SPEC_THUMBNAILS.md, П11): on macOS, the only platform Mine ships for.
+pub const SYSTEM_DECODER: bool = cfg!(target_os = "macos");
+
+/// Why `image` does not decode a picture: it is over one of the limits read
+/// before decoding (SPEC_THUMBNAILS.md, П11). On macOS the system decoder
+/// builds its preview instead ([`SYSTEM_DECODER`]); elsewhere this is the
+/// refusal.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum DecodeLimitError {
     #[error("picture file is {bytes} bytes, over the {MAX_DECODE_FILE_BYTES}-byte decode limit: {path}")]
@@ -922,6 +940,47 @@ pub(crate) fn jpeg_claiming(width: u16, height: u16) -> Vec<u8> {
     bytes
 }
 
+/// A real baseline JPEG of `width × height` mid grey, 4:2:0, a few
+/// megabytes however many pixels it has: every 8 × 8 square of the scan is a
+/// zero DC difference and an end marker, two-bit codes each, so the whole scan
+/// is zero bytes.
+/// Decoded whole, 16384 × 8192 takes 384 MiB as RGB and 512 MiB as RGBA.
+#[cfg(test)]
+pub(crate) fn grey_jpeg(width: u16, height: u16) -> Vec<u8> {
+    fn segment(out: &mut Vec<u8>, marker: u8, payload: &[u8]) {
+        out.extend_from_slice(&[0xFF, marker]);
+        let length = u16::try_from(payload.len() + 2).expect("a short segment");
+        out.extend_from_slice(&length.to_be_bytes());
+        out.extend_from_slice(payload);
+    }
+    assert!(width.is_multiple_of(16) && height.is_multiple_of(16), "whole 16 × 16 units");
+    let mut out = vec![0xFF, 0xD8];
+    let mut quantization = vec![0];
+    quantization.extend_from_slice(&[1; 64]);
+    segment(&mut out, 0xDB, &quantization);
+    let mut frame = vec![8];
+    frame.extend_from_slice(&height.to_be_bytes());
+    frame.extend_from_slice(&width.to_be_bytes());
+    frame.extend_from_slice(&[3, 1, 0x22, 0, 2, 0x11, 0, 3, 0x11, 0]);
+    segment(&mut out, 0xC0, &frame);
+    // Two codes of two bits: symbol 0 is `00` (a zero DC difference in the DC
+    // table, the end marker in the AC table).
+    let mut code_counts = vec![0, 2];
+    code_counts.extend_from_slice(&[0; 14]);
+    for class in [0x00, 0x10] {
+        let mut table = vec![class];
+        table.extend_from_slice(&code_counts);
+        table.extend_from_slice(&[0, 1]);
+        segment(&mut out, 0xC4, &table);
+    }
+    segment(&mut out, 0xDA, &[3, 1, 0, 2, 0, 3, 0, 0, 0x3F, 0]);
+    // Six squares of four bits in each 16 × 16 unit.
+    let units = usize::from(width / 16) * usize::from(height / 16);
+    out.resize(out.len() + units * 3, 0);
+    out.extend_from_slice(&[0xFF, 0xD9]);
+    out
+}
+
 // ─── Public API ─────────────────────────────────────────────────────────────
 
 /// A reader of the picture at `source`, a file of the space, with its format
@@ -942,8 +1001,9 @@ fn open_source_image(source: &Path) -> Result<image::ImageReader<std::io::BufRea
 /// Generate a thumbnail from a source image.
 ///
 /// - Reads source image (JPEG, PNG, WebP, GIF)
-/// - Refuses a picture over a decode limit with [`DecodeLimitError`] before
-///   decoding it (SPEC_THUMBNAILS.md, rule П11)
+/// - Reduces a picture over a decode limit through ImageIO, without decoding
+///   it whole, on macOS; refuses it with [`DecodeLimitError`] before decoding
+///   it elsewhere (SPEC_THUMBNAILS.md, rule П11)
 /// - Resizes with aspect ratio preserved: max side = `max_size`
 /// - If image is smaller than max_size, saves as-is (no upscaling)
 /// - Saves as PNG when the source actually uses alpha, JPEG (quality 85)
@@ -955,19 +1015,20 @@ pub fn generate_thumbnail(source: &Path, dest: &Path, max_size: u32) -> Result<P
     // PNGs written as `<slug>.jpg`, and `image::open` picks its decoder by
     // extension — it handed those files to the JPEG decoder and failed, which
     // is why 38 elements had no levels and drew as dark squares.
-    if let Some(breach) = decode_limit_breach(source) {
-        return Err(breach.into());
-    }
-    let img = open_source_image(source)?
-        .decode()
-        .with_context(|| format!("failed to decode image: {}", source.display()))?;
-
-    let (w, h) = img.dimensions();
-
-    let resized = if w <= max_size && h <= max_size {
-        img
+    let resized = if let Some(breach) = decode_limit_breach(source) {
+        reduce_beyond_decode_limits(source, max_size, breach)?
     } else {
-        img.resize(max_size, max_size, image::imageops::FilterType::Lanczos3)
+        let img = open_source_image(source)?
+            .decode()
+            .with_context(|| format!("failed to decode image: {}", source.display()))?;
+
+        let (w, h) = img.dimensions();
+
+        if w <= max_size && h <= max_size {
+            img
+        } else {
+            img.resize(max_size, max_size, image::imageops::FilterType::Lanczos3)
+        }
     };
 
     let (rw, rh) = resized.dimensions();
@@ -1000,6 +1061,36 @@ pub fn generate_thumbnail(source: &Path, dest: &Path, max_size: u32) -> Result<P
             dest.display()
         )
     })
+}
+
+/// A picture over a decode limit reduced by the system decoder without being
+/// decoded whole (SPEC_THUMBNAILS.md, П11). The file is opened through the one
+/// door of reads of space files first, so a read iCloud refuses fails here as
+/// it does for `image`.
+#[cfg(target_os = "macos")]
+fn reduce_beyond_decode_limits(
+    source: &Path,
+    max_size: u32,
+    breach: DecodeLimitError,
+) -> Result<DynamicImage> {
+    drop(
+        crate::storage::cloud_files::open(source)
+            .with_context(|| format!("failed to open image: {}", source.display()))?,
+    );
+    crate::storage::system_picture::reduced_picture(source, max_size)
+        .map(DynamicImage::ImageRgba8)
+        .with_context(|| format!("failed to reduce image ({breach})"))
+}
+
+/// Without a system decoder a picture over a decode limit is refused before
+/// any decoder opens (SPEC_THUMBNAILS.md, П11).
+#[cfg(not(target_os = "macos"))]
+fn reduce_beyond_decode_limits(
+    _source: &Path,
+    _max_size: u32,
+    breach: DecodeLimitError,
+) -> Result<DynamicImage> {
+    Err(breach.into())
 }
 
 /// Whether the image actually uses its alpha channel.
@@ -1445,16 +1536,16 @@ fn ext_lower(path_str: &str) -> String {
 /// path, where gallery tiles then hit the poster-name guard and were never
 /// written at all.
 ///
-/// A picture over a decode limit ([`decode_limit_breach`]) is not decodable
-/// either, whatever its format (SPEC_THUMBNAILS.md, П11): the browser builds
-/// it, as it builds an AVIF. Before 29.11.2026 such a picture counted as
-/// Rust's, so its decode was tried again on every change of its source and
-/// failed inside `image`, and nobody rebuilt its outdated preview.
+/// A picture over a decode limit ([`decode_limit_breach`]) stays Rust's on
+/// macOS: [`generate_thumbnail`] reduces it through ImageIO without decoding
+/// it whole (SPEC_THUMBNAILS.md, П11). Elsewhere it is not decodable, and the
+/// browser builds it. Before 29.11.2026 the browser built it on macOS too and
+/// decoded it whole, a gigabyte for a picture of 259 Mp.
 pub fn is_rust_decodable(path: &std::path::Path) -> bool {
     matches!(
         files::image_type(path),
         Some(ImageType::Jpeg | ImageType::Png | ImageType::Gif | ImageType::WebP)
-    ) && decode_limit_breach(path).is_none()
+    ) && (SYSTEM_DECODER || decode_limit_breach(path).is_none())
 }
 
 /// Outcome of `generate_for_element` — which source pipeline produced the thumb.
@@ -3082,36 +3173,42 @@ mod tests {
 
     // ─── Decode limits (SPEC_THUMBNAILS.md, П11) ───────────────────────────
 
-    /// A picture one pixel past 8192 × 8192 is the browser's, as an AVIF is:
-    /// Rust neither claims it nor decodes it, and its outdated preview waits
-    /// for the browser. Before the limit Rust claimed it and decoded it under
-    /// `image`'s default budget alone.
+    /// A picture one pixel past 8192 × 8192 is over the limit of `image`,
+    /// and on macOS it stays Rust's: ImageIO reduces it (П11). The browser is
+    /// never asked for it, even while its preview is a placeholder, because it
+    /// would decode it whole. Before 29.11.2026 the browser built it.
+    #[cfg(target_os = "macos")]
     #[test]
-    fn a_picture_over_the_pixel_limit_is_left_to_the_browser() {
+    fn a_picture_over_the_pixel_limit_is_never_the_browsers() {
         let dir = tempfile::tempdir().unwrap();
         let huge = dir.path().join("huge.png");
         std::fs::write(&huge, png_claiming(8192, 8193)).unwrap();
+        let preview = dir.path().join("huge.jpg");
+        generate_text_thumbnail(Some("huge"), "", &preview).unwrap();
 
-        assert!(!is_rust_decodable(&huge));
-        assert!(browser_rebuilds(&huge, PreviewMediaKind::Image));
-        let refusal = generate_thumbnail(&huge, &dir.path().join("huge.jpg"), DEFAULT_MAX_SIZE)
-            .expect_err("a picture over the limit is not decoded");
         assert_eq!(
-            refusal.downcast_ref::<DecodeLimitError>(),
-            Some(&DecodeLimitError::TooManyPixels {
+            decode_limit_breach(&huge),
+            Some(DecodeLimitError::TooManyPixels {
                 path: huge.clone(),
                 width: 8192,
                 height: 8193,
             })
         );
-        assert!(!dir.path().join("huge.jpg").exists(), "nothing was written");
+        assert!(is_rust_decodable(&huge));
+        assert!(!browser_rebuilds(&huge, PreviewMediaKind::Image));
+        assert!(!browser_may_decode(&huge, PreviewMediaKind::Image));
+        assert!(
+            !waits_for_browser(&preview, GeneratorEpoch::AllCurrent, &huge, PreviewMediaKind::Image),
+            "a placeholder over a picture over the limit waits for nobody"
+        );
     }
 
     /// The size the user's largest picture has (18086 × 14324, 259 Mp) read
     /// from a JPEG header: past the 16 384 side the JPEG reader stops at by
-    /// default, and far past the pixel limit.
+    /// default, and far past the pixel limit. Rust builds it on macOS.
+    #[cfg(target_os = "macos")]
     #[test]
-    fn a_jpeg_over_the_pixel_limit_is_left_to_the_browser() {
+    fn a_jpeg_over_the_pixel_limit_stays_with_rust() {
         let dir = tempfile::tempdir().unwrap();
         let roses = dir.path().join("roses.jpg");
         std::fs::write(&roses, jpeg_claiming(18086, 14324)).unwrap();
@@ -3120,15 +3217,15 @@ mod tests {
             crate::storage::media_dimensions::extract_image_dimensions(&roses),
             Some((18086, 14324))
         );
-        assert!(!is_rust_decodable(&roses));
-        assert!(browser_rebuilds(&roses, PreviewMediaKind::Image));
+        assert!(is_rust_decodable(&roses));
+        assert!(!browser_rebuilds(&roses, PreviewMediaKind::Image));
     }
 
-    /// A picture file past 512 MiB is not read into memory to be decoded,
-    /// however few pixels its header claims. The file is sparse: it takes no
-    /// room on disk.
+    /// A picture file past 512 MiB is not read into memory by `image`; ImageIO
+    /// reduces it instead. The file is sparse: it takes no room on disk.
+    #[cfg(target_os = "macos")]
     #[test]
-    fn a_picture_file_over_the_byte_limit_is_left_to_the_browser() {
+    fn a_picture_file_over_the_byte_limit_is_reduced_by_the_system_decoder() {
         let dir = tempfile::tempdir().unwrap();
         let padded = dir.path().join("padded.png");
         std::fs::write(&padded, png_claiming(1, 1)).unwrap();
@@ -3139,16 +3236,141 @@ mod tests {
             .set_len(MAX_DECODE_FILE_BYTES + 1)
             .unwrap();
 
-        assert!(!is_rust_decodable(&padded));
-        let refusal = generate_thumbnail(&padded, &dir.path().join("padded.jpg"), DEFAULT_MAX_SIZE)
-            .expect_err("a file over the limit is not decoded");
         assert_eq!(
-            refusal.downcast_ref::<DecodeLimitError>(),
-            Some(&DecodeLimitError::FileTooLarge {
+            decode_limit_breach(&padded),
+            Some(DecodeLimitError::FileTooLarge {
                 path: padded.clone(),
                 bytes: MAX_DECODE_FILE_BYTES + 1,
             })
         );
+        assert!(is_rust_decodable(&padded));
+        let PreviewDimensions { width, height } =
+            generate_thumbnail(&padded, &dir.path().join("padded.jpg"), DEFAULT_MAX_SIZE).unwrap();
+        assert_eq!((width, height), (1, 1));
+    }
+
+    /// The variable naming the picture [`build_the_measured_preview`] reduces.
+    #[cfg(target_os = "macos")]
+    const MEASURED_PICTURE: &str = "MINE_TEST_MEASURED_PICTURE";
+
+    /// Run in a process of its own by
+    /// `a_picture_over_the_pixel_limit_is_reduced_within_its_memory_budget`:
+    /// builds the preview of one picture and reports the peak physical
+    /// footprint of the process. Without the variable it does nothing.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "a measurement run in its own process by the memory budget test"]
+    fn build_the_measured_preview() {
+        let Some(source) = std::env::var_os(MEASURED_PICTURE) else {
+            return;
+        };
+        let source = std::path::PathBuf::from(source);
+        let PreviewDimensions { width, height } =
+            generate_thumbnail(&source, &source.with_extension("preview"), DEFAULT_MAX_SIZE)
+                .expect("the preview is built");
+        // SAFETY: `info` is a `rusage_info_v4`, the flavour asked for.
+        let peak = unsafe {
+            let mut info = std::mem::zeroed::<libc::rusage_info_v4>();
+            let status = libc::proc_pid_rusage(
+                libc::getpid(),
+                libc::RUSAGE_INFO_V4,
+                (&raw mut info).cast(),
+            );
+            assert_eq!(status, 0, "proc_pid_rusage");
+            info.ri_lifetime_max_phys_footprint
+        };
+        println!("measured-preview={width}x{height}");
+        println!("measured-peak-footprint={peak}");
+    }
+
+    /// SPEC_THUMBNAILS.md, П11: a picture over the pixel limit gets its
+    /// preview without being decoded whole. A real JPEG of 16384 × 8192
+    /// (134 Mp) takes 384 MiB decoded whole as RGB; its preview is built here
+    /// in a process whose whole peak stays under 128 MiB (ImageIO measured
+    /// 24 MB for it, 29.11.2026). The measurement runs in a process of its
+    /// own, so the other tests do not count, started from a link to this test
+    /// binary in a folder of its own: run from `target/debug/deps`, the
+    /// process's main bundle is that folder of some 200 000 files, and the
+    /// first ImageIO call spends 110 MB and seconds on looking through it.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_picture_over_the_pixel_limit_is_reduced_within_its_memory_budget() {
+        const BUDGET: u64 = 128 * 1024 * 1024;
+        let dir = tempfile::tempdir().unwrap();
+        let picture = dir.path().join("wide.jpg");
+        std::fs::write(&picture, grey_jpeg(16384, 8192)).unwrap();
+        assert!(decode_limit_breach(&picture).is_some(), "the picture is over the limit");
+
+        let module = module_path!().split_once("::").expect("a crate path").1;
+        let runner_dir = tempfile::tempdir().unwrap();
+        let runner = runner_dir.path().join("measure");
+        let binary = std::env::current_exe().unwrap();
+        if std::fs::hard_link(&binary, &runner).is_err() {
+            std::fs::copy(&binary, &runner).unwrap();
+        }
+        let output = std::process::Command::new(&runner)
+            .args([
+                &format!("{module}::build_the_measured_preview"),
+                "--exact",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(MEASURED_PICTURE, &picture)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success(),
+            "the measured build failed: {stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let reported = |key: &str| {
+            stdout
+                .lines()
+                .find_map(|line| line.split_once(key).map(|(_, value)| value))
+                .unwrap_or_else(|| panic!("no {key} in {stdout}"))
+                .to_string()
+        };
+        assert_eq!(reported("measured-preview="), "640x320");
+        let peak: u64 = reported("measured-peak-footprint=").parse().unwrap();
+        assert!(
+            peak < BUDGET,
+            "building the preview took {peak} bytes at its peak, over {BUDGET}"
+        );
+
+        let preview = picture.with_extension("preview");
+        assert_eq!(preview_origin(&preview), Some(PreviewOrigin::Picture));
+        let decoded = image::ImageReader::open(&preview)
+            .unwrap()
+            .with_guessed_format()
+            .unwrap()
+            .decode()
+            .unwrap();
+        assert_eq!(decoded.dimensions(), (640, 320));
+        let pixel = decoded.to_rgb8().get_pixel(320, 160).0;
+        assert!(
+            pixel.iter().all(|channel| channel.abs_diff(128) <= 3),
+            "the preview is the picture's grey, not {pixel:?}"
+        );
+    }
+
+    /// An element whose picture is over the limit gets a picture of it from
+    /// its first pass, not a text placeholder waiting for the browser.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_element_with_a_picture_over_the_limit_gets_a_picture_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = make_vault(dir.path());
+        std::fs::write(dir.path().join("wide.jpg"), grey_jpeg(8208, 8192)).unwrap();
+        let element = make_media_element("wide", "wide.jpg");
+        std::fs::write(vault.element_path("wide"), "---\n---\n").unwrap();
+
+        assert_eq!(generate_for_element(&element, &vault), ThumbSource::Image);
+        let preview = vault.thumb_path("wide");
+        assert_eq!(preview_origin(&preview), Some(PreviewOrigin::Picture));
+        assert!(is_finished_picture(&preview, GeneratorEpoch::AllCurrent));
+        assert!(vault.thumb_level_path("wide", ThumbLevel::Micro).is_file());
     }
 
     /// The limit itself is Rust's: 8192 × 8192 exactly stays decodable.

@@ -15,6 +15,7 @@ import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import { editorStyleNonce } from "@/lib/editing/editorStyleNonce";
 import { RenderedMarkup } from "@/components/reading/RenderedMarkup";
 import { applyMarkupStyles } from "@/lib/markupStyles";
+import { appStyleSources, cspDirectives, stampStyleNonce, stylePolicy, viteStylePolicy } from "../../scripts/app-style-policy.mjs";
 import { installPageStyleNonce, pageStyleNonce } from "./pageStyleNonce";
 
 /** What Tauri serves: the page's own `<style>`, its nonce put in. */
@@ -145,5 +146,40 @@ describe("the page's style nonce (ARCHITECTURE.md, 078)", () => {
     const css = readFileSync("src/styles/global.css", "utf8");
     expect(css).toMatch(/\[data-graph-view\] \.force-graph-container canvas \{\s*display: block;/);
     expect(css).toMatch(/\[data-graph-view\] \.force-graph-container \.float-tooltip-kap \{\s*position: absolute;\s*pointer-events: none;/);
+  });
+});
+
+describe("the app's style policy, in the app and outside it (ARCHITECTURE.md, 078)", () => {
+  const appCsp = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")).app.security.csp as string;
+
+  it("lets no inline style through: style-src has no 'unsafe-inline'", () => {
+    // With the nonce Tauri adds, 'unsafe-inline' counts for nothing in the
+    // app; outside it the dev server's pages would let through what Mine refuses.
+    expect(cspDirectives(appCsp).get("style-src")).toEqual(["'self'"]);
+  });
+
+  it("gives a page the style-src Tauri gives it: the configured sources, 'self' and the nonce", () => {
+    expect(stylePolicy("42", appCsp)).toBe("style-src 'self' 'nonce-42'");
+    expect(appStyleSources("default-src 'self'; style-src https://fonts.example")).toEqual(["https://fonts.example", "'self'"]);
+    expect(appStyleSources({ "style-src": ["'self'"] })).toEqual(["'self'"]);
+  });
+
+  it("puts the nonce on each <style> of a page that has none, as Tauri marks the page", () => {
+    expect(stampStyleNonce('<style>a</style><style nonce="own">b</style><style media="print">c</style>', "7"))
+      .toBe('<style nonce="7">a</style><style nonce="own">b</style><style nonce="7" media="print">c</style>');
+  });
+
+  it("serves the dev server's pages with the app's style-src, and builds pages Tauri stamps itself", () => {
+    const serve = viteStylePolicy("serve");
+    expect(serve.html.cspNonce).toMatch(/^\d+$/);
+    expect(serve.headers).toEqual({ "Content-Security-Policy": stylePolicy(serve.html.cspNonce!, appCsp) });
+    // Tauri skips a `<style>` that has a nonce already: the build has none.
+    expect(viteStylePolicy("build")).toEqual({ html: {}, headers: {} });
+    // The Vite config takes both from it. The browser audit
+    // `scripts/style-policy-audit.mjs` reads the header the dev server sends.
+    const config = readFileSync("vite.config.ts", "utf8");
+    expect(config).toContain("const style = viteStylePolicy(command);");
+    expect(config).toContain("html: style.html,");
+    expect(config).toContain("headers: style.headers,");
   });
 });

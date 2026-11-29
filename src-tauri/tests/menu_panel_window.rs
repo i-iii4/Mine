@@ -28,8 +28,10 @@
 //!
 //! Nothing comes to the screen and nothing takes the focus: no window is
 //! ordered in, and the process may not be activated (activation policy
-//! `prohibited`: no Dock icon). With no window server (a build machine with
-//! no one logged in) the test is skipped and says why.
+//! `prohibited`: no Dock icon). The windows' frames are on the check screen
+//! (`mine_lib::check_screen`: the built-in display while it is on, else the
+//! main one; SPEC_SYSTEM_RELIABILITY.md, INV-05). With no window server (a
+//! build machine with no one logged in) the test is skipped and says why.
 
 #[cfg(target_os = "macos")]
 mod appkit {
@@ -37,8 +39,10 @@ mod appkit {
     use std::ffi::{c_void, CStr};
     use std::panic::AssertUnwindSafe;
     use std::rc::Rc;
+    use std::sync::OnceLock;
     use std::time::Duration;
 
+    use mine_lib::check_screen::{check_screen, CheckScreen};
     use mine_lib::menu_panel_window::{adopt, forget};
     use objc2::rc::{autoreleasepool, Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
@@ -88,9 +92,12 @@ mod appkit {
     }
 
     pub enum Outcome {
-        Passed,
+        Passed(&'static str),
         Skipped(&'static str),
     }
+
+    /// The screen the windows' frames are on, read once at the start.
+    static SCREEN: OnceLock<CheckScreen> = OnceLock::new();
 
     /// How a round ends: as the Web mode takes the panel away (the page
     /// leaves, the shell closes, then the panel's window), or as a failed
@@ -109,8 +116,16 @@ mod appkit {
         }
     }
 
+    /// A view's frame in its parent.
     fn rect(size: (f64, f64)) -> NSRect {
         NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(size.0, size.1))
+    }
+
+    /// A window's frame of `size` in the check screen's top left corner.
+    fn screen_frame(size: (f64, f64)) -> NSRect {
+        let Some(screen) = SCREEN.get() else { return rect(size) };
+        let frame = screen.frame(size.0, size.1);
+        NSRect::new(NSPoint::new(frame.x, frame.y), NSSize::new(frame.width, frame.height))
     }
 
     /// Run the main run loop until `done` holds or WebKit's wait is over;
@@ -194,7 +209,7 @@ mod appkit {
         let made: Allocated<AnyObject> = msg_send![class!(NSWindow), alloc];
         let shell: Option<Retained<AnyObject>> = msg_send![
             made,
-            initWithContentRect: rect(REST),
+            initWithContentRect: screen_frame(REST),
             styleMask: STYLE_BORDERLESS,
             backing: BACKING_BUFFERED,
             defer: false
@@ -260,7 +275,7 @@ mod appkit {
         // What opening and closing a menu send the window, while AppKit and
         // WebKit watch it: the crash was in the first of such setters.
         let _: () = msg_send![window, setIgnoresMouseEvents: false];
-        let _: () = msg_send![window, setFrame: rect(MENU), display: false];
+        let _: () = msg_send![window, setFrame: screen_frame(MENU), display: false];
         let _: () = msg_send![window, setIgnoresMouseEvents: true];
         let _: () = msg_send![window, setOpaque: false];
         let _: () = msg_send![window, setHasShadow: false];
@@ -274,7 +289,7 @@ mod appkit {
         // The page itself takes the frame, as it waits to (МО30); then the
         // next frame, back to the size at rest.
         page_takes(&page, MENU)?;
-        let _: () = msg_send![window, setFrame: rect(REST), display: false];
+        let _: () = msg_send![window, setFrame: screen_frame(REST), display: false];
         page_takes(&page, REST)?;
         ensure(is_of_the_panels_class(window), "the panel's window changed its class")?;
         match ending {
@@ -334,6 +349,10 @@ mod appkit {
         unsafe {
             let application: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
             let application = application.as_ref().ok_or("no shared application")?;
+            let Some(screen) = check_screen() else {
+                return Ok(Outcome::Skipped("AppKit knows no display"));
+            };
+            let _ = SCREEN.set(screen);
             // For this process, one outside a bundle, AppKit answers "no"
             // here while the policy reads `prohibited`: the policy is read
             // back, not the answer.
@@ -346,15 +365,15 @@ mod appkit {
             part("a panel taken away by its shell", || one_round(Ending::ShellFirst))?;
             part("a panel taken away first, after one was made before", || one_round(Ending::PanelFirst))?;
             part("a view outside the shell", || a_stray_view_is_refused())?;
+            Ok(Outcome::Passed(screen.name()))
         }
-        Ok(Outcome::Passed)
     }
 }
 
 fn main() {
     #[cfg(target_os = "macos")]
     match appkit::run() {
-        Ok(appkit::Outcome::Passed) => println!("menu_panel_window: ok"),
+        Ok(appkit::Outcome::Passed(screen)) => println!("menu_panel_window: ok, the windows on {screen}"),
         Ok(appkit::Outcome::Skipped(why)) => println!("menu_panel_window: skipped, {why}"),
         Err(why) => {
             eprintln!("menu_panel_window: FAILED, {why}");

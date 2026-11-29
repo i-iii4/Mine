@@ -227,6 +227,9 @@ async function main() {
     await runAudit("scripts/sidebar-strip-audit.mjs", {}, onAuditChildChange, ["--skip-rust"]);
     await runAudit("scripts/reading-mode-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/editing-audit.mjs", {}, onAuditChildChange);
+    // WebKit: the app's style-src on the dev server, and no `<style>` of the
+    // editor's page without its nonce (ARCHITECTURE.md, 078).
+    await runAudit("scripts/style-policy-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/focus-ring-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/paste-feed-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/image-preview-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);

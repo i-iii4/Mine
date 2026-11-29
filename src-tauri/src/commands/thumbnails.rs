@@ -1026,12 +1026,13 @@ mod tests {
         assert!(!needs_upgrade(&vault, &logo));
     }
 
-    /// SPEC_THUMBNAILS.md, П11: a picture over the decode limit is rebuilt by
-    /// the browser, as an AVIF is. Before the limit an outdated preview of such
-    /// a picture waited for Rust, whose decode never succeeded, and stayed
-    /// outdated for good.
+    /// SPEC_THUMBNAILS.md, П11: a picture over the decode limit is never the
+    /// browser's on macOS, which would decode it whole. Rust reduces it through
+    /// ImageIO: its outdated preview and its placeholder wait for the preview
+    /// pass, not for the browser queue. Until 29.11.2026 the queue took both.
+    #[cfg(target_os = "macos")]
     #[test]
-    fn an_outdated_picture_over_the_decode_limit_waits_for_the_browser() {
+    fn a_picture_over_the_decode_limit_never_waits_for_the_browser() {
         let dir = tempfile::tempdir().unwrap();
         let vault = make_vault(dir.path());
         std::fs::write(
@@ -1047,9 +1048,10 @@ mod tests {
             media_urls: None,
             preview_manifest: None,
         };
-        create_test_image(&vault.thumb_path("huge"), 32, 24);
-        assert!(!needs_upgrade(&vault, &huge), "a finished picture waits for nobody");
+        thumbnails::generate_text_thumbnail(Some("huge"), "", &vault.thumb_path("huge")).unwrap();
+        assert!(!needs_upgrade(&vault, &huge), "a placeholder over it waits for nobody");
 
+        create_test_image(&vault.thumb_path("huge"), 32, 24);
         std::fs::write(vault.thumbs_dir().join(".format-version"), "7").unwrap();
         std::fs::File::options()
             .write(true)
@@ -1059,7 +1061,7 @@ mod tests {
             .unwrap();
         assert!(thumbnails::adopt_generator_version(&vault).unwrap());
 
-        assert!(needs_upgrade(&vault, &huge), "only the browser builds a picture over the limit");
+        assert!(!needs_upgrade(&vault, &huge), "Rust rebuilds an outdated picture over the limit");
     }
 
     #[test]

@@ -298,7 +298,7 @@ fn spawn_thumb_jobs_worker(
                 let mut levels_made = 0;
                 let mut cancelled = false;
                 let is_active_vault = || {
-                    app.as_ref().map_or(true, |handle| {
+                    app.as_ref().is_none_or(|handle| {
                         handle
                             .state::<AppState>()
                             .is_open_root(vault.root())
@@ -936,8 +936,11 @@ fn emit_thumb_events(
     // whose contents are in iCloud is not one it can draw: the preview pass
     // brings it down, and the browser is asked once it is here
     // (SPEC_CLOUD_STORAGE.md, «Отказ чтения»).
+    // A picture over a decode limit is never the browser's: it would decode it
+    // whole (SPEC_THUMBNAILS.md, П11).
     let slug_upgrade = slug_upgrade
-        .filter(|media| !crate::storage::cloud_files::is_content_offloaded(&media.path));
+        .filter(|media| !crate::storage::cloud_files::is_content_offloaded(&media.path))
+        .filter(|media| thumbnails::browser_may_decode(&media.path, media.kind));
     if slug_upgrade.is_none() {
         return;
     }

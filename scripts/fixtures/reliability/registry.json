@@ -2874,6 +2874,7 @@
     {
       "paths": [
         "src-tauri/src/storage/thumbnails.rs",
+        "src-tauri/src/storage/system_picture.rs",
         "src-tauri/src/storage/derived_preview.rs",
         "src-tauri/src/storage/preview_plan.rs",
         "src-tauri/src/storage/index.rs",
@@ -2884,6 +2885,7 @@
       "requirement": "SPEC_THUMBNAILS.md#### Правила",
       "tests": [
         "src-tauri/src/storage/thumbnails.rs",
+        "src-tauri/src/storage/system_picture.rs",
         "src-tauri/src/storage/derived_preview.rs",
         "src-tauri/src/commands/thumbnails.rs",
         "src-tauri/src/commands/vault.rs"
@@ -5555,13 +5557,27 @@
         "src/lib/pageStyleNonce.test.tsx",
         "src/lib/editing/editorStyleNonce.ts",
         "src/lib/markupStyles.ts",
-        "src/components/reading/RenderedMarkup.tsx"
+        "src/components/reading/RenderedMarkup.tsx",
+        "src-tauri/tauri.conf.json",
+        "vite.config.ts",
+        "scripts/app-style-policy.mjs"
       ],
       "requirement": "ARCHITECTURE.md#### 078: Стили библиотек под CSP с nonce",
       "tests": [
         "src/lib/pageStyleNonce.test.tsx"
       ],
       "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/style-policy-audit.mjs",
+        "scripts/app-style-policy.mjs"
+      ],
+      "requirement": "ARCHITECTURE.md#### 078: Стили библиотек под CSP с nonce",
+      "tests": [
+        "scripts/style-policy-audit.mjs"
+      ],
+      "command": "test:browser"
     },
     {
       "paths": [
@@ -5847,10 +5863,15 @@
         "src/components/reading/keptTree.test.tsx",
         "src/components/Detail.openParse.test.tsx",
         "src/dev/elementOpenArticle.ts",
-        "src/dev/elementOpenArticle.test.ts"
+        "src/dev/elementOpenArticle.test.ts",
+        "src/lib/reading/parts.ts",
+        "src/lib/reading/parts.test.ts",
+        "src/components/reading/ArticleMarkdown.parts.test.tsx"
       ],
       "requirement": "SPEC_READING_MODE.md### Ч0. Конвейер чтения",
       "tests": [
+        "src/lib/reading/parts.test.ts",
+        "src/components/reading/ArticleMarkdown.parts.test.tsx",
         "src/lib/reading/renderedTree.test.ts",
         "src/lib/reading/tree.test.ts",
         "src/components/reading/keptTree.test.tsx",
@@ -6288,6 +6309,38 @@
         "src/components/MetadataRow.test.tsx"
       ],
       "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "extension/lib/openClipProbe.js",
+        "extension/background.js",
+        "extension/content.js",
+        "extension/manifest.json",
+        "extension/popup/overlay-entry.tsx",
+        "extension/background.fixtures.ts",
+        "extension/background.messaging.test.ts",
+        "extension/lib/openClipRestore.test.ts",
+        "extension/lib/contentScriptHandover.test.ts",
+        "extension/popup/overlay-entry.test.tsx"
+      ],
+      "requirement": "SPEC_CLIPPER.md### Скрипты страницы по требованию (29.11.2026)",
+      "tests": [
+        "extension/background.messaging.test.ts",
+        "extension/lib/openClipRestore.test.ts",
+        "extension/lib/contentScriptHandover.test.ts",
+        "extension/popup/overlay-entry.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/clipper-worker-smoke.mjs"
+      ],
+      "requirement": "SPEC_CLIPPER.md### Скрипты страницы по требованию (29.11.2026)",
+      "tests": [
+        "scripts/clipper-worker-smoke.mjs"
+      ],
+      "command": "test:clipper-worker"
     },
     {
       "paths": [
@@ -6790,6 +6843,38 @@
         "src/components/MissingAwareImage.test.tsx",
         "src/components/FeedElement.test.tsx"
       ]
+    },
+    {
+      "paths": [
+        "src-tauri/src/check_screen.rs",
+        "src-tauri/src/commands/native_shell_smoke.rs",
+        "src-tauri/src/tabs/mod.rs",
+        "src-tauri/src/lib.rs",
+        "src-tauri/tests/menu_panel_window.rs",
+        "src-tauri/tests/frame_context_menu_window.rs",
+        "src-tauri/tests/outside_window.rs"
+      ],
+      "requirement": "SPEC_SYSTEM_RELIABILITY.md#### INV-05. Окна проверок",
+      "tests": [
+        "src-tauri/src/check_screen.rs",
+        "src-tauri/src/commands/native_shell_smoke.rs",
+        "src-tauri/src/tabs/mod.rs",
+        "src-tauri/tests/menu_panel_window.rs",
+        "src-tauri/tests/frame_context_menu_window.rs",
+        "src-tauri/tests/outside_window.rs",
+        "src-tauri/src/lib.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "scripts/native-shell-smoke.mjs"
+      ],
+      "requirement": "SPEC_SYSTEM_RELIABILITY.md#### INV-05. Окна проверок",
+      "tests": [
+        "scripts/native-shell-smoke.mjs"
+      ],
+      "command": "test:native-shell"
     }
   ],
   "release": null

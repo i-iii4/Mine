@@ -157,6 +157,200 @@ async function startSite() {
   return { server, origin: `http://127.0.0.1:${server.address().port}` };
 }
 
+// ── Page scripts on demand (SPEC_CLIPPER.md, «Скрипты страницы по требованию»,
+// 29.11.2026) ──────────────────────────────────────────────────────────────
+//
+// An ordinary page gets nothing of Mine until the clipper is called on it; the
+// call puts the page reader, then the overlay, and a second call puts no
+// second reader (СП2). While a tab keeps a clip, a registered probe asks for it
+// on each new document (СП3); a document back from the history cache that
+// never had Mine gets it when its tab completes (СП4). The reader announces
+// itself to the document with an event the page's own world hears, which
+// counts its starts.
+const READER_STARTED = 'mine-content-script-started';
+const READER_TIMING_RUNS = 5;
+
+/// The page reader of the extension's world in the tab at `url`: whether its
+/// helpers are there and whether it says it is alive.
+function readerIn(worker, url) {
+  return worker.evaluate(async (address) => {
+    const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === address);
+    if (!tab) throw new Error(`No tab for ${address}`);
+    const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => ({
+      helpers: typeof globalThis.__mineClipper, alive: globalThis.__mineContentScript?.alive?.() === true }) });
+    return frame.result;
+  }, url);
+}
+
+/// The scripts the worker has registered for pages now.
+function registeredScripts(worker) {
+  return worker.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).map((script) => script.id));
+}
+
+/// Count the reader's starts in `page`, from the page's own world.
+function countReaderStarts(page) {
+  return page.addInitScript((event) => {
+    window.__smokeReaderStarts = 0;
+    document.addEventListener(event, () => { window.__smokeReaderStarts += 1; });
+  }, READER_STARTED);
+}
+
+/// A page of the local site loaded to its end: past `document_idle`, when the
+/// manifest's scripts would have run.
+async function loadSitePage(page, url) {
+  await page.goto(url, { waitUntil: 'load' });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 100))));
+}
+
+const median = (values) => [...values].sort((left, right) => left - right)[Math.floor(values.length / 2)];
+const tenths = (value) => Math.round(value * 10) / 10;
+
+/// Open the clipper in the tab at `url` the way the icon does.
+function openClipperAt(worker, url) {
+  return worker.evaluate(async (address) => {
+    const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === address);
+    if (!tab) throw new Error(`No tab for ${address}`);
+    return openClipperUi(tab);
+  }, url);
+}
+
+async function closeOverlay(page) {
+  await page.locator('[data-mine-clipper-overlay]').getByRole('button', { name: 'Close', exact: true }).first().click();
+  await page.locator('[data-mine-clipper-panel]').waitFor({ state: 'detached', timeout: 5_000 });
+}
+
+async function checkPageReaderOnDemand(worker) {
+  const { server, origin } = await startSite();
+  const page = await context.newPage();
+  try {
+    await countReaderStarts(page);
+    await loadSitePage(page, `${origin}/a`);
+    assert.deepEqual(await readerIn(worker, `${origin}/a`), { helpers: 'undefined', alive: false },
+      'an ordinary page got the page reader before any call');
+    assert.equal(await page.evaluate(() => window.__smokeReaderStarts), 0, 'a script of Mine started on an ordinary page');
+    assert.deepEqual(await registeredScripts(worker), [], 'a script is registered for pages while no tab keeps a clip');
+
+    // The first call's price: the reader goes in before the overlay. Each
+    // call is in a new tab, as a person meets a page: its own renderer and a
+    // world the extension has not used there yet. The opening is timed from
+    // the call to the overlay's answer, against the same opening over a
+    // reader put just before; the reader's own injection and a check of a
+    // reader already there are timed too.
+    const timing = { openWithoutReaderMs: [], openOverReaderMs: [], readerMs: [], readerCheckMs: [] };
+    for (let run = 0; run < READER_TIMING_RUNS; run += 1) {
+      for (const withReader of [false, true]) {
+        const url = `${origin}/a?run=${run}-${withReader}`;
+        const tab = await context.newPage();
+        try {
+          await loadSitePage(tab, url);
+          const measured = await worker.evaluate(async ({ address, putFirst }) => {
+            const [opened] = (await chrome.tabs.query({})).filter((candidate) => candidate.url === address);
+            if (!opened) throw new Error(`No tab for ${address}`);
+            const result = {};
+            if (putFirst) {
+              let start = performance.now();
+              await ensurePageReader(opened.id);
+              result.readerMs = performance.now() - start;
+              // The injection of this call is done with: the next call asks
+              // the page.
+              await new Promise((resolve) => setTimeout(resolve, 0));
+              start = performance.now();
+              await ensurePageReader(opened.id);
+              result.readerCheckMs = performance.now() - start;
+            }
+            const start = performance.now();
+            if ((await openClipperUi(opened)) !== 'overlay') throw new Error('the overlay did not open');
+            result.openMs = performance.now() - start;
+            return result;
+          }, { address: url, putFirst: withReader });
+          await tab.locator('[data-mine-clipper-panel]').waitFor({ state: 'visible', timeout: 15_000 });
+          if (withReader) {
+            timing.readerMs.push(measured.readerMs);
+            timing.readerCheckMs.push(measured.readerCheckMs);
+            timing.openOverReaderMs.push(measured.openMs);
+          } else {
+            timing.openWithoutReaderMs.push(measured.openMs);
+          }
+          await closeOverlay(tab);
+        } finally {
+          await tab.close();
+        }
+      }
+    }
+    report.pageReader = Object.fromEntries(Object.entries(timing)
+      .map(([name, values]) => [name, { median: tenths(median(values)), runs: values.map(tenths) }]));
+    report.pageReader.firstCallDelayMs = tenths(report.pageReader.openWithoutReaderMs.median - report.pageReader.openOverReaderMs.median);
+    console.log(`page reader on demand: ${JSON.stringify(report.pageReader)}`);
+
+    // Calls on one document, with the overlay open and after its close: one
+    // reader, one overlay.
+    const twice = `${origin}/a?twice`;
+    await loadSitePage(page, twice);
+    assert.equal(await openClipperAt(worker, twice), 'overlay');
+    await page.locator('[data-mine-clipper-panel]').waitFor({ state: 'visible', timeout: 15_000 });
+    assert.equal(await openClipperAt(worker, twice), 'overlay');
+    await closeOverlay(page);
+    assert.equal(await openClipperAt(worker, twice), 'overlay');
+    await page.locator('[data-mine-clipper-panel]').waitFor({ state: 'visible', timeout: 15_000 });
+    assert.equal(await page.evaluate(() => window.__smokeReaderStarts), 1, 'a second call put a second reader');
+    assert.equal(await page.locator('[data-mine-clipper-overlay]').count(), 1, 'a second call put a second overlay');
+    assert.deepEqual(await readerIn(worker, twice), { helpers: 'object', alive: true });
+    await closeOverlay(page);
+    await pollUntil(async () => (await registeredScripts(worker)).length === 0 || undefined,
+      'the probe stayed registered after the last clip closed');
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+// СП4: the clipper opens on page B, reached from page A, which never had Mine;
+// Back shows A again, from the history cache where the browser keeps it, and
+// the overlay comes back there with the clip of B.
+async function checkKeptClipBackFromHistory(worker) {
+  const { server, origin } = await startSite();
+  const page = await context.newPage();
+  try {
+    await page.addInitScript(() => {
+      window.__smokeShows = [];
+      window.addEventListener('pageshow', (event) => window.__smokeShows.push(event.persisted));
+    });
+    await loadSitePage(page, `${origin}/a?history`);
+    await page.locator('#next').click();
+    await page.waitForURL(`${origin}/b`);
+    await page.waitForLoadState('load');
+    assert.equal(await openClipperAt(worker, `${origin}/b`), 'overlay');
+    const panel = page.locator('[data-mine-clipper-panel]');
+    await panel.waitFor({ state: 'visible', timeout: 15_000 });
+    await page.getByRole('tab', { name: 'Link', exact: true }).click();
+    await pollUntil(async () => (await registeredScripts(worker)).includes('mine-open-clip-probe') || undefined,
+      'the probe was not registered while the tab keeps a clip');
+
+    await page.goBack();
+    await page.waitForURL(`${origin}/a?history`);
+    await page.getByRole('tab', { name: 'Link', exact: true }).waitFor({ timeout: 15_000 });
+    assert.equal(await page.getByRole('tab', { name: 'Link', exact: true }).getAttribute('aria-selected'), 'true');
+    assert.ok((await panel.textContent()).includes(`${origin}/b`), 'the clip of B did not come back on A');
+    const shows = await page.evaluate(() => window.__smokeShows);
+    const notRestored = await page.evaluate(() => JSON.stringify(performance.getEntriesByType('navigation')[0]?.notRestoredReasons ?? null));
+    report.keptClipBackFromHistory = { fromHistoryCache: shows.includes(true), notRestored: JSON.parse(notRestored) };
+    console.log(`kept clip back on a page from history: ${JSON.stringify(report.keptClipBackFromHistory)}`);
+
+    await closeOverlay(page);
+    await pollUntil(async () => (await registeredScripts(worker)).length === 0 || undefined,
+      'the probe stayed registered after the clip closed');
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+// The browser's quota of captures, two a second: the time a check leaves
+// between two frames it asks for.
+const CAPTURE_INTERVAL_MS = 1_000;
+
 // Wherever the panel stands, it keeps 16 px from every edge of the window
 // (Р10, 11.10.2026).
 const OVERLAY_INSET = 16;
@@ -179,7 +373,10 @@ async function checkOverlayAcrossPages(worker) {
   const page = await context.newPage();
   try {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`${origin}/a`);
+    await loadSitePage(page, `${origin}/a`);
+    // Nothing of Mine on the page before the call; the call puts the reader
+    // the Save below reads the page with (СП2).
+    assert.deepEqual(await readerIn(worker, `${origin}/a`), { helpers: 'undefined', alive: false });
     await worker.evaluate(async (url) => {
       const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
       if (!tab) throw new Error('No tab for the local page');
@@ -258,8 +455,12 @@ async function checkOverlayAcrossPages(worker) {
     assert.ok(Math.abs(restored.x - sized.x) <= 1 && Math.abs(restored.y - sized.y) <= 1, JSON.stringify({ sized, restored }));
     assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-mine-clipper-overlay') ?? false), false);
 
-    // Р9: Screenshot takes page B for the element of page A.
+    // Р9: Screenshot takes page B for the element of page A. The browser
+    // takes at most two frames a second (MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND)
+    // and refuses the next; a warm browser gets from the opening's frame to
+    // here in half a second, faster than a person.
     await page.getByRole('tab', { name: 'Screenshot', exact: true }).click();
+    await page.waitForTimeout(CAPTURE_INTERVAL_MS);
     await page.getByRole('button', { name: 'Retake', exact: true }).click();
     // Save waits for the frame being taken (В4.5).
     await page.getByRole('button', { name: 'Save to 1 collection', exact: true }).click();
@@ -669,7 +870,12 @@ async function checkCropNoticeOverPageModal(worker, url) {
       const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === pageUrl);
       if (!tab) throw new Error('No tab for the page with a modal window');
       await chrome.tabs.update(tab.id, { active: true });
-      await chrome.tabs.sendMessage(tab.id, { action: 'startCropOverlay', cropId: 'notice-over-modal' });
+      // The route of a crop the clipper window asks: the page reader goes in
+      // first, as on any page the clipper never opened on (SPEC_CLIPPER.md,
+      // «Скрипты страницы по требованию», СП2).
+      await ensurePageReader(tab.id);
+      const started = await startCropInTab(tab.id, 'notice-over-modal');
+      if (!started?.ok) throw new Error(`the crop did not start: ${JSON.stringify(started)}`);
     }, url);
     const centre = { x: MODAL_CROP.x + MODAL_CROP.width / 2, y: MODAL_CROP.y + MODAL_CROP.height / 2 };
     await page.waitForFunction(({ x, y }) => document.elementFromPoint(x, y)?.matches('body > div:empty') ?? false, centre, { timeout: 5_000 });
@@ -1070,8 +1276,11 @@ process.stdin.on('data', (chunk) => {
     const request = JSON.parse(input.subarray(4, 4 + length).toString('utf8'));
     input = input.subarray(4 + length);
     const installed = JSON.parse(readFileSync(identityPath, 'utf8')).buildId;
+    // A helper of this save protocol, as the real one declares itself: one
+    // that declares none is a Mine too old for the clipper, whose overlay then
+    // asks it again every few seconds and never leaves the worker idle.
     const reply = Buffer.from(JSON.stringify({ _messageId: request._messageId, ok: true, connected: true,
-      features: [], extension_build_id: installed }));
+      save_protocols: [2], features: ['save_operation_v1', 'operation_lookup_v1'], extension_build_id: installed }));
     const header = Buffer.alloc(4);
     header.writeUInt32LE(reply.length);
     process.stdout.write(Buffer.concat([header, reply]));
@@ -2124,6 +2333,9 @@ async function checkXPostWithoutPageCache(worker) {
     await feed.goto('https://x.com/home');
     const buttons = feed.locator('[data-mine-x-post]');
     await pollUntil(async () => (await buttons.count()) === X_POSTS.length || undefined, 'the feed did not get its Mine buttons');
+    // The manifest's reader runs on X before any call: the buttons are its
+    // (СП1).
+    assert.deepEqual(await readerIn(worker, 'https://x.com/home'), { helpers: 'object', alive: true });
     const [post] = X_POSTS;
     assert.equal(await feed.evaluate((id) => globalThis.MineXThreadPage.post(id), post.id), null,
       'a feed of the page delivered the post');
@@ -2642,8 +2854,41 @@ async function checkUpdateAfterLastClipperCloses() {
 
 const UPDATE_WAITS_FOR_CLIPPER = 'Mine was updated. Close the open clipper to finish the update, then open Mine again.';
 
-/// Stop the worker at `url` the way the browser stops an idle one.
-async function stopWorker(devtools, url) {
+// The browser stops a worker only once nothing has asked it for a while. An
+// overlay that has just opened is still asking: each answer it gets brings its
+// next request (status, launch, clip, frame, spaces), at most 60 ms apart in
+// the journal of 29.11.2026. A worker stopped then is started again at once by
+// the next request, under the same target, which never leaves. The check waits
+// for a quiet many times that gap, with no helper request and no opening
+// under way.
+const WORKER_QUIET_MS = 500;
+const WORKER_QUIET_DEADLINE_MS = 10_000;
+
+async function waitForWorkerQuiet(worker) {
+  await worker.evaluate(() => {
+    if (globalThis.__smokeLastAsked === undefined) {
+      chrome.runtime.onMessage.addListener(() => {
+        globalThis.__smokeLastAsked = Date.now();
+        return false;
+      });
+    }
+    globalThis.__smokeLastAsked = Date.now();
+  });
+  const deadline = Date.now() + WORKER_QUIET_DEADLINE_MS;
+  let state;
+  while (Date.now() < deadline) {
+    state = await worker.evaluate(() => ({ quietMs: Date.now() - globalThis.__smokeLastAsked,
+      helperRequests: pendingCallbacks.size, openings: clipperOpeningsByTab.size }));
+    if (state.quietMs >= WORKER_QUIET_MS && state.helperRequests === 0 && state.openings === 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.fail(`the worker was never left alone: ${JSON.stringify(state)}`);
+}
+
+/// Stop the worker at `url` the way the browser stops an idle one: once
+/// nothing asks it.
+async function stopWorker(devtools, url, worker) {
+  await waitForWorkerQuiet(worker);
   const { targetInfos } = await devtools.send('Target.getTargets');
   const target = targetInfos.find((candidate) => candidate.type === 'service_worker' && candidate.url === url);
   assert.ok(target, `no worker runs at ${url}`);
@@ -2681,7 +2926,48 @@ function extensionWorldOf(worker, url) {
 // file of another build into it and says so on the page; once B closes, the
 // update applies and the icon opens the overlay of that build. Runs on a copy
 // in its own profile.
+/// The journal of a check that drives the worker through updates: when each
+/// stage began, what the browser said about the worker (its target created,
+/// gone, its warnings and errors) and what each page showed (address,
+/// visibility, overlay). It is written to the report and printed when the
+/// check fails, so that a failure says what ran when.
+function stageJournal() {
+  const started = Date.now();
+  const entries = [];
+  const note = (event, detail) => entries.push(`${String(Date.now() - started).padStart(6)} ms ${event}${detail === undefined ? '' : ` ${detail}`}`);
+  /// Follow the workers of `browser` through `devtools`, from now on.
+  const follow = async (browser, devtools) => {
+    const shortName = (url) => url.split('/').at(-1);
+    const watch = (worker) => {
+      note('worker running', shortName(worker.url()));
+      worker.on('console', (message) => {
+        if (message.type() === 'warning' || message.type() === 'error') note(`worker ${message.type()}`, message.text().slice(0, 300));
+      });
+    };
+    browser.serviceWorkers().forEach(watch);
+    browser.on('serviceworker', watch);
+    devtools.on('Target.targetCreated', ({ targetInfo }) => {
+      if (targetInfo.type === 'service_worker') note('worker target created', `${targetInfo.targetId.slice(0, 8)} ${shortName(targetInfo.url)}`);
+    });
+    devtools.on('Target.targetDestroyed', ({ targetId }) => note('target gone', targetId.slice(0, 8)));
+    await devtools.send('Target.setDiscoverTargets', { discover: true, filter: [{ type: 'service_worker' }] });
+  };
+  /// A stage begins; `pages` are what the person sees now.
+  const stage = async (label, pages) => {
+    const shown = [];
+    for (const [name, page] of Object.entries(pages)) {
+      if (page.isClosed()) continue;
+      const state = await page.evaluate(() => document.visibilityState).catch((error) => `unreadable: ${error.message.slice(0, 60)}`);
+      const overlays = await page.locator('[data-mine-clipper-overlay]').count().catch(() => -1);
+      shown.push(`${name}=${page.url().replace(/^https?:\/\/[^/]+/, '')} ${state} overlays:${overlays}`);
+    }
+    note(`stage: ${label}`, shown.join(', '));
+  };
+  return { entries, note, follow, stage };
+}
+
 async function checkIconClickAfterUpdate() {
+  const journal = stageJournal();
   const sandbox = mkdtempSync(join(tmpdir(), 'mine-clipper-icon-update-'));
   const installed = join(sandbox, 'extension');
   const profile = join(sandbox, 'profile');
@@ -2695,14 +2981,17 @@ async function checkIconClickAfterUpdate() {
       // Lets the browser's own protocol click the extension's icon.
       args: [`--disable-extensions-except=${installed}`, `--load-extension=${installed}`, '--enable-unsafe-extension-debugging'],
     });
-    let worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker', { timeout: 15_000 });
-    await enableDeveloperMode(browser);
     const devtools = await browser.browser().newBrowserCDPSession();
+    await journal.follow(browser, devtools);
+    let worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker', { timeout: 15_000 });
+    journal.note('developer mode');
+    await enableDeveloperMode(browser);
     const clickIcon = async (page) => {
       await page.bringToFront();
       const { targetInfos } = await devtools.send('Target.getTargets', { filter: [{ type: 'tab' }] });
       const tab = targetInfos.find((candidate) => candidate.url === page.url());
       assert.ok(tab, `no tab shows ${page.url()}`);
+      journal.note('icon clicked', page.url().replace(/^https?:\/\/[^/]+/, ''));
       await devtools.send('Extensions.triggerAction', { id: extensionId, targetId: tab.targetId });
     };
     const runningWorker = (url) => browser.serviceWorkers().find((candidate) => candidate.url() === url);
@@ -2719,16 +3008,27 @@ async function checkIconClickAfterUpdate() {
     await pageA.goto(`${origin}/a`);
     const pageB = await browser.newPage();
     await pageB.goto(`${origin}/b`);
+    const pages = { A: pageA, B: pageB };
 
     // Stage 1. The overlay of A hands its clip over; A then shows a page
     // where no content script runs, and the clip waits for the next one.
+    // The browser hands a click to a worker only once its script has added the
+    // listener: a click during the first run of the worker just installed is
+    // lost, and the overlay never opens. The check clicked some 200 ms after
+    // the install, and a first run that took longer lost the click (a first
+    // run held for 1 s lost it every time, 29.11.2026). A person clicks long
+    // after the install; the check waits for the worker's script to have run.
+    assert.equal(await worker.evaluate(() => globalThis.MineBuildIdentity?.buildId), report.runtimeIdentity.buildId);
+    await journal.stage('1: icon on A', pages);
     await clickIcon(pageA);
     await panelOf(pageA).waitFor({ state: 'visible', timeout: 15_000 });
     const tabA = await pollUntil(async () => (await session('mineOpenClipTabs'))?.[0], 'the overlay of A kept no clip');
     await pageA.goto('about:blank');
     const next = installNextBuild(sandbox, installed, { name: 'next', newContentScript: true });
-    await stopWorker(devtools, workerUrl);
+    await journal.stage('1: next build installed, worker stops', pages);
+    await stopWorker(devtools, workerUrl, worker);
     const reloaded = nextWorker(next.workerUrl);
+    await journal.stage('1: icon on B', pages);
     await clickIcon(pageB);
     worker = await reloaded.catch((error) => {
       throw new Error('the icon clicked after the update did nothing: the reload into the build on disk never came', { cause: error });
@@ -2744,8 +3044,11 @@ async function checkIconClickAfterUpdate() {
     // Stage 2. An overlay is open in B; the next update waits for it.
     const pageC = await browser.newPage();
     await pageC.goto(`${origin}/a?c`);
+    pages.C = pageC;
     const third = installNextBuild(sandbox, installed, { name: 'third' });
-    await stopWorker(devtools, next.workerUrl);
+    await journal.stage('2: third build installed, worker stops', pages);
+    await stopWorker(devtools, next.workerUrl, worker);
+    await journal.stage('2: icon on C', pages);
     await clickIcon(pageC);
     const notice = pageC.locator('[data-mine-notice]').getByRole('status');
     await notice.waitFor({ state: 'visible', timeout: 15_000 });
@@ -2760,6 +3063,7 @@ async function checkIconClickAfterUpdate() {
     assert.equal(await panelOf(pageB).isVisible(), true, 'the open clipper went with the update');
 
     const afterClose = nextWorker(third.workerUrl);
+    await journal.stage('2: overlay of B closes', pages);
     await panelOf(pageB).getByRole('button', { name: 'Close', exact: true }).first().click({ timeout: 5_000 });
     worker = await afterClose.catch((error) => {
       throw new Error('the update did not apply once the clipper closed', { cause: error });
@@ -2767,10 +3071,16 @@ async function checkIconClickAfterUpdate() {
     // The browser hands a click to a worker only once its script has added the
     // listener; a person clicks long after the reload.
     assert.equal(await worker.evaluate(() => globalThis.MineBuildIdentity?.buildId), third.buildId);
+    await journal.stage('2: icon on C after the update', pages);
     await clickIcon(pageC);
     await panelOf(pageC).waitFor({ state: 'visible', timeout: 15_000 });
     assert.equal((await extensionWorldOf(worker, pageC.url())).overlayBuild, third.buildId);
+  } catch (error) {
+    journal.note('failed', error.message.split('\n')[0]);
+    console.error(`checkIconClickAfterUpdate journal:\n${journal.entries.join('\n')}`);
+    throw error;
   } finally {
+    report.iconClickJournal = journal.entries;
     await browser?.close();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
@@ -2989,6 +3299,8 @@ try {
   assert.equal(finalCapture.collectionMarkdown, uiCapture.collectionMarkdown);
   assert.deepEqual(finalCapture.names, ['Worker UI article.md', 'Worker image.md']);
   assert.deepEqual(finalCapture.pending, []);
+  await checkPageReaderOnDemand(worker);
+  await checkKeptClipBackFromHistory(worker);
   await checkOverlayAcrossPages(worker);
   await checkScreenshotForAnyClip(worker);
   await checkCropOnPageHidingEmptyElements(worker);

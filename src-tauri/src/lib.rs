@@ -13,6 +13,9 @@ pub use commands::clipper_setup::{
     RuntimeInstallationError,
 };
 pub mod app_config;
+// The screen a check shows its windows on: the window tests and the native
+// shell check's launch (SPEC_SYSTEM_RELIABILITY.md, INV-05).
+pub mod check_screen;
 pub mod clipper_registration;
 pub mod domain;
 #[cfg(feature = "desktop")]
@@ -126,6 +129,12 @@ pub fn run() {
     // Where the log is, kept before the build consumes the context: a launch
     // that fails reports there (SPEC_STARTUP_PERFORMANCE.md, S7).
     let log = startup_failure::AppLogLocation::of(&context);
+    // The native shell check runs while the person works: it takes no focus
+    // (SPEC_SYSTEM_RELIABILITY.md, INV-05).
+    let presence = commands::native_shell_smoke::presence(
+        commands::native_shell_smoke::enabled(),
+        commands::native_shell_smoke::inactive(),
+    );
     let built = crate::asset_protocol::register(tauri::Builder::default())
         .manage(AppState::new())
         .manage(updater::UpdateService::default())
@@ -313,11 +322,11 @@ pub fn run() {
             // The lock is keyed by the build's identifier: a side instance
             // (`bun run dev:side`, identifier `com.mine.app.dev`) runs next to
             // the installed app with its own lock and its own data directory.
-            let instance_id = if commands::native_shell_smoke::enabled() {
-                "com.mine.app.native-shell-smoke".to_string()
-            } else {
-                app.config().identifier.clone()
-            };
+            let instance_id = commands::native_shell_smoke::instance_id(
+                &app.config().identifier,
+                commands::native_shell_smoke::enabled(),
+                commands::native_shell_smoke::inactive(),
+            );
             match crate::util::acquire_single_instance(&instance_id)? {
                 crate::util::SingleInstanceAcquire::Primary(guard) => {
                     app.state::<AppState>().set_instance_guard(guard)?;
@@ -396,6 +405,9 @@ pub fn run() {
                 }
             }
             app.manage(tabs::TabShell::new(saved_windows_dir));
+            // The check's windows stand on the check screen (INV-05): read
+            // here, on the main thread, before the first of them.
+            commands::native_shell_smoke::remember_check_area();
             // The menus' own window, made on the first page's request
             // (DESIGN_SYSTEM.md, «Меню в отдельном окне»).
             app.manage(menu_panel::MenuPanel::default());
@@ -411,10 +423,18 @@ pub fn run() {
             Ok(())
         })
         .build(context);
-    let app = match built {
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut app = match built {
         Ok(app) => app,
         Err(error) => startup_failure::exit_with(&error, &log),
     };
+    // A policy tao applies as the app finishes launching, right before it
+    // asks AppKit to make the app the active one: AppKit refuses that and
+    // every later activation, by a call of the app or by a click.
+    #[cfg(target_os = "macos")]
+    if !presence.may_become_active {
+        app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
+    }
     app.run(|app, event| match event {
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Opened { urls } => commands::app_open::receive(app, &urls),

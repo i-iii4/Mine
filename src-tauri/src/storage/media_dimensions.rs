@@ -140,7 +140,7 @@ pub fn extract_video_dimensions(path: &Path) -> Option<(u32, u32)> {
     let reader = std::io::BufReader::new(file);
     let mp4 = mp4::Mp4Reader::read_header(reader, size).ok()?;
 
-    for (_, track) in mp4.tracks() {
+    for track in mp4.tracks().values() {
         if track.track_type().ok() == Some(mp4::TrackType::Video) {
             let w = track.width();
             let h = track.height();
@@ -216,7 +216,7 @@ pub fn build_media_dimensions_json_from_sources(
         }
     }
     for name in media_sources {
-        if !is_image_extension(&name) && !is_video_extension(&name) {
+        if !is_image_extension(name) && !is_video_extension(name) {
             continue;
         }
         if seen.insert(name.clone()) {

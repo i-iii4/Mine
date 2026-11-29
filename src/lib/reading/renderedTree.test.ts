@@ -65,6 +65,8 @@ describe("the rendered text's tree made of the body's parse", () => {
     ["a list before an indented line", "10. [[one]]\n\n   three spaces in\n"],
     ["a list before another list", "- [[one]]\n\n* other\n"],
     ["code after the rewritten Markdown block, in its group", "See [[a]]:\n```\ncode\n```\n\nAfter."],
+    ["an ordered list from 10 after code by indentation", "    code\n\n10. ordered [[x]]\n\nAfter."],
+    ["an empty item after code by indentation", "    code\n\n- \n[[x]]\n\nAfter."],
   ])("is not made for %s", (_what, body) => {
     expect(made(body)).toBeNull();
   });
@@ -95,6 +97,8 @@ describe("the rendered text's tree made of the body's parse", () => {
       "## Plain heading",
       "- item [[a]]\n- item b\n  - nested ![[c.png]]",
       "1. first\n2. second [[x]]",
+      "10. tenth [[x]]",
+      "- \n[[after an empty item]]",
       "- [ ] task [[t]]\n- [x] done",
       "> quote [[q]]\n> more",
       "> [!warning] Title\n> body [[w]]",

@@ -439,6 +439,21 @@ function suspendClipperOverlay(): void {
   if (handle) unmount(handle);
 }
 
+/// `pagehide`: the overlay goes with its document. Background hears it when
+/// one was open: the next document may come back from the history cache with
+/// no script of Mine to ask for the clip (SPEC_CLIPPER.md, «Скрипты страницы
+/// по требованию», СП4).
+function leavePage(): void {
+  const wasOpen = isClipperOverlayOpen();
+  suspendClipperOverlay();
+  if (!wasOpen) return;
+  try {
+    void chrome.runtime.sendMessage({ target: "background", action: "openClipPageHidden" }).catch(() => undefined);
+  } catch {
+    // The extension context is gone; its new worker brings kept clips back (К4).
+  }
+}
+
 function unmount(handle: OverlayHandle): void {
   const { host, returnFocus } = handle;
   const keyboardInside = host.contains(document.activeElement);
@@ -539,7 +554,7 @@ function onMessage(msg: unknown, _sender: unknown, sendResponse: (response: unkn
 }
 
 // The bundle can run again in a page that already has it: two openings that
-// both inject it, or the static Instagram script and an injection. A second
+// both inject it, or a script of an earlier build and an injection. A second
 // instance would answer background beside the first and mount a second
 // editor with every open, so one instance per page answers (Г3.1). A script
 // left by a reloaded extension cannot reach it anymore and gives way.
@@ -569,5 +584,5 @@ function claimPage(): boolean {
 
 if (claimPage()) {
   chrome.runtime.onMessage.addListener(onMessage);
-  window.addEventListener("pagehide", suspendClipperOverlay);
+  window.addEventListener("pagehide", leavePage);
 }

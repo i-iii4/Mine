@@ -164,7 +164,7 @@ impl ElementKind {
         }
     }
 
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "article" => Some(Self::Article),
             "media" => Some(Self::Media),
@@ -851,7 +851,7 @@ fn truncate_preview_text(text: &str, max_chars: usize) -> String {
         .char_indices()
         .filter(|(_, ch)| ch.is_whitespace())
         .map(|(idx, _)| idx)
-        .last();
+        .next_back();
 
     let cut = word_cut
         .filter(|idx| candidate[..*idx].chars().count() >= max_chars / 2)
@@ -1834,7 +1834,7 @@ fn truncate_filename_stem(stem: &str) -> String {
     }
 
     truncated
-        .trim_end_matches(|c: char| c == ' ' || c == '.')
+        .trim_end_matches([' ', '.'])
         .to_string()
 }
 

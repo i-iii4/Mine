@@ -192,9 +192,9 @@ fn plan_legacy_extension(
     let previously_adopted = read_runtime_journal(parent)?.is_some_and(|journal| {
         journal.legacy_extension_previous.is_some() && journal.candidate.extension == actual
     }) || written_by_mine(parent, &actual);
-    if !recognized_extension(&destination, "com.localarena.clipper")
-        && !(previously_adopted && recognized_extension(&destination, HOST_NAME))
-    {
+    let recognized = recognized_extension(&destination, "com.localarena.clipper")
+        || (previously_adopted && recognized_extension(&destination, HOST_NAME));
+    if !recognized {
         return Err(std::io::Error::other(
             "unrecognized legacy extension payload preserved",
         ));
@@ -1150,8 +1150,8 @@ fn installed_binary_matches(source: &Path, destination: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        return std::fs::metadata(destination)
-            .is_ok_and(|metadata| metadata.permissions().mode() & 0o100 != 0);
+        std::fs::metadata(destination)
+            .is_ok_and(|metadata| metadata.permissions().mode() & 0o100 != 0)
     }
     #[cfg(not(unix))]
     true
@@ -1829,9 +1829,9 @@ fn maintain_runtime(
     if marker_allows_fast_registration(marker.as_ref(), manifest, unix_seconds_now())
         && runtime_components_present(parent, manifest)
         && !pending
-        && !parent
+        && parent
             .parent()
-            .is_some_and(|clipper| std::fs::symlink_metadata(clipper.join("extension")).is_ok())
+            .is_none_or(|clipper| std::fs::symlink_metadata(clipper.join("extension")).is_err())
     {
         let _writer = crate::storage::source_mutation::begin_write()
             .map_err(|error| CommandError::Internal(error.to_string()))?;
@@ -2581,7 +2581,7 @@ mod tests {
                 }
                 "child_symlink" => {
                     std::os::unix::fs::symlink(
-                        &source.join("native-host"),
+                        source.join("native-host"),
                         legacy.join("unexpected"),
                     )
                     .unwrap();
@@ -4084,8 +4084,8 @@ mod tests {
         running.read_to_string(&mut old).unwrap();
         assert_eq!(old, "old-running-binary");
         let retained = destination.parent().unwrap().join("retained").join(format!(
-            "native-host-{}",
-            format!("{:x}", Sha256::digest(b"old-running-binary"))
+            "native-host-{:x}",
+            Sha256::digest(b"old-running-binary")
         ));
         assert_eq!(std::fs::read(retained).unwrap(), b"old-running-binary");
         assert_eq!(std::fs::read(&destination).unwrap(), b"new-complete-binary");

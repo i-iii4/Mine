@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { sendAppPage } from "./app-style-policy.mjs";
 
 const HOST = "127.0.0.1";
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -20,8 +21,9 @@ const TYPES = {
 
 /**
  * The source of a page's entry: one dev route alone, set up as the app's
- * entry sets the page up before it (src/main.tsx): the stored theme, motion
- * level, corners, spacing and fonts, StrictMode and the tooltip provider.
+ * entry sets the page up before it (src/main.tsx): the page's style nonce,
+ * the stored theme, motion level, corners, spacing and fonts, StrictMode and
+ * the tooltip provider.
  * `assetAddress` stands in for the asset protocol: a function of a file path
  * that returns the address the page loads it from, or null for the
  * protocol's own address. It is written into the page as source, so it uses
@@ -40,7 +42,9 @@ export function routeEntry({ module, name, assetAddress, setup = "" }) {
     import { applyElementRadius, getStoredElementRadius } from "/src/lib/elementRadius.ts";
     import { applyDensity, getStoredDensity } from "/src/lib/density.ts";
     import { applyContentFont, applyInterfaceFont, getStoredContentFont, getStoredInterfaceFont } from "/src/lib/fontChoice.ts";
+    import { installPageStyleNonce } from "/src/lib/pageStyleNonce.ts";
     import { ${name} } from ${JSON.stringify(module)};
+    installPageStyleNonce();
     applyTheme(getStoredTheme());
     installMotionLevel();
     applyElementRadius(getStoredElementRadius());
@@ -90,7 +94,9 @@ export async function serveProductionPage({ name, route, entry, respond = () => 
     const manifest = JSON.parse(readFileSync(join(folder, ".vite/manifest.json"), "utf8"));
     const chunk = Object.values(manifest).find((item) => item.isEntry);
     if (!chunk) throw new Error("The build has no entry");
-    writeFileSync(join(folder, "page.html"), `<!doctype html><html><head><meta charset="utf-8">${(chunk.css ?? []).map((css) => `<link rel="stylesheet" href="/${css}">`).join("")}</head>`
+    // The page's own `<style>`, as every page of the app has one: its nonce
+    // is the one libraries take (src/lib/pageStyleNonce.ts).
+    writeFileSync(join(folder, "page.html"), `<!doctype html><html><head><meta charset="utf-8"><style></style>${(chunk.css ?? []).map((css) => `<link rel="stylesheet" href="/${css}">`).join("")}</head>`
       + `<body><div id="root"></div><script type="module" src="/${chunk.file}"></script></body></html>`);
   } catch (error) {
     rmSync(folder, { recursive: true, force: true });
@@ -104,6 +110,11 @@ export async function serveProductionPage({ name, route, entry, respond = () => 
     if (!path.startsWith(`${folder}${sep}`) || !existsSync(path) || !statSync(path).isFile()) {
       response.writeHead(404);
       response.end();
+      return;
+    }
+    // As Tauri serves the page: the app's `style-src` (ARCHITECTURE.md, 078).
+    if (extname(path) === ".html") {
+      sendAppPage(response, path);
       return;
     }
     response.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream" });

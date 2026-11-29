@@ -82,7 +82,7 @@ pub(crate) fn sync_progress_emitter(
 ) -> impl Fn(usize, usize) + Sync + Send + 'static {
     let app = app.clone();
     move |processed: usize, total: usize| {
-        if processed % 25 != 0 && processed != total && processed != 1 {
+        if !processed.is_multiple_of(25) && processed != total && processed != 1 {
             return;
         }
         crate::commands::space_events::emit_to_space_path(

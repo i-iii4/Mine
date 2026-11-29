@@ -193,7 +193,7 @@ fn build_graph_snapshot(
             .collection_ref
             .as_deref()
             .map(str::trim)
-            .map_or(true, str::is_empty);
+            .is_none_or(str::is_empty);
 
     if !explicit_full_library && selected_element_count(&model, &selected) > MATERIALIZED_ELEMENT_LIMIT {
         cap_selected_elements(&model, &mut selected, MATERIALIZED_ELEMENT_LIMIT);
@@ -279,7 +279,7 @@ fn build_graph_model(conn: &Connection, options: &GraphOptions) -> Result<GraphM
     let elements = load_elements(conn)?;
     let mut model = GraphModel::default();
     for element in elements {
-        let element_kind = ElementKind::from_str(&element.element_kind)
+        let element_kind = ElementKind::parse(&element.element_kind)
             .with_context(|| format!("invalid graph element_kind for {}", element.slug))?;
         let id = element_node_id(&element.slug);
         model.element_order.push(id.clone());
@@ -536,7 +536,7 @@ fn cap_selected_elements(model: &GraphModel, selected: &mut BTreeSet<String>, li
         .cloned()
         .collect::<BTreeSet<_>>();
     selected.retain(|node_id| {
-        model.nodes.get(node_id).map_or(true, |node| {
+        model.nodes.get(node_id).is_none_or(|node| {
             node.kind != GraphNodeKind::Element || keep.contains(node_id)
         })
     });
@@ -1034,7 +1034,6 @@ mod tests {
         let scope = GraphScope {
             kind: GraphScopeKind::CurrentRoute,
             collection_ref: Some("Design".to_string()),
-            ..GraphScope::default()
         };
         let snapshot = graph_snapshot(&conn, &scope, &options()).unwrap();
         let ids = snapshot

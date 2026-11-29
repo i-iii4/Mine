@@ -2,7 +2,7 @@
 // audio rendition, remove it, and persist playback progress.
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 
 use crate::commands::article_audio_desktop::{
     ensure_desktop_article_audio_config, generate_desktop_article_audio,

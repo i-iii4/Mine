@@ -5,8 +5,9 @@ import { createContext, runInContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./popup/lib/legacyNames";
 import {
-  eventSink, fakeStorageArea, keepIn, present, replyTo,
+  eventSink, fakeStorageArea, keepIn, present, replyTo, type FakeRegisteredScript, type FakeTab,
   type CaptureVisibleTab, type ExecuteScript, type FakeSender, type GetContexts, type LastError, type Message,
+  type GetRegisteredContentScripts, type RegisterContentScripts, type UnregisterContentScripts,
   type TabsGet, type TabsQuery, type TabsSendMessage, type WindowsGetAll,
 } from "./background.fixtures";
 
@@ -19,6 +20,7 @@ type MessageListener = (
 
 const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "background.js"), "utf8");
 
+type TabUpdated = (tabId: number, change: { status?: string }, tab: FakeTab) => void;
 type Fetch = (url: string, init?: { credentials?: string; signal?: AbortSignal }) => Promise<unknown>;
 type ContentScriptGroup = { js: string[]; world?: string };
 
@@ -55,6 +57,12 @@ function background(apiMode: BrowserApiMode, options: {
     }
     return Promise.resolve(createResult);
   });
+  // The worker listens to tab updates only while it waits for a document (СП4).
+  const updatedListeners = new Set<TabUpdated>();
+  const updatedEvent = {
+    addListener: vi.fn((listener: TabUpdated) => { updatedListeners.add(listener); }),
+    removeListener: vi.fn((listener: TabUpdated) => { updatedListeners.delete(listener); }),
+  };
   const nativePort = {
     onMessage: eventSink<(message: Message) => void>((listener) => { receiveNativeMessage = listener; }),
     onDisconnect: eventSink<() => void>((listener) => { disconnectNative = listener; }),
@@ -79,7 +87,13 @@ function background(apiMode: BrowserApiMode, options: {
       onConnect: eventSink<(port: unknown) => void>((listener) => { connectListeners.push(listener); }),
       sendMessage: vi.fn(() => Promise.resolve()),
     },
-    scripting: { executeScript: vi.fn<ExecuteScript>() },
+    // An injection answers one result per frame it ran in, none unless a test says.
+    scripting: {
+      executeScript: vi.fn<ExecuteScript>(async () => []),
+      getRegisteredContentScripts: vi.fn<GetRegisteredContentScripts>(async () => []),
+      registerContentScripts: vi.fn<RegisterContentScripts>(async () => undefined),
+      unregisterContentScripts: vi.fn<UnregisterContentScripts>(async () => undefined),
+    },
     storage: {
       local: fakeStorageArea(),
       session: { ...fakeStorageArea(), setAccessLevel: vi.fn(() => Promise.resolve()) },
@@ -91,6 +105,7 @@ function background(apiMode: BrowserApiMode, options: {
       sendMessage: vi.fn<TabsSendMessage>(),
       captureVisibleTab: vi.fn<CaptureVisibleTab>(),
       onRemoved: eventSink<(tabId: number) => void>(),
+      onUpdated: updatedEvent,
     },
     windows: {
       create: createWindow,
@@ -162,6 +177,11 @@ function background(apiMode: BrowserApiMode, options: {
     chrome,
     connect,
     run: (code: string): Promise<unknown> => Promise.resolve(runInContext(code, context)),
+    /** A tab changed, as the browser tells the listeners the worker has now. */
+    tabUpdated: (tabId: number, change: { status?: string }, tab: FakeTab) => {
+      for (const listener of [...updatedListeners]) listener(tabId, change, tab);
+    },
+    updatedListeners,
     /** The extension is installed or updated. */
     install: (reason = "install") => installListeners.forEach((listener) => listener({ reason })),
     createTab,
@@ -877,15 +897,24 @@ describe("a clipper opening belongs to its source tab (SPEC_AUDIT_FIXES.md, Ф6)
 
   describe("two openings of one tab (SPEC_AUDIT_FIXES.md, Г3.1)", () => {
     /// A tab whose overlay script answers only once it has been injected; the
-    /// injection finishes when the test says so.
+    /// injection of the overlay finishes when the test says so. The page
+    /// reader goes in at once and answers after it went in.
     function tabWithoutOverlay() {
       const worker = launchWorker();
       const chrome = worker.chrome;
       let injected = false;
+      const readers = new Set<number>();
       const injections: Array<() => void> = [];
-      chrome.scripting.executeScript.mockImplementation(() => new Promise((resolve) => {
-        injections.push(() => { injected = true; resolve([]); });
-      }));
+      chrome.scripting.executeScript.mockImplementation((options) => {
+        if (options.func) return Promise.resolve([{ frameId: 0, result: readers.has(options.target.tabId) }]);
+        if (!options.files?.includes("dist/overlay.js")) {
+          readers.add(options.target.tabId);
+          return Promise.resolve([]);
+        }
+        return new Promise((resolve) => {
+          injections.push(() => { injected = true; resolve([]); });
+        });
+      });
       const shows: number[] = [];
       chrome.tabs.sendMessage.mockImplementation((tabId, message, reply) => {
         if (message.action !== "showClipperOverlay") return;
@@ -898,7 +927,11 @@ describe("a clipper opening belongs to its source tab (SPEC_AUDIT_FIXES.md, Ф6)
         shows.push(tabId);
         replyTo(reply, { ok: true });
       });
-      return { worker, executeScript: chrome.scripting.executeScript, injections, shows };
+      /// The injections of the overlay the worker asked for, by tab.
+      const overlayInjections = () => chrome.scripting.executeScript.mock.calls
+        .map(([options]) => options).filter((options) => options.files?.includes("dist/overlay.js"))
+        .map((options) => options.target.tabId);
+      return { worker, executeScript: chrome.scripting.executeScript, injections, shows, overlayInjections };
     }
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -907,14 +940,14 @@ describe("a clipper opening belongs to its source tab (SPEC_AUDIT_FIXES.md, Ф6)
       const page = JSON.stringify({ id: 5, url: "https://a.example/", title: "A" });
       const first = tab.worker.run(`openClipperUi(${page})`);
       const second = tab.worker.run(`openClipperUi(${page})`);
-      await vi.waitFor(() => expect(tab.executeScript).toHaveBeenCalled());
+      await vi.waitFor(() => expect(tab.overlayInjections()).toHaveLength(1));
       await settle();
-      expect(tab.executeScript).toHaveBeenCalledTimes(1);
+      expect(tab.overlayInjections()).toHaveLength(1);
 
       tab.injections.forEach((finish) => finish());
       await expect(first).resolves.toBe("overlay");
       await expect(second).resolves.toBe("overlay");
-      expect(tab.executeScript).toHaveBeenCalledTimes(1);
+      expect(tab.overlayInjections()).toEqual([5]);
       // Both openings reach the one overlay: the second reuses its editor.
       expect(tab.shows).toEqual([5, 5]);
     });
@@ -923,8 +956,8 @@ describe("a clipper opening belongs to its source tab (SPEC_AUDIT_FIXES.md, Ф6)
       const tab = tabWithoutOverlay();
       void tab.worker.run(`openClipperUi(${JSON.stringify({ id: 5, url: "https://a.example/" })})`);
       void tab.worker.run(`openClipperUi(${JSON.stringify({ id: 6, url: "https://b.example/" })})`);
-      await vi.waitFor(() => expect(tab.executeScript).toHaveBeenCalledTimes(2));
-      expect(tab.executeScript.mock.calls.map(([options]) => options.target.tabId)).toEqual([5, 6]);
+      await vi.waitFor(() => expect(tab.overlayInjections()).toHaveLength(2));
+      expect(tab.overlayInjections()).toEqual([5, 6]);
     });
   });
 });
@@ -1067,7 +1100,6 @@ describe("files of the running build and the pages open before it (К4)", () => 
   type Tab = { id: number; url: string; title?: string; discarded?: boolean };
   const groups = manifest.content_scripts;
   const contentScripts = present(groups.find((group) => group.js.includes("content.js")), "the content scripts").js;
-  const instagramOverlay = present(groups.find((group) => group.js.includes("dist/overlay.js")), "the Instagram overlay").js;
   const pageWorld = present(groups.find((group) => group.world === "MAIN"), "the page world's scripts").js;
 
   /// A match pattern of the manifest as a test of an address.
@@ -1077,8 +1109,9 @@ describe("files of the running build and the pages open before it (К4)", () => 
 
   /// The actual worker of `runningBuild` over files of `diskBuild`. Local
   /// storage outlives the reload; session storage is the worker's own. An
-  /// overlay answers in a tab once dist/overlay.js was put there. The tabs of
-  /// `pageCaches` run the post cache of X in their page world.
+  /// overlay answers in a tab once dist/overlay.js was put there, and the page
+  /// reader once content.js was. The tabs of `pageCaches` run the post cache of
+  /// X in their page world.
   function worker(runningBuild: string, diskBuild: string, local: Map<string, unknown>, tabs: Tab[],
     pageCaches = new Set<number>()) {
     const host = background("promise", { runningBuild, diskBuild });
@@ -1095,7 +1128,10 @@ describe("files of the running build and the pages open before it (К4)", () => 
     });
     const injected = new Map<number, string[]>();
     chrome.scripting.executeScript.mockImplementation(async (options) => {
-      if (options.func) return [{ frameId: 0, result: pageCaches.has(options.target.tabId) }];
+      if (options.func) {
+        const tabId = options.target.tabId;
+        return [{ frameId: 0, result: options.world === "MAIN" ? pageCaches.has(tabId) : injected.get(tabId)?.includes("content.js") === true }];
+      }
       injected.set(options.target.tabId, [...(injected.get(options.target.tabId) ?? []), ...(options.files ?? [])]);
       return [];
     });
@@ -1116,19 +1152,19 @@ describe("files of the running build and the pages open before it (К4)", () => 
     return { host, session, injected, shown };
   }
 
-  it("puts the content scripts of the manifest into every open tab they match after an install or update", async () => {
+  it("puts the content scripts of the manifest into every open tab of X and Instagram after an install or update", async () => {
     const tabs = [{ id: 1, url: "https://a.example/story" }, { id: 2, url: "https://x.com/home" },
-      { id: 3, url: "https://www.instagram.com/" }, { id: 4, url: "https://c.example/", discarded: true },
+      { id: 3, url: "https://www.instagram.com/" }, { id: 4, url: "https://x.com/explore", discarded: true },
       { id: 5, url: "chrome://newtab/" }, { id: 6, url: "https://pro.x.com/i/decks/1" }];
     // The tab of X Pro was loaded with the page world's scripts; the tab of
-    // X was open before the install and has none.
+    // X was open before the install and has none. An ordinary page gets the
+    // reader at its next call («Скрипты страницы по требованию», СП5).
     const { host, injected } = worker("build", "build", new Map(), tabs, new Set([6]));
     host.install("update");
-    await vi.waitFor(() => expect(injected.get(3)).toEqual([...contentScripts, ...instagramOverlay]));
+    await vi.waitFor(() => expect(injected.get(3)).toEqual(contentScripts));
     await vi.waitFor(() => expect(injected.get(6)).toEqual(contentScripts));
-    expect(injected.get(1)).toEqual(contentScripts);
     expect(injected.get(2)).toEqual([...pageWorld, ...contentScripts]);
-    expect([...injected.keys()].sort()).toEqual([1, 2, 3, 6]);
+    expect([...injected.keys()].sort()).toEqual([2, 3, 6]);
     expect(host.chrome.scripting.executeScript).toHaveBeenCalledWith({ target: { tabId: 2, allFrames: false }, world: "MAIN", files: pageWorld });
     expect(host.chrome.scripting.executeScript).toHaveBeenCalledWith({ target: { tabId: 2, allFrames: false }, files: contentScripts });
     // Only the tabs of X are asked about the page world's cache; a page that
@@ -1215,15 +1251,15 @@ describe("files of the running build and the pages open before it (К4)", () => 
   });
 
   it("drops a launch older than the launch bound or asked on another page", async () => {
-    const tabs = [{ id: 5, url: "https://a.example/now" }, { id: 6, url: "https://b.example/" }];
+    const tabs = [{ id: 5, url: "https://a.example/now" }, { id: 6, url: "https://x.com/home" }];
     const local = new Map<string, unknown>([["mineOpeningsAfterReload", {
       5: { pageUrl: "https://a.example/then", createdAt: Date.now(), options: { allowWindowFallback: true } },
-      6: { pageUrl: "https://b.example/", createdAt: Date.now() - 11 * 60 * 1000, options: { allowWindowFallback: true } },
+      6: { pageUrl: "https://x.com/home", createdAt: Date.now() - 11 * 60 * 1000, options: { allowWindowFallback: true } },
     }]]);
     const after = worker("new", "new", local, tabs);
     after.host.install("update");
     await vi.waitFor(() => expect(local.has("mineOpeningsAfterReload")).toBe(false));
-    await vi.waitFor(() => expect(after.injected.get(6)).toEqual(contentScripts));
+    await vi.waitFor(() => expect(after.injected.get(6)).toEqual([...pageWorld, ...contentScripts]));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(after.shown).toEqual([]);
     expect([...after.injected.values()].flat()).not.toContain("dist/overlay.js");
@@ -1573,5 +1609,171 @@ describe("a pending update after the clipper went", () => {
     expect(host.chrome.runtime.reload).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1_000);
     expect(host.chrome.runtime.reload).toHaveBeenCalledOnce();
+  });
+});
+
+describe("page scripts on demand (SPEC_CLIPPER.md, «Скрипты страницы по требованию»)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  const readerFiles = present(manifest.content_scripts.find((group) => group.js.includes("content.js")), "the page reader").js;
+  const pageA = "https://a.example/story";
+  const fromPage = (url: string, tabId = 5, frameId = 0) => ({ url, frameId, tab: { id: tabId, url } });
+  const clip = { version: 1, pageUrl: pageA, metadata: { url: pageA, title: "Kept", selection: "", detectedType: "link" },
+    articleData: null, articleExtractionState: "idle", launchedArticle: null, linkTarget: null, title: "Kept",
+    selectedTags: [], currentType: "link", destination: null, edited: true };
+
+  /// A worker over pages that hold what was put into them: the reader once its
+  /// files went in, the overlay once its bundle did; the overlay answers then.
+  /// The browser keeps the scripts the worker registers.
+  function pages() {
+    const worker = background("promise");
+    keepIn(worker.chrome.storage.session, new Map());
+    const { chrome } = worker;
+    const readers = new Set<number>();
+    const overlays = new Set<number>();
+    chrome.scripting.executeScript.mockImplementation(async (options) => {
+      const tabId = options.target.tabId;
+      if (options.func) return [{ frameId: 0, result: readers.has(tabId) }];
+      if (options.files?.includes("dist/overlay.js")) overlays.add(tabId);
+      else if (options.files?.includes("content.js")) readers.add(tabId);
+      return [];
+    });
+    chrome.tabs.sendMessage.mockImplementation((tabId, message, reply) => {
+      if (message.action !== "showClipperOverlay" && message.action !== "startCropOverlay") return undefined;
+      if (message.action === "showClipperOverlay" ? !overlays.has(tabId) : !readers.has(tabId)) {
+        chrome.runtime.lastError = { message: "Could not establish connection. Receiving end does not exist." };
+        replyTo(reply, undefined);
+        chrome.runtime.lastError = undefined;
+        return undefined;
+      }
+      return replyTo(reply, { ok: true });
+    });
+    const registered = new Map<string, FakeRegisteredScript>();
+    chrome.scripting.getRegisteredContentScripts.mockImplementation(async (filter) =>
+      [...registered.values()].filter((script) => !filter?.ids || filter.ids.includes(script.id)));
+    chrome.scripting.registerContentScripts.mockImplementation(async (scripts) => {
+      for (const script of scripts) registered.set(script.id, script);
+    });
+    chrome.scripting.unregisterContentScripts.mockImplementation(async (filter) => {
+      for (const id of filter?.ids ?? [...registered.keys()]) registered.delete(id);
+    });
+    /// The files of each injection, in order, for `tabId`.
+    const filesPut = (tabId: number) => chrome.scripting.executeScript.mock.calls
+      .map(([options]) => options).filter((options) => options.target.tabId === tabId && options.files)
+      .map((options) => options.files);
+    const write = (tabId: number) => worker.dispatch({ target: "background", action: "openClipWrite", clip }, fromPage(pageA, tabId)).response;
+    const clear = (tabId: number) => worker.dispatch({ target: "background", action: "openClipClear" }, fromPage(pageA, tabId)).response;
+    return { worker, chrome, readers, overlays, registered, filesPut, write, clear };
+  }
+
+  it("declares scripts only for the sites of the feed buttons, and the overlay for none (СП1)", () => {
+    const sites = new Set(["https://x.com/*", "https://pro.x.com/*", "https://twitter.com/*", "https://www.instagram.com/*"]);
+    const declared = manifest.content_scripts as Array<ContentScriptGroup & { matches: string[] }>;
+    for (const group of declared) {
+      expect(group.matches.filter((pattern) => !sites.has(pattern))).toEqual([]);
+      expect(group.js).not.toContain("dist/overlay.js");
+    }
+  });
+
+  it("puts the reader into an ordinary page before the overlay, and once for the page (СП2)", async () => {
+    const page = pages();
+    const tab = JSON.stringify({ id: 5, url: pageA, title: "A" });
+    await expect(page.worker.run(`openClipperUi(${tab})`)).resolves.toBe("overlay");
+    expect(page.filesPut(5)).toEqual([readerFiles, ["dist/overlay.js"]]);
+    // The overlay closed; the reader stays with the document. The next call
+    // asks the reader and puts only the overlay.
+    page.overlays.delete(5);
+    await expect(page.worker.run(`openClipperUi(${tab})`)).resolves.toBe("overlay");
+    expect(page.filesPut(5)).toEqual([readerFiles, ["dist/overlay.js"], ["dist/overlay.js"]]);
+  });
+
+  it("puts one reader for two calls during its injection", async () => {
+    const page = pages();
+    page.chrome.scripting.executeScript.mockImplementation(async (options) => (options.func ? [{ frameId: 0, result: false }] : []));
+    await page.worker.run("Promise.all([ensurePageReader(5), ensurePageReader(5)])");
+    expect(page.filesPut(5)).toEqual([readerFiles]);
+  });
+
+  it("counts only a live reader of this extension, not one an earlier build left", async () => {
+    const page = pages();
+    const answer = (token: string) => page.worker.run(`globalThis.__mineContentScript = ${token}; pageReaderRunsHere()`);
+    await expect(answer("undefined")).resolves.toBe(false);
+    await expect(answer("{}")).resolves.toBe(false);
+    await expect(answer("{ alive: () => false }")).resolves.toBe(false);
+    await expect(answer("{ alive: () => true }")).resolves.toBe(true);
+  });
+
+  it("brings a kept clip back over the reader of the new document (Р7)", async () => {
+    const page = pages();
+    await page.write(5);
+    const reply = await page.worker.dispatch({ target: "background", action: "restoreOpenClip" }, fromPage("https://b.example/other")).response;
+    expect(reply).toEqual({ ok: true, mode: "overlay" });
+    expect(page.filesPut(5)).toEqual([readerFiles, ["dist/overlay.js"]]);
+  });
+
+  it("registers the probe with the first kept clip and takes it away with the last (СП3)", async () => {
+    const page = pages();
+    await page.write(5);
+    expect([...page.registered.values()]).toEqual([{ id: "mine-open-clip-probe", matches: ["http://*/*", "https://*/*", "file:///*"],
+      js: ["lib/openClipProbe.js"], runAt: "document_idle", allFrames: false, persistAcrossSessions: false }]);
+    await page.write(5);
+    await page.write(6);
+    expect(page.chrome.scripting.registerContentScripts).toHaveBeenCalledOnce();
+    await page.clear(5);
+    expect(page.registered.size).toBe(1);
+    await page.clear(6);
+    await vi.waitFor(() => expect(page.registered.size).toBe(0));
+  });
+
+  it("takes away a probe left with no kept clip when the worker starts", async () => {
+    const worker = background("promise");
+    worker.chrome.scripting.getRegisteredContentScripts.mockResolvedValue([{ id: "mine-open-clip-probe" }]);
+    // The worker checks as it starts; its file ran in background() already.
+    await worker.run("syncOpenClipProbe()");
+    expect(worker.chrome.scripting.unregisterContentScripts).toHaveBeenCalledWith({ ids: ["mine-open-clip-probe"] });
+  });
+
+  it("gives the clip to the next document its tab completes after the overlay's page went (СП4)", async () => {
+    const page = pages();
+    await page.write(5);
+    page.worker.dispatch({ target: "background", action: "openClipPageHidden" }, fromPage(pageA, 5, 3));
+    expect(page.worker.updatedListeners.size).toBe(0);
+    page.worker.dispatch({ target: "background", action: "openClipPageHidden" }, fromPage(pageA));
+    expect(page.worker.updatedListeners.size).toBe(1);
+    page.worker.tabUpdated(5, { status: "loading" }, { id: 5, url: "https://b.example/back" });
+    page.worker.tabUpdated(6, { status: "complete" }, { id: 6, url: "https://b.example/back" });
+    // A browser page holds no overlay: the wait goes on to the next document.
+    page.worker.tabUpdated(5, { status: "complete" }, { id: 5, url: "chrome://newtab/" });
+    expect(page.filesPut(5)).toEqual([]);
+    page.worker.tabUpdated(5, { status: "complete" }, { id: 5, url: "https://b.example/back" });
+    await vi.waitFor(() => expect(page.overlays.has(5)).toBe(true));
+    expect(page.filesPut(5)).toEqual([readerFiles, ["dist/overlay.js"]]);
+    expect(page.chrome.tabs.sendMessage).toHaveBeenCalledWith(5, expect.objectContaining({ action: "showClipperOverlay", restore: expect.objectContaining({ title: "Kept" }) }), expect.any(Function));
+    expect(page.worker.updatedListeners.size).toBe(0);
+  });
+
+  it("stops waiting for the next document after 30 seconds, and when the tab closes", async () => {
+    vi.useFakeTimers();
+    const page = pages();
+    page.worker.dispatch({ target: "background", action: "openClipPageHidden" }, fromPage(pageA));
+    expect(page.worker.updatedListeners.size).toBe(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(page.worker.updatedListeners.size).toBe(0);
+    page.worker.dispatch({ target: "background", action: "openClipPageHidden" }, fromPage(pageA));
+    const [closeTab] = present(page.chrome.tabs.onRemoved.addListener.mock.calls[0], "the tab close listener");
+    closeTab(5);
+    expect(page.worker.updatedListeners.size).toBe(0);
+  });
+
+  it("puts the reader for a crop the clipper window asks, not for an overlay's (СП2)", async () => {
+    const page = pages();
+    const window = { url: "chrome-extension://test/dist/index.html", frameId: 0, tab: { id: 901, url: "chrome-extension://test/dist/index.html" } };
+    await expect(page.worker.dispatch({ target: "background", action: "startCropMode", tabId: 5, cropId: "c1" }, window).response)
+      .resolves.toEqual({ ok: true });
+    expect(page.filesPut(5)).toEqual([readerFiles]);
+    page.readers.add(6);
+    await expect(page.worker.dispatch({ target: "background", action: "startCropMode", tabId: -1, cropId: "c2" }, fromPage(pageA, 6)).response)
+      .resolves.toEqual({ ok: true });
+    expect(page.chrome.scripting.executeScript.mock.calls.filter(([options]) => options.target.tabId === 6)).toEqual([]);
   });
 });

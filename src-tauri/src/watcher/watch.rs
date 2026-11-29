@@ -52,7 +52,7 @@ struct WatcherRecoveryTracker {
 
 impl WatcherRecoveryTracker {
     fn record_error(&mut self, now: Instant) -> (u32, bool) {
-        if self.window_started.map_or(true, |started| {
+        if self.window_started.is_none_or(|started| {
             now.duration_since(started) > RECOVERY_ERROR_WINDOW
         }) {
             self.window_started = Some(now);

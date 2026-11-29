@@ -17,8 +17,10 @@
 //! No standard harness (`harness = false` in Cargo.toml): AppKit makes a
 //! window on the process's main thread only. Nothing comes to the screen
 //! and nothing takes the focus: the window is never ordered in, no menu is
-//! popped up, and the process may not be activated. With no window server
-//! the test is skipped and says why.
+//! popped up, and the process may not be activated. The window's frame is on
+//! the check screen (`mine_lib::check_screen`: the built-in display while it
+//! is on, else the main one; SPEC_SYSTEM_RELIABILITY.md, INV-05). With no
+//! window server the test is skipped and says why.
 
 #[cfg(target_os = "macos")]
 mod appkit {
@@ -29,6 +31,7 @@ mod appkit {
     use std::time::Duration;
 
     use block2::RcBlock;
+    use mine_lib::check_screen::{check_screen, CheckScreen};
     use mine_lib::frame_context_menu_native::{attach, report_video_pointer};
     use objc2::rc::{autoreleasepool, Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject, Sel};
@@ -62,7 +65,7 @@ mod appkit {
     }
 
     pub enum Outcome {
-        Passed,
+        Passed(&'static str),
         Skipped(&'static str),
     }
 
@@ -74,8 +77,15 @@ mod appkit {
         }
     }
 
+    /// A view's frame in its parent.
     fn rect(size: (f64, f64)) -> NSRect {
         NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(size.0, size.1))
+    }
+
+    /// A window's frame of `size` in the top left corner of `screen`.
+    fn on_screen(screen: &CheckScreen, size: (f64, f64)) -> NSRect {
+        let frame = screen.frame(size.0, size.1);
+        NSRect::new(NSPoint::new(frame.x, frame.y), NSSize::new(frame.width, frame.height))
     }
 
     /// A subclass of `WKWebView` with no menu method of its own, as wry's.
@@ -118,12 +128,13 @@ mod appkit {
         answer.get().ok_or_else(|| "the delegate never answered WebKit".to_string())
     }
 
-    /// A window that is never shown, and in it a page of `class`.
-    unsafe fn window_with_page(class: &AnyClass) -> (Retained<AnyObject>, Retained<AnyObject>) {
+    /// A window that is never shown, on `screen`, and in it a page of
+    /// `class`.
+    unsafe fn window_with_page(screen: &CheckScreen, class: &AnyClass) -> (Retained<AnyObject>, Retained<AnyObject>) {
         let made: Allocated<AnyObject> = msg_send![class!(NSWindow), alloc];
         let window: Retained<AnyObject> = msg_send![
             made,
-            initWithContentRect: rect(SIZE),
+            initWithContentRect: on_screen(screen, SIZE),
             styleMask: STYLE_BORDERLESS,
             backing: BACKING_BUFFERED,
             defer: false
@@ -213,7 +224,7 @@ mod appkit {
             .collect())
     }
 
-    unsafe fn rounds() -> Result<(), String> {
+    unsafe fn rounds(screen: &CheckScreen) -> Result<(), String> {
         let class = wry_like_class()?;
         let own: Sel = sel!(willOpenMenu:withEvent:);
         ensure(
@@ -223,7 +234,7 @@ mod appkit {
             }),
             "the test class has a menu method of its own",
         )?;
-        let (window, page) = window_with_page(class);
+        let (window, page) = window_with_page(screen, class);
         let delegate: Retained<AnyObject> = msg_send![wry_like_delegate_class()?, new];
         let _: () = msg_send![&*page, setUIDelegate: &*delegate];
         attach(&page, LABEL);
@@ -319,11 +330,15 @@ mod appkit {
                 let _: bool = msg_send![application, setActivationPolicy: ACTIVATION_PROHIBITED];
                 let policy: isize = msg_send![application, activationPolicy];
                 ensure(policy == ACTIVATION_PROHIBITED, "the process could not be kept out of the Dock and from activation")?;
-                rounds()
+                let Some(screen) = check_screen() else {
+                    return Ok(None);
+                };
+                rounds(&screen).map(|()| Some(screen.name()))
             })
         }));
         match outcome {
-            Ok(Ok(())) => Ok(Outcome::Passed),
+            Ok(Ok(Some(screen))) => Ok(Outcome::Passed(screen)),
+            Ok(Ok(None)) => Ok(Outcome::Skipped("AppKit knows no display")),
             Ok(Err(why)) => Err(why),
             Err(Some(thrown)) => Err(format!("AppKit threw {thrown}")),
             Err(None) => Err("AppKit threw an exception with no object".to_string()),
@@ -334,7 +349,7 @@ mod appkit {
 fn main() {
     #[cfg(target_os = "macos")]
     match appkit::run() {
-        Ok(appkit::Outcome::Passed) => println!("frame_context_menu_window: ok"),
+        Ok(appkit::Outcome::Passed(screen)) => println!("frame_context_menu_window: ok, the window on {screen}"),
         Ok(appkit::Outcome::Skipped(why)) => println!("frame_context_menu_window: skipped, {why}"),
         Err(why) => {
             eprintln!("frame_context_menu_window: FAILED, {why}");

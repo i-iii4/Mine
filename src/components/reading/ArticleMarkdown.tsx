@@ -2,21 +2,28 @@ import {
   Children,
   createContext,
   isValidElement,
+  memo,
+  useCallback,
   useContext,
   useId,
+  useLayoutEffect,
   useMemo,
+  useRef,
+  useState,
   type ComponentProps,
   type ComponentType,
   type HTMLAttributes,
   type MouseEvent,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import type { Element, ElementContent } from "hast";
 import { resolveNoteLink } from "@/lib/commands";
 import { logFailure } from "@/lib/appLog";
-import { decodeWikilinkHref, markdownSourceByteOffset, preprocessWikilinks } from "@/lib/markdownWikilinks";
+import { decodeWikilinkHref, markdownSourceByteOffset } from "@/lib/markdownWikilinks";
 import { safeMarkdownUrl } from "@/lib/markdownUrl";
 import { scrollBehavior } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -26,7 +33,7 @@ import {
   READING_REHYPE_PLUGINS,
   READING_REMARK_REHYPE_OPTIONS,
 } from "@/lib/reading/pipeline";
-import { READING_KEPT_TREE_PLUGINS } from "@/lib/reading/tree";
+import { readingParts, type ReadingPart, type ReadingParts } from "@/lib/reading/parts";
 import {
   CALLOUT_BODY_PROPERTY,
   CALLOUT_FOLD_PROPERTY,
@@ -480,6 +487,137 @@ export interface ArticleMarkdownProps extends Omit<HTMLAttributes<HTMLDivElement
   components?: Components;
   /** Drawn after the article, inside its root. */
   children?: ReactNode;
+  /** Told whether the article shows its whole body, each time that changes:
+   *  a long body is drawn in parts, and the rest of it comes in the frames
+   *  after its start (Ч0.7). */
+  onWholeChange?: (whole: boolean) => void;
+}
+
+/** Runs `callback` in a task of its own after the next frame is drawn:
+ *  queued from the frame's callback, it runs once the frame's drawing is
+ *  done. Returns what cancels it. */
+function afterNextFrame(callback: () => void): () => void {
+  let cancelled = false;
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => {
+    channel.port1.close();
+    if (!cancelled) callback();
+  };
+  const frame = window.requestAnimationFrame(() => channel.port2.postMessage(null));
+  return () => {
+    cancelled = true;
+    window.cancelAnimationFrame(frame);
+    channel.port1.close();
+  };
+}
+
+/** Whether a value of `overflow` clips what overflows the box. */
+function scrolls(overflow: string): boolean {
+  return overflow === "auto" || overflow === "scroll" || overflow === "hidden" || overflow === "overlay";
+}
+
+/** Whether what is drawn under `root` reaches past the bottom of the part of
+ *  the page that shows it: the nearest box that scrolls it, within the
+ *  window. Without a box laid out (no layout at all, or the article hidden)
+ *  nothing reaches anywhere, and the article is drawn whole. */
+function drawnPastView(root: HTMLElement): boolean {
+  const box = root.getBoundingClientRect();
+  if (box.height === 0) return false;
+  let shown = window.innerHeight;
+  for (let node = root.parentElement; node; node = node.parentElement) {
+    if (scrolls(getComputedStyle(node).overflowY)) {
+      shown = Math.min(shown, node.getBoundingClientRect().bottom);
+      break;
+    }
+  }
+  return box.bottom >= shown;
+}
+
+/** One part of the article: its Markdown blocks, siblings of the other parts'
+ *  in the article's root. Drawn once; the parts after it do not draw it again.
+ *  A part after the first starts with the line ending the pipeline puts
+ *  between two Markdown blocks, so the parts make the markup the whole body makes. */
+const ArticlePart = memo(function ArticlePart({
+  part,
+  components,
+  follows,
+}: {
+  part: ReadingPart;
+  components: Components;
+  follows: boolean;
+}) {
+  return (
+    <>
+      {follows ? "\n" : null}
+      <ReactMarkdown
+        remarkPlugins={part.plugins}
+        remarkRehypeOptions={READING_REMARK_REHYPE_OPTIONS}
+        rehypePlugins={READING_REHYPE_PLUGINS}
+        urlTransform={safeMarkdownUrl}
+        components={components}
+      >
+        {part.text}
+      </ReactMarkdown>
+    </>
+  );
+});
+
+/**
+ * How many parts of the body are drawn (Ч0.7). The first frame holds the
+ * start of the body down past the bottom of what shows it: the parts it needs
+ * are drawn before that frame is drawn. Every frame after it adds one part,
+ * read and drawn in a task after the frame, sized to take half a frame. Parts
+ * are only added after the ones that stand, so nothing drawn moves. A new
+ * body of the same article (a task box written) is drawn at once as far as
+ * the one before it was. Called by the component that holds `root`: its
+ * layout effects run once the root is in place.
+ */
+function useDrawnParts(
+  parts: ReadingParts,
+  root: RefObject<HTMLDivElement | null>,
+  onWholeChange: ((whole: boolean) => void) | undefined,
+): number {
+  const [drawn, setDrawn] = useState({ parts, count: 1 });
+  let count = drawn.count;
+  if (drawn.parts !== parts) {
+    count = parts.countReaching(drawn.parts.endOf(drawn.count));
+    setDrawn({ parts, count });
+  }
+  // The body whose start was drawn past the bottom of the view: its later
+  // parts come one a frame.
+  const filled = useRef<ReadingParts | null>(null);
+  const reported = useRef<boolean | null>(null);
+  const report = useRef(onWholeChange);
+  useLayoutEffect(() => {
+    report.current = onWholeChange;
+  });
+  useLayoutEffect(() => {
+    const whole = !parts.hasMore(count);
+    if (reported.current !== whole) {
+      reported.current = whole;
+      report.current?.(whole);
+    }
+    if (whole) {
+      parts.finish();
+      return undefined;
+    }
+    if (filled.current !== parts) {
+      const node = root.current;
+      if (!node || !drawnPastView(node)) {
+        // Still within this frame: twice the parts, so a body of any length
+        // reaches the bottom in a few renders.
+        setDrawn({ parts, count: count * 2 });
+        return undefined;
+      }
+      filled.current = parts;
+    }
+    return afterNextFrame(() => {
+      const started = performance.now();
+      flushSync(() => setDrawn((current) => (current.parts === parts ? { parts, count: current.count + 1 } : current)));
+      parts.measured(count, performance.now() - started);
+    });
+  }, [count, parts, root]);
+  return count;
 }
 
 /**
@@ -488,8 +626,10 @@ export interface ArticleMarkdownProps extends Omit<HTMLAttributes<HTMLDivElement
  * callouts, note embeds and the note's sanitized HTML, each by its own
  * component. The body is parsed once: react-markdown is given the kept tree of
  * the rendered text (`readingTree`, Ч0.5), so drawing the article again
- * parses nothing. The host (`ArticleBody` in Detail) keeps text selection
- * and media actions and lends its picture component.
+ * parses nothing. A long body is read and drawn in parts, its start in the
+ * frame that shows the article and the rest a part a frame (Ч0.7). The
+ * host (`ArticleBody` in Detail) keeps text selection and media actions and
+ * lends its picture component.
  */
 export function ArticleMarkdown({
   body,
@@ -504,27 +644,32 @@ export function ArticleMarkdown({
   components,
   className,
   children,
+  onWholeChange,
   ...props
 }: ArticleMarkdownProps) {
-  const markdown = useMemo(() => preprocessWikilinks(body), [body]);
+  const parts = useMemo(() => readingParts(body), [body]);
   const elements = useMemo(() => (components ? { ...ARTICLE_COMPONENTS, ...components } : ARTICLE_COMPONENTS), [components]);
   const state = useMemo<ArticleState>(
     () => ({ body, sourceSlug, vaultPath, thumbsRootPath, noteEmbeds, tasks, Image: image, onOpenNote }),
     [body, image, noteEmbeds, onOpenNote, sourceSlug, tasks, thumbsRootPath, vaultPath],
   );
+  // The root is the host's too (`rootRef`) and the parts' own.
+  const ownRoot = useRef<HTMLDivElement | null>(null);
+  const setRoot = useCallback((node: HTMLDivElement | null) => {
+    ownRoot.current = node;
+    if (typeof rootRef === "function") rootRef(node);
+    else if (rootRef) rootRef.current = node;
+  }, [rootRef]);
+  const count = useDrawnParts(parts, ownRoot, onWholeChange);
+  const shown: ReactNode[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const part = parts.part(index);
+    if (!part) break;
+    shown.push(<ArticlePart key={index} part={part} components={elements} follows={index > 0} />);
+  }
   return (
-    <div {...props} ref={rootRef} className={cn(ARTICLE_ROOT_CLASSES, className)}>
-      <ArticleContext.Provider value={state}>
-        <ReactMarkdown
-          remarkPlugins={READING_KEPT_TREE_PLUGINS}
-          remarkRehypeOptions={READING_REMARK_REHYPE_OPTIONS}
-          rehypePlugins={READING_REHYPE_PLUGINS}
-          urlTransform={safeMarkdownUrl}
-          components={elements}
-        >
-          {markdown}
-        </ReactMarkdown>
-      </ArticleContext.Provider>
+    <div {...props} ref={setRoot} className={cn(ARTICLE_ROOT_CLASSES, className)}>
+      <ArticleContext.Provider value={state}>{shown}</ArticleContext.Provider>
       {children}
     </div>
   );

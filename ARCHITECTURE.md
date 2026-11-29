@@ -1778,8 +1778,12 @@ rejects empty articles.
 | Lazy background injection through `ensureDefuddle` (chosen) | Keeps Defuddle as Article extractor but loads it only for real Content extraction in the sender frame |
 
 Rationale: Defuddle is a heavy source extractor, not metadata infrastructure.
-The always-on content script must stay small: URL/title/selection detection,
-source-specific social extractors and overlay plumbing. Generic Article/YouTube
+The content script must stay small: URL/title/selection detection,
+source-specific social extractors and overlay plumbing. Since 29.11.2026 it is
+no longer always on: the manifest puts it only on X and Instagram, whose feed
+buttons need it before any call, and background puts it into any other page
+when the clipper is called there; a small registered probe asks for a kept
+clip while one exists (SPEC_CLIPPER.md, «Скрипты страницы по требованию»). Generic Article/YouTube
 extraction asks background to inject `lib/defuddle.js` with `chrome.scripting`
 only when `ensureArticleLoaded()` reaches a Defuddle path. The loader suppresses
 only the known Temml quirks-mode vendor warning while the bundle is evaluated;
@@ -3373,14 +3377,13 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 ### 078: Стили библиотек под CSP с nonce
 
 Решено 29.11.2026. CSP приложения живёт в `src-tauri/tauri.conf.json`
-(`app.security.csp`): `style-src 'self' 'unsafe-inline'`. При сборке Tauri
+(`app.security.csp`): `style-src 'self'`. При сборке Tauri
 помечает каждый `<style>` HTML страницы токеном `__TAURI_STYLE_NONCE__`
 (`tauri-utils`, `html::inject_nonce_token`). Отдавая страницу, Tauri ставит
 на место токена новое число и дописывает `'nonce-…'` в `style-src`
 заголовка `Content-Security-Policy` (`manager::set_csp`,
 `replace_csp_nonce`). Свой `<style>` есть у всех пяти страниц: `index.html`,
-`settings.html`, `tabbar.html`, `menu-panel.html`, `outside-window.html`. По
-правилу CSP при nonce в списке `'unsafe-inline'` не действует, поэтому
+`settings.html`, `tabbar.html`, `menu-panel.html`, `outside-window.html`.
 WebKit в приложении отказывает:
 
 - каждому `<style>` без nonce, который вставляет код;
@@ -3388,12 +3391,52 @@ WebKit в приложении отказывает:
   `dangerouslySetInnerHTML`, разметка строкой).
 
 Стили через CSSOM (`element.style`, свойство `style` у React, `cssText`)
-не проверяются. Сервер разработки отдаёт страницы без nonce, и там
-`'unsafe-inline'` пропускает всё: поломка видна только в собранном
-приложении, браузерные проверки её не ловят.
+не проверяются.
 
-Изменение CSP Tauri для `style-src` не выключается: nonce остаётся и
-понадобится, когда `'unsafe-inline'` уйдёт из политики (PLAN 9.10.6).
+**`'unsafe-inline'` убран (PLAN 9.10.6).** До 29.11.2026 политика была
+`style-src 'self' 'unsafe-inline'`, но в собранном приложении
+`'unsafe-inline'` не действовал нигде. По правилу CSP при nonce в списке он не
+считается, а nonce Tauri 2.10.3 дописывает в ответ каждой странице:
+
+- все окна открывают страницы приложения через `WebviewUrl::App`: вкладка,
+  полоса вкладок, настройки, окно меню, наружное окно (`tabs/mod.rs`,
+  `commands/settings.rs`, `menu_panel/mod.rs`, `outside_window/mod.rs`).
+  Неизвестный путь Tauri отдаёт как `index.html`, тоже со своим `<style>`;
+- `dangerousDisableAssetCspModification` не задан, изменение политики Tauri
+  включено для `style-src`. В собранных страницах
+  (`target/release/build/mine-*/out/tauri-codegen-assets`) у каждого
+  `<style>` стоит метка nonce;
+- кадр плеера YouTube получает свою политику от `youtube_embed.rs`, клиппер
+  живёт под политикой чужой страницы. Политика приложения их не касается.
+
+Под `cargo tauri dev` окно открывает сервер Vite напрямую, и политику
+приложения Tauri туда не ставит: через себя он пропускает сервер разработки
+только на телефонах (`PROXY_DEV_SERVER`). Поэтому сервер разработки и
+браузерные проверки не отдавали никакой политики, и отказ видел только
+пользователь собранного приложения.
+
+**Та же политика вне приложения.** `scripts/app-style-policy.mjs` читает
+`tauri.conf.json` и строит `style-src` теми же шагами, что Tauri:
+настроенные источники, `'self'`, если его нет, и `'nonce-…'`. Политику берут:
+
+- сервер Vite (`vite.config.ts`, `viteStylePolicy`): при `serve` Vite
+  ставит nonce на теги страницы (`html.cspNonce`) и на каждый `<style>`,
+  который его клиент вставляет для импортированной таблицы стилей. Заголовок
+  `Content-Security-Policy` идёт с каждым ответом сервера. Сборка nonce не
+  получает: Tauri пропускает `<style>`, у которого nonce уже есть;
+- серверы браузерных проверок, которые отдают собранные страницы
+  (`sendAppPage`): `built-app-pages.mjs`, `audit-production-page.mjs`,
+  `feed-scroll-audit.mjs`, `sidebar-strip-audit.mjs`,
+  `editing-perf-audit.mjs`. Они ставят свежий nonce на `<style>` каждой
+  страницы и отдают заголовок с ним. Страница, которую собирает проверка,
+  несёт свой `<style>` и не держит атрибутов `style` в HTML, как страницы
+  приложения.
+
+Вне приложения идёт только `style-src`. Остальные директивы называют то, что
+есть только в приложении (`asset:`, IPC Tauri), или остановили бы механику
+сервера разработки, которой в сборке нет: встроенный скрипт React Refresh и
+сокет HMR.
+
 Правило для кода и библиотек:
 
 1. **Nonce страницы.** `src/lib/pageStyleNonce.ts`: `pageStyleNonce()`
@@ -3412,6 +3455,9 @@ WebKit в приложении отказывает:
 4. **Разметка строкой.** Её показывает только `RenderedMarkup`
    (`src/components/reading/RenderedMarkup.tsx`): до кадра он ставит каждый
    атрибут `style` заново через CSSOM (`src/lib/markupStyles.ts`).
+5. **Своя страница несёт свой `<style>`.** `pageStyleNonce()` берёт nonce
+   только у него: на странице без своего `<style>` библиотеки не получают
+   nonce, и браузер отвергает их `<style>`.
 
 | Кто | Что вставлял | Что было видно в приложении | Теперь |
 |---|---|---|---|
@@ -3432,4 +3478,13 @@ Radix `ScrollArea` вставляет свой `<style>` с параметром
 страница ставит nonce до первого рендера. По исходникам: у каждого
 `new EditorView` есть `editorStyleNonce()`, у каждого `<style>` в JSX есть
 `nonce`, разметку строкой ставит только `RenderedMarkup`, правила
-force-graph есть в `global.css`.
+force-graph есть в `global.css`. В `style-src` приложения нет
+`'unsafe-inline'`, сервер Vite берёт политику из `viteStylePolicy`.
+
+`scripts/style-policy-audit.mjs` (`bun run test:style-policy`, входит в
+`test:browser`) открывает редактор заметки на сервере разработки в скрытом
+WebKit. Страница получает `style-src` приложения с nonce и без
+`'unsafe-inline'`, `<style>` без nonce отвергается, у каждого `<style>`
+страницы есть nonce, правила CodeMirror действуют на редактор. Исключение
+только одно: `<style>` force-graph и float-tooltip, которые отвергаются и в
+приложении (правило 3). Без nonce у CodeMirror проверка падает.

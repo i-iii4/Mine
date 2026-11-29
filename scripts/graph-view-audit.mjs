@@ -2,6 +2,7 @@
 import { chromium } from "playwright";
 import { PNG } from "pngjs";
 import { routeEntry, serveProductionPage } from "./audit-production-page.mjs";
+import { isRefusedByDesign, refusedByDesignHashes } from "./app-style-policy.mjs";
 
 const AUDIT_ROUTE = "/__graph-audit";
 /** A page the caller serves instead, to measure it (a dev server's
@@ -1128,7 +1129,10 @@ async function runTheme(browser, theme) {
   if (imageRequests.size > MAX_UNIQUE_IMAGE_REQUESTS) {
     throw new Error(`${theme}: ${imageRequests.size} unique image requests exceeds ${MAX_UNIQUE_IMAGE_REQUESTS}`);
   }
-  const relevantErrors = consoleErrors.filter((message) => !message.includes("favicon"));
+  // The graph's libraries take no nonce: their `<style>` is refused in the
+  // app too, and their rules stand in `global.css` (ARCHITECTURE.md, 078).
+  const byDesign = refusedByDesignHashes();
+  const relevantErrors = consoleErrors.filter((message) => !message.includes("favicon") && !isRefusedByDesign(message, byDesign));
   if (relevantErrors.length > 0) {
     throw new Error(`${theme}: browser console errors:\n${relevantErrors.join("\n")}`);
   }

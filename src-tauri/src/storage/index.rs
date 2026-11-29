@@ -912,7 +912,7 @@ fn serialize_feed_preview_manifest(
                     }
                 } else if let Some(source) = element.frontmatter.url.as_deref()
                     .and_then(mine_core::domain::video_source::parse_youtube_source)
-                    .and_then(|_| element.frontmatter.thumbnail.as_deref())
+                    .and(element.frontmatter.thumbnail.as_deref())
                     .filter(|source| !is_remote_media(source) && is_image_media(source))
                 {
                     // An external video poster remains an image. The source
@@ -1284,9 +1284,7 @@ fn serialize_feed_playback(
     preview_manifest: Option<&str>,
     thumb_format: Option<ThumbFormat>,
 ) -> Option<String> {
-    if thumb_format.is_none() {
-        return None;
-    }
+    thumb_format?;
 
     let manifest = parse_feed_preview_manifest(preview_manifest)?;
     let poster_preview_path = manifest.primary_preview_path?;
@@ -1414,7 +1412,7 @@ pub(crate) fn parse_element_kind_row(
     index: usize,
 ) -> rusqlite::Result<ElementKind> {
     let raw: String = row.get(index)?;
-    ElementKind::from_str(&raw).ok_or_else(|| {
+    ElementKind::parse(&raw).ok_or_else(|| {
         rusqlite::Error::FromSqlConversionFailure(
             index,
             rusqlite::types::Type::Text,
@@ -1551,7 +1549,7 @@ fn upsert_element_inner(
     // files is expensive on main thread (image crate 0.25 reads whole JPEG,
     // not just header), so we avoid re-reading on every full_scan. File
     // extraction runs only for elements that truly lack dimensions.
-    let existing_row: Option<(Option<(u32, u32)>, Option<ThumbFormat>)> = conn
+    let existing_row = conn
         .query_row(
             "SELECT width, height, thumb_format FROM elements WHERE slug = ?1",
             [&element.slug],
@@ -2424,7 +2422,7 @@ pub fn backfill_missing_feed_playback(conn: &Connection, vault: &VaultLayout) ->
         current_feed_playback,
     ) in rows
     {
-        let element_kind = ElementKind::from_str(&raw_element_kind).with_context(|| {
+        let element_kind = ElementKind::parse(&raw_element_kind).with_context(|| {
             format!("unknown element_kind in feed playback backfill: {raw_element_kind}")
         })?;
         let thumb_format = raw_thumb_format.as_deref().and_then(ThumbFormat::from_db);
@@ -5581,24 +5579,18 @@ mod tests {
         let updated = backfill_media_index(&conn, &vault).unwrap();
         assert_eq!(updated, 1);
 
-        let (first_image, media_urls, media_dimensions, preview_manifest, media_index_version): (
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<i64>,
-        ) = conn
+        let (first_image, media_urls, media_dimensions, preview_manifest, media_index_version) = conn
             .query_row(
                 "SELECT first_image, media_urls, media_dimensions, preview_manifest, media_index_version
                  FROM elements WHERE slug = 'Журнал/04.12.2025'",
                 [],
                 |row| {
                     Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
+                        row.get::<_, Option<String>>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, Option<i64>>(4)?,
                     ))
                 },
             )
@@ -5885,11 +5877,19 @@ mod tests {
         let updated = backfill_missing_preview_text(&conn, &vault).unwrap();
         assert_eq!(updated, 1);
 
-        let (title, display_title, fallback_label, preview_text, preview_text_cap): (Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>) =
+        let (title, display_title, fallback_label, preview_text, preview_text_cap) =
             conn.query_row(
                 "SELECT title, display_title, fallback_label, preview_text, preview_text_cap FROM elements WHERE slug = ?1",
                 ["Gaming Platform/Встречи/12.04.2026 Встреча с Владом"],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                |row| {
+                    Ok((
+                        row.get::<_, Option<String>>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, Option<i64>>(4)?,
+                    ))
+                },
             )
             .unwrap();
         assert!(title.is_none());

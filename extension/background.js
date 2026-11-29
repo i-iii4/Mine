@@ -435,6 +435,7 @@ async function takeClipperLaunch(sender) {
 }
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  stopAwaitingNextDocument(tabId);
   void forgetClipperLaunch(tabId).catch(() => undefined);
   void clearOpenClip(tabId).catch(() => undefined);
   // An overlay closes with its tab: a pending update may apply (К4).
@@ -474,7 +475,11 @@ const OPEN_CLIP_NOT_KEPT = "not_kept";
 /** @param {number} tabId @param {string} key */
 async function forgetOpenClipTab(tabId, key) {
   await chrome.storage.session.remove(key);
-  await changeSessionValue(OPEN_CLIP_TABS_KEY, (tabs) => ({ next: asList(tabs).filter((id) => id !== tabId) }));
+  const removed = await changeSessionValue(OPEN_CLIP_TABS_KEY, (stored) => {
+    const tabs = asList(stored);
+    return tabs.includes(tabId) ? { next: tabs.filter((id) => id !== tabId), result: true } : { result: false };
+  });
+  if (removed) await syncOpenClipProbe();
 }
 
 /// `change` receives the stored clip, which may be of another format, and
@@ -520,10 +525,13 @@ function changeOpenClip(tabId, change) {
       await forgetOpenClipTab(tabId, key);
       return kept;
     }
-    await changeSessionValue(OPEN_CLIP_TABS_KEY, (stored) => {
+    const added = await changeSessionValue(OPEN_CLIP_TABS_KEY, (stored) => {
       const tabs = asList(stored);
-      return tabs.includes(tabId) ? {} : { next: [...tabs, tabId] };
+      return tabs.includes(tabId) ? { result: false } : { next: [...tabs, tabId], result: true };
     });
+    // The probe is there before the editor hears the clip is kept: a page
+    // changed right after the first edit finds it (SPEC_CLIPPER.md, СП3).
+    if (added) await syncOpenClipProbe();
     return kept;
   });
   const settled = run.catch(() => undefined);
@@ -591,10 +599,144 @@ function restoreOpenClipInTab(tab) {
     await pageRefreshed(tab.id);
     const restore = { restore: clip };
     if (await showExistingClipperOverlay(tab.id, false, restore)) return "overlay";
+    await ensurePageReader(tab.id);
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["dist/overlay.js"] });
     if (await showExistingClipperOverlay(tab.id, false, restore)) return "overlay";
     throw new Error("overlay injected but did not acknowledge the kept clip");
   }));
+}
+
+// ── Page scripts on demand (SPEC_CLIPPER.md, «Скрипты страницы по
+// требованию», 29.11.2026) ────────────────────────────────────────────────
+//
+// The manifest puts the page reader (content.js and the libraries before it)
+// only on the sites whose feed buttons need it before any call: X and
+// Instagram (СП1). Every other page gets nothing until the clipper is called
+// on it; the call puts the reader first, then the overlay (СП2). While some
+// tab keeps the clip of its overlay, a small registered probe asks for it on
+// every new document (СП3), and a document back from the history cache that
+// never had Mine is caught by the tab's own update (СП4).
+
+/// The scripts of the page reader: the manifest's group of content.js, in its
+/// order. It is the one list, for the sites the manifest names and for the
+/// calls everywhere else.
+/** @returns {string[]} */
+function pageReaderFiles() {
+  /** @type {ContentScriptGroup[]} */
+  const declared = chrome.runtime.getManifest?.()?.content_scripts ?? [];
+  const group = declared.find((candidate) => (candidate.world ?? "ISOLATED") === "ISOLATED"
+    && Array.isArray(candidate.js) && candidate.js.includes("content.js"));
+  if (!group?.js) throw new Error("The manifest declares no page reader");
+  return group.js;
+}
+
+/// Whether the reader of the running extension answers in this world. Runs in
+/// the page's isolated world, so it holds everything it uses. A reader of an
+/// earlier build, cut off by a reload, says no; one of builds before
+/// 29.11.2026 cannot say and counts as cut off.
+function pageReaderRunsHere() {
+  try {
+    // A reader of a build before 29.11.2026 has a token without `alive`.
+    const reader = /** @type {{ alive?: () => boolean } | undefined} */ (globalThis.__mineContentScript);
+    return reader?.alive?.() === true;
+  } catch {
+    // A context torn down under the call has no reader to use.
+    return false;
+  }
+}
+
+// Readers being put into a tab, by tab: a call during an injection waits for
+// it rather than putting a second reader.
+/** @type {Map<number, Promise<void>>} */
+const pageReaderInjections = new Map();
+
+/// Put the page reader into the top frame of `tabId`, unless the reader of
+/// the running extension already runs there: the manifest's on X and
+/// Instagram, or one an earlier call put into this document (СП2).
+/** @param {number} tabId @returns {Promise<void>} */
+function ensurePageReader(tabId) {
+  const under = pageReaderInjections.get(tabId);
+  if (under) return under;
+  const injection = (async () => {
+    const target = { tabId };
+    const [frame] = await chrome.scripting.executeScript({ target, func: pageReaderRunsHere });
+    if (frame?.result === true) return;
+    await chrome.scripting.executeScript({ target, files: pageReaderFiles() });
+  })();
+  pageReaderInjections.set(tabId, injection);
+  const settled = injection.catch(() => undefined);
+  void settled.then(() => {
+    if (pageReaderInjections.get(tabId) === injection) pageReaderInjections.delete(tabId);
+  });
+  return injection;
+}
+
+// The probe of a kept clip (СП3).
+const OPEN_CLIP_PROBE_ID = "mine-open-clip-probe";
+/** @type {chrome.scripting.RegisteredContentScript} */
+const OPEN_CLIP_PROBE = {
+  id: OPEN_CLIP_PROBE_ID,
+  matches: ["http://*/*", "https://*/*", "file:///*"],
+  js: ["lib/openClipProbe.js"],
+  runAt: "document_idle",
+  allFrames: false,
+  // Session storage, and the clips in it, end with the browser's session.
+  persistAcrossSessions: false,
+};
+
+// Checks of the probe's registration run one at a time, each against the
+// list as it is when it runs.
+/** @type {Promise<void>} */
+let openClipProbeChecks = Promise.resolve();
+
+/// Register the probe while some tab keeps a clip, and take it away with the
+/// last clip. A failure is told and leaves the registration as it was: a new
+/// document then waits for the next change of the list.
+function syncOpenClipProbe() {
+  const check = openClipProbeChecks.then(async () => {
+    const wanted = (await keptClipTabs()).length > 0;
+    const registered = (await chrome.scripting.getRegisteredContentScripts({ ids: [OPEN_CLIP_PROBE_ID] })).length > 0;
+    if (wanted && !registered) await chrome.scripting.registerContentScripts([OPEN_CLIP_PROBE]);
+    else if (!wanted && registered) await chrome.scripting.unregisterContentScripts({ ids: [OPEN_CLIP_PROBE_ID] });
+  }).catch((error) => console.warn("[Mine] the probe of kept clips was not updated:", failureText(error)));
+  openClipProbeChecks = check;
+  return check;
+}
+
+// A document that left with its overlay open: its tab's next document gets
+// the clip when it completes, for this long (СП4). It is how long Chrome
+// keeps an idle worker, and with it this listener; a new document after that
+// is the probe's.
+const NEXT_DOCUMENT_WAIT_MS = 30_000;
+/** @type {Map<number, ReturnType<typeof setTimeout>>} */
+const nextDocumentsAwaited = new Map();
+
+/** @param {number} tabId */
+function stopAwaitingNextDocument(tabId) {
+  const timer = nextDocumentsAwaited.get(tabId);
+  if (timer === undefined) return;
+  clearTimeout(timer);
+  nextDocumentsAwaited.delete(tabId);
+  if (nextDocumentsAwaited.size === 0) chrome.tabs.onUpdated.removeListener(nextDocumentCompleted);
+}
+
+/** @param {number} tabId */
+function awaitNextDocument(tabId) {
+  const timer = nextDocumentsAwaited.get(tabId);
+  if (timer !== undefined) clearTimeout(timer);
+  if (nextDocumentsAwaited.size === 0) chrome.tabs.onUpdated.addListener(nextDocumentCompleted);
+  nextDocumentsAwaited.set(tabId, setTimeout(() => stopAwaitingNextDocument(tabId), NEXT_DOCUMENT_WAIT_MS));
+}
+
+/// The awaited tab finished a document. A page that holds no overlay
+/// (a browser page) keeps the wait for the next one (Р7).
+/** @param {number} tabId @param {chrome.tabs.OnUpdatedInfo} change @param {chrome.tabs.Tab} tab */
+function nextDocumentCompleted(tabId, change, tab) {
+  if (!nextDocumentsAwaited.has(tabId) || change.status !== "complete" || !hasTabId(tab)) return;
+  if (!isContentScriptCompatible(tab.url)) return;
+  stopAwaitingNextDocument(tabId);
+  void restoreOpenClipInTab(tab)
+    .catch((error) => console.warn("[Mine] the kept clip did not come back:", failureText(error)));
 }
 
 // Openings of one tab, the last one under way. A second click or Alt+A while
@@ -656,11 +798,13 @@ async function openClipperUiNow(tab, options) {
         return "overlay";
       }
 
-      // Inject the overlay bundle into the tab's isolated world.
+      // Inject the overlay bundle into the tab's isolated world, over the
+      // page reader it reads the page with (СП2).
       // Only inject when no overlay listener is already present. Re-injecting
       // while an overlay is open creates an independent module scope, leaving
       // the old host visible and unowned during screenshot capture; openings
       // of one tab run one at a time, so a second one never races this one.
+      await ensurePageReader(tabId);
       await chrome.scripting.executeScript({
         target: { tabId },
         files: ["dist/overlay.js"],
@@ -1060,6 +1204,8 @@ async function runOpeningsAfterReload() {
 // (lib/xThread.js and lib/xThreadPage.js, the post cache of X) go only into a
 // page without that cache, such as a tab open before the install
 // (13.10.2026): a page that has it keeps it, with the feeds it already read.
+// The manifest names only X and Instagram (СП1); a page anywhere else gets the
+// reader of this build at its next call (СП2, СП5).
 
 // Tabs being given the content scripts of this build, by tab, and the search
 // for those tabs.
@@ -2940,7 +3086,17 @@ chrome.runtime.onMessage.addListener((/** @type {unknown} */ message, sender, se
     return true;
   }
 
-  // A new document of a tab whose overlay was open asks for its clip (Р7).
+  // The document of an open overlay goes: the tab's next document may come
+  // back from the history cache without the probe, and gets the clip when it
+  // completes (СП4). The tab without a kept clip gets nothing then.
+  if (msg.action === "openClipPageHidden") {
+    if (!isPageTopFrame(sender)) return false;
+    awaitNextDocument(sender.tab.id);
+    return false;
+  }
+
+  // A new document of a tab whose overlay was open asks for its clip (Р7):
+  // the probe does, while some tab keeps one (СП3).
   if (msg.action === "restoreOpenClip") {
     if (!isPageTopFrame(sender)) {
       sendResponse({ ok: false, mode: "none" });
@@ -2965,7 +3121,13 @@ chrome.runtime.onMessage.addListener((/** @type {unknown} */ message, sender, se
       return true;
     }
     const cropId = typeof msg.cropId === "string" ? msg.cropId : null;
-    startCropInTab(tabId, cropId).then(sendResponse,
+    // The page the window asks about may have changed since the window
+    // opened and have no reader; an overlay stands on its own (СП2). The
+    // reader is read from disk, so only while it is of this build (К4).
+    const readerReady = isExtensionPage(sender)
+      ? filesOfRunningBuild().then((files) => (files === "same" ? ensurePageReader(tabId) : undefined)).catch(() => undefined)
+      : Promise.resolve();
+    readerReady.then(() => startCropInTab(tabId, cropId)).then(sendResponse,
       (error) => sendResponse({ ok: false, error: failureText(error) }));
     return true; // async
   }
@@ -3030,3 +3192,7 @@ async function resumePendingReload() {
   scheduleReloadCheck();
 }
 void resumePendingReload().catch((error) => console.warn("[Mine] the pending update was not checked:", failureText(error)));
+
+// The probe's registration follows the kept clips across the worker's stops,
+// a reload into an update included: a probe left with no clip goes (СП3).
+void syncOpenClipProbe();

@@ -141,6 +141,26 @@ describe("a content script put into a page that already has one (К4)", () => {
     expect(buttonsOf(dom)).toHaveLength(POSTS.length);
   });
 
+  // Background asks before it puts a reader into a page: a live one is not
+  // put twice (SPEC_CLIPPER.md, «Скрипты страницы по требованию», СП2).
+  it("says it is alive while it owns the page, and not once replaced or cut off", async () => {
+    type Token = { alive: () => boolean };
+    const tokenOf = (world: Window) => (world as unknown as { __mineContentScript: Token }).__mineContentScript;
+    const dom = xPage();
+    const first = extension();
+    runContentScript(dom, dom.window as unknown as Window, first);
+    const firstToken = tokenOf(dom.window as unknown as Window);
+    expect(firstToken.alive()).toBe(true);
+
+    const second = extension();
+    runContentScript(dom, dom.window as unknown as Window, second);
+    expect(firstToken.alive()).toBe(false);
+    const secondToken = tokenOf(dom.window as unknown as Window);
+    expect(secondToken.alive()).toBe(true);
+    second.cutOff();
+    expect(secondToken.alive()).toBe(false);
+  });
+
   it("gives the page up at the first press when it is cut off and nothing replaced it", async () => {
     const dom = xPage();
     const host = extension();

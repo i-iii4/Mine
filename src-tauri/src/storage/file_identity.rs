@@ -375,13 +375,18 @@ fn reconcile_auxiliary(vault: &VaultLayout) -> Result<IdentityRefresh> {
     let _write = crate::storage::source_mutation::begin_write()?;
     let lock_path = vault.derived_root().join("file-identity.lock");
     std::fs::create_dir_all(vault.derived_root())?;
+    // The lock file holds nothing: it exists to be locked, so it is never
+    // truncated.
     let lock = OpenOptions::new()
         .create(true)
+        .truncate(false)
         .write(true)
         .open(lock_path)?;
     lock.lock_exclusive()?;
     let result = reconcile_locked(vault);
-    let unlock = lock.unlock();
+    // fs2's unlock, the pair of its lock_exclusive: from Rust 1.89 the
+    // standard library's own `File::unlock` would win the call.
+    let unlock = FileExt::unlock(&lock);
     unlock?;
     result
 }
@@ -1013,7 +1018,7 @@ fn reconcile_locked(vault: &VaultLayout) -> Result<IdentityRefresh> {
                 }
             }
             let mut revised = content.clone();
-            edits.sort_by(|a, b| b.0.cmp(&a.0));
+            edits.sort_by_key(|edit| std::cmp::Reverse(edit.0));
             for (start, end, replacement) in edits {
                 revised.replace_range(start..end, &replacement);
             }

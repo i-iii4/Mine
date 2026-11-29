@@ -309,7 +309,7 @@ fn collapse_inline_whitespace(input: String) -> String {
 fn collapse_paragraphs(paragraphs: Vec<String>) -> String {
     paragraphs
         .into_iter()
-        .map(|p| collapse_inline_whitespace(p))
+        .map(collapse_inline_whitespace)
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()
         .join("\n\n")

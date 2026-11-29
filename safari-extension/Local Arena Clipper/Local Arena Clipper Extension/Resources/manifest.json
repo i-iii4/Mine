@@ -48,9 +48,10 @@
     },
     {
       "matches": [
-        "http://*/*",
-        "https://*/*",
-        "file:///*"
+        "https://x.com/*",
+        "https://pro.x.com/*",
+        "https://twitter.com/*",
+        "https://www.instagram.com/*"
       ],
       "js": [
         "lib/xThread.js",
@@ -66,15 +67,6 @@
         "lib/feedButtonSettings.js",
         "lib/topLayer.js",
         "content.js"
-      ],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://www.instagram.com/*"
-      ],
-      "js": [
-        "dist/overlay.js"
       ],
       "run_at": "document_idle"
     }

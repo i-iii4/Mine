@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { sendAppPage } from "./app-style-policy.mjs";
 
 const HOST = "127.0.0.1";
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -60,6 +61,11 @@ export async function serveBuiltApp({ name, respond = () => false }) {
     if (!path.startsWith(`${folder}${sep}`) || !existsSync(path) || !statSync(path).isFile()) {
       response.writeHead(404);
       response.end();
+      return;
+    }
+    // As Tauri serves the page: the app's `style-src` (ARCHITECTURE.md, 078).
+    if (extname(path) === ".html") {
+      sendAppPage(response, path);
       return;
     }
     response.writeHead(200, { "Content-Type": TYPES[extname(path)] ?? "application/octet-stream" });

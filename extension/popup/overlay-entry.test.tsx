@@ -504,6 +504,17 @@ describe("the overlay outlives its page in the same tab (SPEC_CLIPPER.md, «До
     expect(told).not.toContain("openClipClear");
   });
 
+  // The next document may come back from the history cache with no script of
+  // Mine in it; background then gives it the clip itself (SPEC_CLIPPER.md,
+  // «Скрипты страницы по требованию», СП4).
+  it("tells background its page went with the overlay open, and says nothing when none was open", async () => {
+    act(() => { window.dispatchEvent(new Event("pagehide")); });
+    expect(told).not.toContain("openClipPageHidden");
+    await act(async () => { await showClipperOverlay(); });
+    act(() => { window.dispatchEvent(new Event("pagehide")); });
+    expect(told.filter((action) => action === "openClipPageHidden")).toHaveLength(1);
+  });
+
   it("comes back into the page when the page replaces its body or clears it", async () => {
     await act(async () => { await showClipperOverlay(); });
     const host = editors()[0]!;

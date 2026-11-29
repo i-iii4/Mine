@@ -30,26 +30,15 @@ pub fn read_clipboard_payload() -> Result<ClipboardPayload, CommandError> {
 #[cfg(target_os = "macos")]
 fn read_payload() -> Result<ClipboardPayload, CommandError> {
     use objc2_app_kit::{
-        NSFilenamesPboardType, NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString,
-        NSPasteboardTypeTIFF,
+        NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF,
     };
-    use objc2_foundation::{NSArray, NSString};
 
     unsafe {
         let pasteboard = NSPasteboard::generalPasteboard();
 
-        if let Some(list) = pasteboard.propertyListForType(NSFilenamesPboardType) {
-            if let Ok(array) = list.downcast::<NSArray>() {
-                let paths: Vec<String> = array
-                    .iter()
-                    .filter_map(|item| item.downcast::<NSString>().ok())
-                    .map(|s| s.to_string())
-                    .filter(|p| !p.is_empty())
-                    .collect();
-                if !paths.is_empty() {
-                    return Ok(ClipboardPayload::Files { paths });
-                }
-            }
+        let paths = file_paths(&pasteboard);
+        if !paths.is_empty() {
+            return Ok(ClipboardPayload::Files { paths });
         }
 
         if let Some(png) = pasteboard.dataForType(NSPasteboardTypePNG) {
@@ -72,6 +61,38 @@ fn read_payload() -> Result<ClipboardPayload, CommandError> {
 
         Ok(ClipboardPayload::Empty)
     }
+}
+
+/// Paths of the files on the pasteboard, in the order they were copied.
+/// Finder writes one file URL per copied file; a file reference URL
+/// (`file:///.file/id=…`) is resolved to its path.
+#[cfg(target_os = "macos")]
+fn file_paths(pasteboard: &objc2_app_kit::NSPasteboard) -> Vec<String> {
+    use objc2::runtime::AnyObject;
+    use objc2::ClassType;
+    use objc2_app_kit::NSPasteboardURLReadingFileURLsOnlyKey;
+    use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSURL};
+
+    let classes = NSArray::from_slice(&[NSURL::class()]);
+    let file_urls_only = NSNumber::new_bool(true);
+    // SAFETY: the key is AppKit's own constant, read on the thread that asks.
+    let key = unsafe { NSPasteboardURLReadingFileURLsOnlyKey };
+    let value: &AnyObject = file_urls_only.as_ref();
+    let options = NSDictionary::from_slices(&[key], &[value]);
+    // SAFETY: the classes are NSURL, which adopts NSPasteboardReading, and the
+    // option's value is the NSNumber its documentation asks for.
+    let Some(objects) = (unsafe { pasteboard.readObjectsForClasses_options(&classes, Some(&options)) })
+    else {
+        return Vec::new();
+    };
+    objects
+        .iter()
+        .filter_map(|object| object.downcast::<NSURL>().ok())
+        .filter_map(|url| url.filePathURL())
+        .filter_map(|url| url.path())
+        .map(|path| path.to_string())
+        .filter(|path| !path.is_empty())
+        .collect()
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -100,4 +121,68 @@ fn write_temp_image(bytes: &[u8], is_tiff: bool) -> Result<String, CommandError>
             .map_err(|e| CommandError::Internal(format!("clipboard image save failed: {e}")))?;
     }
     Ok(path.to_string_lossy().to_string())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2_app_kit::{NSPasteboard, NSPasteboardWriting};
+    use objc2_foundation::{NSArray, NSString, NSURL};
+    use unicode_normalization::UnicodeNormalization;
+
+    use super::file_paths;
+
+    /// A private pasteboard with a unique name: the clipboard the person uses
+    /// is never touched.
+    fn pasteboard_with(urls: Vec<Retained<NSURL>>) -> Retained<NSPasteboard> {
+        let pasteboard = NSPasteboard::pasteboardWithUniqueName();
+        pasteboard.clearContents();
+        let objects: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> =
+            urls.into_iter().map(ProtocolObject::from_retained).collect();
+        assert!(pasteboard.writeObjects(&NSArray::from_retained_slice(&objects)));
+        pasteboard
+    }
+
+    /// Frees the pasteboard in the pasteboard server, which otherwise keeps a
+    /// uniquely named one until logout. The binding does not wrap the method.
+    fn release(pasteboard: &NSPasteboard) {
+        // SAFETY: `releaseGlobally` takes no arguments and returns nothing.
+        let () = unsafe { objc2::msg_send![pasteboard, releaseGlobally] };
+    }
+
+    #[test]
+    fn reads_copied_files_in_order_including_a_file_reference() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let dir = dir.path().canonicalize().expect("canonical temp dir");
+        let first = dir.join("Моё фото #1.jpg");
+        let second = dir.join("note.md");
+        std::fs::write(&first, b"a").expect("write first");
+        std::fs::write(&second, b"b").expect("write second");
+        let first_url = NSURL::fileURLWithPath(&NSString::from_str(first.to_str().unwrap()));
+        let second_reference = NSURL::fileURLWithPath(&NSString::from_str(second.to_str().unwrap()))
+            .fileReferenceURL()
+            .expect("file reference URL");
+        assert!(second_reference.absoluteString().unwrap().to_string().contains("/.file/id="));
+
+        let pasteboard = pasteboard_with(vec![first_url, second_reference]);
+        let paths = file_paths(&pasteboard);
+        release(&pasteboard);
+
+        // A file URL carries the name decomposed (NFD); the names are
+        // compared in one form.
+        let nfc = |path: &str| path.nfc().collect::<String>();
+        let paths: Vec<String> = paths.iter().map(|path| nfc(path)).collect();
+        assert_eq!(paths, [nfc(first.to_str().unwrap()), nfc(second.to_str().unwrap())]);
+    }
+
+    #[test]
+    fn a_web_address_is_not_a_file() {
+        let web = NSURL::URLWithString(&NSString::from_str("https://example.com/a.jpg")).unwrap();
+        let pasteboard = pasteboard_with(vec![web]);
+        let paths = file_paths(&pasteboard);
+        release(&pasteboard);
+
+        assert!(paths.is_empty());
+    }
 }

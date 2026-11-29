@@ -227,6 +227,51 @@ function keptPreprocessing(body: string): KeptPreprocessing {
 }
 
 /**
+ * The rendered text of `text`, a part of a body or a whole one, with its
+ * rewrites and its syntax tree, made anew and kept nowhere: one parse, as
+ * `preprocessWikilinks` and `parseRenderedBody` make them together. The
+ * article drawn in parts reads each part this way (SPEC_READING_MODE.md,
+ * Ч0.7).
+ */
+export function renderedTextTree(text: string): { rendered: PreprocessedBody; tree: Root } {
+  const { rendered, sourceTree } = computePreprocessedBody(text);
+  if (!sourceTree) return { rendered, tree: parseReadingSyntax(rendered.text) };
+  return {
+    rendered,
+    tree: assembleRenderedTree(sourceTree, text, rendered.text, rendered.rewrites) ?? parseReadingSyntax(rendered.text),
+  };
+}
+
+/** The pre-processing of the start of a body drawn so far in parts, by the
+ *  body: positions in it map back without the whole body's (Ч0.7). */
+const partialPreprocessed = new TextCache<PreprocessedBody>();
+
+/**
+ * Keeps the pre-processing of `body` that its parts gave: `rendered` is the
+ * rendered text of the body's start and the rewrites in it, or of the whole
+ * body once `whole`. A whole one is kept as `preprocessWikilinksWithMap`
+ * would give it, and the body is not pre-processed again (Ч0.7).
+ */
+export function keepPreprocessing(body: string, rendered: PreprocessedBody, whole: boolean): void {
+  if (whole) {
+    preprocessed.set(body, { body, rendered, sourceTree: null });
+    return;
+  }
+  partialPreprocessed.set(body, rendered);
+}
+
+/** The rewrites that map `renderedOffset` of `body`: the whole body's when
+ *  kept, else those of the start drawn in parts when it reaches the offset,
+ *  else the whole body's, made now. */
+function rewritesCovering(body: string, renderedOffset: number): PreprocessedBody {
+  const whole = preprocessed.peek(body);
+  if (whole) return whole.rendered;
+  const partial = partialPreprocessed.peek(body);
+  if (partial && renderedOffset <= partial.text.length) return partial;
+  return preprocessWikilinksWithMap(body);
+}
+
+/**
  * The syntax tree of `processedBody`, a body after `preprocessWikilinks`, as
  * the reading pipeline parses it, before its transforms (Ч0.5). The body is
  * parsed once on its way to the page: where the pre-processing's own parse
@@ -281,7 +326,13 @@ export function preprocessWikilinks(body: string): string {
  * syntax is not guessed.
  */
 export function markdownSourceOffset(body: string, renderedOffset: number): number | null {
-  const { text, rewrites } = preprocessWikilinksWithMap(body);
+  if (!Number.isInteger(renderedOffset) || renderedOffset < 0) return null;
+  return sourceOffsetOf(rewritesCovering(body, renderedOffset), renderedOffset);
+}
+
+/** `renderedOffset` of a pre-processing's rendered text mapped back to its
+ *  body as written (`markdownSourceOffset`). */
+export function sourceOffsetOf({ text, rewrites }: PreprocessedBody, renderedOffset: number): number | null {
   if (!Number.isInteger(renderedOffset) || renderedOffset < 0 || renderedOffset > text.length) return null;
   let delta = 0;
   for (const rewrite of rewrites) {

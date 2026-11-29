@@ -2566,10 +2566,10 @@ impl FastEmbedSemanticProvider {
             .iter()
             .map(|text| format!("{prefix}: {text}"))
             .collect::<Vec<_>>();
-        Ok(model
+        model
             .as_mut()
             .expect("fastembed model is initialized")
-            .embed(prefixed, Some(SEARCH_EMBEDDING_BATCH))?)
+            .embed(prefixed, Some(SEARCH_EMBEDDING_BATCH))
     }
 }
 

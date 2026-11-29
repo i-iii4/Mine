@@ -54,6 +54,18 @@ export type TabsQuery = (query: { url?: string[]; active?: boolean; windowId?: n
 export type CaptureVisibleTab = (windowId: number | undefined, options: unknown, callback: (dataUrl: string) => void) => void;
 export type ExecuteScript = (injection: FakeInjection) => Promise<FakeInjectionResult[]>;
 export type GetContexts = (filter: unknown) => Promise<unknown[]>;
+/** A script the worker registers for pages (SPEC_CLIPPER.md, СП3). */
+export interface FakeRegisteredScript {
+  id: string;
+  matches?: string[];
+  js?: string[];
+  runAt?: string;
+  allFrames?: boolean;
+  persistAcrossSessions?: boolean;
+}
+export type GetRegisteredContentScripts = (filter?: { ids?: string[] }) => Promise<FakeRegisteredScript[]>;
+export type RegisterContentScripts = (scripts: FakeRegisteredScript[]) => Promise<void>;
+export type UnregisterContentScripts = (filter?: { ids?: string[] }) => Promise<void>;
 export type WindowsGetAll = (options: unknown, callback?: (windows: FakeWindow[]) => void) => Promise<FakeWindow[]>;
 
 /** `chrome.runtime.lastError` while a callback runs. */

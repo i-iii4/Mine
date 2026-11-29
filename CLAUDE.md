@@ -171,6 +171,7 @@ local-arena/
 │   │   ├── net.rs              # validate_fetch_url и сетевые утилиты (native host, импорт)
 │   │   ├── markdown_selection.rs # Выделение в отрисованном тексте статьи: байты исходника, диапазоны Delete Text
 │   │   ├── util.rs             # Общие утилиты приложения и native host
+│   │   ├── check_screen.rs     # Экран для окон проверок: встроенный, иначе основной
 │   │   ├── test_log.rs         # Только для тестов: перехват журнала
 │   │   ├── app_config.rs       # Единственный владелец config.json: блокировка, сохранение чужих ключей, поколение
 │   │   ├── space_registry.rs   # Реестр пространств по vault_id, восстановление, поиск переехавшей папки
@@ -229,6 +230,7 @@ local-arena/
 │   │   │   ├── vault_stats.rs  # Число элементов места ленты: Everything или коллекция
 │   │   │   ├── files.rs        # File operations (copy, move, delete)
 │   │   │   ├── cloud_files.rs  # Одно правило iCloud: выгрузка по флагу SF_DATALESS, принадлежность по isUbiquitousItem
+│   │   │   ├── system_picture.rs # Уменьшенная копия картинки сверх предела через ImageIO (macOS)
 │   │   │   ├── layout_copy.rs  # Копия раскладки .mine/layout.json на этом Маке: действия не ждут iCloud
 │   │   │   ├── mine_file_copy.rs # Общая копия служебного файла .mine/ на этом Маке: отпечаток, чтение, запись
 │   │   │   ├── collection_order.rs # Порядок коллекций .mine/collection-order.json: чтение, копия, блокировка, запись, переход, слияние
@@ -344,7 +346,7 @@ local-arena/
 │   ├── workers/                # fontMetrics.worker.ts (Canvas measureText), thumbWorker.ts
 │   ├── dev/                    # Dev-only Feed, Graph, ColdSpace and SidebarReorder acceptance routes; страницы сравнения на dev-сервере: /__buttons (кнопки shadcn), /__cloud-open (первое открытие пространства из облака), /__onboarding (онбординг по экранам), /__popups (модальные окна приложения по кнопкам)
 │   ├── components/reading/     # Элементы статьи (SPEC_READING_MODE.md, Ч13): ArticleMarkdown, CodeBlock, MermaidDiagram, MathView, Callout, Disclosure, NoteEmbed, TaskCheckbox, ArticleTable
-│   ├── lib/reading/            # Конвейер чтения без React и Tauri (правило ESLint): pipeline.ts, syntax.ts, remarkMark.ts, remarkObsidianInlineMath.ts, remarkObsidianCallouts.ts, remarkNoteEmbeds.ts, callouts.ts, tableLayout.ts, highlight.ts, math.ts, mermaid.ts, hast.ts, anchors.ts (место после `#` ссылки по правилам Obsidian), tree.ts (хранимое дерево чтения: одно дерево тела для конвейера и для открытого элемента) и renderedTree.ts (дерево переписанного текста из разбора исходного тела, SPEC_READING_MODE.md, Ч0.5)
+│   ├── lib/reading/            # Конвейер чтения без React и Tauri (правило ESLint): pipeline.ts, syntax.ts, remarkMark.ts, remarkObsidianInlineMath.ts, remarkObsidianCallouts.ts, remarkNoteEmbeds.ts, callouts.ts, tableLayout.ts, highlight.ts, math.ts, mermaid.ts, hast.ts, anchors.ts (место после `#` ссылки по правилам Obsidian), tree.ts (хранимое дерево чтения: одно дерево тела для конвейера и для открытого элемента), parts.ts (статья частями: начало в первом кадре, остальное дорисовывается) и renderedTree.ts (дерево переписанного текста из разбора исходного тела, SPEC_READING_MODE.md, Ч0.5)
 │   ├── components/editing/     # Редактор заметки (SPEC_EDITING.md): NoteEditor, EditorWidgets (блоки Markdown через элементы чтения), TableEditor, сообщения правки
 │   ├── lib/editing/            # Модули редактора без React: переводы строк и BOM, синтаксис Obsidian на Lezer, блоки Markdown, показ разметки, живой просмотр, списки, очередь записи, внешние изменения, ссылки и меню `[[`, модель и редактор таблиц, правило «в правке или в чтении» (noteSurface)
 │   ├── test/                   # Vitest setup, readingPipeline.ts (деревья конвейера чтения для тестов), sidebarStrip.ts (ширина лент миниатюр в JSDOM)
@@ -594,6 +596,11 @@ Capture больше не требует рабочего SQLite до запис
   `open` so no extra terminal window remains attached to the app.
 - Use `cargo tauri dev` only when the task explicitly needs live frontend
   development or a localhost-backed dev session.
+- Проверки с окнами открывают их на встроенном экране MacBook, а если его нет
+  (крышка закрыта), на основном мониторе, и не отбирают фокус у программы
+  пользователя (решение пользователя 29.11.2026). Экран выбирает одно правило
+  `src-tauri/src/check_screen.rs`; тесты окон и запуск проверки собранного
+  приложения берут его, а не своё (SPEC_SYSTEM_RELIABILITY.md, INV-05).
 
 ## Code culture
 
@@ -628,7 +635,7 @@ Capture больше не требует рабочего SQLite до запис
 ### Rust
 - `snake_case` для функций и переменных
 - `PascalCase` для типов и структур
-- `clippy::pedantic` — включён
+- Clippy с правилами по умолчанию, без `pedantic`; предупреждение роняет `bun run check:clippy` в `verify:core` и CI
 - Ошибки через `thiserror` + `anyhow`
 
 ### TypeScript / React

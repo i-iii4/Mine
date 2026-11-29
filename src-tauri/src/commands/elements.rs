@@ -481,6 +481,9 @@ const IN_APP_RENAME_WATCHER_SUPPRESSION_MS: u64 = 1500;
 /// collection or an author), plus the total non-channel element count for the
 /// sidebar "Everything" row.
 #[tauri::command(rename_all = "snake_case")]
+// Each argument is a named IPC parameter of the page or a Tauri injection; a
+// struct of them would change the command's contract with the page.
+#[allow(clippy::too_many_arguments)]
 pub async fn list_grid_elements(
     webview: tauri::Webview,
     app: AppHandle,
@@ -511,13 +514,13 @@ pub async fn list_grid_elements(
     let started = std::time::Instant::now();
     tauri::async_runtime::spawn_blocking(move || {
         let snapshot: GridSnapshot = read_owned_projection(&app_for_query, &vault, |conn| {
-            Ok(projection::read_grid_snapshot(
+            projection::read_grid_snapshot(
                 conn,
                 &location,
                 after.as_ref(),
                 page_limit,
                 order.unwrap_or_default(),
-            )?)
+            )
         })?;
         append_startup_trace(
             &app_for_query,
@@ -549,6 +552,9 @@ pub async fn list_grid_elements(
 /// whole feed. Reads the committed index and waits for no pass over the
 /// files: the elements were named by a write that is already in it.
 #[tauri::command(rename_all = "snake_case")]
+// Each argument is a named IPC parameter of the page or a Tauri injection; a
+// struct of them would change the command's contract with the page.
+#[allow(clippy::too_many_arguments)]
 pub async fn read_feed_changes(
     webview: tauri::Webview,
     app: AppHandle,
@@ -5079,7 +5085,7 @@ pub(crate) fn rename_element_file_inner(
     if let Some(state) = state {
         state
             .suppress_paths(
-                suppressed_paths.into_iter(),
+                suppressed_paths,
                 Duration::from_millis(IN_APP_RENAME_WATCHER_SUPPRESSION_MS),
             )
             .map_err(|e| RenameElementError::Internal {
@@ -5557,7 +5563,7 @@ fn is_obsidian_block_id_char(ch: char) -> bool {
 
 fn obsidian_block_anchor_insert_offset(body: &str, start: usize, end: usize) -> Option<usize> {
     let slice = body.get(start..end)?;
-    let trimmed_len = slice.trim_end_matches(|ch| ch == '\n' || ch == '\r').len();
+    let trimmed_len = slice.trim_end_matches(['\n', '\r']).len();
     Some(start + trimmed_len)
 }
 
@@ -5578,7 +5584,7 @@ fn source_body_start_offset(
 fn frontmatter_body_start_offset(content: &str) -> Option<usize> {
     let mut iter = content.split_inclusive('\n');
     let first = iter.next()?;
-    if first.trim_end_matches(|ch| ch == '\r' || ch == '\n') != "---" {
+    if first.trim_end_matches(['\r', '\n']) != "---" {
         return None;
     }
     let mut cursor = first.len();
@@ -5586,7 +5592,7 @@ fn frontmatter_body_start_offset(content: &str) -> Option<usize> {
         if idx >= 100 {
             break;
         }
-        let line_body = line.trim_end_matches(|ch| ch == '\r' || ch == '\n');
+        let line_body = line.trim_end_matches(['\r', '\n']);
         if line_body == "---" {
             return Some(cursor + line.len());
         }

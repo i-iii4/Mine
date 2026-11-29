@@ -755,6 +755,11 @@ pub fn prepare(app: &AppHandle, caller: &Webview, page: &str) -> MenuPanelStatus
     if app.get_webview_window(PANEL_LABEL).is_some() {
         return status(app);
     }
+    // At rest in a corner of the main display, or of the check screen in the
+    // native shell check (SPEC_SYSTEM_RELIABILITY.md, INV-05).
+    let (rest_x, rest_y) = crate::commands::native_shell_smoke::rest_corner(
+        crate::commands::native_shell_smoke::check_area(),
+    );
     let built = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App(PANEL_PAGE.into()))
         .title("")
         .decorations(false)
@@ -769,7 +774,7 @@ pub fn prepare(app: &AppHandle, caller: &Webview, page: &str) -> MenuPanelStatus
         .skip_taskbar(true)
         .accept_first_mouse(true)
         .inner_size(REST_WIDTH_PX, REST_HEIGHT_PX)
-        .position(0.0, 0.0)
+        .position(rest_x, rest_y)
         // The page keeps running though it is never the visible window's
         // content.
         .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)

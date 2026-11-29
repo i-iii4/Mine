@@ -6316,7 +6316,7 @@ mod tests {
         let mut listing_both = legacy_settings(&a);
         listing_both["known_vaults"] = serde_json::json!([a, b]);
         for cfg in [legacy_settings(&a), listing_both] {
-            assert_eq!(load_known_vaults_in(&cfg, Some(&vaults)), [b.clone()]);
+            assert_eq!(load_known_vaults_in(&cfg, Some(&vaults)), std::slice::from_ref(&b));
             assert_eq!(
                 reveal_target_in(&cfg, Some(&vaults), &serde_json::json!({ "path": a })).unwrap(),
                 b
@@ -6732,12 +6732,10 @@ mod tests {
             std::fs::read(vault.element_path("SC0 crash")).expect("reread original Markdown"),
             original_markdown
         );
-        for filename in ["SC0 crash.jpg"] {
-            assert_eq!(
-                std::fs::read(vault.new_media_path(filename)).expect("read media"),
-                bytes
-            );
-        }
+        assert_eq!(
+            std::fs::read(vault.new_media_path("SC0 crash.jpg")).expect("read media"),
+            bytes
+        );
         eprintln!(
             "SC0 N4 regression simulation: publishing intent plus matching Markdown/media recovers SC0 crash without a duplicate"
         );

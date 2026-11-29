@@ -33,6 +33,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+          components: clippy
       - uses: Swatinem/rust-cache@v2
       # The frontend tests run the real save core compiled to WebAssembly and
       # bound with this exact tool version (scripts/build-save-core.mjs
@@ -65,6 +66,11 @@ jobs:
           node --test scripts/reliability-registry-check.test.mjs scripts/test-reach.test.mjs
       - name: Lint
         run: bun run lint
+      # Clippy with warnings as errors: the workspace with the features the
+      # Rust tests build, then the native host as the clipper installs it,
+      # without the desktop features (AUDIT_CODE_QUALITY.md, О3).
+      - name: Rust lint
+        run: bun run check:clippy
       # The scripts' own tests: every check of package.json is run by a
       # combined command or has its reason, and every import of a script
       # names a file (AUDIT_CODE_QUALITY.md, О1 and О4).

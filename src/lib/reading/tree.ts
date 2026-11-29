@@ -35,6 +35,28 @@ export function readingTree(processedBody: string): Root {
   });
 }
 
+/** Runs the pipeline's transforms, callouts and note embeds, over `tree`,
+ *  the syntax tree of `text`, in place: a part of an article drawn in parts
+ *  is made this way, with the places of its own text (Ч0.7). */
+export function transformReadingTree(tree: Root, text: string): Root {
+  transforms ??= createTransforms();
+  // As in `readingTree`: the transforms keep a Markdown root.
+  return transforms.runSync(tree, text) as Root;
+}
+
+/** Keeps `tree` as the reading tree of `processedBody`: the tree of a body
+ *  drawn in parts, made of its parts' trees, which equals the one
+ *  `readingTree` would make (Ч0.7). */
+export function keepReadingTree(processedBody: string, tree: Root): void {
+  trees.set(processedBody, tree);
+}
+
+/** The remark plugin that gives the pipeline a tree made before: the kept
+ *  tree of a part of an article drawn in parts (Ч0.7). */
+export function remarkGivenTree(this: Processor, tree: Root) {
+  this.parser = () => tree;
+}
+
 /** The remark plugin that gives the pipeline its kept tree in place of a
  *  parse of its own; it registers after react-markdown's own parser and
  *  takes its place. */

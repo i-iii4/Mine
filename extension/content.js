@@ -1,5 +1,7 @@
-// Content script: extracts page metadata and article content.
-// Runs in the context of every page (document_idle).
+// Content script, the page reader: extracts page metadata and article content.
+// The manifest puts it on X and Instagram, whose feed buttons it runs
+// (document_idle); background puts it into any other page when the clipper is
+// called there (SPEC_CLIPPER.md, «Скрипты страницы по требованию», СП1, СП2).
 // Responds to messages from the popup/background.
 //
 // Uses Defuddle (https://github.com/kepano/defuddle) for article extraction
@@ -181,8 +183,10 @@
   // stops answering. Cut off with no successor, it gives the page up at the
   // first press of its buttons.
   const CONTENT_SCRIPT_STARTED = "mine-content-script-started";
-  const contentScript = {};
   const extensionAtStart = extensionNow();
+  // Background asks it before it puts a reader into the page: a live one is
+  // not put twice (СП2).
+  const contentScript = { alive: () => !retired && extensionNow() === extensionAtStart };
   /** @type {(() => void)[]} */
   const stopsOnRetire = [];
   let retired = false;
@@ -1850,38 +1854,6 @@
   }
 
   initXFeedButton();
-
-  // ── The clip of an overlay open before this document ─────────────────────
-  //
-  // A new document in a tab whose overlay was open (a link, a reload, a page
-  // back from the history cache) asks background for the clip it keeps for
-  // the tab, and the overlay opens again with it (SPEC_CLIPPER.md, «Доработки
-  // после живого просмотра», Р7). The list of tabs with an open clip is read
-  // first: a page of a browser with no open overlay does not wake background.
-  const OPEN_CLIP_TABS_KEY = "mineOpenClipTabs";
-
-  async function restoreOpenClip() {
-    try {
-      /** @type {unknown} */
-      const tabs = (await chrome.storage.session.get(OPEN_CLIP_TABS_KEY))?.[OPEN_CLIP_TABS_KEY];
-      if (!Array.isArray(tabs) || tabs.length === 0) return;
-    } catch {
-      // Pages may not read session storage until background has opened it to
-      // them, which it does before any overlay opens: nothing is kept yet.
-      return;
-    }
-    askBackground({ action: "restoreOpenClip" });
-  }
-
-  if (window.top === window) {
-    void restoreOpenClip();
-    /** @param {PageTransitionEvent} event */
-    const onPageShow = (event) => {
-      if (event.persisted) void restoreOpenClip();
-    };
-    window.addEventListener("pageshow", onPageShow);
-    onRetire(() => window.removeEventListener("pageshow", onPageShow));
-  }
 
   // ── Article extraction (Defuddle) ─────────────────────────────────────
 

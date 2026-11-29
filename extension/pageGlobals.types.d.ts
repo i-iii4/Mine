@@ -54,8 +54,12 @@ declare global {
     readonly navigation?: EventTarget;
   }
 
-  /** The token of the content script that owns the page in this world (SPEC_CLIPPER.md, К4). */
-  var __mineContentScript: object | undefined;
+  /**
+   * The token of the content script that owns the page in this world
+   * (SPEC_CLIPPER.md, К4). `alive` says whether it still belongs to the
+   * running extension; background asks it before it puts a reader (СП2).
+   */
+  var __mineContentScript: { alive: () => boolean } | undefined;
   var __mineClipper: MineContentHelpers | undefined;
   var __mineOverlay: MineOverlayApi | undefined;
   var __mineCrop: MinePageCrop | undefined;

@@ -58,6 +58,7 @@ pub enum MergeStep {
 
 impl MergeStep {
     /// Every step, in the order the command runs them.
+    #[cfg(test)]
     pub const ALL: [MergeStep; 20] = [
         MergeStep::FlushEdits,
         MergeStep::SpaceLock,

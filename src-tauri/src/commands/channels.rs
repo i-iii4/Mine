@@ -90,7 +90,7 @@ pub async fn list_taxonomy_snapshot(
     let snapshot =
         tauri::async_runtime::spawn_blocking(move || -> Result<TaxonomySnapshot, CommandError> {
             read_owned_projection(&app_for_query, &vault, |conn| {
-                Ok(projection::read_projection_snapshot(
+                projection::read_projection_snapshot(
                     conn,
                     |conn, generation| {
                         Ok(TaxonomySnapshot {
@@ -104,7 +104,7 @@ pub async fn list_taxonomy_snapshot(
                                 .collect(),
                         })
                     },
-                )?)
+                )
             })
         })
         .await
@@ -832,7 +832,7 @@ pub async fn list_channel_previews(
     tauri::async_runtime::spawn_blocking(
         move || -> Result<ChannelPreviewsSnapshot, CommandError> {
             read_owned_projection(&app, &vault, |conn| {
-                Ok(projection::read_projection_snapshot(
+                projection::read_projection_snapshot(
                     conn,
                     |conn, generation| {
                         Ok(ChannelPreviewsSnapshot {
@@ -840,7 +840,7 @@ pub async fn list_channel_previews(
                             previews: channel_previews(conn)?,
                         })
                     },
-                )?)
+                )
             })
         },
     )

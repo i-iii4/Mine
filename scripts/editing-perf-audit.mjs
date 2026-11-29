@@ -50,6 +50,7 @@ import { gzipSync } from 'node:zlib';
 import { PNG } from 'pngjs';
 import { chromium } from 'playwright';
 import { build } from 'vite';
+import { sendAppPage } from './app-style-policy.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ENTRY = 'virtual:editing-perf-entry';
@@ -233,8 +234,8 @@ async function buildPage() {
   const manifest = JSON.parse(readFileSync(join(buildFolder, '.vite/manifest.json'), 'utf8'));
   const entry = Object.values(manifest).find((chunk) => chunk.isEntry);
   assert(entry, 'the build has its entry');
-  writeFileSync(join(buildFolder, 'perf.html'), `<!doctype html><html><head><meta charset="utf-8">${(entry.css ?? []).map((css) => `<link rel="stylesheet" href="/${css}">`).join('')}</head>`
-    + `<body><div id="root" style="height:100vh"></div><script type="module" src="/${entry.file}"></script></body></html>`);
+  writeFileSync(join(buildFolder, 'perf.html'), `<!doctype html><html><head><meta charset="utf-8"><style>#root { height: 100vh; }</style>${(entry.css ?? []).map((css) => `<link rel="stylesheet" href="/${css}">`).join('')}</head>`
+    + `<body><div id="root"></div><script type="module" src="/${entry.file}"></script></body></html>`);
   const editor = Object.values(manifest).find((chunk) => chunk.src === 'src/components/editing/NoteEditor.tsx');
   assert(editor, 'the build has the editor\'s part');
   const editorBytes = readFileSync(join(buildFolder, editor.file));
@@ -277,6 +278,11 @@ function startServer() {
     if (!path.startsWith(`${buildFolder}${sep}`) || !existsSync(path) || !statSync(path).isFile()) {
       response.writeHead(404);
       response.end();
+      return;
+    }
+    // As Tauri serves the page: the app's `style-src` (ARCHITECTURE.md, 078).
+    if (extname(path) === '.html') {
+      sendAppPage(response, path);
       return;
     }
     response.writeHead(200, { 'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream' });

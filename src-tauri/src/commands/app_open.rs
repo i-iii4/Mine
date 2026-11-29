@@ -24,7 +24,7 @@ mod tests {
     fn accepts_only_registered_file_urls_including_unicode_and_spaces() {
         let path = "/tmp/Моё пространство #1".to_string();
         let url = tauri::Url::from_file_path(&path).expect("file URL");
-        assert_eq!(requested_space(&url, &[path.clone()]), Some(path));
+        assert_eq!(requested_space(&url, std::slice::from_ref(&path)), Some(path));
         assert_eq!(requested_space(&url, &[]), None);
         assert_eq!(requested_space(&tauri::Url::parse("https://example.com").expect("url"), &[]), None);
     }

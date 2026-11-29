@@ -586,6 +586,7 @@ fn the_previews_follow_their_elements_and_nothing_is_made_again() {
 /// its element is under a new slug now, with its picture. On 26.11.2026 the
 /// sweep of the opening made 801 pictures again in a new folder of
 /// pictures named as the old folder.
+#[cfg(feature = "desktop")]
 #[test]
 fn a_sweep_listed_before_the_move_makes_nothing_under_the_old_folder() {
     use crate::watcher::handler::{thumb_job_hooks, thumb_sweep};

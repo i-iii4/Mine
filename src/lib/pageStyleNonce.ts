@@ -12,8 +12,9 @@ import { setNonce } from "get-nonce";
 
 /**
  * The nonce Tauri gave the page's own `<style>`, or `undefined` where the page
- * has none: the dev server serves the HTML without it, and its policy has no
- * nonce either, so there a `<style>` without one is let through.
+ * has none. The dev server and the audits' servers put a nonce on the page and
+ * send the app's `style-src` with it (`scripts/app-style-policy.mjs`), so there
+ * too a `<style>` without it is refused.
  */
 export function pageStyleNonce(doc: Document = document): string | undefined {
   const style = doc.querySelector<HTMLStyleElement>("style[nonce]");

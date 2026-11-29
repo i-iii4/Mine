@@ -179,7 +179,11 @@ fn import_arena_block(
     session_slugs.insert(slug.clone());
 
     // Download media file if applicable
-    let (media_file, media_ext, media_bytes) = download_media(&name, arena_block)?;
+    let DownloadedMedia {
+        file_name: media_file,
+        ext: media_ext,
+        bytes: media_bytes,
+    } = download_media(&name, arena_block)?;
     let media_file = media_file
         .map(|filename| -> Result<String> {
             let (stem, ext) = filename.rsplit_once('.').unwrap_or((&filename, ""));
@@ -296,12 +300,17 @@ fn frontmatter_type_of_arena_class(arena_class: &str) -> FrontmatterType {
     }
 }
 
+/// The main media file of an Are.na block, downloaded. Every field is `None`
+/// when the Are.na block has no media file.
+#[derive(Default)]
+struct DownloadedMedia {
+    file_name: Option<String>,
+    ext: Option<String>,
+    bytes: Option<Vec<u8>>,
+}
+
 /// Download the main media file (image or attachment).
-/// Returns (file_name, extension) if successful.
-fn download_media(
-    slug: &str,
-    arena_block: &ArenaBlock,
-) -> Result<(Option<String>, Option<String>, Option<Vec<u8>>)> {
+fn download_media(slug: &str, arena_block: &ArenaBlock) -> Result<DownloadedMedia> {
     let (url, fallback_ext) = match arena_block.class.as_str() {
         "Image" => {
             let img_url = arena_block
@@ -311,23 +320,27 @@ fn download_media(
                 .map(|v| v.url.as_str());
             match img_url {
                 Some(u) => (u.to_string(), arena_api::ext_from_url(u)),
-                None => return Ok((None, None, None)),
+                None => return Ok(DownloadedMedia::default()),
             }
         }
         "Attachment" => {
             let att_url = arena_block.attachment.as_ref().map(|a| a.url.as_str());
             match att_url {
                 Some(u) => (u.to_string(), arena_api::ext_from_url(u)),
-                None => return Ok((None, None, None)),
+                None => return Ok(DownloadedMedia::default()),
             }
         }
-        _ => return Ok((None, None, None)),
+        _ => return Ok(DownloadedMedia::default()),
     };
 
     let bytes = arena_api::download_file(&url)?;
     let ext = &fallback_ext;
     let file_name = format!("{}.{}", slug, ext);
-    Ok((Some(file_name), Some(ext.clone()), Some(bytes)))
+    Ok(DownloadedMedia {
+        file_name: Some(file_name),
+        ext: Some(ext.clone()),
+        bytes: Some(bytes),
+    })
 }
 
 /// Download thumbnail for link elements from Are.na's thumb image.

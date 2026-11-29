@@ -101,7 +101,7 @@ impl FreshnessCoordinator {
             return FreshnessRouteAction::ReadCommitted;
         }
 
-        let safety_audit_due = entry.last_completed_at.map_or(true, |completed| {
+        let safety_audit_due = entry.last_completed_at.is_none_or(|completed| {
             completed.elapsed() >= FRESHNESS_SAFETY_AUDIT_INTERVAL
         });
         if entry.dirty || safety_audit_due {

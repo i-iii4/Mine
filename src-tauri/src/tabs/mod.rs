@@ -447,7 +447,7 @@ fn windows_to_restore(start: &impl RestoreStart, screens: &[ScreenArea]) -> (Sav
 /// for the first route of this one ([`restore_rest`]).
 pub fn restore(app: &AppHandle) -> anyhow::Result<()> {
     let shell = shell(app);
-    let screens = screens(app);
+    let screens = launch_screens(check_screen_area(), || screens(app));
     let (saved, fresh_start) = windows_to_restore(
         &AppRestoreStart { app, shell: &shell, screens: &screens },
         &screens,
@@ -477,6 +477,20 @@ pub fn restore(app: &AppHandle) -> anyhow::Result<()> {
         open_space_from_outside(app, &path);
     }
     Ok(())
+}
+
+/// The check screen as a window of the native shell check stands on it, for
+/// that check's launch only (SPEC_SYSTEM_RELIABILITY.md, INV-05).
+fn check_screen_area() -> Option<ScreenArea> {
+    crate::commands::native_shell_smoke::check_area()
+        .map(|area| ScreenArea { x: area.x, y: area.y, width: area.width, height: area.height, main: true })
+}
+
+/// The screens the launch's windows may stand on: the check screen alone
+/// when there is one, so the check's window comes up there; else every
+/// screen, as the person's launch has them.
+fn launch_screens(check: Option<ScreenArea>, monitors: impl FnOnce() -> Vec<ScreenArea>) -> Vec<ScreenArea> {
+    check.map_or_else(monitors, |screen| vec![screen])
 }
 
 /// Create the windows after the last one, once its first route is on
@@ -656,6 +670,14 @@ fn create_window(app: &AppHandle, saved: &SavedWindow, focus: bool) -> Result<Wi
         .map_err(|error| TabError::WindowCreate {
             reason: error.to_string(),
         })?;
+    // The place a window is made with does not hold on a display left of
+    // the main one: a window saved at x = -1464 on the built-in display came
+    // up at x = 776 on the main one (29.11.2026, the saved window check of
+    // `scripts/native-shell-smoke.mjs`). The same place given once the
+    // window is made holds.
+    if let Err(error) = window.set_position(LogicalPosition::new(frame.x, frame.y)) {
+        log::warn!("window {label} keeps the place AppKit gave it: {error}");
+    }
     if let Err(error) = furnish_window(app, &window, saved) {
         let _ = window.destroy();
         return Err(TabError::WindowCreate {
@@ -2000,6 +2022,26 @@ mod tests {
             view: TabView::default(),
             sidebar: None,
         }
+    }
+
+    #[test]
+    fn only_the_check_launch_stands_on_the_check_screen() {
+        let monitors = vec![
+            ScreenArea { x: 0.0, y: 0.0, width: 2560.0, height: 1415.0, main: true },
+            ScreenArea { x: -1512.0, y: 1478.0, width: 1512.0, height: 944.0, main: false },
+        ];
+        assert_eq!(launch_screens(None, || monitors.clone()), monitors, "the person's launch lost a screen");
+        let check = ScreenArea { main: true, ..monitors[1] };
+        assert_eq!(launch_screens(Some(check), || monitors.clone()), vec![check]);
+        let fresh = SavedWindows::fresh(TabSpace::Picker, WindowId("w".into()), TabId("t".into()), &[check]);
+        let frame = fresh.windows[0].frame;
+        assert!(
+            frame.x >= check.x
+                && frame.y >= check.y
+                && frame.x + frame.width <= check.x + check.width
+                && frame.y + frame.height <= check.y + check.height,
+            "the check's window left the check screen: {frame:?}"
+        );
     }
 
     fn window(id: &str, tabs: Vec<SavedTab>) -> SavedWindow {
