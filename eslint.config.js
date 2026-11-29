@@ -22,7 +22,7 @@ const PAGE_GLOBALS = readonlyGlobals([
   "innerWidth", "localStorage", "location", "navigator", "requestAnimationFrame", "window",
 ]);
 // The clipper's worker and pages, where the clipper's checks run their functions.
-const CLIPPER_GLOBALS = readonlyGlobals(["chrome", "clipperOpeningsByTab", "ensurePageReader", "handleContextMenuClick", "openClipperUi", "pendingCallbacks", "sendNativeMessage", "startCropInTab"]);
+const CLIPPER_GLOBALS = readonlyGlobals(["chrome", "clipperOpeningsByTab", "ensurePageReader", "handleContextMenuClick", "openClipperUi", "pendingCallbacks", "reloadCheckTimer", "sendNativeMessage", "startCropInTab"]);
 
 export default tseslint.config(
   eslint.configs.recommended,

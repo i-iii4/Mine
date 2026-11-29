@@ -35,17 +35,36 @@
     }
   }
 
+  // The build this worker is reloading into now: it has marked the reload
+  // done (`mineReloadedFor`) and not made it yet, and may still hold it for an
+  // opening that comes meanwhile (SPEC_AUDIT_FIXES.md, В4.6).
+  /** @type {string | null} */
+  let reloadingInto = null;
+
+  /// This worker marks the reload into `installed` done and is about to make it.
+  /** @param {string} installed */
+  function reloadUnderWay(installed) {
+    reloadingInto = installed;
+  }
+
+  /// This worker held the reload it marked and took the mark back.
+  function reloadHeld() {
+    reloadingInto = null;
+  }
+
   /// Make the reload into `installed` pending, unless this worker runs it, has
   /// no build of its own, or reloaded for it once already: a browser that
   /// loads another folder than the one updated does not reload in a loop.
-  /// Returns whether the reload is pending.
+  /// A mark this worker wrote for the reload it is making is no reload done:
+  /// the reload stays pending (SPEC_CLIPPER.md, К4, 29.11.2026). Returns
+  /// whether the reload is pending.
   /** @param {unknown} installed the build the helper reports as installed */
   async function noteInstalled(installed) {
     if (typeof installed !== "string" || installed.length === 0) return false;
     const own = running();
     if (own === null || own.buildId === installed) return false;
     const { mineReloadedFor } = await root.chrome.storage.local.get("mineReloadedFor");
-    if (mineReloadedFor === installed) return false;
+    if (mineReloadedFor === installed && reloadingInto !== installed) return false;
     await root.chrome.storage.session.set({ mineReloadPending: installed });
     return true;
   }
@@ -64,5 +83,5 @@
     return (await noteInstalled(disk)) ? "reload" : "refused";
   }
 
-  root.MineExtensionBuild = Object.freeze({ running, onDisk, noteInstalled, filesOfRunningBuild });
+  root.MineExtensionBuild = Object.freeze({ running, onDisk, noteInstalled, filesOfRunningBuild, reloadUnderWay, reloadHeld });
 })(globalThis);

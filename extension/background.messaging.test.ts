@@ -1777,3 +1777,49 @@ describe("page scripts on demand (SPEC_CLIPPER.md, «Скрипты страни
     expect(page.chrome.scripting.executeScript.mock.calls.filter(([options]) => options.target.tabId === 6)).toEqual([]);
   });
 });
+
+// An opening that comes while the worker is reloading itself into the build
+// on disk: the reload is marked done but not yet made. The opening finds it
+// pending and waits for it, never the refusal that the reload already
+// happened and failed (SPEC_CLIPPER.md, К4; SPEC_AUDIT_FIXES.md, В4.6).
+describe("an opening during the worker's own reload into the build on disk", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("is deferred to the worker of that build, not refused, and the reload follows it", async () => {
+    vi.useFakeTimers();
+    const worker = background("promise", { runningBuild: "old-build", diskBuild: "new-build" });
+    const local = new Map<string, unknown>();
+    const session = new Map<string, unknown>([["mineReloadPending", "new-build"]]);
+    keepIn(worker.chrome.storage.local, local);
+    keepIn(worker.chrome.storage.session, session);
+    // The reload's own journal entry is written last before the reload; the
+    // test holds it there, the marks of the reload already written.
+    let releaseJournal: () => void = () => undefined;
+    let held = false;
+    const kept = worker.chrome.storage.local.get.getMockImplementation();
+    worker.chrome.storage.local.get.mockImplementation(async (key) => {
+      if (!held && key === "mineConnectionJournal" && local.get("mineReloadedFor") === "new-build" && !session.has("mineReloadPending")) {
+        held = true;
+        await new Promise<void>((resolve) => { releaseJournal = resolve; });
+      }
+      return present(kept, "the kept storage")(key);
+    });
+
+    // A clipper closes: the pending reload applies, nothing being open.
+    worker.dispatch({ target: "background", action: "mineClipperClosed" }, { tab: { id: 7 } });
+    await vi.waitFor(() => expect(local.get("mineReloadedFor")).toBe("new-build"));
+    expect(worker.chrome.runtime.reload).not.toHaveBeenCalled();
+
+    const tab = JSON.stringify({ id: 5, url: "https://a.example/story", title: "A" });
+    const opening = worker.run(`openClipperUi(${tab})`);
+    await vi.advanceTimersByTimeAsync(0);
+    releaseJournal();
+    await expect(opening).resolves.toBe("deferred");
+    // The opening held the reload; it waits for the worker of the new build.
+    expect(worker.chrome.runtime.reload).not.toHaveBeenCalled();
+    expect(local.get("mineOpeningsAfterReload")).toMatchObject({ 5: { pageUrl: "https://a.example/story" } });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(worker.chrome.runtime.reload).toHaveBeenCalledOnce();
+    expect(local.get("mineReloadedFor")).toBe("new-build");
+  });
+});

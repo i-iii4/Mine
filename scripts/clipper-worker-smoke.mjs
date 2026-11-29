@@ -2636,6 +2636,7 @@ async function checkBrowserRestartRunsBuildOnDisk() {
 // old ones (13.10.2026). Runs on a copy in its own profile: the checked
 // extension, an installed Mine.app among them, is never changed.
 async function checkUpdateReloadsWorker() {
+  const journal = stageJournal();
   const sandbox = mkdtempSync(join(tmpdir(), 'mine-clipper-update-'));
   const installed = join(sandbox, 'extension');
   const profile = join(sandbox, 'profile');
@@ -2647,6 +2648,8 @@ async function checkUpdateReloadsWorker() {
       channel: 'chromium', headless: true,
       args: [`--disable-extensions-except=${installed}`, `--load-extension=${installed}`],
     });
+    const devtools = await browser.browser().newBrowserCDPSession();
+    await journal.follow(browser, devtools);
     let worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker', { timeout: 15_000 });
     await enableDeveloperMode(browser);
     const oldBuild = report.runtimeIdentity.buildId;
@@ -2690,6 +2693,7 @@ async function checkUpdateReloadsWorker() {
 
     // A restarted worker still runs the code the browser loaded, while a file
     // read already answers the new copy: the cause of the 12.10.2026 failure.
+    journal.note('next build installed, worker restarts');
     worker = await restartWithTransport();
     const restarted = await worker.evaluate(async () => ({
       running: globalThis.MineBuildIdentity?.buildId,
@@ -2710,7 +2714,16 @@ async function checkUpdateReloadsWorker() {
       request.onblocked = resolve;
       request.onerror = () => reject(request.error);
     }));
+    journal.note('kept core removed, worker restarts');
     worker = await restartWithTransport();
+    // The close of the page that woke the worker makes it look for a pending
+    // update a second later (К4); only the refusal below makes this one
+    // pending. An opening later than that look found the worker reloading on
+    // its own, or gone (29.11.2026). The check lets the look pass first, so
+    // that the opening below is what reloads the worker.
+    await waitForReloadCheck(worker);
+    journal.note('reload check of the close passed');
+    journal.note('core asked');
     const refused = await coreReply(worker);
     assert.equal(refused.code, 'extension_updated', JSON.stringify(refused));
     assert.equal((await worker.evaluate(() => chrome.storage.session.get('mineReloadPending'))).mineReloadPending, next.buildId);
@@ -2718,6 +2731,7 @@ async function checkUpdateReloadsWorker() {
     cpSync(join(previous, binary), join(installed, binary));
 
     // The helper reports the installed build: the update is pending.
+    journal.note('helper asked');
     const status = await worker.evaluate(() => sendNativeMessage({ action: 'get_status' }));
     assert.equal(status.extension_build_id, next.buildId, JSON.stringify(status));
     const pending = await pollUntil(async () => (await worker.evaluate(() => chrome.storage.session.get('mineReloadPending'))).mineReloadPending,
@@ -2730,6 +2744,7 @@ async function checkUpdateReloadsWorker() {
     const reloaded = browser.waitForEvent('serviceworker', { timeout: 15_000, predicate: (candidate) => candidate.url() === next.workerUrl });
     // A failure below closes the browser under this wait; it reports nothing.
     reloaded.catch(() => undefined);
+    journal.note('clipper opens');
     const opening = await worker.evaluate(async () => {
       const [tab] = await chrome.tabs.query({ url: 'https://x.com/*' });
       return openClipperUi(tab);
@@ -2776,7 +2791,17 @@ async function checkUpdateReloadsWorker() {
     assert.equal(again.extension_build_id, next.buildId);
     await new Promise((resolve) => setTimeout(resolve, 200));
     assert.equal((await worker.evaluate(() => chrome.storage.session.get('mineReloadPending'))).mineReloadPending, undefined);
+  } catch (error) {
+    journal.note('failed', error.message.split('\n')[0]);
+    // The worker's own journal of reloads, from whichever worker still runs.
+    const running = browser?.serviceWorkers().at(-1);
+    const connection = await running?.evaluate(async () => (await chrome.storage.local.get('mineConnectionJournal')).mineConnectionJournal ?? [])
+      .catch((reason) => [`unreadable: ${reason.message}`]);
+    for (const entry of connection ?? []) journal.note('worker journal', JSON.stringify(entry));
+    console.error(`checkUpdateReloadsWorker journal:\n${journal.entries.join('\n')}`);
+    throw error;
   } finally {
+    report.updateReloadJournal = journal.entries;
     await browser?.close();
     // Allocated above for this check only, never a user profile or extension.
     rmSync(sandbox, { recursive: true, force: true });
@@ -2885,6 +2910,19 @@ async function waitForWorkerQuiet(worker) {
   assert.fail(`the worker was never left alone: ${JSON.stringify(state)}`);
 }
 
+/// Wait while the worker has a reload check scheduled (`scheduleReloadCheck`):
+/// first for the check an event just scheduled, then for it to have run.
+const RELOAD_CHECK_DEADLINE_MS = 5_000;
+async function waitForReloadCheck(worker) {
+  const scheduled = () => worker.evaluate(() => reloadCheckTimer !== null);
+  await pollUntil(async () => (await scheduled()) || undefined, 'the close scheduled no reload check');
+  const deadline = Date.now() + RELOAD_CHECK_DEADLINE_MS;
+  while (await scheduled()) {
+    assert.ok(Date.now() < deadline, 'the reload check never ran');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 /// Stop the worker at `url` the way the browser stops an idle one: once
 /// nothing asks it.
 async function stopWorker(devtools, url, worker) {
@@ -2935,6 +2973,7 @@ function stageJournal() {
   const started = Date.now();
   const entries = [];
   const note = (event, detail) => entries.push(`${String(Date.now() - started).padStart(6)} ms ${event}${detail === undefined ? '' : ` ${detail}`}`);
+  note('began', new Date(started).toISOString());
   /// Follow the workers of `browser` through `devtools`, from now on.
   const follow = async (browser, devtools) => {
     const shortName = (url) => url.split('/').at(-1);

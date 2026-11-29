@@ -32,5 +32,9 @@ declare global {
      */
     noteInstalled(installed: unknown): Promise<boolean>;
     filesOfRunningBuild(): Promise<FilesOfRunningBuild>;
+    /** This worker marks the reload into `installed` done and is about to make it. */
+    reloadUnderWay(installed: string): void;
+    /** This worker held the reload it marked and took the mark back. */
+    reloadHeld(): void;
   }>;
 }

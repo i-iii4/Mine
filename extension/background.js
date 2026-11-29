@@ -1640,6 +1640,9 @@ async function reloadIfUpdated() {
   if (reloadWaits(activity)) return;
   await carryKeptClips();
   const { mineReloadedFor } = await chrome.storage.local.get("mineReloadedFor");
+  // From the mark to the reload, an opening finds the reload pending, not done
+  // and failed, and holds it (29.11.2026).
+  globalThis.MineExtensionBuild.reloadUnderWay(mineReloadPending);
   await chrome.storage.local.set({ mineReloadedFor: mineReloadPending });
   await chrome.storage.session.remove("mineReloadPending");
   // Stored before the last check: the reload ends this worker at once.
@@ -1655,6 +1658,7 @@ async function reloadIfUpdated() {
     if (mineReloadedFor === undefined) await chrome.storage.local.remove("mineReloadedFor");
     else await chrome.storage.local.set({ mineReloadedFor });
     await dropCarriedClips();
+    globalThis.MineExtensionBuild.reloadHeld();
     void journalConnection("reload_held", { reason: "work", installed: mineReloadPending });
     return;
   }
