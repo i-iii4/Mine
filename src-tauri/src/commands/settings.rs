@@ -18,7 +18,7 @@ use crate::commands::elements::{
 };
 use crate::commands::state::{chosen_space, AppState, CommandError, VaultState};
 use crate::commands::vault::{
-    canonical_space_path, derived_store_root, initialize_new_space_layout, load_config,
+    app_config, canonical_space_path, chosen_folder_error, derived_store_root, load_config,
     update_config,
 };
 use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
@@ -92,30 +92,21 @@ fn known_vaults_from_config(cfg: &serde_json::Value) -> Vec<String> {
     unique
 }
 
-/// Add a space to the known list without switching the active one.
+/// `Add Space`: make the folder the person chose a space and list it,
+/// without opening it in a tab. The folder gets its folders and its identity
+/// here, by the rule every choice of a folder follows
+/// (`space_registry::list_chosen_folder`; SPEC_SETTINGS_WINDOW.md, «Spaces»).
+/// Until 30.11.2026 the command listed the folder without an identity.
 #[tauri::command(async)]
 pub fn add_known_vault(app: AppHandle, path: String) -> Result<Vec<String>, CommandError> {
-    if path.trim().is_empty() {
+    let picked = path.trim();
+    if picked.is_empty() {
         return Err(CommandError::Internal("space path is empty".into()));
     }
-    let canonical = canonical_space_path(path.trim())?;
-    let trimmed = canonical.as_str();
-    if !Path::new(trimmed).is_dir() {
-        return Err(CommandError::Internal(format!(
-            "not a directory: {trimmed}"
-        )));
-    }
-    initialize_new_space_layout(&VaultLayout::new(std::path::PathBuf::from(trimmed)))?;
-
-    // Never wait for iCloud here: an identity still in the cloud is learned
-    // when the space is opened.
-    let id = match crate::space_registry::space_identity(Path::new(trimmed)) {
-        crate::space_registry::SpaceIdentity::Known(id) => Some(id),
-        _ => None,
-    };
-    update_config(&app, |cfg| {
-        crate::space_registry::add_space(cfg, id.as_deref(), trimmed);
-    })?;
+    let settings = app_config(&app)
+        .ok_or_else(|| CommandError::Internal("app data directory is unavailable".into()))?;
+    crate::space_registry::list_chosen_folder(&settings, picked)
+        .map_err(|error| chosen_folder_error(Path::new(picked), error))?;
     Ok(known_vaults_from_config(&load_config(&app)))
 }
 

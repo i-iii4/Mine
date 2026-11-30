@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::domain::vault::{VaultLayout, VaultWriteLayout};
+
 pub const SPACES_KEY: &str = "spaces";
 /// Identities the person chose to forget: recovery never brings them back.
 pub const FORGOTTEN_KEY: &str = "forgotten_spaces";
@@ -751,8 +753,8 @@ fn old_place(path: &str, id: &str) -> OldPlace {
     }
 }
 
-/// List a space without opening it (the settings window's Add, the
-/// clipper's folder choice). A space the person forgot and adds again is no
+/// List a space without opening it: the registry half of
+/// [`list_chosen_folder`]. A space the person forgot and adds again is no
 /// longer forgotten.
 ///
 /// The identity decides, the path is only an address (П26). A listed path
@@ -765,6 +767,12 @@ fn old_place(path: &str, id: &str) -> OldPlace {
 /// becomes a space of its own, with its own identity and its own record
 /// (П22). An identity that cannot be read now (iCloud) decides nothing: the
 /// folder is listed without one, and opening it applies the same rules.
+///
+/// A record without an identity at the path (a folder listed before it was
+/// given one, or carried over from the path list) takes the identity the
+/// folder carries now: the person chose this folder, and the record stood
+/// for it. Until 30.11.2026 the record stayed without one, and the list
+/// judged it by whichever space a derived store had last seen at the path.
 pub fn add_space(cfg: &mut Map<String, Value>, vault_id: Option<&str>, path: &str) -> AddedSpace {
     let mut records = records(cfg);
     if let Some(id) = vault_id {
@@ -790,12 +798,30 @@ pub fn add_space(cfg: &mut Map<String, Value>, vault_id: Option<&str>, path: &st
         let listed_here = records
             .iter()
             .any(|record| same_path(&record.path, path) && record.vault_id.as_deref() == Some(id));
-        if !displaced || listed_here {
+        if listed_here {
+            records.retain(|record| !same_path(&record.path, path) || record.vault_id.is_some());
             write_records(cfg, &records);
             return AddedSpace::AlreadyListed;
         }
         // A record without an identity at the path stood for the folder
-        // there, which is the space added now: it gets that space's record.
+        // there, which is the space added now. Listed nowhere else, the
+        // space takes that record where it stands in the person's order;
+        // listed at another path, it is settled as a move or a copy below.
+        let elsewhere = records.iter().any(|record| record.vault_id.as_deref() == Some(id));
+        let unidentified_here = records
+            .iter()
+            .position(|record| same_path(&record.path, path) && record.vault_id.is_none());
+        if let (false, Some(at)) = (elsewhere, unidentified_here) {
+            records[at].vault_id = Some(id.to_string());
+            let mut index = 0;
+            records.retain(|record| {
+                let this = index;
+                index += 1;
+                this == at || !same_path(&record.path, path)
+            });
+            write_records(cfg, &records);
+            return if displaced { AddedSpace::Listed } else { AddedSpace::AlreadyListed };
+        }
         records.retain(|record| !same_path(&record.path, path));
     }
     let Some(id) = vault_id else {
@@ -825,7 +851,7 @@ pub fn add_space(cfg: &mut Map<String, Value>, vault_id: Option<&str>, path: &st
             AddedSpace::Moved { from }
         }
         OldPlace::Alive => {
-            let minted = match mint_copy_identity(Path::new(path)) {
+            let minted = match mint_identity(Path::new(path)) {
                 Ok(minted) => Some(minted),
                 Err(error) => {
                     log::warn!(
@@ -853,7 +879,7 @@ pub fn add_space(cfg: &mut Map<String, Value>, vault_id: Option<&str>, path: &st
     outcome
 }
 
-/// Why a copy could not be given an identity of its own.
+/// Why a folder could not be given a new identity.
 #[derive(Debug, thiserror::Error)]
 pub enum MintIdentityError {
     #[error("no randomness for a new identity: {0}")]
@@ -865,25 +891,34 @@ pub enum MintIdentityError {
     },
 }
 
-/// Give the copy at `folder` an identity of its own (П22): what the app
-/// does to a copy when it opens one, done when the copy is listed or when
-/// the clipper's helper first reaches it.
+/// A new identity: a random (version 4) UUID, written as the 32 hex digits
+/// every space identity is. The one place identities are made.
+///
+/// # Errors
+///
+/// When the system gives no randomness.
+pub fn new_identity() -> Result<String, getrandom::Error> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes)?;
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Ok(bytes.iter().fold(String::with_capacity(32), |mut id, byte| {
+        // Writing into a `String` cannot fail.
+        let _ = write!(id, "{byte:02x}");
+        id
+    }))
+}
+
+/// Write a new identity into `folder`: for a folder the person chose that
+/// has none ([`ensure_identity`]), and for a copy of a space, which gets an
+/// identity of its own (П22) when it is opened, listed or first reached by
+/// the clipper's helper.
 ///
 /// # Errors
 ///
 /// [`MintIdentityError`] when no new identity can be made or written.
-pub fn mint_copy_identity(folder: &Path) -> Result<String, MintIdentityError> {
-    let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).map_err(MintIdentityError::Random)?;
-    // A random (version 4) UUID, written as the 32 hex digits every space
-    // identity is.
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let id = bytes.iter().fold(String::with_capacity(32), |mut id, byte| {
-        // Writing into a `String` cannot fail.
-        let _ = write!(id, "{byte:02x}");
-        id
-    });
+pub fn mint_identity(folder: &Path) -> Result<String, MintIdentityError> {
+    let id = new_identity().map_err(MintIdentityError::Random)?;
     let path = folder.join(ID_FILES[0]);
     // A copy of a space that still keeps its identity in the legacy
     // `.arena` folder has no `.mine` folder yet.
@@ -894,6 +929,278 @@ pub fn mint_copy_identity(folder: &Path) -> Result<String, MintIdentityError> {
         });
     written.map_err(|source| MintIdentityError::Write { path, source })?;
     Ok(id)
+}
+
+// ─── A folder the person chose ──────────────────────────────────────────────
+//
+// Choosing a folder is the one act that makes it a space: its folders are
+// laid out when it is new and empty (П1), it gets an identity when it has
+// none (Ф8), and a copy of a space gets an identity of its own (П22). The
+// rule lives here for every place a person chooses a folder: the space
+// switcher and the picker of a tab (which open it), `Add Space` in Settings
+// and the clipper's `Add space` (which list it).
+
+/// Why a folder the person chose did not become a space.
+#[derive(Debug, thiserror::Error)]
+pub enum ChosenFolderError {
+    /// The folder carries an identity that is in iCloud or cannot be read.
+    /// Nothing is written over it (`SPEC_AUDIT_FIXES.md`, Д2.1).
+    #[error(transparent)]
+    Unreadable(#[from] IdentityUnreadable),
+    /// The identity file names a derived store, so it must be a plain name.
+    #[error("the space identity in {} is not a valid identity", .path.display())]
+    InvalidIdentity { path: PathBuf },
+    /// Whether the folder is the space or a copy of it could not be settled.
+    #[error(transparent)]
+    Unsettled(#[from] ClaimRefusal),
+    /// The folder has no identity and a new one could not be written.
+    #[error("cannot give {} a space identity: {source}", .folder.display())]
+    NewIdentity {
+        folder: PathBuf,
+        source: MintIdentityError,
+    },
+    #[error("{0}")]
+    Failed(String),
+}
+
+/// Why the copy rule (П22) did not settle which space a folder is.
+#[derive(Debug, thiserror::Error)]
+pub enum ClaimRefusal {
+    /// A folder stands where the space was last opened and its identity
+    /// cannot be read now: copy or move cannot be told.
+    #[error(
+        "cannot tell whether {} is the space last opened at {} or a copy of it: {cause}",
+        .folder.display(),
+        .owner.display()
+    )]
+    Undecided {
+        folder: PathBuf,
+        owner: PathBuf,
+        cause: IdentityUnreadable,
+    },
+    /// The folder is a copy of a space alive elsewhere, and its own identity
+    /// could not be written.
+    #[error("cannot give the copy {} an identity of its own: {source}", .folder.display())]
+    CopyIdentity {
+        folder: PathBuf,
+        source: MintIdentityError,
+    },
+}
+
+fn chosen_failed(error: impl std::fmt::Display) -> ChosenFolderError {
+    ChosenFolderError::Failed(format!("{error:#}"))
+}
+
+/// The first choice of an empty folder makes a new space: the three
+/// standard folders and the saved write layout naming them (П1). A folder
+/// with visible content, an identity or a saved layout is an existing space
+/// and never gets a layout inferred from its directory names. The layout is
+/// written before the folders: a choice cut short leaves a space that
+/// creates each missing folder at its first write (П4), never folders
+/// without the layout that names them.
+///
+/// # Errors
+///
+/// [`ChosenFolderError::Failed`] when the folder cannot be read or written.
+pub fn lay_out_new_space(vault: &VaultLayout) -> Result<(), ChosenFolderError> {
+    use crate::storage::files;
+    let _write = crate::storage::source_mutation::begin_write().map_err(chosen_failed)?;
+    if vault.vault_id_path().exists()
+        || vault.legacy_vault_id_path().exists()
+        || vault.write_layout_path().exists()
+    {
+        return Ok(());
+    }
+    let entries = std::fs::read_dir(vault.root())
+        .map_err(|error| chosen_failed(format!("failed to inspect the chosen folder: {error}")))?;
+    for entry in entries {
+        let entry = entry.map_err(chosen_failed)?;
+        if !entry.file_name().to_string_lossy().starts_with('.') {
+            return Ok(());
+        }
+    }
+    let standard = VaultWriteLayout::standard();
+    files::ensure_vault_write_layout(vault, &standard).map_err(chosen_failed)?;
+    for folder in [&standard.elements, &standard.media, &standard.collections] {
+        let path = vault.root().join(folder);
+        files::validate_vault_write_target(vault, &path).map_err(chosen_failed)?;
+        std::fs::create_dir_all(&path)
+            .map_err(|error| chosen_failed(format!("failed to create {folder}: {error}")))?;
+    }
+    Ok(())
+}
+
+/// The identity the folder already carries, moved from the legacy `.arena`
+/// file when only that one has it. Never makes one. With
+/// [`CloudRead::Wait`] an identity file still in iCloud is waited for; an
+/// identity that cannot be read is never taken for none, so nothing is
+/// written over it (`SPEC_AUDIT_FIXES.md`, Д2.1).
+///
+/// # Errors
+///
+/// [`ChosenFolderError::Unreadable`] for an identity in iCloud (without
+/// waiting) or one that cannot be read; [`ChosenFolderError::InvalidIdentity`]
+/// for one that cannot name a derived store.
+pub fn existing_identity(vault: &VaultLayout, read: CloudRead) -> Result<Option<String>, ChosenFolderError> {
+    use crate::storage::files;
+    let path = vault.vault_id_path();
+    files::validate_vault_write_target(vault, &path).map_err(chosen_failed)?;
+    let valid = |id: String, path: PathBuf| match crate::storage::save_operations::validate_id(&id) {
+        Ok(()) => Ok(id),
+        Err(_) => Err(ChosenFolderError::InvalidIdentity { path }),
+    };
+    if let Some(existing) = read_identity_file(&path, read)? {
+        return valid(existing, path).map(Some);
+    }
+    let legacy_path = vault.legacy_vault_id_path();
+    let Some(legacy) = read_identity_file(&legacy_path, read)? else {
+        return Ok(None);
+    };
+    let legacy = valid(legacy, legacy_path)?;
+    let _write = crate::storage::source_mutation::begin_write().map_err(chosen_failed)?;
+    std::fs::create_dir_all(vault.mine_dir())
+        .map_err(|error| chosen_failed(format!("failed to create Mine metadata dir: {error}")))?;
+    files::write_atomically(&path, format!("{legacy}\n").as_bytes())
+        .map_err(|error| chosen_failed(format!("failed to migrate vault-id to .mine: {error:#}")))?;
+    Ok(Some(legacy))
+}
+
+/// The identity of the folder the person chose, written first when the
+/// folder has none (Ф8). Called only for such a folder, or for a space the
+/// clipper's helper located by identity.
+///
+/// # Errors
+///
+/// As [`existing_identity`], and [`ChosenFolderError::NewIdentity`] when a
+/// new identity cannot be written.
+pub fn ensure_identity(vault: &VaultLayout, read: CloudRead) -> Result<String, ChosenFolderError> {
+    let _write = crate::storage::source_mutation::begin_write().map_err(chosen_failed)?;
+    if let Some(existing) = existing_identity(vault, read)? {
+        return Ok(existing);
+    }
+    mint_identity(vault.root()).map_err(|source| ChosenFolderError::NewIdentity {
+        folder: vault.root().to_path_buf(),
+        source,
+    })
+}
+
+/// The identity `folder`, which carries `id`, goes on with (П22): `id` for
+/// the space itself and for the space after a move; a new identity of its
+/// own, written now, for a copy of a space alive where the derived store of
+/// `id` under `vaults_dir` last served it. The copy's own store is told its
+/// folder, so the next look finds the copy settled.
+///
+/// # Errors
+///
+/// [`ClaimRefusal::Undecided`] when copy or move cannot be told now;
+/// [`ClaimRefusal::CopyIdentity`] when the copy's identity cannot be
+/// written.
+pub fn settle_identity_claim(
+    folder: &Path,
+    vaults_dir: &Path,
+    id: String,
+    read: CloudRead,
+) -> Result<String, ClaimRefusal> {
+    match identity_claim(folder, &vaults_dir.join(&id), &id, read) {
+        IdentityClaim::Owned | IdentityClaim::Adopted => Ok(id),
+        IdentityClaim::Undecided { owner, cause } => Err(ClaimRefusal::Undecided {
+            folder: folder.to_path_buf(),
+            owner,
+            cause,
+        }),
+        IdentityClaim::Copy { owner } => {
+            let own = mint_identity(folder).map_err(|source| ClaimRefusal::CopyIdentity {
+                folder: folder.to_path_buf(),
+                source,
+            })?;
+            log::info!(
+                "{} is a copy of the space at {}: it has an identity of its own now, {own}",
+                folder.display(),
+                owner.display()
+            );
+            record_owner_path(&vaults_dir.join(&own), folder);
+            Ok(own)
+        }
+    }
+}
+
+/// Make the folder the person chose a space, for opening it: lay out a new
+/// empty folder, give it an identity when it has none, and settle a copy.
+/// Returns the identity the space opens with.
+///
+/// # Errors
+///
+/// [`ChosenFolderError`]: an open needs the identity settled, so every
+/// refusal ends it.
+pub fn make_chosen_folder_a_space(
+    folder: &Path,
+    vaults_dir: &Path,
+    read: CloudRead,
+) -> Result<String, ChosenFolderError> {
+    let vault = VaultLayout::new(folder.to_path_buf());
+    lay_out_new_space(&vault)?;
+    let id = ensure_identity(&vault, read)?;
+    Ok(settle_identity_claim(folder, vaults_dir, id, read)?)
+}
+
+/// A folder the person chose, listed without opening it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedFolder {
+    /// The folder, canonical: the path its record carries.
+    pub path: String,
+    /// What listing it did to the list.
+    pub added: AddedSpace,
+    /// The paths of every record after it, in the person's order.
+    pub listed: Vec<String>,
+}
+
+/// Make the folder the person chose at `picked` a space and list it in
+/// `settings` without opening it: `Add Space` in Settings and the clipper's
+/// `Add space`. The folder becomes a space with its identity now, as a
+/// folder chosen in the space switcher does, so the list and the clipper
+/// find it by identity; a folder without one is never taken for a space
+/// (Ф8).
+///
+/// Listing never waits for iCloud. An identity still there is the folder's
+/// own: the folder is listed without it, and opening it learns it (Д2.1). A
+/// copy that cannot be settled now is listed too, and opening it applies
+/// the copy rule (П22).
+///
+/// # Errors
+///
+/// [`ChosenFolderError`] when the folder cannot be reached, laid out or
+/// given an identity, or the settings cannot be changed.
+pub fn list_chosen_folder(
+    settings: &crate::app_config::AppConfig,
+    picked: &str,
+) -> Result<ListedFolder, ChosenFolderError> {
+    let folder = std::fs::canonicalize(picked)
+        .map_err(|error| chosen_failed(format!("cannot access space {picked}: {error}")))?;
+    if !folder.is_dir() {
+        return Err(chosen_failed(format!("not a directory: {}", folder.display())));
+    }
+    let path = folder.to_string_lossy().into_owned();
+    let vault = VaultLayout::new(folder.clone());
+    lay_out_new_space(&vault)?;
+    match ensure_identity(&vault, CloudRead::NoWait) {
+        Ok(id) => {
+            let vaults = vaults_dir(settings.app_data_dir());
+            if let Err(cause) = settle_identity_claim(&folder, &vaults, id, CloudRead::NoWait) {
+                log::warn!("{path} is listed; its identity is not settled: {cause}");
+            }
+        }
+        Err(ChosenFolderError::Unreadable(IdentityUnreadable::InCloud { .. })) => {}
+        Err(error) => return Err(error),
+    }
+    let id = known_space_id(&folder);
+    let (added, listed) = settings
+        .update(|cfg| {
+            let added = add_space(cfg, id.as_deref(), &path);
+            let listed = records(cfg).into_iter().map(|record| record.path).collect();
+            (added, listed)
+        })
+        .map_err(chosen_failed)?;
+    Ok(ListedFolder { path, added, listed })
 }
 
 /// Put the records in the given path order; unknown paths are ignored and
@@ -1755,5 +2062,374 @@ mod tests {
         assert_eq!(listed[0].path, original);
         assert_eq!(listed[1], SpaceRecord { vault_id: None, path: copy.clone(), last_opened_ms: None });
         assert_eq!(read_space_id(Path::new(&copy)).as_deref(), Some(MINE));
+    }
+}
+
+#[cfg(test)]
+mod chosen_folder_tests {
+    //! A folder the person chose becomes a space by one rule, whether the
+    //! choice opens it or only lists it (SPEC_VAULT_LIFECYCLE.md, П1, П22,
+    //! П26; SPEC_AUDIT_FIXES.md, Ф8; SPEC_SETTINGS_WINDOW.md, «Spaces»).
+    use super::*;
+    use crate::app_config::AppConfig;
+    use crate::storage::files;
+    use serde_json::json;
+
+    const MINE: &str = "cea575682e5a4018991c0097fbedff66";
+    const GONE: &str = "4411f98c5d354792a5e5a75e32e34957";
+
+    /// A home with an app data folder and a folder of spaces, canonical so
+    /// paths compare as the list records them.
+    struct Home {
+        _dir: tempfile::TempDir,
+        app: PathBuf,
+        spaces: PathBuf,
+    }
+
+    impl Home {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().canonicalize().unwrap();
+            let (app, spaces) = (root.join("app"), root.join("Spaces"));
+            std::fs::create_dir_all(&spaces).unwrap();
+            Self { _dir: dir, app, spaces }
+        }
+
+        fn settings(&self) -> AppConfig {
+            AppConfig::in_dir(&self.app)
+        }
+
+        fn vaults(&self) -> PathBuf {
+            vaults_dir(&self.app)
+        }
+
+        fn folder(&self, name: &str) -> String {
+            let folder = self.spaces.join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            folder.to_string_lossy().into_owned()
+        }
+
+        fn space(&self, name: &str, id: &str) -> String {
+            let folder = self.folder(name);
+            std::fs::create_dir_all(Path::new(&folder).join(".mine")).unwrap();
+            std::fs::write(Path::new(&folder).join(".mine/vault-id"), id).unwrap();
+            folder
+        }
+
+        /// The derived store of `id` last served the folder `path`.
+        fn served(&self, id: &str, path: &str) {
+            record_owner_path(&self.vaults().join(id), Path::new(path));
+        }
+
+        fn add(&self, path: &str) -> ListedFolder {
+            list_chosen_folder(&self.settings(), path).expect("the chosen folder is listed")
+        }
+
+        /// The list as the app and the clipper's helper judge it.
+        fn statuses(&self) -> Vec<SpaceStatus> {
+            statuses_in(&self.settings().read().unwrap(), Some(&self.vaults()))
+        }
+    }
+
+    /// Every file under `root` with its bytes.
+    fn files_under(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut found = Vec::new();
+        let mut pending = vec![root.to_path_buf()];
+        while let Some(folder) = pending.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else {
+                    found.push((path.clone(), std::fs::read(&path).unwrap_or_default()));
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn the_first_choice_lays_out_only_an_empty_unidentified_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let vault = VaultLayout::new(root.path().to_path_buf());
+        lay_out_new_space(&vault).unwrap();
+        for folder in ["Elements", "Media", "Collections"] {
+            assert!(root.path().join(folder).is_dir());
+        }
+        assert_eq!(files::load_vault_write_layout(&vault).unwrap(), VaultWriteLayout::standard());
+
+        // A space that has its layout is never laid out again.
+        std::fs::remove_dir_all(root.path().join("Media")).unwrap();
+        lay_out_new_space(&vault).unwrap();
+        assert!(!root.path().join("Media").exists());
+    }
+
+    #[test]
+    fn choosing_existing_content_does_not_infer_folders() {
+        let root = tempfile::tempdir().unwrap();
+        for folder in ["Elements", "Media", "Collections"] {
+            std::fs::create_dir(root.path().join(folder)).unwrap();
+        }
+        let vault = VaultLayout::new(root.path().to_path_buf());
+        lay_out_new_space(&vault).unwrap();
+        assert!(!vault.write_layout_path().exists());
+        assert_eq!(files::load_vault_write_layout(&vault).unwrap(), VaultWriteLayout::flat());
+    }
+
+    #[test]
+    fn an_identity_is_written_once_and_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = VaultLayout::new(dir.path().to_path_buf());
+
+        let first = ensure_identity(&vault, CloudRead::Wait).unwrap();
+        let second = ensure_identity(&vault, CloudRead::NoWait).unwrap();
+
+        assert!(is_space_id(&first), "{first}");
+        assert_eq!(first, second);
+        assert_eq!(std::fs::read_to_string(vault.vault_id_path()).unwrap().trim(), first);
+    }
+
+    #[test]
+    fn a_legacy_identity_moves_to_the_mine_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = VaultLayout::new(dir.path().to_path_buf());
+        std::fs::create_dir_all(vault.legacy_arena_dir()).unwrap();
+        std::fs::write(vault.legacy_vault_id_path(), "legacy-id\n").unwrap();
+
+        assert_eq!(existing_identity(&vault, CloudRead::Wait).unwrap().as_deref(), Some("legacy-id"));
+        assert_eq!(std::fs::read_to_string(vault.vault_id_path()).unwrap().trim(), "legacy-id");
+        assert_eq!(ensure_identity(&vault, CloudRead::Wait).unwrap(), "legacy-id");
+    }
+
+    /// An identity names the derived store `vaults/<id>`: one that is not a
+    /// plain name is refused, by the app as by the clipper's helper.
+    #[test]
+    fn an_identity_that_cannot_name_a_store_is_refused() {
+        let home = Home::new();
+        let folder = home.space("Mine", "../elsewhere");
+        let vault = VaultLayout::new(PathBuf::from(&folder));
+
+        assert!(matches!(
+            existing_identity(&vault, CloudRead::Wait),
+            Err(ChosenFolderError::InvalidIdentity { .. })
+        ));
+        assert!(list_chosen_folder(&home.settings(), &folder).is_err());
+        assert_eq!(std::fs::read_to_string(vault.vault_id_path()).unwrap(), "../elsewhere");
+        assert!(home.statuses().is_empty());
+    }
+
+    /// 30.11.2026, `~/Desktop/Тест`: an empty folder added with Settings >
+    /// Spaces > Add Space got its folders and its layout but no identity.
+    /// A derived store had last seen another space at that path, so the list
+    /// judged the record by that space and showed the folder `Unavailable`.
+    #[test]
+    fn an_empty_folder_added_in_settings_becomes_a_space_with_an_identity() {
+        let home = Home::new();
+        let folder = home.folder("Тест");
+        home.served(GONE, &folder);
+
+        let added = home.add(&folder);
+
+        assert_eq!(added.path, folder);
+        assert_eq!(added.added, AddedSpace::Listed);
+        assert_eq!(added.listed, vec![folder.clone()]);
+        let id = read_space_id(Path::new(&folder)).expect("the chosen folder got an identity");
+        assert!(is_space_id(&id), "{id}");
+        assert_ne!(id, GONE);
+        for name in ["Elements", "Media", "Collections", ".mine/layout.json"] {
+            assert!(Path::new(&folder).join(name).exists(), "{name} is missing");
+        }
+        let listed = home.statuses();
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].record.vault_id.as_deref(), Some(id.as_str()));
+        assert_eq!(listed[0].record.path, folder);
+        assert!(listed[0].available, "the space added in settings is unavailable");
+        let cfg = home.settings().read().unwrap();
+        assert_eq!(locate(&cfg, Some(&id), &folder), Located::Here { path: folder });
+    }
+
+    #[test]
+    fn a_folder_that_is_a_space_is_listed_as_it_is() {
+        let home = Home::new();
+        let folder = home.space("Mine", MINE);
+        std::fs::write(Path::new(&folder).join("Element.md"), "An element.\n").unwrap();
+        home.served(MINE, &folder);
+        let before = files_under(Path::new(&folder));
+
+        let added = home.add(&folder);
+
+        assert_eq!(added.added, AddedSpace::Listed);
+        assert_eq!(files_under(Path::new(&folder)), before, "listing a space wrote into it");
+        let listed = home.statuses();
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].record.vault_id.as_deref(), Some(MINE));
+        assert!(listed[0].available);
+    }
+
+    /// П22: the original is alive where its store last served it, so the
+    /// folder added is a copy and gets an identity of its own.
+    #[test]
+    fn a_copy_added_in_settings_gets_its_own_identity() {
+        let home = Home::new();
+        let original = home.space("Mine", MINE);
+        let copy = home.space("Mine copy", MINE);
+        home.served(MINE, &original);
+        home.settings().update(|cfg| record_open(cfg, MINE, &original, 1)).unwrap();
+
+        let added = home.add(&copy);
+
+        let own = read_space_id(Path::new(&copy)).unwrap();
+        assert_ne!(own, MINE, "the copy kept the original's identity");
+        assert_eq!(read_space_id(Path::new(&original)).as_deref(), Some(MINE));
+        assert_eq!(added.added, AddedSpace::Listed);
+        let listed = home.statuses();
+        assert_eq!(listed.len(), 2, "{listed:?}");
+        assert_eq!(listed[0].record.vault_id.as_deref(), Some(MINE));
+        assert_eq!(listed[0].record.path, original);
+        assert_eq!(listed[1].record.vault_id.as_deref(), Some(own.as_str()));
+        assert_eq!(listed[1].record.path, copy);
+        assert!(listed.iter().all(|status| status.available), "{listed:?}");
+        assert!(store_served(&home.vaults().join(&own), Path::new(&copy)));
+    }
+
+    /// П16: the space is no longer where it was listed, so the folder added
+    /// is the space moved and its record follows it.
+    #[test]
+    fn a_moved_space_added_in_settings_keeps_its_record() {
+        let home = Home::new();
+        let old = home.space("Mine", MINE);
+        home.served(MINE, &old);
+        home.settings().update(|cfg| record_open(cfg, MINE, &old, 1)).unwrap();
+        let moved = home.spaces.join("Mine renamed").to_string_lossy().into_owned();
+        std::fs::rename(&old, &moved).unwrap();
+
+        let added = home.add(&moved);
+
+        assert_eq!(added.added, AddedSpace::Moved { from: old });
+        assert_eq!(read_space_id(Path::new(&moved)).as_deref(), Some(MINE));
+        let listed = home.statuses();
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].record.vault_id.as_deref(), Some(MINE));
+        assert_eq!(listed[0].record.path, moved);
+        assert!(listed[0].available);
+    }
+
+    /// Д2.1: an identity only in iCloud is the folder's own. Nothing is
+    /// written over it, and the folder is listed without it until an open
+    /// reads it.
+    #[test]
+    fn a_folder_whose_identity_is_in_icloud_is_listed_and_never_given_another() {
+        let home = Home::new();
+        let folder = home.folder("NSFV");
+        std::fs::create_dir_all(Path::new(&folder).join(".mine")).unwrap();
+        let identity = Path::new(&folder).join(".mine/vault-id");
+        std::fs::File::create(&identity).unwrap().set_len(32).unwrap();
+        crate::storage::cloud_files::test_seam::mark_offloaded(&identity);
+        let before = files_under(Path::new(&folder));
+
+        let added = home.add(&folder);
+
+        assert_eq!(added.added, AddedSpace::Listed);
+        assert_eq!(files_under(Path::new(&folder)), before, "the folder was written while its identity is in iCloud");
+        let listed = home.statuses();
+        assert_eq!(listed.len(), 1, "{listed:?}");
+        assert_eq!(listed[0].record, SpaceRecord { vault_id: None, path: folder, last_opened_ms: None });
+        assert!(listed[0].available);
+    }
+
+    #[test]
+    fn a_path_already_listed_with_its_space_changes_nothing() {
+        let home = Home::new();
+        let folder = home.space("Mine", MINE);
+        let other = home.space("NSFV", "e7fc8f8bf1294aaa89f375ac9cfaf1b4");
+        home.settings()
+            .update(|cfg| {
+                record_open(cfg, MINE, &folder, 1);
+                record_open(cfg, "e7fc8f8bf1294aaa89f375ac9cfaf1b4", &other, 2);
+            })
+            .unwrap();
+        let before = home.settings().read().unwrap();
+
+        let added = home.add(&folder);
+
+        assert_eq!(added.added, AddedSpace::AlreadyListed);
+        assert_eq!(added.listed, vec![folder, other]);
+        let after = home.settings().read().unwrap();
+        assert_eq!(records(&after), records(&before));
+        assert_eq!(current_path(&after), current_path(&before));
+    }
+
+    /// A folder listed before 30.11.2026 stands in the list without an
+    /// identity. Choosing it again makes it a space, and its record takes
+    /// the identity where it stands in the person's order.
+    #[test]
+    fn a_folder_listed_without_an_identity_gets_one_when_chosen_again() {
+        let home = Home::new();
+        let folder = home.folder("Тест");
+        let last = home.space("Mine", MINE);
+        // What the old Add Space left: the layout, no identity, a record by
+        // path only; and a store that had seen another space at the path.
+        lay_out_new_space(&VaultLayout::new(PathBuf::from(&folder))).unwrap();
+        home.served(GONE, &folder);
+        home.settings()
+            .update(|cfg| {
+                add_space(cfg, None, &folder);
+                record_open(cfg, MINE, &last, 1);
+            })
+            .unwrap();
+        let stale = home.statuses();
+        assert!(!stale[0].available, "the case no longer reproduces: {stale:?}");
+
+        let added = home.add(&folder);
+
+        assert_eq!(added.added, AddedSpace::AlreadyListed);
+        assert_eq!(added.listed, vec![folder.clone(), last]);
+        let id = read_space_id(Path::new(&folder)).expect("the chosen folder got an identity");
+        let listed = home.statuses();
+        assert_eq!(listed.len(), 2, "{listed:?}");
+        assert_eq!(listed[0].record.vault_id.as_deref(), Some(id.as_str()));
+        assert_eq!(listed[0].record.path, folder);
+        assert!(listed.iter().all(|status| status.available), "{listed:?}");
+    }
+
+    /// Opening the settings window, or any listing, chooses nothing: a
+    /// record without an identity gives its folder none (Ф8).
+    #[test]
+    fn listing_the_spaces_never_gives_a_folder_an_identity() {
+        let home = Home::new();
+        let folder = home.folder("Тест");
+        lay_out_new_space(&VaultLayout::new(PathBuf::from(&folder))).unwrap();
+        home.settings().update(|cfg| add_space(cfg, None, &folder)).unwrap();
+        let before = files_under(Path::new(&folder));
+
+        let listed = home.statuses();
+
+        assert_eq!(listed.len(), 1);
+        assert_eq!(files_under(Path::new(&folder)), before);
+        assert_eq!(space_identity(Path::new(&folder)), SpaceIdentity::Absent);
+    }
+
+    /// A record without an identity at the path of a space listed elsewhere
+    /// is settled by the same rule as any other choice: here, a move.
+    #[test]
+    fn an_unidentified_record_at_the_new_path_of_a_moved_space_becomes_its_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("Mine").to_string_lossy().into_owned();
+        let moved = dir.path().join("Mine renamed");
+        std::fs::create_dir_all(moved.join(".mine")).unwrap();
+        std::fs::write(moved.join(".mine/vault-id"), MINE).unwrap();
+        let moved = moved.to_string_lossy().into_owned();
+        let mut cfg = Map::new();
+        record_open(&mut cfg, MINE, &old, 1);
+        add_space(&mut cfg, None, &moved);
+
+        assert_eq!(add_space(&mut cfg, Some(MINE), &moved), AddedSpace::Moved { from: old });
+
+        assert_eq!(
+            records(&cfg),
+            vec![SpaceRecord { vault_id: Some(MINE.into()), path: moved.clone(), last_opened_ms: Some(1) }]
+        );
+        assert_eq!(cfg["known_vaults"], json!([moved]));
     }
 }

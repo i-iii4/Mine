@@ -537,6 +537,27 @@ enum OpenSpaceError {
     Failed(String),
 }
 
+impl From<mine_lib::space_registry::ClaimRefusal> for IdentityRefusal {
+    fn from(refusal: mine_lib::space_registry::ClaimRefusal) -> Self {
+        use mine_lib::space_registry::ClaimRefusal;
+        match refusal {
+            ClaimRefusal::Undecided { cause, .. } => Self::Unreadable(cause),
+            ClaimRefusal::CopyIdentity { folder, source } => Self::CopyIdentity { folder, source },
+        }
+    }
+}
+
+impl From<mine_lib::space_registry::ChosenFolderError> for OpenSpaceError {
+    fn from(error: mine_lib::space_registry::ChosenFolderError) -> Self {
+        use mine_lib::space_registry::ChosenFolderError;
+        match error {
+            ChosenFolderError::Unreadable(cause) => cause.into(),
+            ChosenFolderError::Unsettled(refusal) => Self::Identity(refusal.into()),
+            other => Self::Failed(other.to_string()),
+        }
+    }
+}
+
 impl From<IdentityUnreadable> for OpenSpaceError {
     fn from(cause: IdentityUnreadable) -> Self {
         Self::Identity(cause.into())
@@ -703,26 +724,8 @@ fn observed_identity(folder: &Path, vaults_dir: &Path, id: String) -> Result<Str
 /// Apply the copy rule (П22) to the folder `folder`, which carries `id`:
 /// the identity whose derived store in `vaults_dir` serves it.
 fn claim_space_identity(folder: &Path, vaults_dir: &Path, id: String) -> Result<String, IdentityRefusal> {
-    use mine_lib::space_registry::{self, IdentityClaim};
-    match space_registry::identity_claim(folder, &vaults_dir.join(&id), &id, CloudRead::NoWait) {
-        IdentityClaim::Owned | IdentityClaim::Adopted => Ok(id),
-        IdentityClaim::Undecided { cause, .. } => Err(cause.into()),
-        IdentityClaim::Copy { owner } => {
-            let own = space_registry::mint_copy_identity(folder).map_err(|source| {
-                IdentityRefusal::CopyIdentity {
-                    folder: folder.to_path_buf(),
-                    source,
-                }
-            })?;
-            host_log(&format!(
-                "{} is a copy of the space at {}: it has an identity of its own now, {own}",
-                folder.display(),
-                owner.display()
-            ));
-            space_registry::record_owner_path(&vaults_dir.join(&own), folder);
-            Ok(own)
-        }
-    }
+    mine_lib::space_registry::settle_identity_claim(folder, vaults_dir, id, CloudRead::NoWait)
+        .map_err(IdentityRefusal::from)
 }
 
 /// Whether resolving a request's space may write the identity of a copy
@@ -857,8 +860,8 @@ fn open_request_vault(
         }));
     }
     if writes {
-        initialize_native_new_space_layout(&VaultLayout::new(path.clone()))
-            .map_err(SpaceRefusal::Failed)?;
+        mine_lib::space_registry::lay_out_new_space(&VaultLayout::new(path.clone()))
+            .map_err(|error| SpaceRefusal::Failed(error.to_string()))?;
     }
     resolve_native_space(path, app_state, writes).map_err(|error| match error {
         OpenSpaceError::Identity(cause) => {
@@ -1001,32 +1004,6 @@ fn resolve_native_space(root: PathBuf, app_state: PathBuf, writes: bool) -> Resu
         .map_err(|error| OpenSpaceError::Failed(format!("index selection failed: {error:#}")))
 }
 
-fn initialize_native_new_space_layout(vault: &VaultLayout) -> Result<(), String> {
-    if vault.vault_id_path().exists()
-        || vault.legacy_vault_id_path().exists()
-        || vault.write_layout_path().exists()
-    {
-        return Ok(());
-    }
-    let entries = std::fs::read_dir(vault.root())
-        .map_err(|error| format!("failed to inspect selected space: {error}"))?;
-    for entry in entries {
-        let entry = entry.map_err(|error| error.to_string())?;
-        if !entry.file_name().to_string_lossy().starts_with('.') {
-            return Ok(());
-        }
-    }
-    let standard = mine_lib::domain::vault::VaultWriteLayout::standard();
-    files::ensure_vault_write_layout(vault, &standard).map_err(|error| error.to_string())?;
-    for folder in [&standard.elements, &standard.media, &standard.collections] {
-        let path = vault.root().join(folder);
-        files::validate_vault_write_target(vault, &path).map_err(|error| error.to_string())?;
-        std::fs::create_dir_all(&path)
-            .map_err(|error| format!("failed to create initial folder {folder}: {error}"))?;
-    }
-    Ok(())
-}
-
 /// The build of the installed extension, from the identity file the
 /// extension build writes next to its bundle: the build every copy Mine
 /// keeps for browsers names (`runtime_installation::extension_copies`), the
@@ -1061,68 +1038,11 @@ fn native_app_data_dir() -> Result<PathBuf, String> {
 }
 
 /// The space's identity, written first when the folder has none. Called only
-/// for a folder the person chose or a space located by identity.
+/// for a space located by identity or by the folder the person chose. Never
+/// waits for iCloud, and never takes an identity it cannot read for none
+/// (Д2.1): the rule is the app's (`space_registry::ensure_identity`).
 fn ensure_space_identity(base: &VaultLayout) -> Result<String, OpenSpaceError> {
-    files::validate_vault_write_target(base, &base.mine_dir())
-        .map_err(|e| OpenSpaceError::Failed(e.to_string()))?;
-    ensure_native_vault_id(base)
-}
-
-/// The identity the folder carries, moved from the legacy `.arena` file when
-/// only that one has it, else a new one. Never waits for iCloud, and never
-/// takes an identity it cannot read for none: a new identity written over it
-/// would split one space into two (Д2.1).
-fn ensure_native_vault_id(vault: &VaultLayout) -> Result<String, OpenSpaceError> {
-    use mine_lib::space_registry::read_identity_file;
-    let failed = OpenSpaceError::Failed;
-    let path = vault.vault_id_path();
-    files::validate_vault_write_target(vault, &path).map_err(|e| failed(e.to_string()))?;
-    if let Some(existing) = read_identity_file(&path, CloudRead::NoWait)? {
-        save_operations::validate_id(&existing).map_err(|e| failed(e.to_string()))?;
-        return Ok(existing);
-    }
-    let (id, written) = match read_identity_file(&vault.legacy_vault_id_path(), CloudRead::NoWait)? {
-        Some(legacy) => {
-            save_operations::validate_id(&legacy).map_err(|e| failed(e.to_string()))?;
-            (legacy, "failed to migrate vault-id to .mine")
-        }
-        None => (generate_native_vault_id().map_err(failed)?, "failed to write vault-id"),
-    };
-    std::fs::create_dir_all(vault.mine_dir())
-        .map_err(|e| failed(format!("failed to create Mine metadata dir: {e}")))?;
-    files::write_atomically(&path, format!("{id}\n").as_bytes())
-        .map_err(|e| failed(format!("{written}: {e:#}")))?;
-    Ok(id)
-}
-
-fn generate_native_vault_id() -> Result<String, String> {
-    let mut bytes = [0u8; 16];
-    match std::fs::File::open("/dev/urandom") {
-        Ok(mut file) => file
-            .read_exact(&mut bytes)
-            .map_err(|e| format!("failed to read /dev/urandom: {e}"))?,
-        Err(_) => {
-            return Ok(format!(
-                "{:016x}{:08x}{:08x}",
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_err(|e| format!("system time before epoch: {e}"))?
-                    .as_nanos(),
-                std::process::id(),
-                0x5A17_u32,
-            ));
-        }
-    }
-
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    Ok(format!(
-        "{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        bytes[0], bytes[1], bytes[2], bytes[3],
-        bytes[4], bytes[5], bytes[6], bytes[7],
-        bytes[8], bytes[9], bytes[10], bytes[11],
-        bytes[12], bytes[13], bytes[14], bytes[15],
-    ))
+    Ok(mine_lib::space_registry::ensure_identity(base, CloudRead::NoWait)?)
 }
 
 // ─── Action handlers ────────────────────────────────────────────────────────
@@ -1141,29 +1061,6 @@ fn handle_list_known_vaults() {
         vaults,
         current,
     });
-}
-
-/// Lists a space in the shared settings of the app data folder `app_data`
-/// through their one owner: under the lock the app uses too, changing only
-/// the space list, never over a file it cannot read
-/// (SPEC_VAULT_LIFECYCLE.md, П28). Returns the updated list.
-fn add_known_vault_in(app_data: &Path, path: &str) -> Result<Vec<String>, String> {
-    let path = canonical_native_space_path(path)?;
-    // Never wait for iCloud: an identity still in the cloud is learned later.
-    let id = match mine_lib::space_registry::space_identity(std::path::Path::new(&path)) {
-        mine_lib::space_registry::SpaceIdentity::Known(id) => Some(id),
-        _ => None,
-    };
-    let settings = mine_lib::app_config::AppConfig::in_dir(app_data);
-    settings
-        .update(|cfg| {
-            mine_lib::space_registry::add_space(cfg, id.as_deref(), &path);
-            mine_lib::space_registry::records(cfg)
-                .into_iter()
-                .map(|record| record.path)
-                .collect()
-        })
-        .map_err(|error| error.to_string())
 }
 
 /// What the folder chooser came to.
@@ -1274,32 +1171,20 @@ fn handle_pick_vault_folder() {
 }
 
 /// Make the folder the person chose at `picked` a space and list it in the
-/// settings of the app data folder `app_data`. Returns the canonical path
-/// and the updated list.
+/// settings of the app data folder `app_data`, through their one owner and
+/// under the lock the app uses too (SPEC_VAULT_LIFECYCLE.md, П28). Returns
+/// the canonical path and the updated list.
 ///
-/// The person chose this folder: it becomes a space with its identity now,
-/// as a folder chosen in the app does. Requests then find it by identity; a
-/// folder without one is never taken for a space (Ф8). An identity still in
-/// iCloud is the folder's own: the folder is listed now, and requests can
-/// use it once the identity is here (Д2.1). A copy of a space gets an
-/// identity of its own here, by the copy rule (П22): the choice is the
-/// person's act, while `get_status` writes nothing (SPEC_DEEP_AUDIT.md, Е4.15).
+/// The rule is the one `Add Space` in the app's settings follows
+/// (`space_registry::list_chosen_folder`): the folder becomes a space with
+/// its identity now, and requests then find it by identity (Ф8). The choice
+/// is the person's act, while `get_status` writes nothing
+/// (SPEC_DEEP_AUDIT.md, Е4.15).
 fn register_chosen_folder_in(app_data: &Path, picked: &str) -> Result<(String, Vec<String>), String> {
-    let picked = canonical_native_space_path(picked)?;
-    let chosen = VaultLayout::new(PathBuf::from(&picked));
-    initialize_native_new_space_layout(&chosen)?;
-    match ensure_space_identity(&chosen) {
-        Ok(id) => {
-            let vaults = mine_lib::space_registry::vaults_dir(app_data);
-            if let Err(cause) = claim_space_identity(Path::new(&picked), &vaults, id) {
-                host_log(&format!("pick_vault_folder: {picked} is listed; its identity is not settled: {cause}"));
-            }
-        }
-        Err(OpenSpaceError::Identity(IdentityRefusal::Unreadable(IdentityUnreadable::InCloud { .. }))) => {}
-        Err(error) => return Err(error.to_string()),
-    }
-    let vaults = add_known_vault_in(app_data, &picked)?;
-    Ok((picked, vaults))
+    let settings = mine_lib::app_config::AppConfig::in_dir(app_data);
+    mine_lib::space_registry::list_chosen_folder(&settings, picked)
+        .map(|chosen| (chosen.path, chosen.listed))
+        .map_err(|error| error.to_string())
 }
 
 /// Answer a failed request with `message` and write it to the journal: no
@@ -1992,7 +1877,7 @@ fn save_element_with_store(
         .and_then(|v| v.as_str())
         .map(str::to_string)
         .or_else(|| pending_id(&p))
-        .unwrap_or_else(|| generate_native_vault_id().unwrap_or_default());
+        .unwrap_or_else(|| mine_lib::space_registry::new_identity().unwrap_or_default());
     if let Err(error) = save_operations::validate_id(&id) {
         return operation_failure(&id, "not_committed", "invalid_request", error);
     }
@@ -5048,13 +4933,13 @@ mod tests {
     fn native_first_space_creates_defaults_once() {
         let root = TempDir::new().unwrap();
         let vault = VaultLayout::new(root.path().to_path_buf());
-        initialize_native_new_space_layout(&vault).unwrap();
+        mine_lib::space_registry::lay_out_new_space(&vault).unwrap();
         assert_eq!(files::load_vault_write_layout(&vault).unwrap(), mine_lib::domain::vault::VaultWriteLayout::standard());
         for folder in ["Elements", "Media", "Collections"] {
             assert!(root.path().join(folder).is_dir());
         }
         std::fs::remove_dir(root.path().join("Media")).unwrap();
-        initialize_native_new_space_layout(&vault).unwrap();
+        mine_lib::space_registry::lay_out_new_space(&vault).unwrap();
         assert!(!root.path().join("Media").exists());
     }
 
@@ -5064,7 +4949,7 @@ mod tests {
         let vault = VaultLayout::new(root.path().to_path_buf());
         std::fs::create_dir_all(vault.mine_dir()).unwrap();
         std::fs::write(vault.vault_id_path(), b"existing-space").unwrap();
-        initialize_native_new_space_layout(&vault).unwrap();
+        mine_lib::space_registry::lay_out_new_space(&vault).unwrap();
         assert_eq!(files::load_vault_write_layout(&vault).unwrap(), mine_lib::domain::vault::VaultWriteLayout::flat());
         assert!(!root.path().join("Elements").exists());
     }
@@ -5817,7 +5702,7 @@ mod tests {
         let root = temp.path().join("vault");
         let state = temp.path().join("app-state");
         std::fs::create_dir(&root).unwrap();
-        initialize_native_new_space_layout(&VaultLayout::new(root.clone())).unwrap();
+        mine_lib::space_registry::lay_out_new_space(&VaultLayout::new(root.clone())).unwrap();
         for title in ["A", "B"] {
             let vault = resolve_native_vault_layout_at(root.clone(), state.clone()).unwrap();
             assert_eq!(
@@ -6565,7 +6450,7 @@ mod tests {
         std::fs::create_dir_all(Path::new(&p).join(".mine")).unwrap();
         std::fs::write(Path::new(&p).join(".mine/vault-id"), OTHER_ID).unwrap();
 
-        let listed = add_known_vault_in(&app, &p).unwrap();
+        let listed = register_chosen_folder_in(&app, &p).unwrap().1;
 
         assert_eq!(listed, vec![renamed.clone(), p.clone()]);
         let cfg = settings.read().unwrap();
@@ -6577,6 +6462,76 @@ mod tests {
         assert_eq!(records[1].path, p);
         assert!(mine_lib::space_registry::statuses(&cfg).iter().all(|status| status.available));
         assert_eq!(load_known_vaults_in(&cfg, None), vec![renamed, p]);
+    }
+
+    /// 30.11.2026, `~/Desktop/Тест`: an empty folder added with Settings >
+    /// Spaces > Add Space was listed without an identity. A derived store had
+    /// last seen another space at that path, so the folder was unavailable
+    /// and the clipper did not offer it. Added the way the settings window
+    /// adds it, the folder is a space the clipper lists and saves to.
+    #[test]
+    fn a_folder_added_in_the_settings_window_is_a_space_the_clipper_offers() {
+        let tmp = TempDir::new().unwrap();
+        let app = tmp.path().join("app");
+        let vaults = mine_lib::space_registry::vaults_dir(&app);
+        let folder = tmp.path().join("Spaces/Тест");
+        std::fs::create_dir_all(&folder).unwrap();
+        let folder = std::fs::canonicalize(folder).unwrap().to_string_lossy().into_owned();
+        derived_owner(&app, "4411f98c5d354792a5e5a75e32e34957", &folder);
+        let settings = mine_lib::app_config::AppConfig::in_dir(&app);
+
+        // What `add_known_vault` of the settings window runs.
+        mine_lib::space_registry::list_chosen_folder(&settings, &folder).unwrap();
+
+        let cfg = settings.read().unwrap();
+        assert_eq!(load_known_vaults_in(&cfg, Some(&vaults)), vec![folder.clone()]);
+        let id = mine_lib::space_registry::read_space_id(Path::new(&folder))
+            .expect("the folder added in settings has an identity");
+        let status = status_space_in(&cfg, Some(&vaults), Some(folder.clone()), None);
+        assert_eq!(status.state, "ready", "{status:?}");
+        assert_eq!(status.identity.as_deref(), Some(id.as_str()));
+        let opened = open_request_vault(&status, true, app.clone()).unwrap_or_else(|_| panic!("the clipper cannot save to {folder}"));
+        assert_eq!(opened.derived_root(), vaults.join(&id));
+    }
+
+    /// The clipper's `Add space` and the settings window's `Add Space` are
+    /// one rule: the same folder chosen through either is the same space.
+    #[test]
+    fn the_clipper_and_the_settings_window_add_a_folder_alike() {
+        let tmp = TempDir::new().unwrap();
+        let folder = |name: &str| {
+            let folder = tmp.path().join("Spaces").join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::canonicalize(folder).unwrap().to_string_lossy().into_owned()
+        };
+        let (from_clipper, from_settings) = (folder("Clipper"), folder("Settings"));
+        let app = tmp.path().join("app");
+        let settings = mine_lib::app_config::AppConfig::in_dir(&app);
+
+        register_chosen_folder_in(&app, &from_clipper).unwrap();
+        mine_lib::space_registry::list_chosen_folder(&settings, &from_settings).unwrap();
+
+        let made = |folder: &str| {
+            let mut names: Vec<String> = files_under(Path::new(folder))
+                .into_iter()
+                .map(|(path, _)| path.strip_prefix(folder).unwrap().to_string_lossy().into_owned())
+                .collect();
+            names.extend(
+                std::fs::read_dir(folder)
+                    .unwrap()
+                    .flatten()
+                    .filter(|entry| entry.path().is_dir())
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned()),
+            );
+            names.sort();
+            names
+        };
+        assert_eq!(made(&from_clipper), made(&from_settings));
+        assert_eq!(made(&from_settings), [".mine", ".mine/layout.json", ".mine/vault-id", "Collections", "Elements", "Media"]);
+        let cfg = settings.read().unwrap();
+        let listed = mine_lib::space_registry::statuses_in(&cfg, Some(&mine_lib::space_registry::vaults_dir(&app)));
+        assert_eq!(listed.len(), 2, "{listed:?}");
+        assert!(listed.iter().all(|status| status.available && status.record.vault_id.is_some()), "{listed:?}");
     }
 
     /// Every file under `root` with its bytes; `None` for a file that cannot

@@ -5,7 +5,6 @@
 //
 // Contract: SPEC_INTEGRATION.md#commands/vault
 
-use std::io::Read;
 use crate::commands::effects::VaultChangedPayload;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -2330,96 +2329,61 @@ fn resolve_space_layout(
 ) -> Result<VaultLayout, CommandError> {
     let _write = crate::storage::source_mutation::begin_write()
         .map_err(|error| CommandError::Internal(error.to_string()))?;
-    let base = VaultLayout::new(root.to_path_buf());
-    let mut vault_id = match opening {
-        SpaceOpening::Chosen => {
-            initialize_new_space_layout(&base)?;
-            std::fs::create_dir_all(base.mine_dir()).map_err(|e| {
-                CommandError::Internal(format!("failed to create Mine metadata dir: {e}"))
-            })?;
-            ensure_vault_id(&base)?
-        }
-        SpaceOpening::Restored => existing_vault_id(&base)?.ok_or_else(|| {
-            CommandError::Internal(format!(
-                "{} holds no space identity; only choosing the folder makes it a space",
-                root.display()
-            ))
-        })?,
-    };
-    let derived_root = vaults_dir.join(&vault_id);
-
-    // A copied folder carries the original's identity (П22): the id travels
-    // in `.mine/vault-id`, so two folders now claim one derived store, and
-    // both would silently write into one index and one cache. The recorded
+    // The folder becomes a space, or is found to be one, by the rule every
+    // choice of a folder follows (`space_registry`, «A folder the person
+    // chose»). A copied folder carries the original's identity (П22): the id
+    // travels in `.mine/vault-id`, so two folders would claim one derived
+    // store and silently write into one index and one cache. The recorded
     // owner path settles it: the same space alive there — this is a copy and
     // it gets its own identity; no such space there — this is the same space
     // after a move, and it inherits everything. The app may wait for iCloud
     // to tell; an identity it still cannot read decides nothing.
-    match identity_claim(root, &derived_root, &vault_id, CloudRead::Wait) {
-        IdentityClaim::Undecided { owner, cause } => Err(CommandError::Internal(format!(
-            "cannot tell whether {} is the space last opened at {} or a copy of it: {cause}",
-            root.display(),
-            owner.display()
-        ))),
-        IdentityClaim::Owned | IdentityClaim::Adopted => {
-            record_owner_path(&derived_root, root);
-            let vault = VaultLayout::with_derived_root(root.to_path_buf(), derived_root);
-            let write_layout = load_opening_write_layout(&vault)?;
-            db::resolve_vault_index(vault.with_write_layout(write_layout))
-            .map_err(|error| CommandError::Internal(error.to_string()))
+    let vault_id = match opening {
+        SpaceOpening::Chosen => {
+            crate::space_registry::make_chosen_folder_a_space(root, vaults_dir, CloudRead::Wait)
         }
-        IdentityClaim::Copy { owner } => {
-            let new_id = generate_vault_id()?;
-            files::write_atomically(&base.vault_id_path(), format!("{new_id}\n").as_bytes())
-                .map_err(|e| {
-                    CommandError::Internal(format!(
-                        "failed to write the copy's own vault-id: {e:#}"
-                    ))
-                })?;
-            log::info!(
-                "space at {} is a copy of {} — minted its own identity {}",
-                root.display(),
-                owner.display(),
-                new_id
-            );
-            vault_id = new_id;
-            let fresh_derived = vaults_dir.join(&vault_id);
-            record_owner_path(&fresh_derived, root);
-            let vault = VaultLayout::with_derived_root(root.to_path_buf(), fresh_derived);
-            let write_layout = load_opening_write_layout(&vault)?;
-            db::resolve_vault_index(vault.with_write_layout(write_layout))
-            .map_err(|error| CommandError::Internal(error.to_string()))
+        SpaceOpening::Restored => {
+            let base = VaultLayout::new(root.to_path_buf());
+            match crate::space_registry::existing_identity(&base, CloudRead::Wait) {
+                Ok(Some(id)) => {
+                    crate::space_registry::settle_identity_claim(root, vaults_dir, id, CloudRead::Wait)
+                        .map_err(Into::into)
+                }
+                Ok(None) => {
+                    return Err(CommandError::Internal(format!(
+                        "{} holds no space identity; only choosing the folder makes it a space",
+                        root.display()
+                    )))
+                }
+                Err(error) => Err(error),
+            }
         }
     }
+    .map_err(|error| chosen_folder_error(root, error))?;
+    let derived_root = vaults_dir.join(&vault_id);
+    record_owner_path(&derived_root, root);
+    let vault = VaultLayout::with_derived_root(root.to_path_buf(), derived_root);
+    let write_layout = load_opening_write_layout(&vault)?;
+    db::resolve_vault_index(vault.with_write_layout(write_layout))
+        .map_err(|error| CommandError::Internal(error.to_string()))
 }
 
-/// The first connection of an empty folder creates a new space. A folder with
-/// user content, a vault identity, or a saved layout is an existing space and
-/// never gets a layout inferred from its directory names.
-pub(crate) fn initialize_new_space_layout(vault: &VaultLayout) -> Result<(), CommandError> {
-    let _write = crate::storage::source_mutation::begin_write()
-        .map_err(|error| CommandError::Internal(error.to_string()))?;
-    if vault.vault_id_path().exists()
-        || vault.legacy_vault_id_path().exists()
-        || vault.write_layout_path().exists()
-    {
-        return Ok(());
+/// Why a folder was not opened as a space, as a command answers it. An
+/// identity that cannot be read refuses the open with its own error, and
+/// nothing is written over it (`SPEC_AUDIT_FIXES.md`, Д2.1).
+pub(crate) fn chosen_folder_error(
+    root: &Path,
+    error: crate::space_registry::ChosenFolderError,
+) -> CommandError {
+    match error {
+        crate::space_registry::ChosenFolderError::Unreadable(cause) => {
+            log::warn!("space at {} not opened: {cause}", root.display());
+            CommandError::SpaceIdentityUnreadable {
+                path: root.to_string_lossy().into_owned(),
+            }
+        }
+        other => CommandError::Internal(other.to_string()),
     }
-    let empty = std::fs::read_dir(vault.root())
-        .map_err(|e| CommandError::Internal(format!("failed to inspect space: {e}")))?
-        .try_fold(true, |empty, entry| {
-            let entry = entry.map_err(|e| CommandError::Internal(e.to_string()))?;
-            Ok::<bool, CommandError>(empty && entry.file_name().to_string_lossy().starts_with('.'))
-        })?;
-    if !empty {
-        return Ok(());
-    }
-    let standard = VaultWriteLayout::standard();
-    for folder in [&standard.elements, &standard.media, &standard.collections] {
-        std::fs::create_dir_all(vault.root().join(folder))
-            .map_err(|e| CommandError::Internal(format!("failed to create {folder}: {e}")))?;
-    }
-    save_write_layout(vault, &standard)
 }
 
 /// Use the same strict layout reader as capture and CLI; invalid settings
@@ -2453,78 +2417,6 @@ fn save_write_layout(vault: &VaultLayout, layout: &VaultWriteLayout) -> Result<(
     // Reading it back leaves this Mac's copy of the new layout, for when
     // iCloud takes the file away (SPEC_CLOUD_STORAGE.md, Х12).
     load_write_layout(vault).map(|_| ())
-}
-
-fn ensure_vault_id(vault: &VaultLayout) -> Result<String, CommandError> {
-    let _write = crate::storage::source_mutation::begin_write()
-        .map_err(|error| CommandError::Internal(error.to_string()))?;
-    if let Some(existing) = existing_vault_id(vault)? {
-        return Ok(existing);
-    }
-    let new_id = generate_vault_id()?;
-    files::write_atomically(&vault.vault_id_path(), format!("{new_id}\n").as_bytes())
-        .map_err(|e| CommandError::Internal(format!("failed to write vault-id: {e:#}")))?;
-    Ok(new_id)
-}
-
-/// The identity the space already carries, moved from the legacy `.arena`
-/// marker when only that one is there. Never mints one. An identity file
-/// still in iCloud is waited for; one that cannot be read even then refuses
-/// the open, and nothing is written over it (`SPEC_AUDIT_FIXES.md`, Д2.1).
-fn existing_vault_id(vault: &VaultLayout) -> Result<Option<String>, CommandError> {
-    let unreadable = |cause: crate::space_registry::IdentityUnreadable| {
-        log::warn!("space at {} not opened: {cause}", vault.root().display());
-        CommandError::SpaceIdentityUnreadable {
-            path: vault.root().to_string_lossy().into_owned(),
-        }
-    };
-    let path = vault.vault_id_path();
-    if let Some(existing) = read_identity_file(&path, CloudRead::Wait).map_err(unreadable)? {
-        return Ok(Some(existing));
-    }
-    let legacy = read_identity_file(&vault.legacy_vault_id_path(), CloudRead::Wait)
-        .map_err(unreadable)?;
-    let Some(legacy) = legacy else {
-        return Ok(None);
-    };
-    let _write = crate::storage::source_mutation::begin_write()
-        .map_err(|error| CommandError::Internal(error.to_string()))?;
-    std::fs::create_dir_all(vault.mine_dir())
-        .map_err(|e| CommandError::Internal(format!("failed to create Mine metadata dir: {e}")))?;
-    files::write_atomically(&path, format!("{legacy}\n").as_bytes())
-        .map_err(|e| CommandError::Internal(format!("failed to migrate vault-id to .mine: {e:#}")))?;
-    Ok(Some(legacy))
-}
-
-fn generate_vault_id() -> Result<String, CommandError> {
-    let mut bytes = [0u8; 16];
-    match std::fs::File::open("/dev/urandom") {
-        Ok(mut file) => file
-            .read_exact(&mut bytes)
-            .map_err(|e| CommandError::Internal(format!("failed to read /dev/urandom: {e}")))?,
-        Err(_) => {
-            let fallback = format!(
-                "{:016x}{:08x}{:08x}",
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_err(|e| CommandError::Internal(format!("system time before epoch: {e}")))?
-                    .as_nanos(),
-                std::process::id(),
-                0x5A17_u32,
-            );
-            return Ok(fallback);
-        }
-    }
-
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    Ok(format!(
-        "{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        bytes[0], bytes[1], bytes[2], bytes[3],
-        bytes[4], bytes[5], bytes[6], bytes[7],
-        bytes[8], bytes[9], bytes[10], bytes[11],
-        bytes[12], bytes[13], bytes[14], bytes[15],
-    ))
 }
 
 pub(crate) fn derived_store_root(app: &AppHandle, vault_id: &str) -> Result<PathBuf, CommandError> {
@@ -2760,36 +2652,6 @@ mod tests {
         assert!(result.is_err());
     }
 
-    #[test]
-    fn first_connection_initializes_only_an_empty_unidentified_space() {
-        let root = tempfile::tempdir().unwrap();
-        let vault = VaultLayout::new(root.path().to_path_buf());
-        initialize_new_space_layout(&vault).unwrap();
-        for folder in ["Elements", "Media", "Collections"] {
-            assert!(root.path().join(folder).is_dir());
-        }
-        assert_eq!(
-            load_write_layout(&vault).unwrap(),
-            VaultWriteLayout::standard()
-        );
-
-        std::fs::remove_dir_all(root.path().join("Media")).unwrap();
-        initialize_new_space_layout(&vault).unwrap();
-        assert!(!root.path().join("Media").exists());
-    }
-
-    #[test]
-    fn connecting_existing_content_does_not_infer_folders() {
-        let root = tempfile::tempdir().unwrap();
-        for folder in ["Elements", "Media", "Collections"] {
-            std::fs::create_dir(root.path().join(folder)).unwrap();
-        }
-        let vault = VaultLayout::new(root.path().to_path_buf());
-        initialize_new_space_layout(&vault).unwrap();
-        assert!(!vault.write_layout_path().exists());
-        assert_eq!(load_write_layout(&vault).unwrap(), VaultWriteLayout::flat());
-    }
-
     #[cfg(unix)]
     #[test]
     fn aliases_identify_one_space_root() {
@@ -2817,43 +2679,6 @@ mod tests {
         assert_eq!(
             cfg["known_vaults"],
             serde_json::json!([other.path().to_str().unwrap(), canonical])
-        );
-    }
-
-    #[test]
-    fn ensure_vault_id_persists_value() {
-        let dir = tempfile::tempdir().unwrap();
-        let vault = VaultLayout::new(dir.path().to_path_buf());
-        std::fs::create_dir_all(vault.mine_dir()).unwrap();
-
-        let first = ensure_vault_id(&vault).unwrap();
-        let second = ensure_vault_id(&vault).unwrap();
-
-        assert_eq!(first, second);
-        assert_eq!(
-            std::fs::read_to_string(vault.vault_id_path())
-                .unwrap()
-                .trim(),
-            first
-        );
-    }
-
-    #[test]
-    fn ensure_vault_id_migrates_legacy_arena_marker() {
-        let dir = tempfile::tempdir().unwrap();
-        let vault = VaultLayout::new(dir.path().to_path_buf());
-        std::fs::create_dir_all(vault.mine_dir()).unwrap();
-        std::fs::create_dir_all(vault.legacy_arena_dir()).unwrap();
-        std::fs::write(vault.legacy_vault_id_path(), "legacy-id\n").unwrap();
-
-        let id = ensure_vault_id(&vault).unwrap();
-
-        assert_eq!(id, "legacy-id");
-        assert_eq!(
-            std::fs::read_to_string(vault.vault_id_path())
-                .unwrap()
-                .trim(),
-            "legacy-id"
         );
     }
 
@@ -3231,6 +3056,50 @@ mod identity_claim_tests {
         assert!(!session_serves(&session_a, &p));
     }
 
+    /// 30.11.2026: a folder added with Settings > Spaces > Add Space was
+    /// listed without an identity, so the app, which reopens a space only by
+    /// its identity (Ф8), had nothing to open. Listed by the rule every
+    /// choice follows, it opens like a space chosen in the switcher.
+    #[test]
+    fn a_folder_added_in_settings_opens_like_one_chosen_in_the_switcher() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().canonicalize().unwrap();
+        let app = root.join("app");
+        let vaults = space_registry::vaults_dir(&app);
+        let (added, chosen) = (root.join("Added"), root.join("Chosen"));
+        std::fs::create_dir(&added).unwrap();
+        std::fs::create_dir(&chosen).unwrap();
+        let settings = crate::app_config::AppConfig::in_dir(&app);
+
+        let listed = space_registry::list_chosen_folder(&settings, &added.to_string_lossy()).unwrap();
+        let switcher = resolve_space_layout(&vaults, &chosen, SpaceOpening::Chosen).unwrap();
+
+        let id = space_registry::read_space_id(&added).expect("the folder added in settings has an identity");
+        let entries = |folder: &Path| {
+            let mut names: Vec<String> = std::fs::read_dir(folder)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(entries(&added), entries(&chosen));
+        assert_eq!(entries(&added.join(".mine")), entries(&chosen.join(".mine")));
+        assert_eq!(load_write_layout(&VaultLayout::new(added.clone())).unwrap(), *switcher.write_layout());
+
+        // The app reopens it by identity, and choosing it changes nothing.
+        let restored = resolve_space_layout(&vaults, &added, SpaceOpening::Restored).unwrap();
+        assert_eq!(restored.derived_root(), vaults.join(&id));
+        let again = resolve_space_layout(&vaults, &added, SpaceOpening::Chosen).unwrap();
+        assert_eq!(again.derived_root(), restored.derived_root());
+        assert_eq!(space_registry::read_space_id(&added).as_deref(), Some(id.as_str()));
+        let cfg = settings.read().unwrap();
+        assert_eq!(
+            space_registry::locate_saved(&cfg, Some(&vaults), &listed.path),
+            Located::Here { path: listed.path.clone() }
+        );
+    }
+
     #[test]
     fn only_a_chosen_folder_becomes_a_new_space() {
         let home = tempfile::tempdir().unwrap();
@@ -3594,8 +3463,8 @@ mod bound_space_tests {
 
     #[test]
     fn a_listed_folder_without_an_identity_is_named_in_its_tab() {
-        // A folder added in Settings > Spaces before it had an identity is
-        // listed by its path only; choosing it gives it one.
+        // A folder added in Settings > Spaces before 30.11.2026 is listed
+        // by its path only; choosing it gives it an identity.
         let (_dir, mut cfg, chosen) = setup();
         space_registry::add_space(&mut cfg, None, &chosen);
         let host = Host::new(cfg);
