@@ -26,6 +26,7 @@ import {
   extractMetadata,
   extractArticleAsync,
   getImageInfo,
+  getXPostName,
   detectTwitterLightbox,
   CONTENT_SCRIPT_CONTEXT,
   type NativeRequest,
@@ -90,10 +91,10 @@ import {
   emptyContentMessage,
   type ArticleExtractionState,
 } from "../lib/articleExtractionState";
-import { applySaveImageContextMenu, linkTargetMetadata } from "../lib/contextMenuMetadata";
+import { applySaveImageContextMenu, applyXPostToPicture, linkTargetMetadata } from "../lib/contextMenuMetadata";
 import { pickImageElementUrl } from "../lib/postSourceUrl";
 import { pictureFileSource } from "../lib/pictureFile";
-import { isTwitterStatusUrl, isXPageUrl, syndicationShownText, xPostAddress } from "../lib/socialContent";
+import { isTwitterStatusUrl, isXPageUrl, syndicationShownText, xPostAddress, xPostName } from "../lib/socialContent";
 import {
   parseTwitterPhotoUrl,
   fetchTweetPhotoByIndex,
@@ -1363,6 +1364,7 @@ export function useClipperState() {
           if (photo.alt) meta.imageAlt = photo.alt;
           if (photo.width) meta.imageWidth = photo.width;
           if (photo.height) meta.imageHeight = photo.height;
+          await applyXPostToPicture(meta, (postUrl) => getXPostName(tabId, postUrl, photo.src));
         }
       }
 
@@ -1503,6 +1505,7 @@ export function useClipperState() {
           pageUrl: ctx.pageUrl,
           srcUrl: ctx.srcUrl,
         });
+        await applyXPostToPicture(meta, (postUrl) => getXPostName(tabId, postUrl, ctx.srcUrl ?? ""));
         break;
       }
       case "save-selection":
@@ -1556,6 +1559,7 @@ export function useClipperState() {
                 srcUrl: "",
               });
               if (postUrl) meta.url = postUrl;
+              await applyXPostToPicture(meta, (address) => getXPostName(tabId, address, lightbox.src));
             }
           } catch {
             // Fall through to default page save
@@ -2432,9 +2436,8 @@ async function fetchTweetBySyndicationApi(
 
   if (parts.length === 0) return null;
 
-  const title = text.replace(/\n/g, " ").trim().slice(0, 80) || authorHandle;
   return {
-    title,
+    title: xPostName(text, authorHandle),
     content: parts.join("\n\n"),
     byline: authorHandle,
     excerpt: text.slice(0, 200),

@@ -22,6 +22,8 @@ export interface MineContentHelpers {
   extractArticleAsync(): Promise<ArticleData>;
   captureDocumentSnapshot(): Readonly<CaptureDocument>;
   getImageInfo(src: string): PageImageInfo;
+  /** The name of the X post at `postUrl` as the page shows it, `null` when it shows no such post. */
+  getXPostName(postUrl: string, src: string): string | null;
   detectTwitterLightboxImage(): TwitterLightboxResult | null;
 }
 

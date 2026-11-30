@@ -34,6 +34,7 @@
  * window through `chrome.tabs.sendMessage`.
  * @typedef {{ action: "startCropOverlay", cropId?: string | null }
  *   | { action: "getImageInfo", src: string }
+ *   | { action: "getXPostName", postUrl: string, src: string }
  *   | { action: "prepareViewportCapture" | "finishViewportCapture" | "extractMetadata" | "extractArticle"
  *       | "extractArticleAsync" | "detectTwitterLightboxImage" }} ContentRequest
  */
@@ -929,7 +930,7 @@
     }
     // Every caller brings at least one post.
     const leadText = posts[0]?.text ?? "";
-    const title = leadText.replace(/\n/g, " ").slice(0, 80) || `@${authorHandle}`;
+    const title = globalThis.MineXThread.postName(leadText, authorHandle);
     return { title, content, twitterPosts: posts, byline: `@${authorHandle}`, excerpt: leadText.slice(0, 200),
       embeddedVideos, threadPostCount: posts.length };
   }
@@ -1032,7 +1033,7 @@
     }
 
     const firstText = (target.text || "").replace(/\n/g, " ").trim();
-    const tweetTitle = firstText.slice(0, 80) || `@${authorHandle}`;
+    const tweetTitle = globalThis.MineXThread.postName(target.text, authorHandle);
     /** @type {EmbeddedVideoPreview[]} */
     const embeddedVideos = [];
     for (const media of apiMediaDetails) {
@@ -2645,6 +2646,11 @@
       return true;
     }
 
+    if (msg.action === "getXPostName") {
+      sendResponse(xPostNameInPage(msg.postUrl, msg.src));
+      return true;
+    }
+
     if (msg.action === "detectTwitterLightboxImage") {
       sendResponse(detectTwitterLightboxImage());
       return true;
@@ -2740,6 +2746,24 @@
       };
     }
     return { src, alt: null, title: null, width: null, height: null, postUrl: null };
+  }
+
+  /// The name of the X post at `postUrl`, by the rule that names the post
+  /// itself, from the text its box shows in the page: the picture `src` saved
+  /// out of that post takes this name (SPEC_CLIPPER.md, «Имя картинки из поста
+  /// X»). `null` for an address that is no X post and for a post the page
+  /// does not show.
+  /**
+   * @param {string} postUrl
+   * @param {string} src
+   * @returns {string | null}
+   */
+  function xPostNameInPage(postUrl, src) {
+    const address = xPostAddress(postUrl);
+    if (!address) return null;
+    const near = src ? findImageBySrc(src)?.closest("article") ?? null : null;
+    const text = window.MineTwitterTweetContent?.shownPostText?.(document, address.id, near) ?? null;
+    return text === null ? null : globalThis.MineXThread.postName(text, address.handle);
   }
 
   /** @param {string} src */
@@ -2839,6 +2863,7 @@
     extractArticleAsync,
     captureDocumentSnapshot,
     getImageInfo: getImageInfoBySrc,
+    getXPostName: xPostNameInPage,
     detectTwitterLightboxImage,
   };
   window.__mineClipper = helpers;

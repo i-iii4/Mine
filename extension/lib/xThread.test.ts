@@ -271,6 +271,19 @@ describe("the address of an X post (Е3.15)", () => {
 
 // Answers of X itself, written down 13.10.2026 (xPost.live.test.json):
 // GraphQL TweetResultByRestId and the syndication service for the same posts.
+describe("the name of an X post (SPEC_CLIPPER.md, «Имя картинки из поста X»)", () => {
+  it("is the first 80 characters of the text on one line", () => {
+    expect(api.postName("First line\nsecond line", "artist")).toBe("First line second line");
+    expect(api.postName(`  ${"a".repeat(100)}`, "artist")).toBe("a".repeat(80));
+  });
+
+  it("is @handle for a post without text, however the handle is written", () => {
+    expect(api.postName("", "artist")).toBe("@artist");
+    expect(api.postName(" \n ", "@artist")).toBe("@artist");
+    expect(api.postName(null, "artist")).toBe("@artist");
+  });
+});
+
 describe("the text of an X post as X answers it (Е3.6)", () => {
   const live = JSON.parse(readFileSync("extension/lib/xPost.live.test.json", "utf8")) as {
     graphql: Record<string, { data: { tweetResult: { result: unknown } } }>;

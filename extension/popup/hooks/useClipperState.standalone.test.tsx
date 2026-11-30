@@ -1532,6 +1532,56 @@ describe("Save link clips the link, not the page it was clicked on (SPEC_AUDIT_F
   });
 });
 
+describe("Save image names a picture of an X post by the post (SPEC_CLIPPER.md, «Имя картинки из поста X»)", () => {
+  const feed = "https://x.com/home";
+  const post = "https://x.com/edo_lunardi/status/2126687407684673678";
+  const picture = "https://pbs.twimg.com/media/HYabcdef?format=jpg&name=small";
+
+  /// Save image on `picture` of the page `pageUrl` titled `pageTitle`, whose
+  /// markup ties the picture to `domPostUrl` and shows that post named `postName`.
+  async function saveImage(page: { pageUrl: string; pageTitle: string; domPostUrl: string | null; postName: string | null }) {
+    sendToNative.mockResolvedValue({ ok: false, error: "No helper" });
+    standalone.getStandaloneStatus.mockResolvedValue({ configured: true, folderName: "Mine", permission: "granted", bindingId: "browser-original" });
+    standalone.standaloneSave.mockResolvedValue({ ok: true, outcome: "committed", slug: "Elements/Picture" });
+    clipperLaunch.value = { sourceTabId: 7, sourceUrl: page.pageUrl, sourceTitle: page.pageTitle, preloaded: null,
+      contextMenu: { menuItemId: "save-image", srcUrl: picture, pageUrl: page.pageUrl } };
+    vi.spyOn(messaging, "extractMetadata").mockResolvedValue({ url: page.pageUrl, documentUrl: page.pageUrl, captureGeneration: "a:1",
+      title: page.pageTitle, description: "", image: null, author: null, ogType: null, favicon: null, selection: "",
+      detectedType: "link", isArticle: false });
+    vi.spyOn(messaging, "getImageInfo").mockResolvedValue({ width: 1200, height: 800, postUrl: page.domPostUrl });
+    const readName = vi.spyOn(messaging, "getXPostName").mockResolvedValue(page.postName);
+    const { result } = renderHook(() => useClipperState());
+    await settled(result);
+    expect(result.current.currentType).toBe("image");
+    await act(async () => { expect(await result.current.save()).toMatchObject({ ok: true }); });
+    return { request: standalone.standaloneSave.mock.calls[0]![0] as Record<string, unknown>, readName };
+  }
+
+  it("by the start of the post's text, with the post's address and author", async () => {
+    const name = "Studio, the app I run my business on (invoices, contracts, e-signing, taxes), ru";
+    const { request, readName } = await saveImage({ pageUrl: feed, pageTitle: "Главная / X", domPostUrl: `${post}/photo/1`, postName: name });
+    expect(readName).toHaveBeenCalledWith(7, post, picture);
+    expect(request).toMatchObject({ frontmatter_type: "image", title: name, url: post, author: "@edo_lunardi", image_url: picture });
+  });
+
+  it("by @author for a post without text", async () => {
+    const { request } = await saveImage({ pageUrl: feed, pageTitle: "Главная / X", domPostUrl: post, postName: "@edo_lunardi" });
+    expect(request).toMatchObject({ title: "@edo_lunardi", url: post, author: "@edo_lunardi" });
+  });
+
+  it("keeps the page's name for a picture of X outside a post", async () => {
+    const { request, readName } = await saveImage({ pageUrl: "https://x.com/edo_lunardi", pageTitle: "Edo (@edo_lunardi) / X", domPostUrl: null, postName: "never read" });
+    expect(readName).not.toHaveBeenCalled();
+    expect(request).toMatchObject({ title: "Edo (@edo_lunardi) / X", url: picture, author: null });
+  });
+
+  it("keeps the page's name for a picture of another site", async () => {
+    const { request, readName } = await saveImage({ pageUrl: "https://shop.example/chair", pageTitle: "Chair", domPostUrl: null, postName: "never read" });
+    expect(readName).not.toHaveBeenCalled();
+    expect(request).toMatchObject({ title: "Chair", url: "https://shop.example/chair", author: null });
+  });
+});
+
 describe("a clip lives only in the open clipper (SPEC_CLIPPER_DRAFTS_REMOVAL.md, Ч1, Ч2, Ч3)", () => {
   it("ignores drafts an earlier version stored: the fresh capture and the saved destination open (Т1)", async () => {
     sendToNative.mockImplementation(async (request: { action: string }) => request.action === "get_status"

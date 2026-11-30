@@ -107,6 +107,18 @@
     const [, handle, postId] = /** @type {[string, string, string]} */ (match);
     return { handle, id: postId };
   }
+  // How many characters of a post's text name it.
+  const POST_NAME_LENGTH = 80;
+  /// The name of an X post, for the post itself and for a picture saved
+  /// out of it: the start of its text on one line, `@handle` for a post
+  /// without text (SPEC_CLIPPER.md, «Имя картинки из поста X»).
+  /**
+   * @param {string | null | undefined} text
+   * @param {string} handle screen name, with or without `@`
+   */
+  function postName(text, handle) {
+    return String(text ?? "").replace(/\n/g, " ").trim().slice(0, POST_NAME_LENGTH) || `@${String(handle).replace(/^@/, "")}`;
+  }
   /**
    * @param {unknown} result
    * @param {number} [quoteDepth]
@@ -523,5 +535,5 @@
     }
     return answers;
   }
-  root.MineXThread = { page, feed, post, select, compose, continuations, syndicationText, postAddress, isXPage, isWebApp, documentStream };
+  root.MineXThread = { page, feed, post, select, compose, continuations, syndicationText, postAddress, postName, isXPage, isWebApp, documentStream };
 })(globalThis);

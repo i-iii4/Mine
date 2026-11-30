@@ -84,6 +84,8 @@ declare global {
     syndicationText(data: { text?: unknown; display_text_range?: unknown } | null | undefined): string;
     /** The post an address of X names, or `null` for any other address. */
     postAddress(url: string | null | undefined): { handle: string; id: string } | null;
+    /** The name of a post: the first 80 characters of its text on one line, `@handle` without text. */
+    postName(text: string | null | undefined, handle: string): string;
     /** Whether the address is a page of X, X Pro or Twitter. */
     isXPage(url: string | null | undefined): boolean;
     /** Whether the document is a page of the X web app of 19.11.2026 (`html[data-app-env]`). */

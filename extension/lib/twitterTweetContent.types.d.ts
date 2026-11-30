@@ -37,6 +37,12 @@ declare global {
     normalizeTweetImageSrc(src: string | null | undefined): string | null;
     /** The quote as a Markdown blockquote; empty when it has neither text nor media. */
     quoteToMarkdown(quote: TweetQuoteText | null | undefined): string;
+    /**
+     * The text of post `tweetId` as the page shows it, in its own box or in a
+     * quote frame: empty without text, `null` when the page shows no such
+     * post. `near` is the post box looked at first.
+     */
+    shownPostText(doc: Document, tweetId: string, near?: Element | null): string | null;
     /** The text of a `tweetText` node as Markdown. */
     tweetTextToMarkdown(el: Element): string;
   };

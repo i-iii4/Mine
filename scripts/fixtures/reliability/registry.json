@@ -5081,6 +5081,25 @@
     },
     {
       "paths": [
+        "extension/lib/xThread.js",
+        "extension/lib/twitterTweetContent.js",
+        "extension/content.js",
+        "extension/popup/lib/contextMenuMetadata.ts",
+        "extension/popup/hooks/useClipperState.ts",
+        "extension/lib/xPostPictureName.test.ts",
+        "extension/popup/lib/contextMenuMetadata.test.ts"
+      ],
+      "requirement": "SPEC_CLIPPER.md### Имя картинки из поста X (30.11.2026)",
+      "tests": [
+        "extension/lib/xPostPictureName.test.ts",
+        "extension/lib/xThread.test.ts",
+        "extension/popup/lib/contextMenuMetadata.test.ts",
+        "extension/popup/hooks/useClipperState.standalone.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "extension/lib/browserFile.js",
         "extension/lib/browserFile.test.ts",
         "extension/popup/lib/pictureFile.ts",

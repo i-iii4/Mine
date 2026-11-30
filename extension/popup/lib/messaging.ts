@@ -414,6 +414,8 @@ interface MineContentHelpers {
   extractArticle: () => ArticleData;
   extractArticleAsync: () => Promise<ArticleData>;
   getImageInfo: (src: string) => { src: string; alt: string | null; title: string | null; width: number | null; height: number | null; postUrl?: string | null };
+  /** Absent in a content script that predates the post name of a picture. */
+  getXPostName?: (postUrl: string, src: string) => string | null;
   detectTwitterLightboxImage: () => TwitterLightboxResult | null;
   captureDocumentSnapshot?: () => CaptureDocument;
 }
@@ -688,6 +690,25 @@ export async function getImageInfo(
     chrome.tabs.sendMessage(tabId, { action: "getImageInfo", src }, (resp) => {
       clearTimeout(timer);
       resolve((resp as { alt?: string; width?: number; height?: number; postUrl?: string | null }) ?? {});
+    });
+  });
+}
+
+/**
+ * The name of the X post at `postUrl` as the page shows it, for the picture
+ * `src` saved out of it (SPEC_CLIPPER.md, «Имя картинки из поста X»). `null`
+ * when the page shows no such post or does not answer.
+ */
+export async function getXPostName(tabId: number, postUrl: string, src: string): Promise<string | null> {
+  if (tabId === CONTENT_SCRIPT_CONTEXT) {
+    return contentHelpers()?.getXPostName?.(postUrl, src) ?? null;
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 3_000);
+    chrome.tabs.sendMessage(tabId, { action: "getXPostName", postUrl, src }, (resp) => {
+      clearTimeout(timer);
+      // An unanswered message sets lastError; reading it keeps Chrome quiet.
+      resolve(chrome.runtime.lastError || typeof resp !== "string" ? null : resp);
     });
   });
 }

@@ -9,6 +9,12 @@ export function xPostAddress(url: string | null | undefined): { handle: string; 
   return globalThis.MineXThread.postAddress(url);
 }
 
+/** The name of an X post, by the one rule of lib/xThread.js: the start of its
+ *  text, `@handle` without text (SPEC_CLIPPER.md, «Имя картинки из поста X»). */
+export function xPostName(text: string | null | undefined, handle: string): string {
+  return globalThis.MineXThread.postName(text, handle);
+}
+
 export function isTwitterStatusUrl(url: string | null | undefined): boolean {
   return xPostAddress(url) !== null;
 }

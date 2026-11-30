@@ -415,6 +415,29 @@
     };
   }
 
+  /// The text of post `tweetId` as the page shows it, in the post's own box
+  /// or in the frame another post quotes it in: empty for a post without
+  /// text, `null` when the page shows no such post. `near` is the post box
+  /// looked at first, the one around the picture the text is read for.
+  /**
+   * @param {Document} doc
+   * @param {string} tweetId
+   * @param {Element | null} [near]
+   * @returns {string | null}
+   */
+  function shownPostText(doc, tweetId, near = null) {
+    const id = String(tweetId);
+    const web = Boolean(root.MineXThread?.isWebApp(doc));
+    for (const box of [...(near ? [near] : []), ...doc.querySelectorAll("article")]) {
+      const parts = extractTweetContentParts(box);
+      const quote = parts.quotes.find((candidate) => candidate.tweetId === id);
+      if (quote) return quote.text;
+      const own = web ? root.MineTwitterThreadSelection?.webTweetIdentity(box) : getTweetIdentity(box);
+      if (own?.tweetId === id) return parts.mainText;
+    }
+    return null;
+  }
+
   /** @param {TweetQuoteText | null | undefined} quote */
   function quoteToMarkdown(quote) {
     const parts = [];
@@ -461,6 +484,7 @@
     extractTweetContentParts,
     normalizeTweetImageSrc,
     quoteToMarkdown,
+    shownPostText,
     tweetTextToMarkdown,
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);
