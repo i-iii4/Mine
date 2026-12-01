@@ -1043,10 +1043,12 @@ fn the_line_of_the_video_stands_above_the_embed_of_the_file() {
 
 // ─── The switch ─────────────────────────────────────────────────────────────
 
-/// Until part Ч9 turns it on, the built app converts no note: the switch is
-/// off, and the app's pass asks it first.
+/// The built app converts the notes of the earlier form: the switch is on
+/// since part Ч9, and the app's pass asks it first
+/// (`every_pass_of_the_app_stands_behind_the_one_switch`). Turning it off is
+/// a decision, written down with its reason, not a side effect.
 #[test]
-fn the_conversion_is_off_in_the_built_app_until_part_9() {
+fn the_conversion_is_on_in_the_built_app() {
     let switch = NOTE_FORMAT_CONVERSION_ENABLED;
-    assert!(!switch);
+    assert!(switch);
 }

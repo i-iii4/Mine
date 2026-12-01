@@ -472,9 +472,9 @@ struct Changed<T> {
 
 Правила перевода: [SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md),
 МТ9. Здесь то, что касается команд, событий и порядка блокировок. Перевод
-выключен до части Ч9 той спецификации: постоянная
-`storage::note_format::NOTE_FORMAT_CONVERSION_ENABLED` равна `false`, и оба
-входа ниже возвращаются сразу.
+стоит за постоянной `storage::note_format::NOTE_FORMAT_CONVERSION_ENABLED`,
+с 01.12.2026 она `true` (часть Ч9 той спецификации); при `false` оба входа
+ниже возвращаются сразу.
 
 **Когда идёт проход.** `note_format::at_opening` зовёт поток открытия
 пространства после сверки и после переезда папки элементов

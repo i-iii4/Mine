@@ -79,9 +79,55 @@ fn is_picture_of(path: &Path, slug: &str) -> bool {
         .is_some_and(|rest| rest.starts_with('.'))
 }
 
+/// The columns of a row that must not move with the form of a note.
+const ROW_COLUMNS: [&str; 8] =
+    ["id", "element_kind", "frontmatter_type", "preview_manifest", "feed_playback", "width", "height", "media_file"];
+
+/// The sizes a preview manifest holds, without the paths it names: of the
+/// element, of its preview, and of each tile and its preview.
+fn manifest_sizes(raw: Option<&str>) -> String {
+    let Some(manifest) = raw.and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok()) else {
+        return "none".to_string();
+    };
+    let sizes = |value: &serde_json::Value| {
+        format!(
+            "{}x{} preview {}x{}",
+            value["width"], value["height"], value["preview_width"], value["preview_height"]
+        )
+    };
+    let tiles: Vec<String> = manifest["tiles"].as_array().into_iter().flatten().map(sizes).collect();
+    format!("{} {}, tiles [{}]", manifest["kind"], sizes(&manifest), tiles.join("; "))
+}
+
+/// The columns in which two readings of one row differ, each with the
+/// length of its value before and after; the sizes of a manifest are told
+/// too. No value is printed: a value may hold the text of a note.
+fn differing_columns(before: &[Option<String>], after: &[Option<String>]) -> String {
+    let length = |value: &Option<String>| value.as_ref().map_or("null".to_string(), |value| value.len().to_string());
+    ROW_COLUMNS
+        .iter()
+        .zip(before.iter().zip(after))
+        .filter(|(_, (before, after))| before != after)
+        .map(|(column, (before, after))| {
+            if *column == "preview_manifest" {
+                format!(
+                    "{column} ({} → {} bytes; sizes {} → {})",
+                    length(before),
+                    length(after),
+                    manifest_sizes(before.as_deref()),
+                    manifest_sizes(after.as_deref())
+                )
+            } else {
+                format!("{column} ({} → {} bytes)", length(before), length(after))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// What must not move with the form of a note (МТ9.12, 2), by slug.
 fn rows(conn: &Connection) -> BTreeMap<String, Vec<Option<String>>> {
-    let columns = ["id", "element_kind", "frontmatter_type", "preview_manifest", "feed_playback", "width", "height", "media_file"];
+    let columns = ROW_COLUMNS;
     let select = columns.map(|column| format!("CAST({column} AS TEXT)")).join(", ");
     let mut statement = conn.prepare(&format!("SELECT slug, {select} FROM elements")).unwrap();
     statement
@@ -330,7 +376,7 @@ fn convert_phase(conn: &Connection, vault: &VaultLayout) -> PassReport {
         };
         let (last, is_media) = (before.len() - 1, before[1].as_deref() == Some("media"));
         if before[..last] != after[..last] || (is_media && before[last] != after[last]) {
-            row_differences.push(format!("reads differently: {slug}"));
+            row_differences.push(format!("reads differently: {slug}: {}", differing_columns(before, after)));
         } else if before[last] != after[last] {
             lost_media_file.push(slug.clone());
         }
@@ -587,6 +633,22 @@ fn the_check_of_a_converted_note_sees_any_other_change() {
         differs_by_the_file_line_and_embeds_only(before, &after.replace("# Title", "# Title\n\n![](https://www.youtube.com/watch?v=E_Mqf-Guuik)")),
         Ok(())
     );
+    // Point 2 names the columns that moved and no value of them.
+    let row = |manifest: &str, width: &str| -> Vec<Option<String>> {
+        let mut row = vec![None; ROW_COLUMNS.len()];
+        row[3] = Some(manifest.to_string());
+        row[5] = Some(width.to_string());
+        row
+    };
+    let manifest = |preview: &str| {
+        format!(r#"{{"kind":"image","width":10,"height":20,"preview_width":{preview},"preview_height":{preview},"tiles":[]}}"#)
+    };
+    assert_eq!(
+        differing_columns(&row(&manifest("null"), "10"), &row(&manifest("480"), "10")),
+        "preview_manifest (93 → 91 bytes; sizes \"image\" 10x20 preview nullxnull, tiles [] → \"image\" 10x20 preview 480x480, tiles [])"
+    );
+    assert_eq!(differing_columns(&row("m", "10"), &row("m", "640")), "width (2 → 3 bytes)");
+    assert_eq!(differing_columns(&row("m", "10"), &row("m", "10")), "");
     for broken in [
         after.replace("url: https://example.com\n", ""),
         after.replace("Text", "Text\nmore"),

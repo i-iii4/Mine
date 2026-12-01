@@ -39,10 +39,11 @@ use mine_core::domain::note_format::{convert_note_format, pending_note_format, N
 
 /// The one switch of the conversion in the app: while it is `false`, the
 /// built app converts no note (`commands::note_format` asks it before every
-/// pass). Part Ч9 of SPEC_NOTE_BODY_CONTENT.md turns it on after the check on
-/// a copy of the person's space (МТ9.12). The functions of this module do not
-/// ask it: the tests and the check on a copy call them directly.
-pub const NOTE_FORMAT_CONVERSION_ENABLED: bool = false;
+/// pass). On since part Ч9 of SPEC_NOTE_BODY_CONTENT.md, 01.12.2026, after
+/// the check on a copy of the person's space passed (МТ9.12). The functions
+/// of this module do not ask it: the tests and the check on a copy call them
+/// directly.
+pub const NOTE_FORMAT_CONVERSION_ENABLED: bool = true;
 
 /// How long a note is left alone after its last change (МТ9.5). Obsidian
 /// saves a note about two seconds after the last keystroke; a minute covers
