@@ -4823,8 +4823,8 @@ export function AppWithVault({
   );
 
   const handleSourceVideoDelete = useCallback(
-    async (slug: string) => {
-      await deleteSourceVideo(slug);
+    async (slug: string, videoId: string) => {
+      await deleteSourceVideo(slug, videoId);
       await reloadAllSnapshots();
     },
     [reloadAllSnapshots],

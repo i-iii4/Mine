@@ -16,6 +16,10 @@ use url::{Host, Url};
 
 use crate::domain::element::IMAGE_MEDIA_EXTS;
 use crate::domain::markdown_images::{build_inline_wikilink, replaceable_body_images};
+use crate::domain::note_format::youtube_videos_of_text;
+use crate::domain::video_source::{
+    parse_youtube_source, video_cover_stem, youtube_cover_addresses, youtube_cover_fallback,
+};
 use crate::links::LinkIndex;
 
 /// How many requests for files a browser keeps open at once (Б11).
@@ -184,6 +188,12 @@ pub struct PageFile {
     /// did not get that video.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub poster_of: Option<String>,
+    /// The address this one stands in for: it is asked for only when the
+    /// browser did not get the file at that address. The cover every YouTube
+    /// video has stands in for the largest one, which not every video has
+    /// (SPEC_NOTE_BODY_CONTENT.md, МТ11.6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_of: Option<String>,
     /// The `Referer` of a request from outside the page: the origin of the
     /// clip's page, which is what a browser sends another domain by default.
     pub referer: Option<String>,
@@ -204,6 +214,47 @@ pub struct PageFilePlan {
 
 fn is_web_address(url: &str) -> bool {
     url.starts_with("http://") || url.starts_with("https://")
+}
+
+/// Whether the address of an image of the body reads as a YouTube video: such
+/// an image is a video line, which no file stands for
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ11.1, МТ11.6).
+fn is_youtube_video(url: &str) -> bool {
+    parse_youtube_source(url).is_some()
+}
+
+// ─── Covers of the videos of the text ───────────────────────────────────────
+
+/// The cover a clip saves for one YouTube video its text shows
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ11.5, МТ11.6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct VideoCover {
+    pub video_id: String,
+    /// The name its file takes, without the extension:
+    /// `<note> (poster <video id>)`. The video is read back from this name.
+    pub file_stem: String,
+    /// The addresses of the cover, in the order they are asked: the next one
+    /// only when the one before gave no file.
+    pub addresses: Vec<String>,
+}
+
+/// The covers a clip saves: one for each YouTube video the text shows, in the
+/// order of the text, except the video of the element's own `url`, whose
+/// cover is the element's `thumbnail`. `note` is the name of the note. Both
+/// executors of a clip take the list from here, so they save the same files
+/// under the same names.
+#[must_use]
+pub fn video_covers(body: &str, url: Option<&str>, note: &str) -> Vec<VideoCover> {
+    let own = url.and_then(parse_youtube_source);
+    youtube_videos_of_text(body)
+        .into_iter()
+        .filter(|video| own.as_ref() != Some(video))
+        .map(|video| VideoCover {
+            file_stem: video_cover_stem(note, &video.video_id),
+            addresses: youtube_cover_addresses(&video.video_id),
+            video_id: video.video_id,
+        })
+        .collect()
 }
 
 /// Whether `file` and `page` are on one site, that is, under one registrable
@@ -240,12 +291,20 @@ fn origin_referer(page: &str) -> Option<String> {
 /// The element's file comes first, because a picture element cannot be saved without
 /// it; a poster is listed only for a video the body shows, because only such a
 /// video can leave the element without a preview.
+///
+/// A YouTube video line of the body is a video, not a file: its address is
+/// not listed, and the cover of its video is ([`video_covers`]). The cover
+/// every video has is listed as the stand-in of the largest one
+/// ([`PageFile::fallback_of`]), for a video of the body and for the cover a
+/// YouTube page names as its picture alike (SPEC_NOTE_BODY_CONTENT.md,
+/// МТ11.6).
 #[must_use]
 pub fn page_file_plan(request: &PageFilesRequest) -> PageFilePlan {
     let referer = origin_referer(&request.document_url);
-    let file = |url: &str, poster_of: Option<&str>| PageFile {
+    let file = |url: &str, poster_of: Option<&str>, fallback_of: Option<&str>| PageFile {
         url: url.to_string(),
         poster_of: poster_of.map(str::to_string),
+        fallback_of: fallback_of.map(str::to_string),
         referer: referer.clone(),
         cookies: same_site(url, &request.document_url),
         reachable: address_check(url).is_ok(),
@@ -254,16 +313,21 @@ pub fn page_file_plan(request: &PageFilesRequest) -> PageFilePlan {
     let mut files = Vec::new();
     if let Some(url) = request.image_url.as_deref().filter(|url| is_web_address(url)) {
         listed.insert(url.to_string());
-        files.push(file(url, None));
+        files.push(file(url, None, None));
+        if let Some(fallback) = youtube_cover_fallback(url) {
+            if listed.insert(fallback.clone()) {
+                files.push(file(&fallback, None, Some(url)));
+            }
+        }
     }
     let body = request.body.as_deref().unwrap_or_default();
     let mut shown: HashSet<String> = HashSet::new();
     for image in replaceable_body_images(body) {
-        if !is_web_address(&image.url) {
+        if !is_web_address(&image.url) || is_youtube_video(&image.url) {
             continue;
         }
         if listed.insert(image.url.clone()) {
-            files.push(file(&image.url, None));
+            files.push(file(&image.url, None, None));
         }
         shown.insert(image.url);
     }
@@ -272,7 +336,16 @@ pub fn page_file_plan(request: &PageFilesRequest) -> PageFilePlan {
             && is_web_address(&poster.poster_url)
             && listed.insert(poster.poster_url.clone())
         {
-            files.push(file(&poster.poster_url, Some(&poster.video_url)));
+            files.push(file(&poster.poster_url, Some(&poster.video_url), None));
+        }
+    }
+    for cover in video_covers(body, Some(&request.document_url), "") {
+        let mut largest: Option<&str> = None;
+        for address in &cover.addresses {
+            if listed.insert(address.clone()) {
+                files.push(file(address, None, largest));
+            }
+            largest = largest.or(Some(address));
         }
     }
     PageFilePlan {
@@ -384,6 +457,9 @@ pub struct InlineMedia {
 /// The media of a body that can become local files, in source order, each
 /// address once. `type_of` names the extension of an address that states none;
 /// it is asked once per address, and silence means [`ASSUMED_EXTENSION`].
+///
+/// A YouTube video line is left out: it is a video, not a file to download,
+/// and it stays in the text as written (SPEC_NOTE_BODY_CONTENT.md, МТ11.6).
 pub fn inline_media(
     body: &str,
     slug: &str,
@@ -393,7 +469,7 @@ pub fn inline_media(
     let mut by_url: HashMap<String, usize> = HashMap::new();
     let (mut images, mut videos, mut others) = (0_u32, 0_u32, 0_u32);
     for image in replaceable_body_images(body) {
-        if !is_web_address(&image.url) {
+        if !is_web_address(&image.url) || is_youtube_video(&image.url) {
             continue;
         }
         let place = InlinePlace {
@@ -660,6 +736,105 @@ mod tests {
                 ("https://cdn.example.net/p.jpg", Some("https://cdn.example.net/v.mp4")),
             ]
         );
+    }
+
+    // ── SPEC_NOTE_BODY_CONTENT.md, МТ11.6, МТ-Т16: YouTube videos of a clip ──
+
+    const ARTICLE_WITH_VIDEOS: &str = "Intro ![p](https://cdn.example.net/a.jpg)\n\n![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\n![clip](https://youtu.be/9KDDhAOyv9k?t=3)\n\n![](https://www.youtube.com/embed/dQw4w9WgXcQ)\n\n```\n![](https://youtu.be/E_Mqf-Guuik)\n```\n";
+
+    fn cover(id: &str, file: &str) -> String {
+        format!("https://i.ytimg.com/vi/{id}/{file}")
+    }
+
+    #[test]
+    fn a_youtube_video_line_is_no_file_to_download() {
+        let media = inline_media(ARTICLE_WITH_VIDEOS, "Post", |_| None);
+        let urls: Vec<_> = media.iter().map(|medium| medium.url.as_str()).collect();
+        assert_eq!(urls, ["https://cdn.example.net/a.jpg"]);
+        assert_eq!(media[0].file_name, "Post (image 1).jpg");
+        // A body of video lines alone has no media at all.
+        assert!(inline_media("![](https://youtu.be/dQw4w9WgXcQ)\n", "Post", |_| None).is_empty());
+        // A plain link and a picture at another address of the same site stay what they are.
+        let other = inline_media("![](https://www.youtube.com/@channel/banner.jpg)", "Post", |_| None);
+        assert_eq!(other.len(), 1);
+    }
+
+    #[test]
+    fn the_covers_of_the_videos_of_a_text_are_listed_once_in_its_order() {
+        let covers = video_covers(ARTICLE_WITH_VIDEOS, Some("https://example.com/post"), "Статья");
+        assert_eq!(
+            covers,
+            [
+                VideoCover {
+                    video_id: "dQw4w9WgXcQ".into(),
+                    file_stem: "Статья (poster dQw4w9WgXcQ)".into(),
+                    addresses: vec![cover("dQw4w9WgXcQ", "maxresdefault.jpg"), cover("dQw4w9WgXcQ", "hqdefault.jpg")],
+                },
+                VideoCover {
+                    video_id: "9KDDhAOyv9k".into(),
+                    file_stem: "Статья (poster 9KDDhAOyv9k)".into(),
+                    addresses: vec![cover("9KDDhAOyv9k", "maxresdefault.jpg"), cover("9KDDhAOyv9k", "hqdefault.jpg")],
+                },
+            ]
+        );
+        // The file name leads back to the video (МТ11.5).
+        for cover in &covers {
+            assert_eq!(
+                crate::domain::video_source::video_cover_id(&format!("{}.jpg", cover.file_stem)).as_deref(),
+                Some(cover.video_id.as_str())
+            );
+        }
+        // The cover of the element's own video is its `thumbnail`, not an entry.
+        let own = video_covers(ARTICLE_WITH_VIDEOS, Some("https://youtu.be/dQw4w9WgXcQ"), "Статья");
+        assert_eq!(own.iter().map(|cover| cover.video_id.as_str()).collect::<Vec<_>>(), ["9KDDhAOyv9k"]);
+        assert!(video_covers("Text only", None, "Статья").is_empty());
+    }
+
+    #[test]
+    fn the_plan_asks_for_covers_and_never_for_a_video_line() {
+        let answer = plan(ARTICLE_WITH_VIDEOS, None, &[]);
+        let listed: Vec<_> = answer
+            .files
+            .iter()
+            .map(|file| (file.url.clone(), file.fallback_of.clone()))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("https://cdn.example.net/a.jpg".to_string(), None),
+                (cover("dQw4w9WgXcQ", "maxresdefault.jpg"), None),
+                (cover("dQw4w9WgXcQ", "hqdefault.jpg"), Some(cover("dQw4w9WgXcQ", "maxresdefault.jpg"))),
+                (cover("9KDDhAOyv9k", "maxresdefault.jpg"), None),
+                (cover("9KDDhAOyv9k", "hqdefault.jpg"), Some(cover("9KDDhAOyv9k", "maxresdefault.jpg"))),
+            ]
+        );
+        assert!(answer.files.iter().all(|file| file.reachable && !file.cookies && file.poster_of.is_none()));
+    }
+
+    #[test]
+    fn the_cover_of_a_youtube_page_has_its_stand_in_in_the_plan() {
+        let page = page_file_plan(&PageFilesRequest {
+            document_url: "https://www.youtube.com/watch?v=E_Mqf-Guuik".into(),
+            // The page's own video in its text asks for no second cover.
+            body: Some("![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n\nTranscript".into()),
+            image_url: Some(cover("E_Mqf-Guuik", "maxresdefault.jpg")),
+            video_posters: None,
+        });
+        let listed: Vec<_> = page
+            .files
+            .iter()
+            .map(|file| (file.url.clone(), file.fallback_of.clone()))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (cover("E_Mqf-Guuik", "maxresdefault.jpg"), None),
+                (cover("E_Mqf-Guuik", "hqdefault.jpg"), Some(cover("E_Mqf-Guuik", "maxresdefault.jpg"))),
+            ]
+        );
+        // A picture that is no cover of YouTube has no stand-in.
+        let plain = plan("", Some("https://cdn.example.net/og.jpg"), &[]);
+        assert!(plain.files.iter().all(|file| file.fallback_of.is_none()));
     }
 
     #[test]

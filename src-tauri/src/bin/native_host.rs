@@ -2227,7 +2227,11 @@ fn perform_save_element_with_publisher(
             let dest_path = vault.new_media_path(&dest_name);
             files::validate_vault_write_target(vault, &dest_path)?;
 
-            match route.obtain(image_url, &dest_path) {
+            // The cover of a YouTube page is asked at the size every video
+            // has when the largest one gives no file (МТ11.6).
+            let mut addresses = vec![image_url.clone()];
+            addresses.extend(mine_core::domain::video_source::youtube_cover_fallback(image_url));
+            match obtain_first(&route, &addresses, &dest_path) {
                 Ok(_) => {
                     if page_files::element_picture_role(&p.frontmatter_type, &ext) == ElementPictureRole::Thumbnail {
                         thumbnail_file = Some(vault.new_media_stem(&dest_name));
@@ -2289,6 +2293,13 @@ fn perform_save_element_with_publisher(
         }
     }
 
+    // The covers of the YouTube videos the text shows, by the one route of a
+    // file (SPEC_NOTE_BODY_CONTENT.md, МТ11.6). A cover that was not saved
+    // does not fail the Save: the answer names it.
+    let SavedVideoCovers { files: cover_files, remote: covers_not_saved } =
+        save_video_covers(&body, p.url.as_deref(), &name, vault, source_vault, &route);
+    remote.extend(covers_not_saved);
+
     // An element that needs its file and did not get it says why: the reason of
     // the failed download (or upload), not the core's MissingMedia, which
     // stays for a request that named no file at all (Б3).
@@ -2301,7 +2312,7 @@ fn perform_save_element_with_publisher(
     settle_prepared_media_name(source_vault, vault, &mut thumbnail_file)?;
     let mut link_paths = files::scan_vault_file_paths(source_vault)?;
     link_paths.extend(inline_files.iter().filter_map(|path| vault.root_relative_reference(path)));
-    link_paths.extend(media_file.iter().chain(thumbnail_file.iter()).cloned());
+    link_paths.extend(media_file.iter().chain(thumbnail_file.iter()).chain(&cover_files).cloned());
     let link_index = mine_core::links::LinkIndex::new(link_paths);
     let file_link = media_file.as_deref().and_then(|path| link_index.shortest_link(path, false));
     let thumbnail_link = thumbnail_file.as_deref().and_then(|path| link_index.shortest_link(path, false));
@@ -2315,6 +2326,10 @@ fn perform_save_element_with_publisher(
         body,
         file: file_link,
         thumbnail: thumbnail_link,
+        video_covers: cover_files
+            .iter()
+            .filter_map(|path| link_index.shortest_link(path, false))
+            .collect(),
         tags: p.tags.unwrap_or_default(),
         saved_at: p.saved_at.unwrap_or_else(now_saved_at),
         width: p.width,
@@ -2327,8 +2342,9 @@ fn perform_save_element_with_publisher(
         .map(|path| save_operations::PlannedArtifact::inspect(vault, path))
         .collect::<anyhow::Result<Vec<_>>>()?;
     for filename in [media_file.as_deref(), thumbnail_file.as_deref()]
-    .into_iter()
-    .flatten()
+        .into_iter()
+        .flatten()
+        .chain(cover_files.iter().map(String::as_str))
     {
         let path = vault.root().join(filename);
         if !artifacts
@@ -2904,22 +2920,31 @@ fn scan_inline_media(
 /// Phase B: a fixed pool of workers drains a shared queue of tasks, each file by
 /// the one route. One result per task, indexed identically to `tasks`.
 fn run_parallel_downloads(tasks: &[InlineTask], route: &PageFileRoute) -> Vec<Result<FileOrigin, FileNotObtained>> {
-    let queue: Mutex<VecDeque<usize>> = Mutex::new((0..tasks.len()).collect());
+    in_download_pool(tasks.len(), |index| route.obtain(&tasks[index].url, &tasks[index].dest_path))
+}
+
+/// Obtain `count` files with the fixed pool of workers every file of a Save
+/// shares the size of (Б11): `obtain` is called once for each index, at most
+/// [`MAX_PARALLEL_DOWNLOADS`] at a time. One result per index.
+fn in_download_pool(
+    count: usize,
+    obtain: impl Fn(usize) -> Result<FileOrigin, FileNotObtained> + Sync,
+) -> Vec<Result<FileOrigin, FileNotObtained>> {
+    let queue: Mutex<VecDeque<usize>> = Mutex::new((0..count).collect());
     let (result_tx, result_rx) = std::sync::mpsc::channel();
     std::thread::scope(|scope| {
-        for _ in 0..MAX_PARALLEL_DOWNLOADS.min(tasks.len()) {
+        for _ in 0..MAX_PARALLEL_DOWNLOADS.min(count) {
             let result_tx = result_tx.clone();
-            let queue = &queue;
+            let (queue, obtain) = (&queue, &obtain);
             scope.spawn(move || loop {
                 let next = queue.lock().expect("download queue poisoned").pop_front();
                 let Some(index) = next else { break };
-                let task = &tasks[index];
-                let _ = result_tx.send((index, route.obtain(&task.url, &task.dest_path)));
+                let _ = result_tx.send((index, obtain(index)));
             });
         }
     });
     drop(result_tx);
-    let mut results: Vec<Option<Result<FileOrigin, FileNotObtained>>> = (0..tasks.len()).map(|_| None).collect();
+    let mut results: Vec<Option<Result<FileOrigin, FileNotObtained>>> = (0..count).map(|_| None).collect();
     for (index, result) in result_rx {
         results[index] = Some(result);
     }
@@ -2927,6 +2952,113 @@ fn run_parallel_downloads(tasks: &[InlineTask], route: &PageFileRoute) -> Vec<Re
         .into_iter()
         .map(|result| result.unwrap_or_else(|| Err(FileNotObtained { reason: "the worker stopped".to_string() })))
         .collect()
+}
+
+/// The file at the first of `addresses` that gives one, in the new file `dest`,
+/// each address by the one route. The reason of a failure is that of the last
+/// address asked.
+fn obtain_first(route: &PageFileRoute, addresses: &[String], dest: &Path) -> Result<FileOrigin, FileNotObtained> {
+    let mut not_obtained = FileNotObtained { reason: "no address was given".to_string() };
+    for address in addresses {
+        match route.obtain(address, dest) {
+            Ok(origin) => return Ok(origin),
+            Err(failure) => not_obtained = failure,
+        }
+    }
+    Err(not_obtained)
+}
+
+/// What saving the covers of a clip's videos came to.
+#[derive(Default)]
+struct SavedVideoCovers {
+    /// The cover files in staging, as paths from the root of the space, in
+    /// the order of their videos in the text.
+    files: Vec<String>,
+    /// Every cover that was not saved, with why (Н10).
+    remote: Vec<RemoteMedia>,
+}
+
+/// Save the cover of each YouTube video the text shows, except the video of
+/// the element's own `url` (SPEC_NOTE_BODY_CONTENT.md, МТ11.5, МТ11.6). The
+/// list, the names and the addresses are the core's, so the browser folder
+/// saves the same files. A cover is asked at its largest size, then at the
+/// size every video has; its file is named `<note> (poster <video id>)` and
+/// takes the extension its bytes call for. A cover that was not obtained
+/// leaves its video without an entry in `Mine Video Covers`, and the answer
+/// names it.
+fn save_video_covers(
+    body: &str,
+    url: Option<&str>,
+    note: &str,
+    staging: &VaultLayout,
+    source_vault: &VaultLayout,
+    route: &PageFileRoute,
+) -> SavedVideoCovers {
+    struct CoverTask {
+        addresses: Vec<String>,
+        filename: String,
+        dest_path: PathBuf,
+    }
+    let covers = page_files::video_covers(body, url, note);
+    let mut saved = SavedVideoCovers::default();
+    if covers.is_empty() {
+        return saved;
+    }
+    // The address the answer names a cover by: the one every video has.
+    let named_by = |addresses: &[String]| addresses.last().cloned().unwrap_or_default();
+    let not_saved = |addresses: &[String], reason| RemoteMedia { url: named_by(addresses), kind: "poster", reason };
+    let occupied = files::scan_vault_file_paths(source_vault).and_then(|mut paths| {
+        paths.extend(files::scan_vault_file_paths(staging)?);
+        Ok(paths)
+    });
+    let mut occupied = match occupied {
+        Ok(paths) => paths,
+        Err(error) => {
+            log::warn!("video covers: names unavailable: {error:#}");
+            saved.remote.extend(covers.iter().map(|cover| not_saved(&cover.addresses, REMOTE_NAME)));
+            return saved;
+        }
+    };
+    let mut tasks = Vec::with_capacity(covers.len());
+    for cover in covers {
+        let extension = cover
+            .addresses
+            .first()
+            .map_or_else(|| ASSUMED_EXTENSION.to_string(), |address| route.extension_of(address));
+        let named = mine_core::save::select_unique_file_stem(&cover.file_stem, &extension, &occupied)
+            .map_err(|error| anyhow::anyhow!("{error}"))
+            .and_then(|stem| {
+                let filename = format!("{stem}.{extension}");
+                let dest_path = staging.new_media_path(&filename);
+                files::validate_vault_write_target(staging, &dest_path)?;
+                Ok((filename, dest_path))
+            });
+        match named {
+            Ok((filename, dest_path)) => {
+                occupied.push(staging.new_media_stem(&filename));
+                tasks.push(CoverTask { addresses: cover.addresses, filename, dest_path });
+            }
+            Err(error) => {
+                log::warn!("video covers: no name for the cover of {}: {error:#}", cover.video_id);
+                saved.remote.push(not_saved(&cover.addresses, REMOTE_NAME));
+            }
+        }
+    }
+    let outcomes = in_download_pool(tasks.len(), |index| {
+        obtain_first(route, &tasks[index].addresses, &tasks[index].dest_path)
+    });
+    for (task, outcome) in tasks.iter().zip(outcomes) {
+        if outcome.is_err() {
+            saved.remote.push(not_saved(&task.addresses, REMOTE_DOWNLOAD_FAILED));
+            continue;
+        }
+        let mut reference = Some(staging.new_media_stem(&task.filename));
+        if let Err(error) = settle_prepared_media_name(source_vault, staging, &mut reference) {
+            log::warn!("video covers: {} keeps the name of its address: {error:#}", task.filename);
+        }
+        saved.files.extend(reference);
+    }
+    saved
 }
 
 /// Phase C: dedup by byte comparison among the files obtained, then say which
@@ -4846,6 +4978,12 @@ mod picture_file_tests;
 #[path = "../native_host_tests/page_files_tests.rs"]
 mod page_files_tests;
 
+/// Tests of the note a Save writes: the file of an element and the YouTube
+/// videos of a clip in its text (SPEC_NOTE_BODY_CONTENT.md, МТ-Т12, МТ-Т16).
+#[cfg(test)]
+#[path = "../native_host_tests/note_body_tests.rs"]
+mod note_body_tests;
+
 /// Tests of save protocol 2 beside protocol 1 (SPEC_ELEMENT_NAMING.md, ЭН5.3).
 #[cfg(test)]
 #[path = "../native_host_tests/protocol_tests.rs"]
@@ -5050,11 +5188,14 @@ mod tests {
         assert_eq!(sc0_save_response(&vault, request)["ok"], true);
         let markdown = std::fs::read_to_string(vault.element_path("Elements/Canonical")).unwrap();
         let element = mine_lib::domain::element::parse_element("Elements/Canonical", &markdown).unwrap();
+        // The canonical reference stands in the text, as an embed
+        // (SPEC_NOTE_BODY_CONTENT.md, МТ7.1).
+        assert_eq!(element.frontmatter.file, None);
         assert_eq!(
-            element.frontmatter.file.as_deref(),
+            mine_lib::domain::element::primary_media(&element).map(|media| media.reference).as_deref(),
             Some("Canonical.jpg")
         );
-        assert!(markdown.contains("[[Canonical.jpg]]"));
+        assert!(markdown.ends_with("---\n![[Canonical.jpg]]\n"), "{markdown}");
         assert!(markdown.contains("2026-08-31T12:34:56Z"));
         let tasks = scan_inline_tasks("![](https://example.com/image.jpg)", &vault, "Inline");
         assert_eq!(tasks[0].dest_name, "Media/Inline (image 1).jpg");

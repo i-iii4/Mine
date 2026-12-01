@@ -254,6 +254,16 @@ impl EditSessions {
             .any(|session| session.vault_id == vault_id && session.unsaved)
     }
 
+    /// Whether a page holds edits of the note `slug` of the space `vault_id`
+    /// not yet in its file: the conversion of notes leaves such a note for
+    /// its next pass (SPEC_NOTE_BODY_CONTENT.md, МТ9.5).
+    pub fn note_has_unsaved(&self, vault_id: &str, slug: &str) -> bool {
+        self.registry()
+            .sessions
+            .iter()
+            .any(|((_, session_slug), session)| session_slug == slug && session.vault_id == vault_id && session.unsaved)
+    }
+
     /// Which of `labels` have a session with unsaved edits.
     pub fn unsaved_pages(&self, labels: &[String]) -> Vec<String> {
         let registry = self.registry();
@@ -686,6 +696,25 @@ mod tests {
         assert_eq!(sessions.unsaved_pages(&labels(&["tab-a", "tab-b"])), labels(&["tab-a"]));
     }
 
+    /// SPEC_NOTE_BODY_CONTENT.md, МТ9.5: the conversion of notes leaves a
+    /// note alone while a page holds an unsaved edit of it, and only that
+    /// note of that space.
+    #[test]
+    fn an_unsaved_edit_is_told_by_its_note_and_its_space() {
+        let sessions = EditSessions::default();
+        sessions.begin("tab-a", "space-x", "Note");
+        sessions.begin("tab-b", "space-x", "Other");
+        assert!(!sessions.note_has_unsaved("space-x", "Note"));
+
+        sessions.report("tab-a", "space-x", "Note", true);
+        assert!(sessions.note_has_unsaved("space-x", "Note"));
+        assert!(!sessions.note_has_unsaved("space-x", "Other"));
+        assert!(!sessions.note_has_unsaved("space-y", "Note"));
+
+        sessions.report("tab-a", "space-x", "Note", false);
+        assert!(!sessions.note_has_unsaved("space-x", "Note"));
+    }
+
     /// Л4.7: a command waits for a session that answers late, and goes on
     /// at once when every page has answered.
     #[test]
@@ -947,6 +976,7 @@ mod tests {
             "delete_text_selection",
             "toggle_task_item",
             "remove_media_asset_from_element",
+            "delete_source_video",
             "delete_element",
             "delete_elements",
             "rename_element_file",

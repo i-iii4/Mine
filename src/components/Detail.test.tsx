@@ -312,13 +312,14 @@ describe("Detail source video independent of element kind", () => {
     expect(await screen.findByText("Delete embed from element?")).toBeInTheDocument();
     expect(onDeleteSourceVideo).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Delete embed" }));
-    await waitFor(() => expect(onDeleteSourceVideo).toHaveBeenCalledWith(props.element.slug));
+    await waitFor(() => expect(onDeleteSourceVideo).toHaveBeenCalledWith(props.element.slug, "9KDDhAOyv9k"));
     await waitFor(() => expect(screen.queryByText("Delete embed from element?")).toBeNull());
   });
 
   describe("Download Media", () => {
     const sendDownload = (payload: Record<string, unknown>) => act(() => {
-      window.dispatchEvent(new CustomEvent("source-video-download", { detail: { payload } }));
+      // The download of the element's one video, unless the test names another.
+      window.dispatchEvent(new CustomEvent("source-video-download", { detail: { payload: { video_id: "9KDDhAOyv9k", ...payload } } }));
     });
 
     function renderWithDownloadHandler() {
@@ -357,6 +358,9 @@ describe("Detail source video independent of element kind", () => {
       expect(screen.getByText("Downloading 42%")).toBeInTheDocument();
       sendDownload({ slug: "another element", state: "downloading", percent: 90 });
       expect(screen.getByText("Downloading 42%")).toBeInTheDocument();
+      // Another video of the same element is another download (МТ11.7).
+      sendDownload({ slug: props.element.slug, video_id: "dQw4w9WgXcQ", state: "downloading", percent: 91 });
+      expect(screen.getByText("Downloading 42%")).toBeInTheDocument();
       sendDownload({ slug: props.element.slug, state: "finishing" });
       expect(screen.getByText("Joining video and sound…")).toBeInTheDocument();
       expect(screen.getByRole("progressbar", { name: "Download progress" })).toHaveAttribute("data-progress-mode", "indeterminate");
@@ -377,7 +381,7 @@ describe("Detail source video independent of element kind", () => {
       await act(async () => {});
       sendDownload({ slug: props.element.slug, state: "downloading", percent: 10 });
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-      expect(cancelSourceVideoDownload).toHaveBeenCalledWith(props.element.slug);
+      expect(cancelSourceVideoDownload).toHaveBeenCalledWith(props.element.slug, "9KDDhAOyv9k");
       sendDownload({ slug: props.element.slug, state: "cancelled" });
       expect(screen.queryByText(/Downloading/)).toBeNull();
       sendDownload({ slug: props.element.slug, state: "failed", message: "YouTube refused the download. Try again later." });
@@ -4799,7 +4803,7 @@ describe("an open element's menus in the menu panel", () => {
 
     // The download starts elsewhere: the menu in the panel no longer offers it.
     act(() => {
-      window.dispatchEvent(new CustomEvent("source-video-download", { detail: { payload: { slug: "test-element", state: "preparing" } } }));
+      window.dispatchEvent(new CustomEvent("source-video-download", { detail: { payload: { slug: "test-element", video_id: "9KDDhAOyv9k", state: "preparing" } } }));
     });
     await waitFor(() => expect(invokes("menu_panel_update")).not.toEqual([]));
     const update = invokes("menu_panel_update").at(-1) as { spec: MenuSpec };

@@ -1447,12 +1447,23 @@ pub fn note_unchanged_since_indexed(conn: &Connection, vault: &VaultLayout, path
 /// In-app source mutations use this helper inside their SQLite transaction so
 /// route visibility does not wait for a later watcher or full-vault catch-up.
 pub fn project_source_path(conn: &Connection, vault: &VaultLayout, path: &Path) -> Result<ElementFile> {
+    project_source_path_with(conn, &mut media_refs::MediaResolver::new(vault), path)
+}
+
+/// [`project_source_path`] with the caller's resolver: a writer of many notes
+/// of one space in a row lists the files of the space once, not once a note
+/// (the conversion of notes, SPEC_NOTE_BODY_CONTENT.md, МТ9.6).
+pub fn project_source_path_with(
+    conn: &Connection,
+    media_resolver: &mut media_refs::MediaResolver<'_>,
+    path: &Path,
+) -> Result<ElementFile> {
+    let vault = media_resolver.vault();
     let markdown_stamp = FileStamp::read(path)
         .with_context(|| format!("read source metadata for {}", path.display()))?;
-    let mut media_resolver = media_refs::MediaResolver::new(vault);
-    let source = prepare_source(vault, path, markdown_stamp, false, &mut media_resolver)
+    let source = prepare_source(vault, path, markdown_stamp, false, media_resolver)
         .map_err(|error| anyhow::anyhow!("prepare source {}: {}", path.display(), error.message))?;
-    apply_prepared_source(conn, &source, &mut media_resolver)?;
+    apply_prepared_source(conn, &source, media_resolver)?;
     Ok(source.element)
 }
 

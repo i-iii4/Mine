@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { sourceVideoDownloadStatus, startSourceVideoDownload, youtubePlayerUrl } from "@/lib/commands";
+import { cancelSourceVideoDownload, sourceVideoDownloadStatus, startSourceVideoDownload, youtubePlayerUrl } from "@/lib/commands";
 import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
 import { resetMenuPanelSourceForTests } from "@/lib/menuPanelSource";
 import { MENU_PANEL_TO_SOURCE_EVENT } from "@/lib/menuPanelProtocol";
@@ -20,7 +20,8 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(async () => undefined),
 }));
 
-const SOURCE_URL = "https://www.youtube.com/watch?v=9KDDhAOyv9k";
+const VIDEO = "9KDDhAOyv9k";
+const SOURCE_URL = `https://www.youtube.com/watch?v=${VIDEO}`;
 
 function renderPlayer() {
   const source = parseYoutubeSource(SOURCE_URL);
@@ -49,7 +50,7 @@ describe("YoutubeSourcePlayer", () => {
     renderPlayer();
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.queryByText(/Download failed/)).toBeNull();
-    expect(sourceVideoDownloadStatus).toHaveBeenCalledWith("film");
+    expect(sourceVideoDownloadStatus).toHaveBeenCalledWith("film", VIDEO);
   });
 
   // Decision of 14.10.2026: a failed download is offered again in place.
@@ -75,7 +76,7 @@ describe("YoutubeSourcePlayer", () => {
     // A retry started elsewhere reports progress before the old failure answers.
     await act(async () => {
       window.dispatchEvent(new CustomEvent("source-video-download", {
-        detail: { payload: { slug: "film", state: "downloading", percent: 10 } },
+        detail: { payload: { slug: "film", video_id: VIDEO, state: "downloading", percent: 10 } },
       }));
     });
     await act(async () => answer({ state: "failed", message: "Old failure." }));
@@ -169,14 +170,16 @@ describe("DeleteSourceVideoDialog", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
-  // SPEC_NOTE_BODY_CONTENT.md, МТ11.7 until Ч6: the shell keeps a download
-  // by its element, the download of the video of the element's `url`.
-  it("follows no download and offers no element action for a video that is not the element's source", async () => {
+  // SPEC_NOTE_BODY_CONTENT.md, МТ11.7: the shell keeps a download by its
+  // element and its video, and the player follows the download of its own
+  // video, wherever it stands.
+  it("follows the download of its own video at a line of the text, and of no other video of the element", async () => {
     vi.mocked(sourceVideoDownloadStatus).mockReset();
-    vi.mocked(sourceVideoDownloadStatus).mockResolvedValue({ state: "downloading", percent: 40 });
-    vi.mocked(startSourceVideoDownload).mockClear();
+    vi.mocked(sourceVideoDownloadStatus).mockResolvedValue(null);
+    vi.mocked(cancelSourceVideoDownload).mockClear();
     const source = parseYoutubeSource(SOURCE_URL);
     if (!source) throw new Error("The test source must be a YouTube video");
+    const onDownloaded = vi.fn(async () => {});
     const { container } = render(
       <YoutubeSourcePlayer
         slug="article"
@@ -184,21 +187,26 @@ describe("DeleteSourceVideoDialog", () => {
         poster={null}
         title="Article"
         placement="body"
-        elementSource={false}
         onDelete={vi.fn(async () => {})}
-        onDownloaded={vi.fn(async () => {})}
+        onDownloaded={onDownloaded}
       />,
     );
     await act(async () => {});
-    expect(sourceVideoDownloadStatus).not.toHaveBeenCalled();
-    // A download of the element's own video says nothing here.
-    act(() => {
-      window.dispatchEvent(new CustomEvent("source-video-download", { detail: { payload: { slug: "article", state: "preparing" } } }));
+    expect(sourceVideoDownloadStatus).toHaveBeenCalledWith("article", VIDEO);
+    const send = (payload: Record<string, unknown>) => act(() => {
+      window.dispatchEvent(new CustomEvent("source-video-download", { detail: { payload } }));
     });
+    // Another video of the same article downloads and finishes: nothing here.
+    send({ slug: "article", video_id: "dQw4w9WgXcQ", state: "downloading", percent: 80 });
+    send({ slug: "article", video_id: "dQw4w9WgXcQ", state: "done" });
     expect(container.querySelector("[data-source-video-download]")).toBeNull();
-    fireEvent.contextMenu(container.querySelector("[data-source-video-surface]")!);
-    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Open Original" })).toBeInTheDocument());
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open Original", "Copy Link"]);
-    expect(startSourceVideoDownload).not.toHaveBeenCalled();
+    expect(onDownloaded).not.toHaveBeenCalled();
+    // Its own video: the row under it, its Cancel, the reload at the end.
+    send({ slug: "article", video_id: VIDEO, state: "downloading", percent: 30 });
+    expect(screen.getByText("Downloading 30%")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(cancelSourceVideoDownload).toHaveBeenCalledWith("article", VIDEO);
+    send({ slug: "article", video_id: VIDEO, state: "done" });
+    await waitFor(() => expect(onDownloaded).toHaveBeenCalledTimes(1));
   });
 });

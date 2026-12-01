@@ -6716,16 +6716,6 @@
       ]
     },
     {
-      "command": "test:article-audio",
-      "paths": [
-        "src-tauri/src/commands/article_audio_desktop.rs"
-      ],
-      "requirement": "SPEC_ELEMENT_NAMING.md#### ЭН4. Карта имён",
-      "tests": [
-        "src-tauri/src/commands/article_audio.rs"
-      ]
-    },
-    {
       "command": "test:frontend",
       "paths": [
         "src/components/graph/elementCorner.test.ts",
@@ -6865,6 +6855,21 @@
       ]
     },
     {
+      "command": "test:rust",
+      "paths": [
+        "src-tauri/src/storage/note_format.rs",
+        "src-tauri/src/storage/note_format/tests.rs",
+        "src-tauri/src/commands/note_format.rs",
+        "src-tauri/tests/note_format_on_a_copy.rs"
+      ],
+      "requirement": "SPEC_NOTE_BODY_CONTENT.md#### МТ9. Перевод существующих заметок",
+      "tests": [
+        "src-tauri/src/storage/note_format/tests.rs",
+        "src-tauri/src/commands/note_format.rs",
+        "src-tauri/tests/note_format_on_a_copy.rs"
+      ]
+    },
+    {
       "command": "test:frontend",
       "paths": [
         "src/lib/elementFolderMove.ts",
@@ -6997,6 +7002,20 @@
     },
     {
       "paths": [
+        "src-tauri/src/commands/elements_youtube_actions_tests.rs",
+        "src-tauri/src/source_video_download.rs",
+        "mine-core/src/domain/markdown.rs"
+      ],
+      "requirement": "SPEC_MEDIA_ASSET_ACTIONS.md#### Ролик строки",
+      "tests": [
+        "src-tauri/src/commands/elements_youtube_actions_tests.rs",
+        "src-tauri/src/source_video_download.rs",
+        "mine-core/src/domain/markdown.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
         "scripts/primary-media-readers.mjs",
         "scripts/primary-media-readers.test.mjs"
       ],
@@ -7005,6 +7024,36 @@
         "scripts/primary-media-readers.test.mjs"
       ],
       "command": "test:scripts"
+    },
+    {
+      "paths": [
+        "src-tauri/src/native_host_tests/note_body_tests.rs",
+        "mine-core/src/domain/note_format.rs",
+        "mine-core/src/domain/video_source.rs",
+        "src-tauri/src/import/importer.rs"
+      ],
+      "requirement": "SPEC_CLIPPER.md### Медиа и видео YouTube в тексте заметки (01.12.2026)",
+      "tests": [
+        "src-tauri/src/native_host_tests/note_body_tests.rs",
+        "mine-core/src/domain/note_format.rs",
+        "mine-core/src/domain/video_source.rs",
+        "mine-core/src/save.rs",
+        "mine-core/src/page_files.rs",
+        "src-tauri/src/import/importer.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "extension/lib/standaloneVault.js",
+        "extension/lib/pageFiles.js"
+      ],
+      "requirement": "SPEC_CLIPPER.md### Медиа и видео YouTube в тексте заметки (01.12.2026)",
+      "tests": [
+        "extension/lib/standaloneVault.pageFiles.test.ts",
+        "extension/lib/pageFiles.test.ts"
+      ],
+      "command": "test:frontend"
     }
   ],
   "release": null

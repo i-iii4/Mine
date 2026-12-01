@@ -168,6 +168,66 @@ pub fn body_with_youtube_line(body: &str, video: &YoutubeSource, newline: &str) 
     body_with_leading_embed(body, &youtube_video_line(&video.video_id), newline)
 }
 
+/// `element` in the form new notes are written in (МТ1, МТ11.6): the value
+/// of `file` stands in the text as an embed placed by МТ1.2 and leaves the
+/// properties, and an element whose `url` is a YouTube video gets the line of
+/// that video ([`missing_youtube_line`]), above the embed of `file` when both
+/// are due. A text that already embeds the file loses only the property
+/// (МТ1.4). An element already in this form is returned as it is, and so is
+/// one whose `file` cannot be written as an embed (МТ1.5).
+///
+/// Every writer of a new note and the conversion of an existing one
+/// ([`convert_note_format`]) place the embeds by this one function, so a
+/// converted note equals the note a new capture of the same content is.
+/// `newline` is the line break of the note, `"\n"` or `"\r\n"`.
+#[must_use]
+pub fn in_current_form(element: &ElementFile, newline: &str) -> ElementFile {
+    let pending = pending_note_format(element);
+    let mut current = element.clone();
+    if let Some(file) = pending.file.as_deref() {
+        current.frontmatter.file = None;
+        let embedded = inline_media_spans_outside_code(&current.body)
+            .iter()
+            .any(|span| names_same_media_file(file, &span.reference.source));
+        if !embedded {
+            current.body = body_with_file_embed(&current.body, file, newline);
+        }
+    }
+    if let Some(video) = pending.youtube_video.as_ref() {
+        current.body = body_with_youtube_line(&current.body, video, newline);
+    }
+    current
+}
+
+/// The YouTube videos the text shows, each once, in the order of the text
+/// (МТ11.1). A line in code is an example and shows nothing.
+#[must_use]
+pub fn youtube_videos_of_text(body: &str) -> Vec<YoutubeSource> {
+    let mut videos: Vec<YoutubeSource> = Vec::new();
+    for span in body_embeds_outside_code(body) {
+        if let BodyEmbed::YoutubeVideo(video) = span.embed {
+            if !videos.contains(&video) {
+                videos.push(video);
+            }
+        }
+    }
+    videos
+}
+
+/// The text with every YouTube video line in the one form Mine writes
+/// (МТ11.1, МТ11.6): `![](https://www.youtube.com/watch?v=ID)`. Every other
+/// byte stays as written; a line in code is left alone.
+#[must_use]
+pub fn with_canonical_youtube_lines(body: &str) -> String {
+    let mut text = body.to_string();
+    for span in body_embeds_outside_code(body).into_iter().rev() {
+        if let BodyEmbed::YoutubeVideo(video) = span.embed {
+            text.replace_range(span.range, &youtube_video_line(&video.video_id));
+        }
+    }
+    text
+}
+
 /// Convert the text of one note to the current form (МТ9.2, МТ11.9).
 ///
 /// `Ok(None)`: the note is an element already in the current form, nothing
@@ -207,19 +267,7 @@ pub fn convert_note_format(slug: &str, source: &str) -> Result<Option<String>, N
     }
 
     let newline = if source.contains("\r\n") { "\r\n" } else { "\n" };
-    let mut after = before.clone();
-    if let Some(file) = pending.file.as_deref() {
-        after.frontmatter.file = None;
-        let embedded = inline_media_spans_outside_code(&after.body)
-            .iter()
-            .any(|span| names_same_media_file(file, &span.reference.source));
-        if !embedded {
-            after.body = body_with_file_embed(&after.body, file, newline);
-        }
-    }
-    if let Some(video) = pending.youtube_video.as_ref() {
-        after.body = body_with_youtube_line(&after.body, video, newline);
-    }
+    let after = in_current_form(&before, newline);
 
     let converted = apply_element_changes(source, &before, &after)?;
 
@@ -534,6 +582,7 @@ mod tests {
             body: body.to_string(),
             file: file.map(str::to_string),
             thumbnail: None,
+            video_covers: Vec::new(),
             tags: vec!["Design".to_string()],
             saved_at: "2026-11-30T10:00:00Z".to_string(),
             width: Some(1200),
@@ -544,33 +593,98 @@ mod tests {
     }
 
     #[test]
-    fn a_converted_capture_equals_the_same_capture_built_with_the_embed() {
-        for (mode, intent, body, file) in [
-            ("image", CaptureIntent::WebClip, "", "photo.jpg"),
-            ("file", CaptureIntent::WebClip, "", "paper.pdf"),
-            ("video", CaptureIntent::WebClip, "", "clip.mp4"),
-            ("link", CaptureIntent::WebClip, "", "page.jpg"),
-            ("link", CaptureIntent::WebClip, "A description the person kept.", "page.jpg"),
-            ("article", CaptureIntent::WebClip, "First paragraph.\n\nSecond paragraph.", "lead.png"),
-            ("image", CaptureIntent::Desktop, "", "Media/dropped.gif"),
-            ("image", CaptureIntent::Manual, "", "photo.jpg"),
-            ("article", CaptureIntent::Manual, "A note of the person.", "photo.jpg"),
+    fn a_converted_capture_equals_the_same_capture_built_now() {
+        let youtube = "https://www.youtube.com/watch?v=E_Mqf-Guuik";
+        for (mode, intent, url, body, file) in [
+            ("image", CaptureIntent::WebClip, None, "", Some("photo.jpg")),
+            ("file", CaptureIntent::WebClip, None, "", Some("paper.pdf")),
+            ("video", CaptureIntent::WebClip, None, "", Some("clip.mp4")),
+            ("link", CaptureIntent::WebClip, None, "", Some("page.jpg")),
+            ("link", CaptureIntent::WebClip, None, "A description the person kept.", Some("page.jpg")),
+            ("article", CaptureIntent::WebClip, None, "First paragraph.\n\nSecond paragraph.", Some("lead.png")),
+            ("image", CaptureIntent::Desktop, None, "", Some("Media/dropped.gif")),
+            ("image", CaptureIntent::Manual, None, "", Some("photo.jpg")),
+            ("article", CaptureIntent::Manual, None, "A note of the person.", Some("photo.jpg")),
+            // A YouTube page: the line of its video, with and without a file.
+            ("video", CaptureIntent::WebClip, Some(youtube), "**0:04** · Transcript", None),
+            ("video", CaptureIntent::WebClip, Some(youtube), "", None),
+            ("link", CaptureIntent::Manual, Some(youtube), "", None),
+            ("link", CaptureIntent::Desktop, Some(youtube), "", Some("still.jpg")),
         ] {
-            let request = capture(mode, intent, body, Some(file));
-            let earlier = build_capture(&request).unwrap();
-            assert!(earlier.frontmatter.file.is_some(), "{mode}: the capture names its file");
+            let mut request = capture(mode, intent, body, file);
+            if let Some(url) = url {
+                request.url = Some(url.to_string());
+            }
+            // The note as it was written before 01.12.2026: the file in the
+            // property, no line of the video.
+            let earlier = crate::save::capture_with_file_property(&request).unwrap();
+            assert_eq!(earlier.frontmatter.file.as_deref(), file, "{mode}: the earlier capture names its file");
+            assert!(is_legacy_note_format(&earlier), "{mode} {intent:?} {body:?}");
 
-            // The note part Ч4 makes `build_capture` write: no `file`, the
-            // embed placed by МТ1.2.
-            let mut current = earlier.clone();
-            current.frontmatter.file = None;
-            current.body = body_with_file_embed(&earlier.body, file, "\n");
+            let current = build_capture(&request).unwrap();
+            assert!(current.frontmatter.file.is_none(), "{mode} {intent:?} {body:?}");
+            assert!(!is_legacy_note_format(&current), "{mode} {intent:?} {body:?}");
 
             let converted = convert_note_format("Elements/Note", &serialize_element(&earlier))
                 .unwrap()
                 .unwrap();
             assert_eq!(converted, serialize_element(&current), "{mode} {intent:?} {body:?}");
         }
+    }
+
+    // ── МТ1, МТ11.6: the one rule every writer of a new note applies ───
+
+    #[test]
+    fn a_new_note_is_brought_to_the_current_form_once() {
+        let earlier = read("---\nurl: https://youtu.be/E_Mqf-Guuik\nfile: \"[[Film.jpg]]\"\nsaved_at: 2026-01-01\n---\n# Film\n");
+        let current = in_current_form(&earlier, "\n");
+        assert_eq!(current.frontmatter.file, None);
+        assert_eq!(
+            current.body,
+            "# Film\n\n![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n\n![[Film.jpg]]\n"
+        );
+        // Every other property stays.
+        assert_eq!(current.frontmatter.url, earlier.frontmatter.url);
+        assert_eq!(current.frontmatter.saved_at, earlier.frontmatter.saved_at);
+        assert_eq!(in_current_form(&current, "\n"), current);
+    }
+
+    #[test]
+    fn a_new_note_whose_file_no_embed_can_hold_keeps_the_property() {
+        let earlier = read("---\nfile: a]]b.jpg\nsaved_at: 2026-01-01\n---\n");
+        assert_eq!(in_current_form(&earlier, "\n"), earlier);
+    }
+
+    #[test]
+    fn a_new_note_that_embeds_its_file_already_loses_only_the_property() {
+        let earlier = read("---\nfile: \"[[photo.jpg]]\"\nsaved_at: 2026-01-01\n---\nText\n\n![[photo.jpg]]\n");
+        let current = in_current_form(&earlier, "\n");
+        assert_eq!(current.frontmatter.file, None);
+        assert_eq!(current.body, earlier.body);
+    }
+
+    // ── МТ11.1, МТ11.6: the videos of a text and their one written form ─
+
+    #[test]
+    fn the_videos_of_a_text_are_listed_once_in_its_order() {
+        let body = "![](https://youtu.be/dQw4w9WgXcQ)\n\nText ![a](https://www.youtube.com/embed/9KDDhAOyv9k) more\n\n![](https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10)\n\n`![](https://youtu.be/E_Mqf-Guuik)`\n\n[link](https://youtu.be/E_Mqf-Guuik)\n\n![[Film.mp4]]\n";
+        let ids: Vec<String> = youtube_videos_of_text(body).into_iter().map(|video| video.video_id).collect();
+        assert_eq!(ids, ["dQw4w9WgXcQ", "9KDDhAOyv9k"]);
+        assert!(youtube_videos_of_text("Text\n\n![](https://example.com/a.jpg)\n").is_empty());
+    }
+
+    #[test]
+    fn every_video_line_is_written_in_the_one_form() {
+        let body = "# Post\n\n![](https://youtu.be/dQw4w9WgXcQ?t=10)\n\nТекст ![клип](https://www.youtube.com/embed/9KDDhAOyv9k) дальше\n\n![](https://www.youtube.com/shorts/E_Mqf-Guuik/)\n\n```\n![](https://youtu.be/dQw4w9WgXcQ)\n```\n\n[link](https://youtu.be/dQw4w9WgXcQ) ![p](https://example.com/a.jpg)\n";
+        let written = with_canonical_youtube_lines(body);
+        assert_eq!(
+            written,
+            "# Post\n\n![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\nТекст ![](https://www.youtube.com/watch?v=9KDDhAOyv9k) дальше\n\n![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n\n```\n![](https://youtu.be/dQw4w9WgXcQ)\n```\n\n[link](https://youtu.be/dQw4w9WgXcQ) ![p](https://example.com/a.jpg)\n"
+        );
+        // Written once, it stays.
+        assert_eq!(with_canonical_youtube_lines(&written), written);
+        let plain = "Text without a video.\n\n![[photo.jpg]]\n";
+        assert_eq!(with_canonical_youtube_lines(plain), plain);
     }
 
     // ── МТ-Т1: the kind does not depend on the form ─────────────────────

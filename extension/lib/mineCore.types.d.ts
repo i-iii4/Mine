@@ -38,6 +38,8 @@ export interface CoreResults {
   rewrite_body: { body: string };
   media_failure: { reason: string };
   element_picture_role: ElementPictureRole;
+  /** The covers a clip saves for the YouTube videos of its text (mine-core `VideoCover`). */
+  video_covers: Array<{ video_id: string; file_stem: string; addresses: string[] }>;
   moved_element_path: { path: string | null };
 }
 

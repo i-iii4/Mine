@@ -2205,6 +2205,12 @@ fn start_background_sync(app: AppHandle, path: String) -> Result<bool, CommandEr
                     // (SPEC_ELEMENT_NAMING.md, ЭН7.2, ЭН7.5). On 26.11.2026 a
                     // sweep that started first made 801 pictures again.
                     super::element_folder::at_opening(&app_for_thread, &vault);
+                    // The notes of the earlier form are converted in the
+                    // background, after the folder is where it stays: the
+                    // pass keeps each note's time and previews, so the
+                    // passes of pictures below find nothing to make for
+                    // them (SPEC_NOTE_BODY_CONTENT.md, МТ9.3, МТ9.6, МТ9.7).
+                    super::note_format::at_opening(&app_for_thread, &vault);
                     match start_thumbnail_sweep(&app_for_thread, &sync_state, vault.clone()) {
                         Ok(count) => append_startup_trace(
                             &app_for_thread,

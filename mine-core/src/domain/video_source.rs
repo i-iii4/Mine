@@ -60,6 +60,41 @@ pub fn youtube_video_line(video_id: &str) -> String {
     format!("![]({})", canonical_youtube_url(video_id))
 }
 
+/// The cover of a video in the largest size YouTube keeps. Not every video has
+/// one: [`YOUTUBE_COVER_FALLBACK`] is asked when this address gives no file.
+const YOUTUBE_COVER: &str = "maxresdefault.jpg";
+/// The cover every video has (SPEC_NOTE_BODY_CONTENT.md, МТ11.6).
+const YOUTUBE_COVER_FALLBACK: &str = "hqdefault.jpg";
+/// The host YouTube serves covers from.
+const YOUTUBE_COVER_HOST: &str = "i.ytimg.com";
+
+/// The addresses of the cover of a video, in the order a save asks them: the
+/// next one only when the one before gave no file (МТ11.6).
+#[must_use]
+pub fn youtube_cover_addresses(video_id: &str) -> Vec<String> {
+    [YOUTUBE_COVER, YOUTUBE_COVER_FALLBACK]
+        .iter()
+        .map(|file| format!("https://{YOUTUBE_COVER_HOST}/vi/{video_id}/{file}"))
+        .collect()
+}
+
+/// The address to ask when `address` gave no file: for the largest cover of a
+/// video, the cover every video has. `None` for any other address, the
+/// fallback itself included.
+#[must_use]
+pub fn youtube_cover_fallback(address: &str) -> Option<String> {
+    let url = url::Url::parse(address).ok()?;
+    if url.scheme() != "https" || url.host_str()? != YOUTUBE_COVER_HOST {
+        return None;
+    }
+    let mut parts = url.path().strip_prefix("/vi/")?.split('/');
+    let (video_id, file) = (parts.next()?, parts.next()?);
+    if parts.next().is_some() || file != YOUTUBE_COVER || !valid_video_id(video_id) {
+        return None;
+    }
+    youtube_cover_addresses(video_id).into_iter().nth(1)
+}
+
 /// The file name, without its extension, of the cover of a video embedded in
 /// the text of the note `note_stem`: `<note> (poster <video id>)` (МТ11.5).
 #[must_use]
@@ -145,6 +180,35 @@ mod tests {
             ("", None),
         ] {
             assert_eq!(video_cover_id(file).as_deref(), id, "{file}");
+        }
+    }
+
+    #[test]
+    fn a_cover_is_asked_at_its_largest_size_then_at_the_size_every_video_has() {
+        let addresses = youtube_cover_addresses("E_Mqf-Guuik");
+        assert_eq!(
+            addresses,
+            [
+                "https://i.ytimg.com/vi/E_Mqf-Guuik/maxresdefault.jpg",
+                "https://i.ytimg.com/vi/E_Mqf-Guuik/hqdefault.jpg",
+            ]
+        );
+        assert_eq!(youtube_cover_fallback(&addresses[0]).as_deref(), Some(addresses[1].as_str()));
+        // The address the clipper has always built for a YouTube page, with a query.
+        assert_eq!(
+            youtube_cover_fallback("https://i.ytimg.com/vi/E_Mqf-Guuik/maxresdefault.jpg?v=1").as_deref(),
+            Some(addresses[1].as_str())
+        );
+        for other in [
+            addresses[1].as_str(),
+            "https://i.ytimg.com/vi/E_Mqf-Guuik/sddefault.jpg",
+            "https://i.ytimg.com/vi/too-short/maxresdefault.jpg",
+            "https://i.ytimg.com/vi/E_Mqf-Guuik/extra/maxresdefault.jpg",
+            "http://i.ytimg.com/vi/E_Mqf-Guuik/maxresdefault.jpg",
+            "https://example.com/vi/E_Mqf-Guuik/maxresdefault.jpg",
+            "not an address",
+        ] {
+            assert_eq!(youtube_cover_fallback(other), None, "{other}");
         }
     }
 

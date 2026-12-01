@@ -542,12 +542,28 @@
       console.info(`[Mine] page-file: ${url} from ${entry.source ?? "browser"}`);
       return { file: { upload_id: kept.id, size: kept.size, hash: kept.hash, extension: await mediaExtension(kept.blob, url) } };
     };
+    /** @param {string} url */
+    const of = (url) => {
+      let answer = known.get(url);
+      if (!answer) { answer = first(url); known.set(url, answer); }
+      return answer;
+    };
     return {
       urls: () => [...entries.keys()],
-      /** @param {string} url */
-      of: (url) => {
-        let answer = known.get(url);
-        if (!answer) { answer = first(url); known.set(url, answer); }
+      of,
+      /**
+       * The file at the first of `urls` that has one; without any, the
+       * reason of the last address.
+       * @param {string[]} urls
+       * @returns {Promise<ObtainedFile>}
+       */
+      first: async (urls) => {
+        /** @type {ObtainedFile} */
+        let answer = { reason: "" };
+        for (const url of urls) {
+          answer = await of(url);
+          if (answer.file) return answer;
+        }
         return answer;
       },
     };
@@ -967,7 +983,13 @@
           const path = await namedInMedia(named.name, extension, layout, planned);
           elementFile = { path, hash: kept.hash, size: kept.size, upload_id: kept.id };
         } else if (request.image_url) {
-          const { file, reason } = await obtained.of(request.image_url);
+          // The cover of a YouTube page is taken at the size every video has
+          // when the largest one gave no file (SPEC_NOTE_BODY_CONTENT.md, МТ11.6).
+          // The plan of the core names the stand-in, as it did for the collection.
+          const imageUrl = request.image_url;
+          const plan = await core({ op: "page_file_plan", document_url: request.url ?? "", body: null, image_url: imageUrl, video_posters: null });
+          const standIns = plan.files.flatMap(planned => planned.fallback_of === imageUrl ? [planned.url] : []);
+          const { file, reason } = await obtained.first([imageUrl, ...standIns]);
           if (file) {
             const path = await namedInMedia(named.name, file.extension, layout, planned);
             elementRole = await core({ op: "element_picture_role", frontmatter_type: request.frontmatter_type ?? "", extension: file.extension });
@@ -999,12 +1021,40 @@
           }
         }
       }
+      // The covers of the YouTube videos the text shows, by the list, the
+      // names and the addresses of the core, the same the helper follows
+      // (`save_video_covers`; SPEC_NOTE_BODY_CONTENT.md, МТ11.5, МТ11.6). A
+      // cover that was not saved leaves its video without an entry and is
+      // named in the answer; the Save goes on.
+      /** @type {StandaloneFileRecord[]} */
+      const coverFiles = [];
+      if (kind === "capture") {
+        const covers = await core({ op: "video_covers", body: localized.body, url: request.url ?? null, name: named.name });
+        for (const cover of covers) {
+          const namedBy = cover.addresses[cover.addresses.length - 1] ?? "";
+          const { file, reason } = await obtained.first(cover.addresses);
+          const path = file ? await namedOrLink(cover.file_stem, file.extension, layout, planned) : null;
+          if (file && path) {
+            coverFiles.push({ path, hash: file.hash, size: file.size, upload_id: file.upload_id });
+          } else {
+            remote.push({ url: namedBy, kind: "poster", reason: file ? "name" : "download_failed" });
+            if (reason) reasons.push({ url: namedBy, reason });
+          }
+        }
+      }
       // An element that needs its file and did not get it says why (Б3).
       if (request.frontmatter_type === "image" && !elementFile && !posterFile && warning) throw error("download_failed", warning);
       if (elementFile) files.push(elementFile);
       if (posterFile) files.push(posterFile);
+      files.push(...coverFiles);
       const linkTo = async (/** @type {StandaloneFileRecord | null} */ target) => target
         ? (await core({ op: "shortest_link", target: target.path, paths: planned, omit_md_ext: false })).target : null;
+      /** @type {string[]} */
+      const videoCovers = [];
+      for (const cover of coverFiles) {
+        const link = await linkTo(cover);
+        if (link) videoCovers.push(link);
+      }
       const file = await linkTo(elementRole === "file" ? elementFile : null);
       const thumbnail = await linkTo(elementRole === "thumbnail" ? elementFile : posterFile);
       // A new collection page carries no position: the order file does not
@@ -1015,7 +1065,7 @@
         // request lacking a required field, before anything is recorded.
         : await core({ op: "capture", request: { slug: named.slug, frontmatter_type: /** @type {string} */ (request.frontmatter_type),
           title: request.title ?? null, url: request.url ?? null, body: localized.body, file,
-          thumbnail, tags: request.tags ?? [], saved_at: request.saved_at ?? now(),
+          thumbnail, video_covers: videoCovers, tags: request.tags ?? [], saved_at: request.saved_at ?? now(),
           author: request.author ?? null, description: request.description ?? null,
           width: request.width ?? null, height: request.height ?? null,
           selection: request.selection === true } });

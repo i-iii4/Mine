@@ -33,7 +33,8 @@ pub enum DerivedPreviewState {
 }
 
 impl DerivedPreviewState {
-    fn as_str(self) -> &'static str {
+    /// The state as the index holds it in `preview_state`.
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Missing => "missing",
             Self::Stale => "stale",

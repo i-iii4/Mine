@@ -50,7 +50,7 @@
 - `SPEC_IDENTITY_ROBUSTNESS.md` — спецификация укрепления filename-based identity: rename detection через content hash, iCloud conflict UX (заменён SPEC_ICLOUD_CONFLICTS.md 11.10.2026), NFC normalization, semantic filename collision suffix — без служебных id во frontmatter
 - `SPEC_OBSIDIAN_WIKILINKS.md` — inline media в body как Obsidian wikilink `![[name|alt]]`; один canonical syntax на write, оба syntax на read, render preprocessor в frontend, опциональная migration CLI для legacy элементов
 - `SPEC_OBSIDIAN_MARKDOWN_COMPAT.md` — совместимость с обычными Obsidian `.md` без Mine frontmatter: implicit article read-model, optional metadata overlay, no rewrite on read
-- [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>): главный медиафайл элемента в тексте заметки вставкой `![[имя]]` вместо свойства `file`, видео YouTube строкой `![](адрес)` в тексте с проигрывателем на её месте и обложками роликов в `Mine Video Covers`, чтобы заметка читалась в Obsidian; правило главного медиафайла, чтение прежнего вида навсегда, перевод существующих заметок в фоне без пересборки превью, части Ч1–Ч9; решения пользователя 30.11.2026, команда на разработку 01.12.2026; части Ч1 (правила ядра: `primary_media`, `body_embeds`, `note_format.rs`), Ч2 (чтение в бэкенде: `storage/primary_media.rs`, схема индекса 13 в поколении `schema-13-semantics-1`, проверка `scripts/primary-media-readers.mjs`) и Ч3 (интерфейс открытого элемента) реализованы 01.12.2026: читатели бэкенда и интерфейса новые, писатели ещё пишут заметку прежнего вида
+- [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>): главный медиафайл элемента в тексте заметки вставкой `![[имя]]` вместо свойства `file`, видео YouTube строкой `![](адрес)` в тексте с проигрывателем на её месте и обложками роликов в `Mine Video Covers`, чтобы заметка читалась в Obsidian; правило главного медиафайла, чтение прежнего вида навсегда, перевод существующих заметок в фоне без пересборки превью, части Ч1–Ч9; решения пользователя 30.11.2026, команда на разработку 01.12.2026; части Ч1 (правила ядра: `primary_media`, `body_embeds`, `note_format.rs`), Ч2 (чтение в бэкенде: `storage/primary_media.rs`, схема индекса 13 в поколении `schema-13-semantics-1`, проверка `scripts/primary-media-readers.mjs`) и Ч3 (интерфейс открытого элемента) реализованы 01.12.2026: читатели бэкенда и интерфейса новые; Ч4 (запись: `build_capture` и остальные писатели ставят файл элемента вставкой через `note_format::in_current_form`) и Ч5 (клиппер: строка ролика у заметки со страницы YouTube, обложки роликов текста в `Mine Video Covers`, запасная обложка `hqdefault.jpg`) реализованы 01.12.2026, существующие заметки остаются в прежнем виде до включения перевода; Ч6 (действия проигрывателя YouTube по ролику строки: `Download Media` ставит файл на место строки, `Delete Embed` убирает строки и обложку, загрузки различаются элементом и номером видео) реализована 01.12.2026
 - [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>): полноценный режим чтения статьи открытого элемента: перенос длинных слов, код в строке, маркер `==…==`, HTML с очисткой, таблицы по правилам Local MD, блоки кода с подсветкой и копированием, Mermaid, выноски Obsidian, формулы KaTeX, сноски, вставки заметок элементом, флажки задач с записью одного знака в `.md`, общие части для будущего редактора; реализован 18.10.2026 (Phase 49), решения В1 по В3 приняты 18.10.2026
 - [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>): редактирование заметки в открытом элементе в духе Obsidian Live Preview по контрактам редактора Local MD: CodeMirror 6, тело как документ, свойства вне редактора, запись тела со сверкой `body_hash` сразу после правки, внешние изменения и конфликты, таблицы с правкой ячеек, строк и столбцов, меню `[[`, общие элементы с режимом чтения; спецификация и план 18.10.2026 (Phase 50), открытые вопросы ЛВ1 по ЛВ8 за пользователем
 - [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTIONS_OBSIDIAN_LINKS.md>): коллекции как страницы Obsidian, членство в `Mine Collections` ссылками в кавычках, старые форматы переводит CLI миграции (реализовано); решение 10.10.2026: коллекция существует только как страница с `type: channel`, ссылку на имя без страницы Mine не показывает и не трогает, страницу побочным действием не создаёт, `connect` без страницы отказывает; реализовано 10.10.2026 (Phase 44), живая приёмка за пользователем
@@ -155,7 +155,7 @@ local-arena/
 │   ├── src/
 │   │   ├── bin/
 │   │   │   └── native_host.rs  # Native messaging host для расширения (stdin/stdout JSON)
-│   │   ├── native_host_tests/  # Тестовые модули помощника: cloud_tests.rs, e4_tests.rs, picture_file_tests.rs (файл картинки, отказ сайта), page_files_tests.rs (один путь файла со страницы), fake_web.rs (поддельный веб-сервер)
+│   │   ├── native_host_tests/  # Тестовые модули помощника: cloud_tests.rs, e4_tests.rs, picture_file_tests.rs (файл картинки, отказ сайта), page_files_tests.rs (один путь файла со страницы), note_body_tests.rs (файл элемента и ролики YouTube в тексте заметки, обложки роликов), fake_web.rs (поддельный веб-сервер)
 │   │   ├── tooling/            # Остальные исполняемые файлы ([[bin]] в Cargo.toml)
 │   │   │   ├── mine_cli.rs     # CLI `mine` и MCP
 │   │   │   ├── clipper_runtime_install.rs, cli_runtime_install.rs # Установка помощника клиппера и CLI
@@ -211,6 +211,7 @@ local-arena/
 │   │   │   ├── source_mutation.rs # Атомарные multi-file мутации source с rollback
 │   │   │   ├── task_toggle.rs  # Флажок задачи из режима чтения: один знак исходника, типизированные отказы (SPEC_READING_MODE.md, Ч12.3)
 │   │   │   ├── note_write.rs   # Общие проверки записи исходника: iCloud, только чтение, сверка тела (SPEC_EDITING.md, Л3)
+│   │   │   ├── note_format.rs  # Перевод существующих заметок в новый вид: очередь, условия, шаги одной заметки с сохранением времени и превью, копии прежних байт и откат; выключен до Ч9 постоянной NOTE_FORMAT_CONVERSION_ENABLED (SPEC_NOTE_BODY_CONTENT.md, МТ9)
 │   │   │   ├── note_edit.rs    # Правка тела: begin_note_edit, save_note_body, note_body_state, отложенное превью (Л2, Л3, Л4)
 │   │   │   ├── note_links.rs   # Подсказки меню `[[`: заметки, заголовки, блоки Markdown; вставленная ссылка ведёт на выбранное (Л10)
 │   │   │   ├── element_queries.rs # Element read models + row hydration
@@ -276,6 +277,7 @@ local-arena/
 │   │       ├── article_audio_desktop.rs # Desktop synthesis через Swift helper
 │   │       ├── graph.rs        # list_graph_snapshot command
 │   │       ├── note_edit.rs    # Команды правки заметки (тонкий слой над storage/note_edit.rs)
+│   │       ├── note_format.rs  # Когда идёт фоновый проход перевода заметок и что слышат вкладки (тонкий слой над storage/note_format.rs)
 │   │       ├── edit_sessions.rs # Сеансы правки вкладок, flush-edits перед выходом и перед переписывающими командами (Л3.9)
 │   │       ├── edit_menu.rs    # Пункты Undo, Redo, Select All меню Edit для редактора в фокусе (Л12)
 │   │       ├── tags.rs
@@ -451,6 +453,7 @@ local-arena/
 ├── collection-order-copy.json      # Копия порядка коллекций этого Мака (SPEC_COLLECTION_ORDER.md)
 ├── collection-order.lock           # Межпроцессная запись порядка коллекций
 ├── collection-order-migration.json # Пометка: `position` убран из страниц коллекций
+├── note-format/                    # Копии прежних байт переведённых заметок и journal.jsonl (SPEC_NOTE_BODY_CONTENT.md, МТ9.10)
 └── cache/
     ├── thumbs/
     └── audio/
@@ -526,7 +529,7 @@ bun run test                   # Полная проверка: Vitest + Rust wo
 bun run test:frontend          # Сборка actual WASM + Vitest
 bun run test:save-core         # Native/WASM byte/error/recovery parity
 bun run test:rust              # Только Rust workspace tests; тесты скорости пропущены (ignored)
-bun run test:article-audio     # Тесты библиотеки с выключенной функцией article-audio: она собирается и её файлы проверяются
+bun run test:article-audio     # Тесты библиотеки с выключенной функцией article-audio: она собирается и её файлы проверяются; в verify не входит, запускается при включении функции
 bun run test:rust-speed        # Тесты скорости Rust (`…_within_its_limit`) в сборке с opt-level 3, каталог target/sidebar-strip: по одному, предел времени утверждается всегда (ARCHITECTURE.md, 073)
 bun run test:scripts           # Тесты сценариев Node: свой HOME для прогонов помощника; каждая проверка package.json входит в verify или verify:built-app либо названа с причиной в scripts/verify-commands.mjs; каждый импорт в scripts/ разрешается; кадры сообщений помощника; payload расширения
 bun run test:feed-scroll       # Browser Grid acceptance (своя сборка для продакшена; MINE_FEED_SCROLL_AUDIT_URL — чужая страница)
@@ -634,6 +637,7 @@ Capture больше не требует рабочего SQLite до запис
 - Производительность — архитектурное решение, не оптимизация «потом»
 - Правка, которую человек видит или трогает руками, сдаётся с проверкой его сценария: браузерная проверка без окна с настоящими событиями указателя и клавиатуры на реальной скорости и утверждениями о том, что человек видит. Проверка падает на коде до правки; если не падает, она не проверяет правку (решение пользователя 17.11.2026)
 - Перед пушем `bun run verify` проходит целиком, включая все браузерные проверки `test:browser` (решение пользователя 17.11.2026)
+- Полная проверка `bun run verify` запускается один раз, перед сборкой приложения, а не после каждой части работы. Между частями идёт `bun run verify:core` и браузерные проверки изменённого места. Сборку и установку приложения (`build:local-app`, `install:local-app`) запускают только по команде пользователя. Нагрузочных циклов и повторных прогонов «для статистики» нет: пользователю нужна быстрая итерация, а не занятый на день компьютер (решение пользователя 01.12.2026)
 
 ## Style conventions
 

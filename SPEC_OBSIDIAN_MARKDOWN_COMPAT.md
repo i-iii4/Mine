@@ -1,6 +1,6 @@
 # Obsidian Markdown Compatibility Specification
 
-**Состояние:** реализовано. Источник: код (`mine-core/src/domain/element.rs` читает `.md` без свойств Mine как статью); PLAN.md, «Совместимость с Obsidian и вспомогательная история переименований». **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано. Источник: код (`mine-core/src/domain/element.rs` читает `.md` без свойств Mine как статью); PLAN.md, «Совместимость с Obsidian и вспомогательная история переименований». **Сверка с кодом:** 01.12.2026 для правил о свойстве `file` и вставке главного медиафайла, `mine-core/src/save.rs`, `domain/note_format.rs`; 15.11.2026 для остального, существование названных файлов.
 
 Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md)
 
@@ -149,7 +149,12 @@ Rules:
 - Missing optional fields stay missing; Mine does not synthesize `url`,
   `file`, `thumbnail`, `author`, `width`, or `height`.
 - `frontmatter.file` accepts both `file: "[[name.ext]]"` and legacy
-  `file: name.ext`; new writes use the canonical wikilink form.
+  `file: name.ext` on read, forever. Since 01.12.2026 new writes put no
+  `file` property at all: the element's media file stands in the body as the
+  embed `![[name.ext]]`
+  ([SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+  МТ1, МТ6). A note whose `file` is the person's own property and names no
+  file of the space is never rewritten (МТ9.4).
 
 ### Derived-only Fields
 
@@ -352,8 +357,10 @@ For an indexed Markdown file:
   fallback;
 - `index_warning` = warning code when metadata was downgraded or skipped,
   otherwise null;
-- `media_file` = normalized `frontmatter.file` when present, whether source
-  used canonical `[[...]]` or legacy raw syntax;
+- `media_file` = the element's primary media file: normalized
+  `frontmatter.file` when present, whether source used canonical `[[...]]`
+  or legacy raw syntax, otherwise the single embed of a body that has no text
+  of its own (SPEC_NOTE_BODY_CONTENT.md, МТ2.1);
 - `thumbnail` = null;
 - `body` = full markdown for foreign/malformed Markdown; text after closing
   fence for valid partial/Mine frontmatter;
@@ -562,10 +569,14 @@ Rules:
 
 - body bytes are never changed by this migration;
 - legacy raw `file: image.png` remains readable forever;
-- existing singleton embed bodies such as `![[image.png]]` are body content and
-  therefore derive `article`, not `media`;
-- new inline-media extraction creates a media-element with empty body and
-  canonical `file: "[[image.png]]"` instead of writing a singleton embed body.
+- a singleton embed body such as `![[image.png]]` derives `media` since
+  27.08.2026 (`derive_element_kind`); the earlier rule of this list, that it
+  derives `article`, no longer holds;
+- since 01.12.2026 every writer of a new media element writes that singleton
+  embed body and no `file` property (SPEC_NOTE_BODY_CONTENT.md, МТ7.1, МТ7.2).
+  The earlier rule of this list, an empty body with canonical
+  `file: "[[image.png]]"`, is the earlier form of the note: it stays readable
+  and the app converts it in the background (МТ9).
 
 ## Migration To Obsidian-Linked `Mine Collections`
 

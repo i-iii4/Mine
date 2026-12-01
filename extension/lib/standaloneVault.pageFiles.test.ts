@@ -457,6 +457,104 @@ describe("the same result as with the helper", () => {
   });
 });
 
+// SPEC_NOTE_BODY_CONTENT.md, МТ11.6, МТ-Т16: the same as with the helper.
+describe("the YouTube videos of a clip", () => {
+  const cover = (id: string, file: string) => `https://i.ytimg.com/vi/${id}/${file}`;
+  const [ONE, TWO, THREE] = ["dQw4w9WgXcQ", "9KDDhAOyv9k", "E_Mqf-Guuik"] as const;
+  const line = (id: string) => `![](https://www.youtube.com/watch?v=${id})`;
+  const ARTICLE = `Intro.\n\n![](https://youtu.be/${ONE}?t=5)\n\nMiddle.\n\n![clip](https://www.youtube.com/embed/${TWO})\n\n${line(THREE)}\n`;
+
+  it("an article with three videos keeps three covers named by their videos, lists them, and writes canonical lines", async () => {
+    const { asked, fetchFile } = network({
+      [cover(ONE, "maxresdefault.jpg")]: () => answer(JPEG("one")),
+      [cover(TWO, "maxresdefault.jpg")]: () => answer(JPEG("two")),
+      [cover(THREE, "maxresdefault.jpg")]: () => answer(JPEG("three")),
+    });
+    const clip = await collected({ body: ARTICLE }, fetchFile);
+    const saved = await vault.saveStandaloneElement(clip, options());
+    expect(saved).toMatchObject({ ok: true, outcome: "committed", remote_media: [] });
+    expect(folder.names()).toEqual([
+      `Article (poster ${TWO}).jpg`, `Article (poster ${THREE}).jpg`, `Article (poster ${ONE}).jpg`,
+    ].sort());
+    const markdown = await folder.text("Elements/Article.md");
+    expect(markdown).toContain(`Mine Video Covers:\n  - "[[Article (poster ${ONE}).jpg]]"\n  - "[[Article (poster ${TWO}).jpg]]"\n  - "[[Article (poster ${THREE}).jpg]]"\n`);
+    expect(markdown).toContain(`# Article\n\nIntro.\n\n${line(ONE)}\n\nMiddle.\n\n${line(TWO)}\n\n${line(THREE)}\n`);
+    // No page of YouTube and no stand-in of a cover that came was asked for.
+    expect(asked.filter((url) => url.includes("youtube.com") || url.includes("youtu.be"))).toEqual([]);
+    expect(asked.filter((url) => url.endsWith("hqdefault.jpg"))).toEqual([]);
+    expect(store.kept()).toEqual([]);
+  });
+
+  it("a video without the largest cover takes the cover every video has", async () => {
+    const { asked, fetchFile } = network({
+      [cover(ONE, "maxresdefault.jpg")]: () => answer("", "text/plain", 404),
+      [cover(ONE, "hqdefault.jpg")]: () => answer(JPEG("every video has it")),
+    });
+    const clip = await collected({ body: `Text\n\n${line(ONE)}\n` }, fetchFile);
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true, remote_media: [] });
+    expect(count(asked, cover(ONE, "hqdefault.jpg"))).toBe(1);
+    expect(folder.names()).toEqual([`Article (poster ${ONE}).jpg`]);
+    expect(await folder.text(`Media/Article (poster ${ONE}).jpg`)).toBe(await new NodeBlob([JPEG("every video has it")]).text());
+    expect(await folder.text("Elements/Article.md")).toContain(`  - "[[Article (poster ${ONE}).jpg]]"`);
+  });
+
+  it("a cover neither address gives does not fail the save and is named in the answer", async () => {
+    const { fetchFile } = network({
+      [cover(ONE, "maxresdefault.jpg")]: () => answer("", "text/plain", 404),
+      [cover(ONE, "hqdefault.jpg")]: () => answer("", "text/plain", 404),
+      [cover(TWO, "maxresdefault.jpg")]: () => answer(JPEG("two")),
+    });
+    const clip = await collected({ body: `${line(ONE)}\n\nText\n\n${line(TWO)}\n` }, fetchFile);
+    const saved = await vault.saveStandaloneElement(clip, options());
+    expect(saved).toMatchObject({ ok: true, outcome: "committed",
+      remote_media: [{ url: cover(ONE, "hqdefault.jpg"), kind: "poster", reason: "download_failed" }],
+      media_reasons: [{ url: cover(ONE, "hqdefault.jpg"), reason: "i.ytimg.com did not give the file (HTTP 404)." }] });
+    expect(folder.names()).toEqual([`Article (poster ${TWO}).jpg`]);
+    const markdown = await folder.text("Elements/Article.md");
+    expect(markdown).toContain(`Mine Video Covers:\n  - "[[Article (poster ${TWO}).jpg]]"\nsaved_at`);
+    // The video itself stays in the text and is not named as remote media.
+    expect(markdown).toContain(line(ONE));
+  });
+
+  it("a YouTube page gets the line of its video and its cover as thumbnail, by the stand-in when the largest is missing", async () => {
+    const watch = `https://www.youtube.com/watch?v=${THREE}`;
+    const { fetchFile } = network({
+      [cover(THREE, "maxresdefault.jpg")]: () => answer("", "text/plain", 404),
+      [cover(THREE, "hqdefault.jpg")]: () => answer(JPEG("cover")),
+    });
+    const clip = request({ frontmatter_type: "video", title: "Film", url: watch, body: "**0:04** · Transcript", image_url: cover(THREE, "maxresdefault.jpg") });
+    const { work } = collection(fetchFile);
+    const browser_files = await vault.collectPageFiles({ document_url: watch, body: clip.body, image_url: clip.image_url, video_posters: null }, work, options());
+    const saved = await vault.saveStandaloneElement({ ...clip, browser_files }, options());
+    expect(saved).toMatchObject({ ok: true, remote_media: [] });
+    expect(saved.warning).toBeUndefined();
+    expect(folder.names()).toEqual(["Film.jpg"]);
+    const markdown = await folder.text("Elements/Film.md");
+    expect(markdown).toMatch(/\nthumbnail: Film\.jpg\n/);
+    expect(markdown).not.toContain("Mine Video Covers");
+    expect(markdown.endsWith(`---\n# Film\n\n${line(THREE)}\n\n**0:04** · Transcript`)).toBe(true);
+  });
+});
+
+describe("the file of an element", () => {
+  it("stands in the text of the note as an embed, not in a property (МТ7.1)", async () => {
+    const { fetchFile } = network({ [PICTURE]: () => answer(JPEG("picture")) });
+    const clip = await collected({ frontmatter_type: "image", title: "Picture", body: "", image_url: PICTURE }, fetchFile);
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true });
+    const markdown = await folder.text("Elements/Picture.md");
+    expect(markdown).not.toMatch(/\nfile:/);
+    expect(markdown.endsWith("---\n![[Picture.jpg]]\n")).toBe(true);
+  });
+
+  it("of a link stands under its heading (МТ3.1)", async () => {
+    const { fetchFile } = network({ [PICTURE]: () => answer(JPEG("og")) });
+    const clip = await collected({ frontmatter_type: "link", title: "Page", body: "Description.", image_url: PICTURE }, fetchFile);
+    expect(await vault.saveStandaloneElement(clip, options())).toMatchObject({ ok: true });
+    const markdown = await folder.text("Elements/Page.md");
+    expect(markdown.endsWith("---\n# Page\n\n![[Page.jpg]]\n\nDescription.")).toBe(true);
+  });
+});
+
 describe("the journal", () => {
   async function prepared() {
     const { fetchFile } = network({ [SECOND]: () => answer(JPEG("two")), [THIRD]: () => answer(JPEG("three")) });

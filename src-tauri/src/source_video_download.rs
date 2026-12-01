@@ -18,6 +18,10 @@
 //! video already finished but not yet in its element is kept for the next launch
 //! (Н3).
 //!
+//! A download is told apart by its element and its video
+//! (SPEC_NOTE_BODY_CONTENT.md, МТ11.7): an article downloads two of its
+//! videos side by side, each with its own progress, Cancel and result.
+//!
 //! YouTube refusing with HTTP 403 means the downloader is older than
 //! YouTube's player: the job updates the downloader once
 //! (`ytdlp_update`, SPEC_DEEP_AUDIT.md, Н15) and tries again; only a second
@@ -132,6 +136,8 @@ pub enum DownloadState {
 #[derive(Debug, Clone, Serialize)]
 struct DownloadEvent {
     slug: String,
+    /// The video of the element this download is of (МТ11.7).
+    video_id: String,
     #[serde(flatten)]
     state: DownloadState,
 }
@@ -457,12 +463,17 @@ pub struct SourceVideoDownloads {
 }
 
 impl SourceVideoDownloads {
-    /// The job of the element `slug` in the space `vault`: by the element's name,
-    /// or, for an element renamed or moved outside Mine, by its file (Н4). A job
-    /// found by its file follows the element's new name.
-    fn job_for(&self, vault: &VaultLayout, slug: &str) -> Option<Arc<Job>> {
+    /// The job of the video `video_id` of the element `slug` in the space
+    /// `vault` (МТ11.7): by the element's name, or, for an element renamed or
+    /// moved outside Mine, by its file (Н4). A job found by its file follows
+    /// the element's new name.
+    fn job_for(&self, vault: &VaultLayout, slug: &str, video_id: &str) -> Option<Arc<Job>> {
         let jobs = lock(&self.jobs);
-        let in_space = || jobs.iter().rev().filter(|job| same_space(&job.vault, vault));
+        let in_space = || {
+            jobs.iter()
+                .rev()
+                .filter(|job| same_space(&job.vault, vault) && job.video_id == video_id)
+        };
         if let Some(job) = in_space().find(|job| job.slug() == slug) {
             return Some(Arc::clone(job));
         }
@@ -472,16 +483,16 @@ impl SourceVideoDownloads {
         Some(Arc::clone(job))
     }
 
-    /// The last known state of an element's download in the space `vault`, if
-    /// one ran in this session.
-    pub fn status(&self, vault: &VaultLayout, slug: &str) -> Option<DownloadState> {
-        let job = self.job_for(vault, slug)?;
+    /// The last known state of the download of a video of an element in the
+    /// space `vault`, if one ran in this session.
+    pub fn status(&self, vault: &VaultLayout, slug: &str, video_id: &str) -> Option<DownloadState> {
+        let job = self.job_for(vault, slug, video_id)?;
         let state = lock(&job.state).clone();
         Some(state)
     }
 
-    /// An element of `vault` was renamed in Mine from `from` to `to`: its
-    /// download goes on under the new name (Н4).
+    /// An element of `vault` was renamed in Mine from `from` to `to`: each of
+    /// its downloads goes on under the new name (Н4).
     pub fn follow_rename(&self, vault: &VaultLayout, from: &str, to: &str) {
         let jobs = lock(&self.jobs);
         for job in jobs.iter().filter(|job| same_space(&job.vault, vault) && job.slug() == from) {
@@ -489,7 +500,9 @@ impl SourceVideoDownloads {
         }
     }
 
-    /// A new job for the element `slug`, unless one is running for it.
+    /// A new job for the video `video_id` of the element `slug`, unless one
+    /// is running for that video of it. Another video of the same element is
+    /// another job (МТ11.7).
     fn register(&self, vault: &VaultLayout, slug: &str, video_id: &str) -> Result<Option<Arc<Job>>, String> {
         if self.quitting.load(Ordering::SeqCst) {
             // Quitting is said only in the log (SPEC_DEEP_AUDIT.md,
@@ -497,7 +510,7 @@ impl SourceVideoDownloads {
             log::info!("Mine is quitting; the download of {slug} did not start");
             return Ok(None);
         }
-        if self.job_for(vault, slug).is_some_and(|job| job.is_running()) {
+        if self.job_for(vault, slug, video_id).is_some_and(|job| job.is_running()) {
             return Ok(None);
         }
         let job = Arc::new(Job::new(
@@ -510,11 +523,11 @@ impl SourceVideoDownloads {
         Ok(Some(job))
     }
 
-    /// Start downloading the element's source video into the space `vault`,
-    /// unless it already is.
+    /// Start downloading the video at `source_url`, one of the videos of the
+    /// element `slug`, into the space `vault`, unless it already is.
     ///
     /// # Errors
-    /// The element has no YouTube source.
+    /// `source_url` is not a YouTube video.
     pub fn start(
         &self,
         app: &AppHandle,
@@ -557,10 +570,10 @@ impl SourceVideoDownloads {
         Ok(())
     }
 
-    /// Stop a running download of an element in the space `vault`; its partial
-    /// files are removed.
-    pub fn cancel(&self, vault: &VaultLayout, slug: &str) {
-        if let Some(job) = self.job_for(vault, slug) {
+    /// Stop the running download of a video of an element in the space
+    /// `vault`; its partial files are removed.
+    pub fn cancel(&self, vault: &VaultLayout, slug: &str, video_id: &str) {
+        if let Some(job) = self.job_for(vault, slug, video_id) {
             job.cancel();
         }
     }
@@ -630,7 +643,11 @@ fn emit(app: &AppHandle, job: &Job, state: DownloadState) {
         app,
         space.vault_id(),
         EVENT,
-        DownloadEvent { slug: job.slug(), state },
+        DownloadEvent {
+            slug: job.slug(),
+            video_id: job.video_id.clone(),
+            state,
+        },
     );
 }
 
@@ -1435,8 +1452,8 @@ mod tests {
         assert!(!same_space(&first, &second));
         let downloads = SourceVideoDownloads::default();
         downloads.register(&first, "Film", "9KDDhAOyv9k").unwrap().unwrap();
-        assert!(downloads.status(&first, "Film").is_some());
-        assert!(downloads.status(&second, "Film").is_none());
+        assert!(downloads.status(&first, "Film", "9KDDhAOyv9k").is_some());
+        assert!(downloads.status(&second, "Film", "9KDDhAOyv9k").is_none());
     }
 
     /// Е2.3 (Н4): an element renamed in Mine, or renamed or moved outside it,
@@ -1454,18 +1471,90 @@ mod tests {
         // Renamed in Mine.
         std::fs::rename(vault.element_path("Elements/Film"), vault.element_path("Elements/Movie")).unwrap();
         downloads.follow_rename(&vault, "Elements/Film", "Elements/Movie");
-        assert_eq!(downloads.status(&vault, "Elements/Movie"), Some(DownloadState::Downloading { percent: 40 }));
+        assert_eq!(
+            downloads.status(&vault, "Elements/Movie", "9KDDhAOyv9k"),
+            Some(DownloadState::Downloading { percent: 40 })
+        );
         assert_eq!(job.slug(), "Elements/Movie");
 
         // Moved outside Mine: found by its file.
         std::fs::create_dir_all(vault.root().join("Archive")).unwrap();
         std::fs::rename(vault.element_path("Elements/Movie"), vault.element_path("Archive/Movie")).unwrap();
-        assert_eq!(downloads.status(&vault, "Archive/Movie"), Some(DownloadState::Downloading { percent: 40 }));
+        assert_eq!(
+            downloads.status(&vault, "Archive/Movie", "9KDDhAOyv9k"),
+            Some(DownloadState::Downloading { percent: 40 })
+        );
         assert_eq!(job.slug(), "Archive/Movie", "events name the element as it is called now");
         // A new download of the same element is not started beside it.
         assert!(downloads.register(&vault, "Archive/Movie", "9KDDhAOyv9k").unwrap().is_none());
-        downloads.cancel(&vault, "Archive/Movie");
+        downloads.cancel(&vault, "Archive/Movie", "9KDDhAOyv9k");
         assert_eq!(job.phase(), Phase::Cancelled);
+    }
+
+    /// МТ11.7: one article downloads two of its videos side by side. Each
+    /// has its own state and its own Cancel; a second download of a video
+    /// that is already going does not start; a rename of the article carries
+    /// both; and each event names its video.
+    #[test]
+    fn two_videos_of_one_article_download_side_by_side() {
+        const FIRST: &str = "dQw4w9WgXcQ";
+        const SECOND: &str = "9KDDhAOyv9k";
+        let dir = tempfile::tempdir().unwrap();
+        let vault = space_in(dir.path());
+        std::fs::create_dir_all(vault.root().join("Elements")).unwrap();
+        std::fs::write(vault.element_path("Elements/Article"), b"# Article\n").unwrap();
+        let downloads = SourceVideoDownloads::default();
+
+        let first = downloads.register(&vault, "Elements/Article", FIRST).unwrap().unwrap();
+        let second = downloads
+            .register(&vault, "Elements/Article", SECOND)
+            .unwrap()
+            .expect("the second video of the article starts beside the first");
+        assert!(downloads.register(&vault, "Elements/Article", FIRST).unwrap().is_none());
+        assert!(downloads.register(&vault, "Elements/Article", SECOND).unwrap().is_none());
+
+        *lock(&first.state) = DownloadState::Downloading { percent: 10 };
+        *lock(&second.state) = DownloadState::Downloading { percent: 70 };
+        assert_eq!(
+            downloads.status(&vault, "Elements/Article", FIRST),
+            Some(DownloadState::Downloading { percent: 10 })
+        );
+        assert_eq!(
+            downloads.status(&vault, "Elements/Article", SECOND),
+            Some(DownloadState::Downloading { percent: 70 })
+        );
+        assert_eq!(downloads.status(&vault, "Elements/Article", "abcdefghijk"), None);
+
+        // Renamed in Mine, then moved outside it: both downloads follow.
+        std::fs::rename(vault.element_path("Elements/Article"), vault.element_path("Elements/Essay")).unwrap();
+        downloads.follow_rename(&vault, "Elements/Article", "Elements/Essay");
+        assert_eq!((first.slug(), second.slug()), ("Elements/Essay".to_owned(), "Elements/Essay".to_owned()));
+        std::fs::create_dir_all(vault.root().join("Archive")).unwrap();
+        std::fs::rename(vault.element_path("Elements/Essay"), vault.element_path("Archive/Essay")).unwrap();
+        assert_eq!(
+            downloads.status(&vault, "Archive/Essay", SECOND),
+            Some(DownloadState::Downloading { percent: 70 })
+        );
+        assert_eq!(
+            downloads.status(&vault, "Archive/Essay", FIRST),
+            Some(DownloadState::Downloading { percent: 10 })
+        );
+
+        // A Cancel ends the one video it names.
+        downloads.cancel(&vault, "Archive/Essay", FIRST);
+        assert_eq!(first.phase(), Phase::Cancelled);
+        assert_eq!(second.phase(), Phase::Downloading);
+
+        let event = serde_json::to_value(DownloadEvent {
+            slug: second.slug(),
+            video_id: second.video_id.clone(),
+            state: DownloadState::Downloading { percent: 70 },
+        })
+        .unwrap();
+        assert_eq!(
+            event,
+            serde_json::json!({ "slug": "Archive/Essay", "video_id": SECOND, "state": "downloading", "percent": 70 })
+        );
     }
 
     fn finished_video(dir: &Path, name: &str) -> PathBuf {
@@ -1535,7 +1624,7 @@ mod tests {
         // And nothing starts any more; that is said only in the log.
         let capture = crate::test_log::capture();
         assert!(downloads.register(&vault, "Elements/Third", "9KDDhAOyv9k").unwrap().is_none());
-        assert!(downloads.status(&vault, "Elements/Third").is_none());
+        assert!(downloads.status(&vault, "Elements/Third", "9KDDhAOyv9k").is_none());
         assert!(capture.lines().iter().any(|(_, line)| line.contains("Mine is quitting")));
     }
 

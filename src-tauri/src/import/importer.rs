@@ -225,35 +225,18 @@ fn import_arena_block(
         // infallible inner unwrap: parsing a hardcoded valid ISO-8601 literal.
         .unwrap_or_else(|_| DateTime::new("2026-01-01T00:00:00Z").unwrap());
 
-    // Build element
-    let element = ElementFile {
-        slug: slug.clone(),
-        frontmatter: Frontmatter {
-            frontmatter_type,
-            title,
-            description: arena_block.description.clone(),
-            url,
-            file: media_file
-                .as_deref()
-                .and_then(|path| links.shortest_link(path, false)),
-            thumbnail: thumbnail
-                .as_deref()
-                .and_then(|path| links.shortest_link(path, false)),
-            video_covers: Vec::new(),
-            tags: vec![tag.to_string()],
-            related_notes: Vec::new(),
-            source_media: None,
-            saved_at,
-            source: Some("arena-import".to_string()),
-            width: None,
-            height: None,
-            author: None,
-            position: None,
-            color: None,
-            icon: None,
-        },
-        body: extract_body(arena_block),
-    };
+    let element = arena_element(
+        arena_block,
+        &slug,
+        tag,
+        saved_at,
+        media_file
+            .as_deref()
+            .and_then(|path| links.shortest_link(path, false)),
+        thumbnail
+            .as_deref()
+            .and_then(|path| links.shortest_link(path, false)),
+    );
 
     // Write .md file
     let mut writes = Vec::with_capacity(3);
@@ -287,6 +270,48 @@ fn import_arena_block(
     }
 
     Ok(())
+}
+
+/// The note of an imported Are.na block, its files prepared: `file` and
+/// `thumbnail` are the links to them. The note is written in the current
+/// form (SPEC_NOTE_BODY_CONTENT.md, МТ7.2, МТ11.6): the media file stands in
+/// the text as an embed, and an Are.na block whose source is a YouTube video has the
+/// line of that video.
+fn arena_element(
+    arena_block: &ArenaBlock,
+    slug: &str,
+    tag: &str,
+    saved_at: DateTime,
+    file: Option<String>,
+    thumbnail: Option<String>,
+) -> ElementFile {
+    mine_core::domain::note_format::in_current_form(
+        &ElementFile {
+            slug: slug.to_string(),
+            frontmatter: Frontmatter {
+                frontmatter_type: frontmatter_type_of_arena_class(&arena_block.class),
+                title: arena_block.title.clone(),
+                description: arena_block.description.clone(),
+                url: arena_block.source.as_ref().and_then(|source| source.url.clone()),
+                file,
+                thumbnail,
+                video_covers: Vec::new(),
+                tags: vec![tag.to_string()],
+                related_notes: Vec::new(),
+                source_media: None,
+                saved_at,
+                source: Some("arena-import".to_string()),
+                width: None,
+                height: None,
+                author: None,
+                position: None,
+                color: None,
+                icon: None,
+            },
+            body: extract_body(arena_block),
+        },
+        "\n",
+    )
 }
 
 /// Map Are.na block class to local FrontmatterType.
@@ -430,6 +455,45 @@ mod tests {
         import_arena_block(&conn, &vault, &arena_block, "Reading", &mut HashSet::new()).unwrap();
         assert!(vault.element_path("Notes/Imported/Example").exists());
         assert!(!vault.element_path("Example").exists());
+    }
+
+    /// SPEC_NOTE_BODY_CONTENT.md, МТ7.2, МТ-Т11: an imported picture stands
+    /// in the text of its note, and the note has no `file` property.
+    #[test]
+    fn an_imported_picture_stands_in_the_text_of_its_note() {
+        use crate::domain::element::{derive_element_kind, primary_media, serialize_element, ElementKind, PrimaryMediaOrigin};
+        let arena_block: ArenaBlock = serde_json::from_value(serde_json::json!({
+            "id": 7, "title": "Poster", "class": "Image", "created_at": "2026-04-25T14:00:40Z",
+            "source": { "url": "https://example.com/poster" },
+        }))
+        .unwrap();
+        let saved_at = DateTime::new("2026-04-25T14:00:40Z").unwrap();
+        let element = arena_element(&arena_block, "Elements/Poster", "Reading", saved_at, Some("Poster.jpg".into()), None);
+
+        assert_eq!(element.body, "![[Poster.jpg]]\n");
+        let markdown = serialize_element(&element);
+        assert!(!markdown.contains("\nfile:"), "{markdown}");
+        assert_eq!(derive_element_kind(&element), ElementKind::Media);
+        let primary = primary_media(&element).expect("the embed is the primary media");
+        assert_eq!((primary.reference.as_str(), primary.origin), ("Poster.jpg", PrimaryMediaOrigin::Body));
+        assert!(!mine_core::domain::note_format::is_legacy_note_format(&element));
+    }
+
+    /// МТ11.6: an Are.na block whose source is a YouTube video has the line of that
+    /// video; the thumbnail of a link stays in its property (МТ5.1).
+    #[test]
+    fn an_imported_youtube_video_has_the_line_of_its_video() {
+        let arena_block: ArenaBlock = serde_json::from_value(serde_json::json!({
+            "id": 8, "title": "Film", "class": "Media", "created_at": "2026-04-25T14:00:40Z",
+            "source": { "url": "https://www.youtube.com/watch?v=E_Mqf-Guuik" },
+        }))
+        .unwrap();
+        let saved_at = DateTime::new("2026-04-25T14:00:40Z").unwrap();
+        let element = arena_element(&arena_block, "Elements/Film", "Reading", saved_at, None, Some("Film-thumb.jpg".into()));
+
+        assert_eq!(element.body, "![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n");
+        assert_eq!(element.frontmatter.thumbnail.as_deref(), Some("Film-thumb.jpg"));
+        assert!(!mine_core::domain::note_format::is_legacy_note_format(&element));
     }
 
     fn text_arena_blocks() -> Vec<ArenaBlock> {

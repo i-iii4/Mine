@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Detail, detailContentFullWidth } from "./Detail";
 import { DETAIL_CONTENT_MAX_WIDTH_PX } from "@/lib/detailLayout";
-import { getElement, resolveNoteLink, sourceVideoDownloadStatus, startSourceVideoDownload, youtubePlayerUrl } from "@/lib/commands";
+import { cancelSourceVideoDownload, getElement, resolveNoteLink, sourceVideoDownloadStatus, startSourceVideoDownload, youtubePlayerUrl } from "@/lib/commands";
 import { indexedElement } from "@/test/elements";
 import type { IndexedElement, MediaAssetRef } from "@/types";
 
@@ -115,6 +115,7 @@ beforeEach(() => {
   vi.mocked(sourceVideoDownloadStatus).mockReset();
   vi.mocked(sourceVideoDownloadStatus).mockResolvedValue(null);
   vi.mocked(startSourceVideoDownload).mockClear();
+  vi.mocked(cancelSourceVideoDownload).mockClear();
   writeText.mockClear();
 });
 
@@ -371,41 +372,110 @@ describe("the cover of a video (МТ11.5)", () => {
   });
 });
 
-describe("the menu of a line's player (МТ11.7 until Ч6)", () => {
-  it("offers a video that is not the element's `url` its link's actions alone, on that video's address", async () => {
-    const { container } = open(element({ url: FILM_URL, body: `Text.\n\n![](${TALK_URL})` }));
-    const talk = players(container).find((player) => player.dataset.youtubeSourcePlayer === TALK)!;
+describe("the actions of a line's player (МТ11.7, МТ-Т17, МТ-Т18)", () => {
+  const ALL_ROWS = ["Open Original", "Copy Link", "Download Media", "Delete Embed"];
+  const sendDownload = (payload: Record<string, unknown>) => act(() => {
+    window.dispatchEvent(new CustomEvent("source-video-download", { detail: { payload } }));
+  });
+  const playerOf = (container: HTMLElement, video: string) =>
+    players(container).filter((player) => player.dataset.youtubeSourcePlayer === video);
+
+  /** Open the menu of a player and choose `row`. */
+  async function choose(player: HTMLElement, row: string) {
+    fireEvent.contextMenu(player.querySelector("[data-source-video-surface]")!);
+    fireEvent.click(await screen.findByRole("menuitem", { name: row }));
+  }
+
+  it("acts on the video of the line, not on the element's `url`", async () => {
+    const onDeleteSourceVideo = vi.fn(async () => {});
+    const { container } = open(element({ url: FILM_URL, body: `Text.\n\n![](${TALK_URL})` }), { onDeleteSourceVideo });
+    const talk = playerOf(container, TALK)[0]!;
     fireEvent.contextMenu(talk.querySelector("[data-source-video-surface]")!);
     await waitFor(() => expect(screen.getByRole("menuitem", { name: "Open Original" })).toBeInTheDocument());
-    expect(menuRows()).toEqual(["Open Original", "Copy Link"]);
+    expect(menuRows()).toEqual(ALL_ROWS);
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy Link" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(TALK_URL));
     expect(within(talk).getByRole("link", { name: "Open Original" })).toHaveAttribute("href", TALK_URL);
+
+    await choose(talk, "Download Media");
+    await waitFor(() => expect(startSourceVideoDownload).toHaveBeenCalledWith("Elements/Note", TALK_URL));
+    expect(startSourceVideoDownload).toHaveBeenCalledTimes(1);
+
+    await choose(talk, "Delete Embed");
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete embed from element?" });
+    expect(onDeleteSourceVideo).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete embed" }));
+    await waitFor(() => expect(onDeleteSourceVideo).toHaveBeenCalledWith("Elements/Note", TALK));
+    expect(onDeleteSourceVideo).toHaveBeenCalledTimes(1);
   });
 
-  it("shows no download of the element under the player of another video", async () => {
-    vi.mocked(sourceVideoDownloadStatus).mockResolvedValue({ state: "downloading", percent: 40 });
-    const { container } = open(element({ url: FILM_URL, body: `Text.\n\n![](${TALK_URL})` }));
+  it("downloads two videos of one article side by side, each row under its own player", async () => {
+    vi.mocked(sourceVideoDownloadStatus).mockImplementation(async (_slug, video) =>
+      (video === FILM ? { state: "downloading", percent: 40 } : null));
+    const onSourceVideoDownloaded = vi.fn(async () => {});
+    const { container } = open(element({ body: `Intro.\n\n![](${FILM_URL})\n\nMiddle.\n\n![](${TALK_URL})` }), { onSourceVideoDownloaded });
     const [film, talk] = players(container);
     await waitFor(() => expect(within(film!).getByText("Downloading 40%")).toBeInTheDocument());
-    expect(within(talk!).queryByText("Downloading 40%")).toBeNull();
+    expect(sourceVideoDownloadStatus).toHaveBeenCalledWith("Elements/Note", FILM);
+    expect(sourceVideoDownloadStatus).toHaveBeenCalledWith("Elements/Note", TALK);
     expect(talk!.querySelector("[data-source-video-download]")).toBeNull();
+
+    // The second video starts while the first one downloads.
+    await choose(talk!, "Download Media");
+    await waitFor(() => expect(startSourceVideoDownload).toHaveBeenCalledWith("Elements/Note", TALK_URL));
+    expect(within(talk!).getByText("Preparing…")).toBeInTheDocument();
+    expect(within(film!).getByText("Downloading 40%")).toBeInTheDocument();
+
+    // Each event moves the row of its video only.
+    sendDownload({ slug: "Elements/Note", video_id: TALK, state: "downloading", percent: 7 });
+    sendDownload({ slug: "Elements/Note", video_id: FILM, state: "downloading", percent: 55 });
+    expect(within(talk!).getByText("Downloading 7%")).toBeInTheDocument();
+    expect(within(film!).getByText("Downloading 55%")).toBeInTheDocument();
+
+    // Cancel under a player ends the download of its video.
+    fireEvent.click(within(talk!).getByRole("button", { name: "Cancel" }));
+    expect(cancelSourceVideoDownload).toHaveBeenCalledWith("Elements/Note", TALK);
+    expect(cancelSourceVideoDownload).toHaveBeenCalledTimes(1);
+    sendDownload({ slug: "Elements/Note", video_id: TALK, state: "cancelled" });
+    expect(talk!.querySelector("[data-source-video-download]")).toBeNull();
+    expect(within(film!).getByText("Downloading 55%")).toBeInTheDocument();
+
+    // The first one ends: the element is read again, once.
+    sendDownload({ slug: "Elements/Note", video_id: FILM, state: "done" });
+    await waitFor(() => expect(onSourceVideoDownloaded).toHaveBeenCalledTimes(1));
   });
 
-  it("offers the line of the video of `url` the element's actions", async () => {
-    const { container } = open(element({ url: FILM_URL, body: `# Film\n\n![](${FILM_URL})` }));
-    fireEvent.contextMenu(players(container)[0]!.querySelector("[data-source-video-surface]")!);
+  it("shows one download under each place of a video that stands twice in the text", async () => {
+    const { container } = open(element({ body: `![](${TALK_URL})\n\nBetween.\n\n![](https://youtu.be/${TALK})` }));
+    const both = playerOf(container, TALK);
+    expect(both).toHaveLength(2);
+    await act(async () => {});
+    sendDownload({ slug: "Elements/Note", video_id: TALK, state: "downloading", percent: 12 });
+    for (const player of both) expect(within(player).getByText("Downloading 12%")).toBeInTheDocument();
+    // While it runs, neither place offers a second download of the video.
+    fireEvent.contextMenu(both[1]!.querySelector("[data-source-video-surface]")!);
+    expect(await screen.findByRole("menuitem", { name: "Download Media" })).toHaveAttribute("data-disabled");
+  });
+
+  it("offers the line of the video of `url` the same actions, on that video", async () => {
+    const onDeleteSourceVideo = vi.fn(async () => {});
+    const { container } = open(element({ url: FILM_URL, body: `# Film\n\n![](${FILM_URL})` }), { onDeleteSourceVideo });
+    const film = players(container)[0]!;
+    fireEvent.contextMenu(film.querySelector("[data-source-video-surface]")!);
     await waitFor(() => expect(screen.getByRole("menuitem", { name: "Download Media" })).toBeInTheDocument());
-    expect(menuRows()).toEqual(["Open Original", "Copy Link", "Download Media", "Delete Embed"]);
+    expect(menuRows()).toEqual(ALL_ROWS);
     fireEvent.click(screen.getByRole("menuitem", { name: "Download Media" }));
     await waitFor(() => expect(startSourceVideoDownload).toHaveBeenCalledWith("Elements/Note", FILM_URL));
+    await choose(film, "Delete Embed");
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete embed" }));
+    await waitFor(() => expect(onDeleteSourceVideo).toHaveBeenCalledWith("Elements/Note", FILM));
   });
 
-  it("offers a video of a note without `url` its link's actions alone", async () => {
+  it("offers a video of a note without `url` every action", async () => {
     const { container } = open(element({ body: `![](${TALK_URL})` }));
     fireEvent.contextMenu(players(container)[0]!.querySelector("[data-source-video-surface]")!);
     await waitFor(() => expect(screen.getByRole("menuitem", { name: "Open Original" })).toBeInTheDocument());
-    expect(menuRows()).toEqual(["Open Original", "Copy Link"]);
-    expect(sourceVideoDownloadStatus).not.toHaveBeenCalled();
+    expect(menuRows()).toEqual(ALL_ROWS);
+    expect(sourceVideoDownloadStatus).toHaveBeenCalledWith("Elements/Note", TALK);
   });
 });

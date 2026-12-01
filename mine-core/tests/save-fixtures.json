@@ -44,7 +44,7 @@
     ]
   },
   {
-    "name": "image canonical fields",
+    "name": "image: the file stands in the text as an embed, not in a property (SPEC_NOTE_BODY_CONTENT.md, МТ7.1)",
     "command": {
       "op": "capture",
       "request": {
@@ -55,10 +55,11 @@
         "saved_at": "2026-08-31T12:00:00Z"
       }
     },
-    "markdownIncludes": "[[Image.png]]",
+    "markdownIncludes": "---\n![[Image.png]]\n",
     "markdownExcludes": [
       "type:",
-      "title:"
+      "title:",
+      "file:"
     ]
   },
   {
@@ -1131,6 +1132,223 @@
       "ok": true,
       "value": {
         "reason": "nas.local did not give the file: the name has no known public suffix."
+      }
+    }
+  },
+  {
+    "name": "link with a title: the picture of the page stands under the heading (МТ3.1)",
+    "command": {
+      "op": "capture",
+      "request": {
+        "slug": "Elements/Page",
+        "frontmatter_type": "link",
+        "title": "Page",
+        "url": "https://example.com/page",
+        "body": "Kept description.",
+        "file": "Page.jpg",
+        "saved_at": "2026-08-31T12:00:00Z"
+      }
+    },
+    "markdownEquals": "---\nurl: https://example.com/page\nsaved_at: 2026-08-31T12:00:00Z\n---\n# Page\n\n![[Page.jpg]]\n\nKept description."
+  },
+  {
+    "name": "video file: the embed alone, the poster stays in thumbnail (МТ5.1)",
+    "command": {
+      "op": "capture",
+      "request": {
+        "slug": "Elements/Clip",
+        "frontmatter_type": "video",
+        "title": "Clip",
+        "file": "Media/Clip.mp4",
+        "thumbnail": "Clip (poster).jpg",
+        "saved_at": "2026-08-31T12:00:00Z",
+        "width": 1920,
+        "height": 1080
+      }
+    },
+    "markdownEquals": "---\nthumbnail: Clip (poster).jpg\nsaved_at: 2026-08-31T12:00:00Z\nwidth: 1920\nheight: 1080\n---\n![[Media/Clip.mp4]]\n"
+  },
+  {
+    "name": "file dropped into the app: the embed before the pasted text (МТ7.1)",
+    "command": {
+      "op": "capture",
+      "request": {
+        "slug": "Elements/Dropped",
+        "frontmatter_type": "image",
+        "intent": "desktop",
+        "title": "Dropped",
+        "body": "A pasted quote",
+        "file": "Dropped.gif",
+        "saved_at": "2026-08-31T12:00:00Z"
+      }
+    },
+    "markdownEquals": "---\nsaved_at: 2026-08-31T12:00:00Z\n---\n![[Dropped.gif]]\n\nA pasted quote"
+  },
+  {
+    "name": "YouTube page: the canonical line of its video under the heading, the cover in thumbnail (МТ11.6)",
+    "command": {
+      "op": "capture",
+      "request": {
+        "slug": "Elements/Film",
+        "frontmatter_type": "video",
+        "title": "Film",
+        "url": "https://www.youtube.com/watch?v=E_Mqf-Guuik&t=42s",
+        "body": "**0:04** · Transcript",
+        "thumbnail": "Film.jpg",
+        "saved_at": "2026-08-31T12:00:00Z",
+        "author": "@studio"
+      }
+    },
+    "markdownEquals": "---\nurl: https://www.youtube.com/watch?v=E_Mqf-Guuik&t=42s\nthumbnail: Film.jpg\nsaved_at: 2026-08-31T12:00:00Z\nauthor: \"@studio\"\n---\n# Film\n\n![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n\n**0:04** · Transcript"
+  },
+  {
+    "name": "YouTube address given to the mine tool: the line of the video, no cover (МТ11.8)",
+    "command": {
+      "op": "capture",
+      "request": {
+        "slug": "Film",
+        "frontmatter_type": "link",
+        "intent": "manual",
+        "url": "https://youtu.be/E_Mqf-Guuik",
+        "saved_at": "2026-08-31T12:00:00Z"
+      }
+    },
+    "markdownEquals": "---\nurl: https://youtu.be/E_Mqf-Guuik\nsaved_at: 2026-08-31T12:00:00Z\n---\n![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n"
+  },
+  {
+    "name": "article with two YouTube videos: canonical lines, covers in Mine Video Covers (МТ11.5, МТ11.6)",
+    "command": {
+      "op": "capture",
+      "request": {
+        "slug": "Elements/Статья",
+        "frontmatter_type": "article",
+        "title": "Статья",
+        "url": "https://example.com/post",
+        "body": "Начало.\n\n![](https://youtu.be/dQw4w9WgXcQ?t=5)\n\nСередина.\n\n![клип](https://www.youtube.com/embed/9KDDhAOyv9k)\n\n```\n![](https://youtu.be/E_Mqf-Guuik)\n```\n",
+        "video_covers": [
+          "Статья (poster dQw4w9WgXcQ).jpg",
+          "Статья (poster 9KDDhAOyv9k).jpg"
+        ],
+        "saved_at": "2026-08-31T12:00:00Z"
+      }
+    },
+    "markdownEquals": "---\nurl: https://example.com/post\nMine Video Covers:\n  - \"[[Статья (poster dQw4w9WgXcQ).jpg]]\"\n  - \"[[Статья (poster 9KDDhAOyv9k).jpg]]\"\nsaved_at: 2026-08-31T12:00:00Z\n---\n# Статья\n\nНачало.\n\n![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\nСередина.\n\n![](https://www.youtube.com/watch?v=9KDDhAOyv9k)\n\n```\n![](https://youtu.be/E_Mqf-Guuik)\n```\n"
+  },
+  {
+    "name": "video covers: one for each video of the text, not for the video of the element's own address (МТ11.6)",
+    "command": {
+      "op": "video_covers",
+      "name": "Статья",
+      "url": "https://youtu.be/9KDDhAOyv9k",
+      "body": "![](https://youtu.be/dQw4w9WgXcQ)\n\n![](https://www.youtube.com/watch?v=9KDDhAOyv9k)\n\n![again](https://www.youtube.com/embed/dQw4w9WgXcQ)\n"
+    },
+    "expected": {
+      "ok": true,
+      "value": [
+        {
+          "video_id": "dQw4w9WgXcQ",
+          "file_stem": "Статья (poster dQw4w9WgXcQ)",
+          "addresses": [
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "inline media: a YouTube video line is no file to download (МТ11.6)",
+    "command": {
+      "op": "inline_media",
+      "slug": "Post",
+      "body": "![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\n![p](https://h.example/a.png)\n\n![](https://youtu.be/9KDDhAOyv9k)\n"
+    },
+    "expected": {
+      "ok": true,
+      "value": [
+        {
+          "url": "https://h.example/a.png",
+          "kind": "image",
+          "extension": "png",
+          "file_name": "Post (image 1).png",
+          "places": [
+            {
+              "start": 50,
+              "end": 79,
+              "caption": "p"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "page file plan: a YouTube video line is not asked for, its cover is, the cover every video has as the stand-in (МТ11.6)",
+    "command": {
+      "op": "page_file_plan",
+      "document_url": "https://blog.example.com/post",
+      "image_url": null,
+      "body": "![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\n![p](https://cdn.example.net/a.png)\n\n![](https://youtu.be/dQw4w9WgXcQ)\n",
+      "video_posters": null
+    },
+    "expected": {
+      "ok": true,
+      "value": {
+        "parallel": 3,
+        "per_domain": 2,
+        "files": [
+          {
+            "url": "https://cdn.example.net/a.png",
+            "referer": "https://blog.example.com/",
+            "cookies": false,
+            "reachable": true
+          },
+          {
+            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+            "referer": "https://blog.example.com/",
+            "cookies": false,
+            "reachable": true
+          },
+          {
+            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+            "fallback_of": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+            "referer": "https://blog.example.com/",
+            "cookies": false,
+            "reachable": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "page file plan of a YouTube page: the stand-in of its cover (МТ11.6)",
+    "command": {
+      "op": "page_file_plan",
+      "document_url": "https://www.youtube.com/watch?v=E_Mqf-Guuik",
+      "image_url": "https://i.ytimg.com/vi/E_Mqf-Guuik/maxresdefault.jpg",
+      "body": "**0:04** · Transcript",
+      "video_posters": null
+    },
+    "expected": {
+      "ok": true,
+      "value": {
+        "parallel": 3,
+        "per_domain": 2,
+        "files": [
+          {
+            "url": "https://i.ytimg.com/vi/E_Mqf-Guuik/maxresdefault.jpg",
+            "referer": "https://www.youtube.com/",
+            "cookies": false,
+            "reachable": true
+          },
+          {
+            "url": "https://i.ytimg.com/vi/E_Mqf-Guuik/hqdefault.jpg",
+            "fallback_of": "https://i.ytimg.com/vi/E_Mqf-Guuik/maxresdefault.jpg",
+            "referer": "https://www.youtube.com/",
+            "cookies": false,
+            "reachable": true
+          }
+        ]
       }
     }
   }

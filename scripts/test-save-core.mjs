@@ -30,6 +30,12 @@ for (const [index, test] of fixtures.entries()) {
     assert.equal(browser.ok, true, test.name);
     assert.ok(browser.value.markdown.includes(test.markdownIncludes), test.name);
   }
+  // The whole note, byte for byte: the place of an embed and the order of the
+  // properties are part of what both executors must agree on.
+  if (test.markdownEquals !== undefined) {
+    assert.equal(browser.ok, true, `${test.name}: ${JSON.stringify(browser)}`);
+    assert.equal(browser.value.markdown, test.markdownEquals, test.name);
+  }
   if (test.markdownExcludes) {
     for (const text of test.markdownExcludes) assert.ok(!browser.value.markdown.includes(text), test.name);
   }

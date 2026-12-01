@@ -265,6 +265,7 @@ fallback only; new write paths do not create it.
 ├── collection-order-copy.json       ← копия порядка коллекций этого Мака (SPEC_COLLECTION_ORDER.md, КП3)
 ├── collection-order.lock            ← межпроцессная запись порядка коллекций (КП10)
 ├── collection-order-migration.json  ← пометка: `position` убран из страниц (КП12)
+├── note-format/                     ← копии прежних байт переведённых заметок и journal.jsonl (SPEC_NOTE_BODY_CONTENT.md, МТ9.10)
 └── cache/
     ├── thumbs/                      ← local preview / thumb cache (<slug>.jpg)
     └── audio/                       ← article audio renditions (<slug>.json + <slug>.wav)
@@ -3453,8 +3454,19 @@ WebKit в приложении отказывает:
    своей таблице стилей, а её `<style>` браузер отвергает. Так сделано для
    force-graph и float-tooltip в `global.css`.
 4. **Разметка строкой.** Её показывает только `RenderedMarkup`
-   (`src/components/reading/RenderedMarkup.tsx`): до кадра он ставит каждый
-   атрибут `style` заново через CSSOM (`src/lib/markupStyles.ts`).
+   (`src/components/reading/RenderedMarkup.tsx`). Атрибут `style` до разбора
+   HTML не доходит: `withoutStyleAttributes` (`src/lib/markupStyles.ts`)
+   переименовывает его в тексте разметки в `data-markup-style`, а
+   `applyMarkupStyles` до кадра ставит стили через CSSOM и убирает
+   переименованный атрибут. Страница не получает ни одного отказа
+   `style-src-attr`. До 01.12.2026 разметка входила на страницу с атрибутами
+   `style`: браузер отказывал каждому, и стили ставились заново через CSSOM.
+   Отказ был на каждом атрибуте каждой нарисованной формулы и диаграммы.
+   Проверка `test:style-policy` их не видела, пока формулы страницы
+   `/__editing` стояли ниже первого экрана редактора и не рисовались, и
+   падала, когда страница успевала нарисовать заметку в режиме чтения до
+   прихода части редактора (запись DEVLOG о Ч6 от 01.12.2026). Теперь
+   проверка сама рисует формулу и требует ноль отказов.
 5. **Своя страница несёт свой `<style>`.** `pageStyleNonce()` берёт nonce
    только у него: на странице без своего `<style>` библиотеки не получают
    nonce, и браузер отвергает их `<style>`.

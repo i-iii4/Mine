@@ -1983,14 +1983,13 @@ mod mutation_tests {
         );
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         // Flat fixture layout: element and media land in the vault root.
+        // The note names its file in its text, as an embed, and in no
+        // property (SPEC_NOTE_BODY_CONTENT.md, МТ10.3, МТ-Т12).
         let content = element_content(&root, "Shot");
+        assert!(!content.contains("file:"), "no `file` property: {content}");
         assert!(
-            content.contains("file:"),
-            "front matter references the media"
-        );
-        assert!(
-            content.contains("Shot.jpg"),
-            "media reference uses the element name"
+            content.ends_with("---\n![[Shot.jpg]]\n"),
+            "the embed is the whole text, named after the element: {content}"
         );
         let media = root.join("Shot.jpg");
         assert!(media.is_file(), "media file copied into the vault");
@@ -2000,6 +1999,80 @@ mod mutation_tests {
         );
         let out = run(&env, &args(&["element", "Shot"]));
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+    }
+
+    /// МТ10.3: the read side shows a new media element as one: its kind, its
+    /// file once in `media`, and the embed as its text.
+    #[test]
+    fn a_media_element_created_from_a_file_reads_as_media_with_its_embed_as_text() {
+        let (dir, env, _root) = fixture();
+        let source = dir.path().join("shot.jpg");
+        std::fs::write(&source, b"\xff\xd8\xff\xdbfake-jpeg-bytes").unwrap();
+        let out = run(&env, &args(&["element", "create", "--title", "Shot", "--file", source.to_str().unwrap()]));
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+
+        let out = run(&env, &args(&["element", "Shot", "--json"]));
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+        let shown: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(shown["element_kind"]["value"], "media", "{shown}");
+        let media = shown["media"].as_array().unwrap();
+        assert_eq!(media.len(), 1, "the file is listed once: {shown}");
+        assert!(media[0].as_str().unwrap().ends_with("Shot.jpg"), "{shown}");
+
+        let out = run(&env, &args(&["element", "body", "Shot"]));
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+        assert_eq!(out.stdout, "![[Shot.jpg]]\n");
+    }
+
+    /// МТ10.3: the text of a media element is its embed, so a new text
+    /// without the embed takes the media out of the element. That is refused
+    /// until it is asked for deliberately; the file then stays in the space.
+    #[test]
+    fn set_body_without_the_embed_takes_the_media_out_only_when_asked() {
+        let (dir, env, root) = fixture();
+        let source = dir.path().join("shot.jpg");
+        std::fs::write(&source, b"\xff\xd8\xff\xdbfake-jpeg-bytes").unwrap();
+        let out = run(&env, &args(&["element", "create", "--title", "Shot", "--file", source.to_str().unwrap()]));
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+        let text = dir.path().join("words.md");
+        std::fs::write(&text, "Only words now.\n").unwrap();
+        let text = text.to_str().unwrap();
+
+        let out = run(&env, &args(&["element", "set-body", "Shot", "--from", text]));
+        assert_eq!(out.code, EXIT_USAGE, "{}", out.stderr);
+        assert!(out.stderr.contains("Shot.jpg"), "{}", out.stderr);
+        assert!(element_content(&root, "Shot").ends_with("![[Shot.jpg]]\n"));
+
+        let out = run(&env, &args(&["element", "set-body", "Shot", "--from", text, "--allow-media-changes"]));
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+        let content = element_content(&root, "Shot");
+        assert!(content.ends_with("---\nOnly words now.\n"), "{content}");
+        assert!(!content.contains("file:"), "{content}");
+        assert!(root.join("Shot.jpg").is_file(), "the file stays in the space");
+        let out = run(&env, &args(&["element", "Shot", "--json"]));
+        let shown: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(shown["element_kind"]["value"], "article", "{shown}");
+        assert_eq!(shown["media"], json!([]), "{shown}");
+    }
+
+    /// МТ11.8: an element created from the address of a YouTube video has the
+    /// line of that video in its text; the tool downloads no cover.
+    #[test]
+    fn an_element_created_from_a_youtube_address_has_the_line_of_its_video() {
+        let (_dir, env, root) = fixture();
+        let out = run(
+            &env,
+            &args(&["element", "create", "--title", "Film", "--url", "https://youtu.be/E_Mqf-Guuik?t=10"]),
+        );
+        assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
+        let content = element_content(&root, "Film");
+        assert!(content.contains("url: https://youtu.be/E_Mqf-Guuik?t=10\n"), "{content}");
+        assert!(
+            content.ends_with("---\n# Film\n\n![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n"),
+            "{content}"
+        );
+        assert!(!content.contains("thumbnail:"), "{content}");
+        assert!(!content.contains("Mine Video Covers"), "{content}");
     }
 
     #[test]

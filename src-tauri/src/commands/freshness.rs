@@ -447,6 +447,12 @@ fn publish_freshness_outcome(
                     log::warn!("failed to schedule derived preview reconciliation: {error}");
                 }
             }
+            // A pass that wrote a note of the earlier form is a reason to go
+            // through the queue of the conversion again
+            // (SPEC_NOTE_BODY_CONTENT.md, МТ9.3).
+            if outcome.ran_reconcile {
+                super::note_format::after_pass(app, &preview_vault, &report.upserted);
+            }
             let state = if report.is_fresh() {
                 "fresh"
             } else {

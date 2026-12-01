@@ -295,6 +295,36 @@ describe("collect", () => {
     expect(asked).not.toContain(`outside ${gotPoster}`);
   });
 
+  // SPEC_NOTE_BODY_CONTENT.md, МТ11.6: the cover every YouTube video has
+  // stands in for the largest one.
+  it("asks for the stand-in of a file only when the browser did not get that file", async () => {
+    const got = "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg";
+    const gotStandIn = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg";
+    const missing = "https://i.ytimg.com/vi/9KDDhAOyv9k/maxresdefault.jpg";
+    const missingStandIn = "https://i.ytimg.com/vi/9KDDhAOyv9k/hqdefault.jpg";
+    const { work, asked } = workOf({
+      outside: { [got]: file("browser", got), [missing]: { kind: "status", status: 404, retryAfter: null }, [missingStandIn]: file("browser", missingStandIn) },
+    });
+    const seen: TransferSummary[] = [];
+    work.onTransfer = (summary) => seen.push(summary);
+    const plan = planOf(
+      fileAt(got), fileAt(gotStandIn, { fallback_of: got }),
+      fileAt(missing), fileAt(missingStandIn, { fallback_of: missing }),
+    );
+    const entries = await collect(plan, work);
+    expect(entries).toEqual([
+      expect.objectContaining({ url: got, upload_id: expect.any(String) }),
+      { url: missing, status: 404 },
+      expect.objectContaining({ url: missingStandIn, upload_id: expect.any(String) }),
+    ]);
+    expect(asked).not.toContain(`outside ${gotStandIn}`);
+    // The file a stand-in stands for is no video, and the stand-in is a picture.
+    expect(seen.every((summary) => summary.videos === 0)).toBe(true);
+    // The helper asks for a stand-in only in place of its file, so it is not
+    // counted among what the helper downloads itself.
+    expect(helperShare(plan, [{ url: missing, failure: "no_answer" }])).toEqual({ files: 2, videos: 0, images: 0 });
+  });
+
   it("turns an upload the server refused into a file the helper downloads", async () => {
     const { work } = workOf({ page: { [CACHED]: { cache: file("cache") } }, stored: () => null });
     expect(await collect(planOf(fileAt(CACHED)), work)).toEqual([{ url: CACHED, failure: "no_answer" }]);

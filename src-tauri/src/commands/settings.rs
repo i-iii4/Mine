@@ -684,7 +684,9 @@ pub(crate) fn promote_orphan_media_inner(
             Ok(dt) => dt,
             Err(error) => return Err(CommandError::Internal(error.to_string())),
         };
-        let element = ElementFile {
+        // The new element names its file in its text, as an embed: the note
+        // is written in the current form (SPEC_NOTE_BODY_CONTENT.md, МТ7.2).
+        let element = mine_core::domain::note_format::in_current_form(&ElementFile {
             slug: slug.clone(),
             frontmatter: Frontmatter {
                 frontmatter_type: frontmatter_type_for_ext(&ext),
@@ -708,7 +710,7 @@ pub(crate) fn promote_orphan_media_inner(
                 icon: None,
             },
             body: String::new(),
-        };
+        }, "\n");
 
         match files::persist_new_element(&vs.conn, &write_vault, &element, None) {
             Ok(indexed) => {
@@ -1066,6 +1068,12 @@ mod tests {
         assert_eq!(created.slug, "photo");
         assert_eq!(created.media_file.as_deref(), Some("photo.jpg"));
         assert!(vs.vault.element_path("photo").exists());
+        // The new note names the file in its text, as an embed, and in no
+        // `file` property (SPEC_NOTE_BODY_CONTENT.md, МТ7.2, МТ-Т11).
+        let note = std::fs::read_to_string(vs.vault.element_path("photo")).unwrap();
+        assert!(!note.contains("\nfile:"), "{note}");
+        assert!(note.ends_with("---\n![[photo.jpg]]\n"), "{note}");
+        assert_eq!(created.element_kind, crate::domain::element::ElementKind::Media);
         // The media file stayed in place, no duplicate appeared.
         assert!(vs.vault.root().join("photo.jpg").exists());
         let media_like: Vec<_> = std::fs::read_dir(vs.vault.root())

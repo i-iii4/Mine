@@ -1075,6 +1075,11 @@ is downloading from iCloud. Try again when it has arrived.` Конфликт в�
 успешной команды `note-changed` получают все сеансы пространства, вызвавшая
 вкладка тоже; сеанс с тем же хешем ничего не делает.
 
+С 01.12.2026 в первый список входит `delete_source_video` (Delete Embed):
+команда убирает из текста строки ролика YouTube
+([SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+МТ11.7), а до этого меняла только свойства.
+
 **Л4.8. Переименование.** Внутри Mine: `rename_element_file` после сброса
 (Л10.3), сеанс переходит на новый `slug` по `element:renamed` и списку
 переименований `vault-changed`; ссылки в самой заметке, которые переписало

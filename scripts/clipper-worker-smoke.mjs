@@ -3154,6 +3154,7 @@ try {
       assert.equal(result.error?.code, refusal, `${fixture.name}: ${JSON.stringify(result)}`);
     } else assert.equal(result.ok, true, `${fixture.name}: ${JSON.stringify(result)}`);
     if (fixture.markdownIncludes) assert.ok(result.value.markdown.includes(fixture.markdownIncludes), fixture.name);
+    if (fixture.markdownEquals !== undefined) assert.equal(result.value.markdown, fixture.markdownEquals, fixture.name);
     for (const text of fixture.markdownExcludes ?? []) assert.ok(!result.value.markdown.includes(text), fixture.name);
   }
 

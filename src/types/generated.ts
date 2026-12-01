@@ -41,7 +41,17 @@ export type CaptureIntent =
 /**
  * A prepared capture. Resource acquisition belongs to the executor.
  */
-export type CaptureRequest = { slug?: string; frontmatter_type: string; intent?: CaptureIntent; title: string | null; description: string | null; url: string | null; body?: string; file: string | null; thumbnail: string | null; tags?: string[]; saved_at: string; width: number | null; height: number | null; author: string | null;
+export type CaptureRequest = { slug?: string; frontmatter_type: string; intent?: CaptureIntent; title: string | null; description: string | null; url: string | null; body?: string;
+/**
+ * The element's prepared media file, as a link to it. The note names it
+ * in its text, as an embed (SPEC_NOTE_BODY_CONTENT.md, МТ7.1).
+ */
+file: string | null; thumbnail: string | null;
+/**
+ * The prepared covers of the YouTube videos the text shows, as links to
+ * their files, for `Mine Video Covers` (МТ11.5, МТ11.6).
+ */
+video_covers?: string[]; tags?: string[]; saved_at: string; width: number | null; height: number | null; author: string | null;
 /**
  * The body is text the person selected on the page. It is saved as it
  * was shown: no page title is put above it (SPEC_AUDIT_FIXES.md, Ф5).
@@ -303,7 +313,13 @@ export type CoreCommand = { op: "capture"; request: CaptureRequest } | { op: "na
 /**
  * What the file at an element's `image_url` becomes (Б9).
  */
-{ op: "element_picture_role"; frontmatter_type: string; extension: string }
+{ op: "element_picture_role"; frontmatter_type: string; extension: string } |
+/**
+ * The covers a clip saves for the YouTube videos its text shows
+ * (SPEC_NOTE_BODY_CONTENT.md, МТ11.6): `name` is the name of the note,
+ * `url` the address of the element.
+ */
+{ op: "video_covers"; body: string; url?: string | null; name: string }
 
 /**
  * No `frontmatter_type`: a desktop capture ignores it, the content decides
@@ -1900,6 +1916,13 @@ export type PageFile = { url: string;
  * did not get that video.
  */
 poster_of?: string | null;
+/**
+ * The address this one stands in for: it is asked for only when the
+ * browser did not get the file at that address. The cover every YouTube
+ * video has stands in for the largest one, which not every video has
+ * (SPEC_NOTE_BODY_CONTENT.md, МТ11.6).
+ */
+fallback_of?: string | null;
 /**
  * The `Referer` of a request from outside the page: the origin of the
  * clip's page, which is what a browser sends another domain by default.

@@ -28,7 +28,8 @@ use crate::domain::element::{
 use crate::domain::collection::{normalize_collection_ref, validate_collection_ref};
 use crate::domain::markdown::{
     remove_inline_media_reference_at_opener, remove_inline_media_references,
-    rename_inline_media_references, retarget_markdown_destinations, retarget_wikilinks,
+    remove_youtube_video_lines, rename_inline_media_references, replace_youtube_video_lines,
+    retarget_markdown_destinations, retarget_wikilinks, youtube_video_line_ranges,
 };
 use crate::domain::source_patch::apply_element_changes;
 use crate::markdown_selection::{RenderedBody, SelectionMappingError};
@@ -1040,15 +1041,19 @@ pub fn remove_media_asset_from_element(webview: tauri::Webview, app: AppHandle, 
     })
 }
 
-/// Remove the element's source video: its YouTube `url`, its `thumbnail`
-/// property, and the poster file when no other element references it. Title,
-/// body, collections and the element file stay. See SPEC_MEDIA_ASSET_ACTIONS.md
-/// «Меню видео источника».
+/// Delete Embed: remove the YouTube video `video_id` from the element. Its
+/// lines leave the text and its cover leaves `Mine Video Covers`; when it is
+/// the video the element's `url` names, the `url` and the `thumbnail`
+/// property go too. A cover file goes when nothing else shows it. The rest of
+/// the text, the title, the collections and the element file stay. See
+/// SPEC_NOTE_BODY_CONTENT.md, МТ11.7, and SPEC_MEDIA_ASSET_ACTIONS.md «Меню
+/// видео источника».
 fn delete_source_video_unannounced(
     webview: tauri::Webview,
     app: AppHandle,
     state: State<'_, AppState>,
     slug: String,
+    video_id: String,
 ) -> Result<MediaAssetMutationResult, MediaAssetActionError> {
     let space = state.space_for(webview.label()).ok_or(MediaAssetActionError::NoVault)?;
     let vault_state = space
@@ -1059,7 +1064,7 @@ fn delete_source_video_unannounced(
         })?;
     let vs = vault_state.as_ref().ok_or(MediaAssetActionError::NoVault)?;
 
-    let result = delete_source_video_inner(&state, &vs.conn, &vs.vault, &slug)?;
+    let result = delete_source_video_inner(&state, &vs.conn, &vs.vault, &slug, &video_id)?;
     for slug in &result.affected_slugs {
         crate::commands::space_events::announce_to_vault(&app, &vs.vault, 
             "thumb:updated",
@@ -1075,16 +1080,24 @@ fn delete_source_video_unannounced(
 /// [`delete_source_video_unannounced`], then the other tabs of the space hear of the
 /// change (SPEC_TABS.md, В15).
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn delete_source_video(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, slug: String) -> Result<super::effects::Changed<MediaAssetMutationResult>, MediaAssetActionError> {
+pub fn delete_source_video(webview: tauri::Webview, app: AppHandle, state: State<'_, AppState>, slug: String, video_id: String) -> Result<super::effects::Changed<MediaAssetMutationResult>, MediaAssetActionError> {
     let announcing = super::effects::ChangeNews::before(&webview)?;
-    let outcome = delete_source_video_unannounced(webview, app, state, slug);
-    outcome.map(|value| announcing.answer(value, Vec::new()))
+    // The command takes the video's lines out of the text (SPEC_EDITING.md, Л4.7).
+    let sessions = SessionFlush::notes(&webview, vec![slug.clone()]);
+    let outcome = delete_source_video_unannounced(webview, app, state, slug, video_id);
+    outcome.map(|value| {
+        let answer = announcing.answer(value, Vec::new());
+        sessions.announce();
+        answer
+    })
 }
 
-/// Publish a downloaded source video into the vault and embed it under the
-/// element's heading. Called by the download job once the file is complete; the
-/// element is re-read here, so edits made during the download are kept. See
-/// `SPEC_MEDIA_ASSET_ACTIONS.md` «Download Media».
+/// Publish a downloaded YouTube video into the vault and embed it where the
+/// video stood in the element's text: at each of its lines, or under the
+/// heading of a note that names the video by its `url` alone. Called by the
+/// download job once the file is complete; the element is re-read here, so
+/// edits made during the download are kept. See SPEC_NOTE_BODY_CONTENT.md,
+/// МТ11.7, and `SPEC_MEDIA_ASSET_ACTIONS.md` «Download Media».
 /// Publish a downloaded video into the space the download started in
 /// (`SPEC_AUDIT_FIXES.md`, Ф9): through the open index when that space is open;
 /// straight into its folder and index when another one is open; and when
@@ -1547,7 +1560,9 @@ fn create_media_asset_element_inner(
         message: e.to_string(),
     })?;
 
-    let element = ElementFile {
+    // The new element names its file in its text, as an embed: the note is
+    // written in the current form (SPEC_NOTE_BODY_CONTENT.md, МТ7.2).
+    let element = mine_core::domain::note_format::in_current_form(&ElementFile {
         slug: slug.clone(),
         frontmatter: Frontmatter {
             frontmatter_type: media_kind,
@@ -1576,7 +1591,7 @@ fn create_media_asset_element_inner(
             icon: None,
         },
         body: String::new(),
-    };
+    }, "\n");
 
     files::persist_new_reference_element(conn, vault, &element).map_err(internal_media_asset_error)
 }
@@ -4263,11 +4278,75 @@ fn remove_media_asset_from_element_inner(
     })
 }
 
+/// Whether the element's `url` names the YouTube video `video_id`.
+fn url_names_video(element: &ElementFile, video_id: &str) -> bool {
+    element
+        .frontmatter
+        .url
+        .as_deref()
+        .and_then(mine_core::domain::video_source::parse_youtube_source)
+        .is_some_and(|source| source.video_id == video_id)
+}
+
+/// Take the cover of the video `video_id` off the element's `Mine Video
+/// Covers` and return the files its entries named (МТ11.5: an entry belongs
+/// to the video its file name states). The files are only named here: which
+/// of them go with the entries is `files_nothing_shows`.
+fn take_video_covers(vault: &VaultLayout, element: &mut ElementFile, video_id: &str) -> Vec<PathBuf> {
+    let covers_video =
+        |entry: &String| mine_core::domain::video_source::video_cover_id(entry).as_deref() == Some(video_id);
+    let files = element
+        .frontmatter
+        .video_covers
+        .iter()
+        .filter(|entry| covers_video(entry))
+        .filter_map(|entry| media_refs::resolve_indexed_media(vault, &element.slug, entry))
+        .collect();
+    element.frontmatter.video_covers.retain(|entry| !covers_video(entry));
+    files
+}
+
+/// The files of `candidates` that nothing shows once the element is written
+/// as `after`: not another element, and not `after` itself by a property or
+/// by its text. Such a file goes with the reference that was its last, the
+/// way the poster of a deleted embed always went (SPEC_MEDIA_ASSET_ACTIONS.md,
+/// «Пункты»).
+fn files_nothing_shows(
+    conn: &rusqlite::Connection,
+    vault: &VaultLayout,
+    after: &ElementFile,
+    candidates: Vec<PathBuf>,
+) -> Result<Vec<PathBuf>, MediaAssetActionError> {
+    if candidates.is_empty() {
+        return Ok(Vec::new());
+    }
+    // The notes that show a file come from the index brought up to the
+    // files, as for Delete of a media file (SPEC_DEEP_AUDIT.md, Н5).
+    reconcile_before_media_action(conn, vault)?;
+    let mut resolver = media_refs::MediaResolver::new(vault);
+    let mut unshown: Vec<PathBuf> = Vec::new();
+    for path in candidates {
+        if unshown.iter().any(|listed| same_path(listed, &path))
+            || !media_asset_reference_kinds(&mut resolver, after, &path).is_empty()
+        {
+            continue;
+        }
+        let shown_elsewhere = collect_media_asset_reference_elements(conn, vault, &mut resolver, &path)?
+            .iter()
+            .any(|reference| reference.slug != after.slug);
+        if !shown_elsewhere {
+            unshown.push(path);
+        }
+    }
+    Ok(unshown)
+}
+
 fn delete_source_video_inner(
     state: &AppState,
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
     slug: &str,
+    video_id: &str,
 ) -> Result<MediaAssetMutationResult, MediaAssetActionError> {
     validate_slug(slug).map_err(|e| MediaAssetActionError::InvalidMediaRef {
         reason: format!("invalid element name: {e}"),
@@ -4286,51 +4365,41 @@ fn delete_source_video_inner(
         })?
         .element;
     let before = element.clone();
-    let source_url = element.frontmatter.url.clone().unwrap_or_default();
-    if mine_core::domain::video_source::parse_youtube_source(&source_url).is_none() {
+    // The video is the element's when a line of the text shows it or the
+    // `url` names it (МТ11.7).
+    let is_source = url_names_video(&element, video_id);
+    if !is_source && youtube_video_line_ranges(&element.body, video_id).is_empty() {
         return Err(MediaAssetActionError::InvalidMediaRef {
-            reason: format!("element has no source video: {slug}"),
+            reason: format!("element {slug} has no video {video_id}"),
         });
     }
 
-    // The poster goes with the video only when nothing else shows it: not
-    // another element, and not this element's own text or media field either.
-    let poster_path = element
-        .frontmatter
-        .thumbnail
-        .as_deref()
-        .and_then(|reference| media_refs::resolve_indexed_media(vault, &element.slug, reference));
-    let poster_to_delete = match &poster_path {
-        Some(path) => {
-            // The notes that show the poster come from the index brought up
-            // to the files, as for Delete of a media file (SPEC_DEEP_AUDIT.md,
-            // Н5).
-            reconcile_before_media_action(conn, vault)?;
-            let mut resolver = media_refs::MediaResolver::new(vault);
-            let shared = collect_media_asset_reference_elements(conn, vault, &mut resolver, path)?
-                .iter()
-                .any(|reference| {
-                    reference.slug != element.slug
-                        || reference
-                            .reference_kinds
-                            .iter()
-                            .any(|kind| kind != "frontmatter_thumbnail")
-                });
-            (!shared).then(|| path.clone())
-        }
-        None => None,
-    };
-    let media_ref = poster_to_delete
-        .as_deref()
+    element.body = remove_youtube_video_lines(&element.body, video_id);
+    let mut covers = take_video_covers(vault, &mut element, video_id);
+    if is_source {
+        // The video of `url` keeps its cover in `thumbnail` (МТ11.5): the
+        // address and the cover go with it.
+        covers.extend(
+            element
+                .frontmatter
+                .thumbnail
+                .as_deref()
+                .and_then(|reference| media_refs::resolve_indexed_media(vault, &element.slug, reference)),
+        );
+        element.frontmatter.url = None;
+        element.frontmatter.thumbnail = None;
+    }
+    // A cover goes with the video only when nothing else shows it: not
+    // another element, and not this element's own text or properties either.
+    let covers_to_delete = files_nothing_shows(conn, vault, &element, covers)?;
+    let media_ref = covers_to_delete
+        .first()
         .and_then(|path| vault.root_relative_reference(path))
         .unwrap_or_default();
 
-    element.frontmatter.url = None;
-    element.frontmatter.thumbnail = None;
-
     let thumb_path = vault.thumb_path(&element.slug);
     let mut suppressed = vec![source_path.clone(), thumb_path.clone()];
-    suppressed.extend(poster_to_delete.iter().cloned());
+    suppressed.extend(covers_to_delete.iter().cloned());
     state
         .suppress_paths(
             suppressed,
@@ -4345,7 +4414,7 @@ fn delete_source_video_inner(
         content.into_bytes(),
         patched.into_bytes(),
     ))
-    .chain(poster_to_delete.into_iter().map(SourceFileWrite::delete))
+    .chain(covers_to_delete.into_iter().map(SourceFileWrite::delete))
     .collect();
     let staged = StagedSourceMutation::stage(writes).map_err(internal_media_asset_error)?;
     staged
@@ -4392,27 +4461,56 @@ fn insert_video_embed(body: &str, link: &str) -> String {
     format!("{embed}\n\n{trimmed}")
 }
 
-/// The elements of the index whose source is the YouTube video `video_id`.
-fn elements_linking_video(
+/// The name, without its extension, of the file a downloaded video of the
+/// element `element_name` takes: `<note> (video N)`, as the clipper names a
+/// video of a text (`page_files::build_inline_media_name`), with the first
+/// `N` whose name is free in the whole space (МТ11.7).
+fn downloaded_video_stem(element_name: &str, occupied: &[String]) -> Result<String, MediaAssetActionError> {
+    use mine_core::page_files::{build_inline_media_name, InlineMediaKind};
+    /// As many names as `select_unique_file_stem` tries for one file.
+    const MOST_VIDEOS: u32 = 1000;
+    let unnamed = |reason: String| MediaAssetActionError::Internal {
+        message: format!("failed to name the video file: {reason}"),
+    };
+    for number in 1..=MOST_VIDEOS {
+        let candidate =
+            normalize_filename_stem(&build_inline_media_name(element_name, InlineMediaKind::Video, number, ""));
+        let free = mine_core::save::select_unique_file_stem(&candidate, "mp4", occupied)
+            .map_err(|error| unnamed(error.to_string()))?;
+        if free == candidate {
+            return Ok(candidate);
+        }
+    }
+    Err(unnamed(format!("every name up to (video {MOST_VIDEOS}) is taken")))
+}
+
+/// The elements of the index that show the YouTube video `video_id`: by
+/// their `url` or by a line of their text (МТ11.7).
+fn elements_showing_video(
     conn: &rusqlite::Connection,
     video_id: &str,
 ) -> Result<Vec<String>, MediaAssetActionError> {
     let mut statement = conn
-        .prepare("SELECT slug, url FROM elements WHERE url LIKE ?1")
+        .prepare("SELECT slug, url, body FROM elements WHERE url LIKE ?1 OR body LIKE ?1")
         .map_err(internal_media_asset_error)?;
     let rows = statement
         .query_map([format!("%{video_id}%")], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
         })
         .map_err(internal_media_asset_error)?;
     let mut slugs = Vec::new();
     for row in rows {
-        let (slug, url) = row.map_err(internal_media_asset_error)?;
-        let links = url
+        let (slug, url, body) = row.map_err(internal_media_asset_error)?;
+        let by_url = url
             .as_deref()
             .and_then(mine_core::domain::video_source::parse_youtube_source)
             .is_some_and(|source| source.video_id == video_id);
-        if links {
+        let by_line = || !youtube_video_line_ranges(body.as_deref().unwrap_or_default(), video_id).is_empty();
+        if by_url || by_line() {
             slugs.push(slug);
         }
     }
@@ -4421,7 +4519,7 @@ fn elements_linking_video(
 
 /// The element a download belongs to (SPEC_DEEP_AUDIT.md, Н4): the element at
 /// `slug`, its name when the download last heard of it; otherwise the element of
-/// the index that links this video and has the file `element` named when the
+/// the index that shows this video and has the file `element` named when the
 /// download started, an element renamed or moved outside Mine since. An element found
 /// nowhere passes: the video is kept for the next opening, never discarded.
 fn locate_download_element(
@@ -4453,7 +4551,7 @@ fn locate_download_element(
         });
     }
     let found: Vec<String> = match element {
-        Some(key) => elements_linking_video(conn, video_id)?
+        Some(key) => elements_showing_video(conn, video_id)?
             .into_iter()
             .filter(|candidate| ElementFileKey::of(&vault.element_path(candidate)) == Some(key))
             .collect(),
@@ -4492,36 +4590,36 @@ fn attach_downloaded_source_video_inner(
         })?
         .element;
     let before = element.clone();
-    // The element must still be the one the download started from.
-    let still_same_video = element
-        .frontmatter
-        .url
-        .as_deref()
-        .and_then(mine_core::domain::video_source::parse_youtube_source)
-        .is_some_and(|source| source.video_id == video_id);
-    if !still_same_video {
-        return Err(MediaAssetActionError::InvalidMediaRef {
-            reason: "the element no longer links to this video".into(),
-        });
-    }
-    let has_body_video = iter_inline_media_references(&element.body)
-        .iter()
-        .any(|reference| !is_remote_media_reference(&reference.source) && is_video_file_name(&reference.source));
-    let has_file_property =
-        primary_media(&element).is_some_and(|primary| primary.origin == PrimaryMediaOrigin::Property);
-    if has_file_property || has_body_video {
-        return Err(MediaAssetActionError::InvalidMediaRef {
-            reason: "the element already has its own video".into(),
-        });
+    // The element must still show the video the download started from: at a
+    // line of its text, where the file then stands, or, with no such line, by
+    // its `url`, the note whose player stands over the text (МТ11.3, МТ11.7).
+    let stands_at_a_line = !youtube_video_line_ranges(&element.body, video_id).is_empty();
+    if !stands_at_a_line {
+        if !url_names_video(&element, video_id) {
+            return Err(MediaAssetActionError::InvalidMediaRef {
+                reason: "the element no longer shows this video".into(),
+            });
+        }
+        // The player over the text stands in for a video the element lacks:
+        // an element with a video of its own shows that one, and has no
+        // place for a second. A line is a place of its own, whatever else
+        // the text holds, so this is asked only without one.
+        let has_body_video = iter_inline_media_references(&element.body)
+            .iter()
+            .any(|reference| !is_remote_media_reference(&reference.source) && is_video_file_name(&reference.source));
+        let has_file_property =
+            primary_media(&element).is_some_and(|primary| primary.origin == PrimaryMediaOrigin::Property);
+        if has_file_property || has_body_video {
+            return Err(MediaAssetActionError::InvalidMediaRef {
+                reason: "the element already has its own video".into(),
+            });
+        }
     }
 
     // Media is named after the element, unique across the whole space.
     let element_name = slug.rsplit('/').next().unwrap_or(slug);
     let occupied = files::scan_vault_file_paths(vault).map_err(internal_media_asset_error)?;
-    let stem = mine_core::save::select_unique_file_stem(element_name, "mp4", &occupied)
-        .map_err(|e| MediaAssetActionError::Internal {
-            message: format!("failed to name the video file: {e}"),
-        })?;
+    let stem = downloaded_video_stem(element_name, &occupied)?;
     let target = vault.new_media_stem(&format!("{stem}.mp4"));
     let media_path = vault.root().join(&target);
     let mut paths = occupied;
@@ -4533,13 +4631,25 @@ fn attach_downloaded_source_video_inner(
         })?;
     // The video goes into the body as an embed, the way the clipper saves a
     // post's video: that is what makes the feed show its frame and autoplay
-    // it, and Detail play it inline in place of the YouTube player.
-    element.body = insert_video_embed(&element.body, &link);
+    // it, and Detail play it inline in place of the YouTube player. It
+    // stands where the video stood: at every line of it, so the video is
+    // shown once at each place, in Mine and in Obsidian (МТ11.7).
+    element.body = if stands_at_a_line {
+        replace_youtube_video_lines(&element.body, video_id, &format!("![[{link}]]"))
+    } else {
+        insert_video_embed(&element.body, &link)
+    };
+    // No line of the video is left: its cover in `Mine Video Covers` goes,
+    // with the file when nothing else shows it. `url` and `thumbnail` stay.
+    let covers = take_video_covers(vault, &mut element, video_id);
+    let covers_to_delete = files_nothing_shows(conn, vault, &element, covers)?;
 
     let thumb_path = vault.thumb_path(&element.slug);
+    let mut suppressed = vec![source_path.clone(), thumb_path.clone(), media_path.clone()];
+    suppressed.extend(covers_to_delete.iter().cloned());
     state
         .suppress_paths(
-            [source_path.clone(), thumb_path.clone(), media_path.clone()],
+            suppressed,
             Duration::from_millis(IN_APP_RENAME_WATCHER_SUPPRESSION_MS),
         )
         .map_err(internal_media_asset_error)?;
@@ -4548,11 +4658,14 @@ fn attach_downloaded_source_video_inner(
     }
     let patched =
         apply_element_changes(&content, &before, &element).map_err(internal_media_asset_error)?;
-    let staged = StagedSourceMutation::stage(vec![
+    let writes = [
         SourceFileWrite::rename(downloaded.to_path_buf(), media_path.clone()),
         SourceFileWrite::replace(source_path.clone(), content.into_bytes(), patched.into_bytes()),
-    ])
-    .map_err(internal_media_asset_error)?;
+    ]
+    .into_iter()
+    .chain(covers_to_delete.into_iter().map(SourceFileWrite::delete))
+    .collect();
+    let staged = StagedSourceMutation::stage(writes).map_err(internal_media_asset_error)?;
     staged
         .commit_with_index(conn, "attach_downloaded_source_video", |index_conn| {
             reconcile::project_source_path(index_conn, vault, &source_path).map(|_| ())
@@ -6245,6 +6358,10 @@ fn generated_inline_target(
 mod body_media_tests;
 
 #[cfg(test)]
+#[path = "elements_youtube_actions_tests.rs"]
+mod youtube_actions_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::cell::RefCell;
@@ -6746,6 +6863,50 @@ mod tests {
         assert_eq!(std::fs::read(&source).unwrap(), b"owned source remains");
     }
 
+    /// SPEC_NOTE_BODY_CONTENT.md, МТ7.1, МТ-Т11: a file dropped or pasted
+    /// into the app stands in the text of its note as an embed, and an
+    /// address of a YouTube video pasted there has the line of that video.
+    #[test]
+    fn desktop_create_writes_the_file_and_the_youtube_video_into_the_text() {
+        let (_root, _derived, vault, conn) = make_vault();
+        let source_dir = tempfile::tempdir().unwrap();
+        let source = source_dir.path().join("input.jpg");
+        std::fs::write(&source, b"dropped bytes").unwrap();
+        let dropped = create_element_inner(
+            &conn,
+            &vault,
+            CreateElementParams {
+                title: Some("Dropped".into()),
+                url: None,
+                tags: vec![],
+                file_path: Some(source.to_string_lossy().into_owned()),
+                body: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(dropped.element_kind, ElementKind::Media);
+        assert_eq!(dropped.media_file.as_deref(), Some("Dropped.jpg"));
+        let (_, note) = files::read_element_file(&vault, &vault.element_path(&dropped.slug)).unwrap();
+        assert!(!note.contains("\nfile:"), "{note}");
+        assert!(note.ends_with("---\n![[Dropped.jpg]]\n"), "{note}");
+
+        let pasted = create_element_inner(
+            &conn,
+            &vault,
+            CreateElementParams {
+                title: None,
+                url: Some("https://youtu.be/E_Mqf-Guuik".into()),
+                tags: vec![],
+                file_path: None,
+                body: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(pasted.element_kind, ElementKind::Link);
+        let (_, note) = files::read_element_file(&vault, &vault.element_path(&pasted.slug)).unwrap();
+        assert!(note.ends_with("---\n![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n"), "{note}");
+    }
+
     #[test]
     fn desktop_create_rejects_collection_traversal_before_source_write() {
         let (_root, _derived, vault, conn) = make_vault();
@@ -7236,8 +7397,20 @@ mod tests {
         .unwrap();
 
         assert_eq!(indexed.element_kind, ElementKind::Media);
-        assert!(indexed.body.is_empty());
+        // The new note names its file in its text, as an embed, and in no
+        // `file` property (SPEC_NOTE_BODY_CONTENT.md, МТ7.2, МТ-Т11).
+        assert_eq!(indexed.body, "![[photo.png]]\n");
         assert_eq!(indexed.media_file.as_deref(), Some("photo.png"));
+        let (_, created) = files::read_element_file(&vault, &vault.element_path(&indexed.slug)).unwrap();
+        assert!(!created.contains("\nfile:"), "{created}");
+        assert!(created.contains("\nMine Source Media: "), "where the file came from stays a property: {created}");
+        assert!(created.ends_with("---\n![[photo.png]]\n"), "{created}");
+        let parsed = crate::domain::element::parse_element(&indexed.slug, &created).unwrap();
+        assert_eq!(
+            mine_core::domain::element::primary_media(&parsed).map(|media| media.origin),
+            Some(mine_core::domain::element::PrimaryMediaOrigin::Body)
+        );
+        assert!(!mine_core::domain::note_format::is_legacy_note_format(&parsed));
         assert_eq!(indexed.tags, vec!["Mood Board".to_string()]);
         assert_eq!(indexed.related_notes, vec!["Source Article".to_string()]);
         assert_eq!(indexed.source, None, "new elements carry no source");
@@ -8147,7 +8320,7 @@ mod tests {
         persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
         std::fs::write(vault.root().join("poster.jpg"), b"poster-bytes").unwrap();
 
-        let result = delete_source_video_inner(&state, &conn, &vault, "Film").unwrap();
+        let result = delete_source_video_inner(&state, &conn, &vault, "Film", "9KDDhAOyv9k").unwrap();
 
         assert_eq!(result.media_ref, "poster.jpg");
         assert_eq!(result.affected_slugs, vec!["Film".to_string()]);
@@ -8168,7 +8341,7 @@ mod tests {
         persist_element(&conn, &vault, &image("Poster Element", "poster.jpg"));
         std::fs::write(vault.root().join("poster.jpg"), b"poster-bytes").unwrap();
 
-        let result = delete_source_video_inner(&state, &conn, &vault, "Film").unwrap();
+        let result = delete_source_video_inner(&state, &conn, &vault, "Film", "9KDDhAOyv9k").unwrap();
 
         assert_eq!(result.media_ref, "");
         assert_eq!(std::fs::read(vault.root().join("poster.jpg")).unwrap(), b"poster-bytes");
@@ -8186,7 +8359,7 @@ mod tests {
         let state = AppState::new();
         persist_element(&conn, &vault, &youtube_element("Film", "poster.jpg"));
         std::fs::write(vault.root().join("poster.jpg"), b"poster-bytes").unwrap();
-        std::fs::write(vault.root().join("Film.mp4"), b"someone else's file").unwrap();
+        std::fs::write(vault.root().join("Film (video 1).mp4"), b"someone else's file").unwrap();
         let staging = tempfile::tempdir().unwrap();
         let downloaded = staging.path().join("joined.mp4");
         std::fs::write(&downloaded, b"video-bytes").unwrap();
@@ -8199,8 +8372,8 @@ mod tests {
         assert!(!downloaded.exists());
         let published = vault.root().join(&result.media_ref);
         assert_eq!(std::fs::read(&published).unwrap(), b"video-bytes");
-        assert_ne!(result.media_ref, "Film.mp4", "an existing file keeps its name");
-        assert_eq!(std::fs::read(vault.root().join("Film.mp4")).unwrap(), b"someone else's file");
+        assert_eq!(result.media_ref, "Film (video 2).mp4", "an existing file keeps its name");
+        assert_eq!(std::fs::read(vault.root().join("Film (video 1).mp4")).unwrap(), b"someone else's file");
         let (_, content) = files::read_element_file(&vault, &vault.element_path("Film")).unwrap();
         let parsed = crate::domain::element::parse_element("Film", &content).unwrap();
         assert!(parsed.frontmatter.file.is_none(), "the video is an embed, as a saved post's video is");
@@ -8267,7 +8440,7 @@ mod tests {
         let plain = article("Plain", "Body");
         persist_element(&conn, &vault, &plain);
 
-        let error = delete_source_video_inner(&state, &conn, &vault, "Plain").unwrap_err();
+        let error = delete_source_video_inner(&state, &conn, &vault, "Plain", "9KDDhAOyv9k").unwrap_err();
 
         assert!(matches!(error, MediaAssetActionError::InvalidMediaRef { .. }));
         let (_, content) = files::read_element_file(&vault, &vault.element_path("Plain")).unwrap();
@@ -10542,7 +10715,7 @@ mod tests {
         persist_element(&conn, &vault, &film);
         std::fs::write(vault.root().join("poster.jpg"), b"poster-bytes").unwrap();
 
-        let result = delete_source_video_inner(&state, &conn, &vault, "Film").unwrap();
+        let result = delete_source_video_inner(&state, &conn, &vault, "Film", "9KDDhAOyv9k").unwrap();
 
         assert_eq!(result.media_ref, "");
         assert_eq!(
@@ -10563,7 +10736,7 @@ mod tests {
         std::fs::write(vault.root().join("poster.jpg"), b"poster-bytes").unwrap();
         crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
 
-        delete_source_video_inner(&state, &conn, &vault, "Film").unwrap();
+        delete_source_video_inner(&state, &conn, &vault, "Film", "9KDDhAOyv9k").unwrap();
 
         assert_eq!(
             read_note(&vault, "Film"),

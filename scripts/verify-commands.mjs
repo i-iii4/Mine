@@ -20,6 +20,7 @@ export const NOT_RUN = {
   'test:clipper-native-built': 'The check of test:clipper-native-release with the paths it defaults to; verify:built-app runs that one.',
   'test:reliability-source': 'Builds the mine library a second time, without its default features. The test it runs, reliability_external_fixture, runs in test:rust on the fixture it makes itself.',
   'test:reliability-index-source': 'Another name of test:reliability-source.',
+  'test:article-audio': 'Builds the mine library a second time, with the article-audio feature the app is built without (SPEC_ARTICLE_AUDIO.md). The user took it out of verify on 01.12.2026; it is the first step of switching the feature on.',
   'check:release-evidence': 'The first step of verify:release. It refuses until the release is accepted, and the release is deferred by the user\'s decision.',
   'verify:release': 'The release acceptance itself: the release evidence, verify and verify:built-app.',
   'verify:startup-bundle': 'Needs the release bundle of the app; no combined command builds it.',

@@ -412,11 +412,13 @@ export const deleteMediaAsset = async (media_ref: string) => {
   }
 };
 
-/** Remove the element's source video: its link, poster property and unshared poster file.
- *  See SPEC_MEDIA_ASSET_ACTIONS.md «Меню видео источника». */
-export const deleteSourceVideo = async (slug: string) => {
+/** Delete Embed: remove the YouTube video `videoId` from the element. Its
+ *  lines leave the text and its cover goes; the video of the element's `url`
+ *  takes the `url` and the `thumbnail` with it (SPEC_NOTE_BODY_CONTENT.md,
+ *  МТ11.7; SPEC_MEDIA_ASSET_ACTIONS.md «Меню видео источника»). */
+export const deleteSourceVideo = async (slug: string, videoId: string) => {
   try {
-    return await changed(tauriInvoke<Changed<MediaAssetMutationResult>>("delete_source_video", { slug }));
+    return await changed(tauriInvoke<Changed<MediaAssetMutationResult>>("delete_source_video", { slug, video_id: videoId }));
   } catch (error) {
     throw normalizeMediaAssetActionError(error);
   }
@@ -829,8 +831,10 @@ export const youtubePlayerUrl = (sourceUrl: string) =>
 export const reportSourceVideoPointer = (over: boolean) =>
   invoke<void>("report_source_video_pointer", { over });
 
-/** State of an element's Download Media job, as the shell reports it.
- *  See SPEC_MEDIA_ASSET_ACTIONS.md «Download Media». */
+/** State of the Download Media job of one video of an element, as the shell
+ *  reports it. A job is named by its element and its video: an article
+ *  downloads two of its videos side by side (SPEC_NOTE_BODY_CONTENT.md,
+ *  МТ11.7). See SPEC_MEDIA_ASSET_ACTIONS.md «Download Media». */
 export type SourceVideoDownloadState =
   | { state: "preparing" }
   | { state: "downloading"; percent: number }
@@ -843,18 +847,24 @@ export type SourceVideoDownloadState =
    *  14.10.2026). */
   | { state: "kept" };
 
-/** Download the element's source video into the space; progress arrives as
- *  `source-video-download` events. */
+/** What a `source-video-download` event carries: the state of the download
+ *  of the video `video_id` of the element `slug`. */
+export type SourceVideoDownloadEvent = SourceVideoDownloadState & { slug: string; video_id: string };
+
+/** Download the video at `sourceUrl`, one of the element's videos, into the
+ *  space; progress arrives as `source-video-download` events. */
 export const startSourceVideoDownload = (slug: string, sourceUrl: string) =>
   invoke<null>("start_source_video_download", { slug, sourceUrl });
 
-/** Stop a running download; partial files are removed. */
-export const cancelSourceVideoDownload = (slug: string) =>
-  invoke<null>("cancel_source_video_download", { slug });
+/** Stop the running download of a video of the element; partial files are
+ *  removed. */
+export const cancelSourceVideoDownload = (slug: string, videoId: string) =>
+  invoke<null>("cancel_source_video_download", { slug, videoId });
 
-/** The last known download state of an element in this session, if any. */
-export const sourceVideoDownloadStatus = (slug: string) =>
-  invoke<SourceVideoDownloadState | null>("source_video_download_status", { slug });
+/** The last known state of the download of a video of the element in this
+ *  session, if any. */
+export const sourceVideoDownloadStatus = (slug: string, videoId: string) =>
+  invoke<SourceVideoDownloadState | null>("source_video_download_status", { slug, videoId });
 
 /** The saved space that could not be opened, if any.
  *  `null` means either no space was ever chosen or the saved one is reachable —

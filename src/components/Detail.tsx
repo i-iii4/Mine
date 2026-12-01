@@ -246,7 +246,8 @@ interface DetailProps {
   onRenameMediaAsset?: (asset: MediaAssetRef, newStem: string) => Promise<void>;
   onRemoveMediaAssetFromElement?: (asset: MediaAssetRef) => Promise<void>;
   onDeleteMediaAsset?: (asset: MediaAssetRef) => Promise<void>;
-  onDeleteSourceVideo?: (slug: string) => Promise<void>;
+  /** Delete Embed of the video `videoId` of the element (МТ11.7). */
+  onDeleteSourceVideo?: (slug: string, videoId: string) => Promise<void>;
   onSourceVideoDownloaded?: () => Promise<void>;
   onOpenImagePreview?: (preview: ImagePreviewRequest) => void;
   onOpenRelatedNote: (slug: string) => void;
@@ -312,7 +313,7 @@ type HoveredRelatedNote = {
 const noopMediaAssetConnect = async (_asset: MediaAssetRef, _tag: string) => {};
 const noopMediaAssetRename = async (_asset: MediaAssetRef, _newStem: string) => {};
 const noopMediaAssetDelete = async (_asset: MediaAssetRef) => {};
-const noopSourceVideoDelete = async (_slug: string) => {};
+const noopSourceVideoDelete = async (_slug: string, _videoId: string) => {};
 const noopSourceVideoDownloaded = async () => {};
 const noopTextSelectionCreate = async (_payload: MineTextSelectionDragPayload, _tag: string) => {};
 const noopOpenImagePreview = (_preview: ImagePreviewRequest) => {};
@@ -2077,7 +2078,7 @@ function DetailElementContent({
   onRenameMediaAsset: (asset: MediaAssetRef, newStem: string) => Promise<void>;
   onRemoveMediaAssetFromElement: (asset: MediaAssetRef) => Promise<void>;
   onDeleteMediaAsset: (asset: MediaAssetRef) => Promise<void>;
-  onDeleteSourceVideo: (slug: string) => Promise<void>;
+  onDeleteSourceVideo: (slug: string, videoId: string) => Promise<void>;
   onSourceVideoDownloaded: () => Promise<void>;
   onOpenImagePreview: (preview: ImagePreviewRequest) => void;
   onOpenRelatedNote: (slug: string) => void;
@@ -2146,12 +2147,13 @@ function DetailElementContent({
   const elementThumbnail = element.thumbnail;
   const elementVideoCovers = element.video_covers;
   // What a player of the text needs of its element: the rows its cover is
-  // read from (МТ11.5) and the element's own video actions.
+  // read from (МТ11.5) and the actions of a video of the element (МТ11.7).
   const sourceVideos = useMemo<ArticleSourceVideos>(
     () => ({
+      slug: elementSlug,
       element: { url: elementUrl, thumbnail: elementThumbnail, video_covers: elementVideoCovers },
       title: videoTitle,
-      onDelete: () => onDeleteSourceVideo(elementSlug),
+      onDelete: (videoId) => onDeleteSourceVideo(elementSlug, videoId),
       onDownloaded: onSourceVideoDownloaded,
     }),
     [elementSlug, elementThumbnail, elementUrl, elementVideoCovers, onDeleteSourceVideo, onSourceVideoDownloaded, videoTitle],
@@ -2163,7 +2165,7 @@ function DetailElementContent({
       poster={resolveDetailMediaReference(vaultPath, youtubeCoverReference(element, sourceVideo.videoId))}
       title={videoTitle}
       slug={element.slug}
-      onDelete={sourceVideos.onDelete}
+      onDelete={() => sourceVideos.onDelete(sourceVideo.videoId)}
       onDownloaded={onSourceVideoDownloaded}
     />
   ) : null;
@@ -4085,12 +4087,16 @@ function ArticleBody({
 
 /** What the player of a YouTube line of the text needs of its element. */
 interface ArticleSourceVideos {
+  /** The element the videos belong to: a download is named by it and by
+   *  its video (МТ11.7). */
+  slug: string;
   /** The rows a video's cover is read from (МТ11.5). */
   element: Pick<LightElement, "url" | "thumbnail" | "video_covers">;
   /** The element's title, the player frame's name. */
   title: string;
-  /** Delete Embed and a finished Download Media of the video of `url`. */
-  onDelete: () => Promise<void>;
+  /** Delete Embed of the video `videoId`, and a finished Download Media of
+   *  any video of the element. */
+  onDelete: (videoId: string) => Promise<void>;
   onDownloaded: () => Promise<void>;
 }
 
@@ -4178,9 +4184,8 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
           source={youtubeVideo}
           poster={resolveDetailMediaReference(vaultPath, youtubeCoverReference(sourceVideos.element, youtubeVideo.videoId))}
           title={sourceVideos.title}
-          slug={sourceSlug ?? ""}
-          elementSource={!!sourceSlug && parseYoutubeSource(sourceVideos.element.url)?.videoId === youtubeVideo.videoId}
-          onDelete={sourceVideos.onDelete}
+          slug={sourceVideos.slug}
+          onDelete={() => sourceVideos.onDelete(youtubeVideo.videoId)}
           onDownloaded={sourceVideos.onDownloaded}
         />
       </MediaAssetActionFrame>

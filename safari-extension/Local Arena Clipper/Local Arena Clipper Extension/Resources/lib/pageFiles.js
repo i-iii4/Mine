@@ -2,8 +2,10 @@
 // (SPEC_CLIPPER.md, «Один путь файла со страницы», Б4 to Б6, Б11). The plan comes
 // from the save core; here is only the order of the work: the cache of the page
 // costs the site nothing and comes first, then one request per file within the
-// limits of the plan, a poster only for a video the browser did not get. What is
-// done with the bytes is the caller's, so the same order serves any executor.
+// limits of the plan, a poster only for a video the browser did not get, and
+// the stand-in of a file (`fallback_of`: the cover every YouTube video has, for
+// the largest one) only when the browser did not get that file. What is done
+// with the bytes is the caller's, so the same order serves any executor.
 (function (root) {
   "use strict";
 
@@ -56,7 +58,7 @@
    * @returns {MediaKind | null}
    */
   function kindInPlan(plan, file) {
-    if (file.poster_of) return "image";
+    if (file.poster_of || file.fallback_of) return "image";
     return plan.files.some((other) => other.poster_of === file.url) ? "video" : null;
   }
 
@@ -88,7 +90,8 @@
 
   /**
    * The media of the plan the helper downloads itself after a collection (Х8).
-   * A poster is left out: the helper takes it only in place of its video.
+   * A poster is left out: the helper takes it only in place of its video. So is
+   * the stand-in of a file: the helper asks for it only in place of that file.
    * @param {PageFilePlan} plan
    * @param {BrowserFileEntry[]} entries
    * @returns {MediaCount}
@@ -96,7 +99,7 @@
   function helperShare(plan, entries) {
     const byUrl = new Map(entries.map((entry) => [entry.url, entry]));
     return countOf(plan.files
-      .filter((file) => !file.poster_of && helperTakesOver(byUrl.get(file.url)))
+      .filter((file) => !file.poster_of && !file.fallback_of && helperTakesOver(byUrl.get(file.url)))
       .map((file) => kindInPlan(plan, file)));
   }
 
@@ -569,10 +572,12 @@
       await Promise.all(toRequest.map(({ file, onPage }) => requested(file, onPage)));
     };
 
-    await sweep(plan.files.filter((file) => !file.poster_of));
+    await sweep(plan.files.filter((file) => !file.poster_of && !file.fallback_of));
+    // A poster and a stand-in are asked for only when the browser did not get
+    // the file they stand for.
     await sweep(plan.files.filter((file) => {
-      if (!file.poster_of) return false;
-      return !results.get(file.poster_of)?.upload_id;
+      const standsFor = file.poster_of ?? file.fallback_of;
+      return Boolean(standsFor) && !results.get(/** @type {string} */ (standsFor))?.upload_id;
     }));
     return plan.files.flatMap((file) => results.get(file.url) ?? []);
   }

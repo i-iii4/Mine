@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
 import { editorStyleNonce } from "@/lib/editing/editorStyleNonce";
 import { RenderedMarkup } from "@/components/reading/RenderedMarkup";
-import { applyMarkupStyles } from "@/lib/markupStyles";
+import { applyMarkupStyles, withoutStyleAttributes } from "@/lib/markupStyles";
 import { appStyleSources, cspDirectives, stampStyleNonce, stylePolicy, viteStylePolicy } from "../../scripts/app-style-policy.mjs";
 import { installPageStyleNonce, pageStyleNonce } from "./pageStyleNonce";
 
@@ -104,16 +104,65 @@ describe("the page's style nonce (ARCHITECTURE.md, 078)", () => {
     const strut = container.querySelector<HTMLElement>(".strut")!;
     expect(strut.style.height).toBe("0.6833em");
     expect(strut.style.verticalAlign).toBe("-0.05em");
+    expect(container.querySelector("[data-markup-style]")).toBeNull();
   });
 
-  it("sets each style attribute of markup again, the SVG's custom properties too", () => {
+  // The browser refuses a `style` attribute its HTML parser meets and
+  // reports it: the markup of a formula or a diagram reaches the parser
+  // without one, whenever it is drawn.
+  it("gives the HTML parser no `style` attribute of a renderer's markup", () => {
+    const parsed: string[] = [];
+    const inner = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML")!;
+    Object.defineProperty(Element.prototype, "innerHTML", {
+      configurable: true,
+      get: inner.get,
+      set(this: Element, html: string) {
+        parsed.push(html);
+        inner.set!.call(this, html);
+      },
+    });
+    try {
+      const markup = '<span class="katex"><span class="strut" style="height:1em"></span><svg style="max-width:100%"><rect STYLE=\'fill:red\'/></svg></span>';
+      const { container, rerender } = render(<RenderedMarkup html={markup} />);
+      rerender(<RenderedMarkup inline html={markup.replace("1em", "2em")} />);
+      expect(parsed.length).toBeGreaterThan(0);
+      for (const html of parsed) expect(html).not.toMatch(/[\s"']style\s*=/i);
+      expect(container.querySelector<HTMLElement>(".strut")!.style.height).toBe("2em");
+      expect(container.querySelector("rect")!.style.fill).toBe("red");
+    } finally {
+      Object.defineProperty(Element.prototype, "innerHTML", inner);
+    }
+  });
+
+  it("renames only the `style` attribute of a tag, its value and every other word as written", () => {
+    const renamed = (html: string) => withoutStyleAttributes(html);
+    expect(renamed('<span style="height:1em">x</span>')).toBe('<span data-markup-style="height:1em">x</span>');
+    expect(renamed("<rect width=1 style=fill:red />")).toBe("<rect width=1 data-markup-style=fill:red />");
+    expect(renamed("<g\n  Style = 'a:b'\n></g>")).toBe("<g\n  data-markup-style = 'a:b'\n></g>");
+    expect(renamed('<svg style="--_fg:var(--pele-fg)"><text style="font:1px a">style="x"</text></svg>'))
+      .toBe('<svg data-markup-style="--_fg:var(--pele-fg)"><text data-markup-style="font:1px a">style="x"</text></svg>');
+    // The word outside an attribute's name stays: a text, a comment, a
+    // value, a longer name, an end tag.
+    for (const kept of [
+      'a style="x" of words',
+      '<!-- <b style="x"> -->',
+      '<a title=\' style="x" \' data-style="y" stylesheet="z" class="style">t</a>',
+      "1 < 2 style=3",
+      "</style >",
+      "<b>no attribute</b>",
+    ]) expect(renamed(kept)).toBe(kept);
+  });
+
+  it("sets each waiting style of markup, the SVG's custom properties too, and leaves no waiting attribute", () => {
     const host = document.createElement("div");
-    host.innerHTML = '<svg style="max-width:100%;--_fg:var(--pele-fg)"><rect style="fill:red"></rect></svg>';
+    host.innerHTML = withoutStyleAttributes('<svg style="max-width:100%;--_fg:var(--pele-fg)"><rect style="fill:red"></rect></svg>');
     const svg = host.querySelector("svg")!;
+    expect(svg.getAttribute("style")).toBeNull();
     applyMarkupStyles(host);
     expect(svg.style.maxWidth).toBe("100%");
     expect(svg.style.getPropertyValue("--_fg")).toBe("var(--pele-fg)");
     expect(host.querySelector("rect")!.style.fill).toBe("red");
+    expect(host.querySelector("[data-markup-style]")).toBeNull();
   });
 
   it("starts every page with the nonce in place, before its first render", () => {

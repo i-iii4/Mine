@@ -13,6 +13,7 @@ use crate::domain::element::{
 };
 use crate::domain::collection::{normalize_collection_ref, validate_collection_ref};
 use crate::domain::media_type::{extension_for_content_type, stored_media_extension};
+use crate::domain::note_format::{in_current_form, with_canonical_youtube_lines};
 pub use crate::domain::vault::VaultWriteLayout as CoreLayout;
 use crate::domain::vault::{normalize_filename_stem, validate_slug, VaultWriteLayout};
 use crate::links::LinkIndex;
@@ -31,8 +32,14 @@ pub struct CaptureRequest {
     pub url: Option<String>,
     #[serde(default)]
     pub body: String,
+    /// The element's prepared media file, as a link to it. The note names it
+    /// in its text, as an embed (SPEC_NOTE_BODY_CONTENT.md, МТ7.1).
     pub file: Option<String>,
     pub thumbnail: Option<String>,
+    /// The prepared covers of the YouTube videos the text shows, as links to
+    /// their files, for `Mine Video Covers` (МТ11.5, МТ11.6).
+    #[serde(default)]
+    pub video_covers: Vec<String>,
     #[serde(default)]
     pub tags: Vec<String>,
     pub saved_at: String,
@@ -226,8 +233,26 @@ pub fn validate_capture_input(
     Ok(())
 }
 
-/// Build the canonical document from content prepared by any executor.
+/// Build the canonical document from content prepared by any executor: the
+/// one place where the note of a new element is made, for the clipper's
+/// helper, the app, the `mine` tool and the browser folder
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ7.1).
+///
+/// The note is in the form its content stands in the text
+/// ([`in_current_form`]): the prepared `file` is an embed under the heading,
+/// not a property, and an element whose `url` is a YouTube video has the line
+/// of that video (МТ11.6).
 pub fn build_capture(request: &CaptureRequest) -> Result<ElementFile, SaveError> {
+    let earlier = capture_with_file_property(request)?;
+    let mut element = in_current_form(&earlier, "\n");
+    element.frontmatter.frontmatter_type = derive_frontmatter_type(&element.frontmatter, &element.body);
+    Ok(element)
+}
+
+/// The capture as it was written before 01.12.2026, with its media file in
+/// the `file` property. [`build_capture`] brings it to the current form; the
+/// conversion of existing notes is checked against this one (МТ9.2).
+pub(crate) fn capture_with_file_property(request: &CaptureRequest) -> Result<ElementFile, SaveError> {
     validate_slug(&request.slug).map_err(|error| failure(SaveErrorCode::InvalidPath, error))?;
     validate_capture_input(
         request.intent,
@@ -241,7 +266,11 @@ pub fn build_capture(request: &CaptureRequest) -> Result<ElementFile, SaveError>
     } else {
         FrontmatterType::Article
     };
-    for reference in [&request.file, &request.thumbnail].into_iter().flatten() {
+    for reference in [&request.file, &request.thumbnail]
+        .into_iter()
+        .flatten()
+        .chain(&request.video_covers)
+    {
         validate_slug(reference).map_err(|error| failure(SaveErrorCode::InvalidPath, error))?;
     }
     let write_heading = match request.intent {
@@ -253,10 +282,18 @@ pub fn build_capture(request: &CaptureRequest) -> Result<ElementFile, SaveError>
         CaptureIntent::Desktop => false,
         CaptureIntent::Manual => request.file.is_none() || !request.body.trim().is_empty(),
     };
-    let body = if write_heading {
-        ensure_body_starts_with_h1(&request.body, request.title.as_deref().unwrap_or_default())
+    // A clip writes each video of its text in the one form Mine writes
+    // (МТ11.6). A text the person wrote in the app or gave the `mine` tool
+    // stays as they wrote it.
+    let text = if request.intent == CaptureIntent::WebClip {
+        with_canonical_youtube_lines(&request.body)
     } else {
         request.body.clone()
+    };
+    let body = if write_heading {
+        ensure_body_starts_with_h1(&text, request.title.as_deref().unwrap_or_default())
+    } else {
+        text
     };
     let mut element = ElementFile {
         slug: request.slug.clone(),
@@ -267,7 +304,7 @@ pub fn build_capture(request: &CaptureRequest) -> Result<ElementFile, SaveError>
             url: request.url.clone(),
             file: request.file.clone(),
             thumbnail: request.thumbnail.clone(),
-            video_covers: Vec::new(),
+            video_covers: request.video_covers.clone(),
             tags: normalize_collections(&request.tags)?,
             related_notes: Vec::new(),
             source_media: None,
@@ -625,6 +662,15 @@ pub enum CoreCommand {
         frontmatter_type: String,
         extension: String,
     },
+    /// The covers a clip saves for the YouTube videos its text shows
+    /// (SPEC_NOTE_BODY_CONTENT.md, МТ11.6): `name` is the name of the note,
+    /// `url` the address of the element.
+    VideoCovers {
+        body: String,
+        #[serde(default)]
+        url: Option<String>,
+        name: String,
+    },
 }
 
 /// Execute a pure bridge command. Native fixtures and WASM use this same entry point.
@@ -778,6 +824,9 @@ pub fn execute(command: CoreCommand) -> Result<serde_json::Value, SaveError> {
         }
         CoreCommand::ElementPictureRole { frontmatter_type, extension } => {
             Ok(json!(crate::page_files::element_picture_role(&frontmatter_type, &extension)))
+        }
+        CoreCommand::VideoCovers { body, url, name } => {
+            Ok(json!(crate::page_files::video_covers(&body, url.as_deref(), &name)))
         }
     }
 }
@@ -975,8 +1024,248 @@ mod tests {
         input.file = Some("Example.jpg".into());
         input.body.clear();
         let element = build_capture(&input).expect("media-only CLI capture remains valid");
-        assert!(element.body.is_empty());
+        assert_eq!(element.body, "![[Example.jpg]]\n", "the file alone, no heading above it");
         assert_eq!(element.frontmatter.title, None);
+    }
+
+    // ── SPEC_NOTE_BODY_CONTENT.md, МТ-Т2: the file of a new note stands in its text ──
+
+    fn media_request(mode: &str, intent: CaptureIntent, body: &str, file: &str) -> CaptureRequest {
+        CaptureRequest {
+            slug: "Elements/Example".into(),
+            frontmatter_type: mode.into(),
+            intent,
+            title: Some("Example".into()),
+            url: Some("https://example.com/page".into()),
+            body: body.into(),
+            file: Some(file.into()),
+            saved_at: "2026-08-31T12:00:00Z".into(),
+            width: Some(1200),
+            height: Some(800),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_capture_names_its_file_in_the_text_and_never_in_a_property() {
+        use crate::domain::element::{derive_element_kind, primary_media, ElementKind, PrimaryMediaOrigin};
+        for (mode, intent, body, file, expected_body, kind) in [
+            // A picture, a video and a file of the clipper: the embed alone.
+            ("image", CaptureIntent::WebClip, "", "Example.png", "![[Example.png]]\n", FrontmatterType::Image),
+            ("video", CaptureIntent::WebClip, "", "Example.mp4", "![[Example.mp4]]\n", FrontmatterType::Video),
+            ("file", CaptureIntent::WebClip, "", "Example.pdf", "![[Example.pdf]]\n", FrontmatterType::File),
+            // A link without a text of its own has no heading: its picture alone.
+            ("link", CaptureIntent::WebClip, "", "Example.jpg", "![[Example.jpg]]\n", FrontmatterType::Image),
+            // A link and an article with a text: the picture under the heading (МТ3.1).
+            (
+                "link",
+                CaptureIntent::WebClip,
+                "Kept description.",
+                "Example.jpg",
+                "# Example\n\n![[Example.jpg]]\n\nKept description.",
+                FrontmatterType::Article,
+            ),
+            (
+                "article",
+                CaptureIntent::WebClip,
+                "First.\n\nSecond.",
+                "Media/Example.jpg",
+                "# Example\n\n![[Media/Example.jpg]]\n\nFirst.\n\nSecond.",
+                FrontmatterType::Article,
+            ),
+            // A file dropped into the app, with and without a pasted text.
+            ("image", CaptureIntent::Desktop, "", "Example.gif", "![[Example.gif]]\n", FrontmatterType::Image),
+            (
+                "image",
+                CaptureIntent::Desktop,
+                "A pasted quote",
+                "Example.gif",
+                "![[Example.gif]]\n\nA pasted quote",
+                FrontmatterType::Article,
+            ),
+            // The `mine` tool: a file alone, and a file with a text under the title.
+            ("link", CaptureIntent::Manual, "", "Example.webm", "![[Example.webm]]\n", FrontmatterType::Video),
+            (
+                "link",
+                CaptureIntent::Manual,
+                "A note.",
+                "Example.jpg",
+                "# Example\n\n![[Example.jpg]]\n\nA note.",
+                FrontmatterType::Article,
+            ),
+        ] {
+            let element = build_capture(&media_request(mode, intent, body, file)).expect("a valid capture");
+            let case = format!("{mode} {intent:?} {body:?}");
+            assert_eq!(element.frontmatter.file, None, "{case}");
+            assert_eq!(element.body, expected_body, "{case}");
+            assert_eq!(element.frontmatter.frontmatter_type, kind, "{case}");
+            assert_eq!((element.frontmatter.width, element.frontmatter.height), (Some(1200), Some(800)), "{case}");
+            let markdown = serialize_element(&element);
+            assert!(!markdown.contains("\nfile:"), "{case}: {markdown}");
+            // A note of the file alone is a media element with that file as its
+            // primary media; a note with a text of its own is an article.
+            if body.is_empty() {
+                assert_eq!(derive_element_kind(&element), ElementKind::Media, "{case}");
+                let primary = primary_media(&element).expect("the embed is the primary media");
+                assert_eq!((primary.reference.as_str(), primary.origin), (file, PrimaryMediaOrigin::Body), "{case}");
+            } else {
+                assert_eq!(derive_element_kind(&element), ElementKind::Article, "{case}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_capture_keeps_its_thumbnail_in_the_property() {
+        let mut input = media_request("video", CaptureIntent::WebClip, "", "Example.mp4");
+        input.thumbnail = Some("Example (poster).jpg".into());
+        let element = build_capture(&input).expect("a valid capture");
+        assert_eq!(element.frontmatter.thumbnail.as_deref(), Some("Example (poster).jpg"));
+        assert_eq!(element.body, "![[Example.mp4]]\n");
+        let markdown = serialize_element(&element);
+        assert!(markdown.contains("\nthumbnail: "), "{markdown}");
+        assert!(!markdown.contains("![[Example (poster).jpg]]"), "the cover is not a picture of the text: {markdown}");
+    }
+
+    #[test]
+    fn a_selection_saved_with_a_picture_gets_no_heading_above_the_picture() {
+        let mut input = media_request("article", CaptureIntent::WebClip, "Selected passage", "Example.jpg");
+        input.selection = true;
+        assert_eq!(build_capture(&input).expect("capture").body, "![[Example.jpg]]\n\nSelected passage");
+    }
+
+    // ── МТ-Т13, МТ-Т16: a YouTube page and the videos of an article ──────
+
+    const YOUTUBE_PAGE: &str = "https://www.youtube.com/watch?v=E_Mqf-Guuik&t=42s";
+    const YOUTUBE_LINE: &str = "![](https://www.youtube.com/watch?v=E_Mqf-Guuik)";
+
+    fn youtube_page(intent: CaptureIntent, body: &str) -> CaptureRequest {
+        CaptureRequest {
+            slug: "Elements/Film".into(),
+            frontmatter_type: "video".into(),
+            intent,
+            title: Some("Film".into()),
+            url: Some(YOUTUBE_PAGE.into()),
+            body: body.into(),
+            thumbnail: Some("Film.jpg".into()),
+            saved_at: "2026-08-31T12:00:00Z".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_note_of_a_youtube_page_has_the_line_of_its_video_under_the_heading() {
+        let element = build_capture(&youtube_page(CaptureIntent::WebClip, "**0:04** · Transcript")).expect("capture");
+        assert_eq!(element.body, format!("# Film\n\n{YOUTUBE_LINE}\n\n**0:04** · Transcript"));
+        // The address stays in `url` as it was saved, the cover in `thumbnail`.
+        assert_eq!(element.frontmatter.url.as_deref(), Some(YOUTUBE_PAGE));
+        assert_eq!(element.frontmatter.thumbnail.as_deref(), Some("Film.jpg"));
+        assert!(element.frontmatter.video_covers.is_empty());
+        assert_eq!(element.frontmatter.frontmatter_type, FrontmatterType::Article);
+
+        // A page without a transcript: the line alone, and the element is a link.
+        let bare = build_capture(&youtube_page(CaptureIntent::WebClip, "")).expect("capture");
+        assert_eq!(bare.body, format!("{YOUTUBE_LINE}\n"));
+        assert_eq!(bare.frontmatter.frontmatter_type, FrontmatterType::Link);
+    }
+
+    #[test]
+    fn the_line_of_a_youtube_page_is_not_put_twice() {
+        for body in [
+            format!("{YOUTUBE_LINE}\n\nTranscript"),
+            // The same video written in another address of the grammar.
+            "![](https://youtu.be/E_Mqf-Guuik)\n\nTranscript".to_string(),
+        ] {
+            let element = build_capture(&youtube_page(CaptureIntent::WebClip, &body)).expect("capture");
+            assert_eq!(element.body, format!("# Film\n\n{YOUTUBE_LINE}\n\nTranscript"), "{body}");
+        }
+        // The note has the video itself: no player beside it.
+        let mut downloaded = youtube_page(CaptureIntent::WebClip, "");
+        downloaded.file = Some("Film.mp4".into());
+        assert_eq!(build_capture(&downloaded).expect("capture").body, "![[Film.mp4]]\n");
+    }
+
+    #[test]
+    fn every_writer_of_a_note_with_a_youtube_address_puts_the_line() {
+        // The `mine` tool: `element create --url` (МТ11.8).
+        let mut manual = youtube_page(CaptureIntent::Manual, "");
+        manual.thumbnail = None;
+        assert_eq!(build_capture(&manual).expect("capture").body, format!("# Film\n\n{YOUTUBE_LINE}\n"));
+        manual.title = None;
+        assert_eq!(build_capture(&manual).expect("capture").body, format!("{YOUTUBE_LINE}\n"));
+        // The app: an address pasted into the feed.
+        let mut desktop = youtube_page(CaptureIntent::Desktop, "");
+        desktop.thumbnail = None;
+        assert_eq!(build_capture(&desktop).expect("capture").body, format!("{YOUTUBE_LINE}\n"));
+        // An address that is not a video gets nothing.
+        desktop.url = Some("https://www.youtube.com/@channel".into());
+        assert!(build_capture(&desktop).expect("capture").body.is_empty());
+    }
+
+    #[test]
+    fn an_article_keeps_its_videos_as_canonical_lines_and_names_their_covers() {
+        let input = CaptureRequest {
+            slug: "Elements/Post".into(),
+            frontmatter_type: "article".into(),
+            title: Some("Post".into()),
+            url: Some("https://example.com/post".into()),
+            body: "Intro.\n\n![](https://youtu.be/dQw4w9WgXcQ?t=5)\n\nMiddle.\n\n![clip](https://www.youtube.com/embed/9KDDhAOyv9k)\n".into(),
+            video_covers: vec!["Post (poster dQw4w9WgXcQ).jpg".into(), "Post (poster 9KDDhAOyv9k).jpg".into()],
+            saved_at: "2026-08-31T12:00:00Z".into(),
+            ..Default::default()
+        };
+        let element = build_capture(&input).expect("capture");
+        assert_eq!(
+            element.body,
+            "# Post\n\nIntro.\n\n![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\nMiddle.\n\n![](https://www.youtube.com/watch?v=9KDDhAOyv9k)\n"
+        );
+        assert_eq!(element.frontmatter.video_covers, input.video_covers);
+        let markdown = serialize_element(&element);
+        assert!(
+            markdown.contains("Mine Video Covers:\n  - \"[[Post (poster dQw4w9WgXcQ).jpg]]\"\n  - \"[[Post (poster 9KDDhAOyv9k).jpg]]\"\n"),
+            "{markdown}"
+        );
+        // The covers are no pictures of the text and no player is added: the
+        // address of the article is no video.
+        assert_eq!(element.body.matches("![").count(), 2);
+    }
+
+    #[test]
+    fn a_text_the_person_wrote_keeps_its_video_lines_as_written() {
+        for intent in [CaptureIntent::Desktop, CaptureIntent::Manual] {
+            let mut input = request();
+            input.intent = intent;
+            input.title = None;
+            input.body = "![](https://youtu.be/dQw4w9WgXcQ?t=5)\n\nMy note".into();
+            assert_eq!(build_capture(&input).expect("capture").body, input.body, "{intent:?}");
+        }
+    }
+
+    #[test]
+    fn a_cover_outside_the_space_is_refused_before_io() {
+        let mut input = request();
+        input.video_covers = vec!["../Outside (poster dQw4w9WgXcQ).jpg".into()];
+        assert_eq!(build_capture(&input).expect_err("outside").code, SaveErrorCode::InvalidPath);
+    }
+
+    #[test]
+    fn the_bridge_lists_the_covers_of_a_text() {
+        let answer = execute(CoreCommand::VideoCovers {
+            body: "![](https://youtu.be/dQw4w9WgXcQ)\n\n![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n".into(),
+            url: Some(YOUTUBE_PAGE.into()),
+            name: "Статья".into(),
+        })
+        .expect("a pure command");
+        assert_eq!(
+            answer,
+            serde_json::json!([{
+                "video_id": "dQw4w9WgXcQ",
+                "file_stem": "Статья (poster dQw4w9WgXcQ)",
+                "addresses": [
+                    "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+                    "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+                ],
+            }])
+        );
     }
     #[test]
     fn web_clip_still_rejects_missing_extracted_content() {

@@ -14,8 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use crate::domain::element::{
-    inline_media_spans_outside_code, markdown_image_source, InlineMediaReference,
-    InlineMediaSyntax,
+    body_embeds_outside_code, inline_media_spans_outside_code, markdown_image_source, BodyEmbed,
+    InlineMediaReference, InlineMediaSyntax,
 };
 use crate::domain::markdown_link::{
     encode_destination_like, inline_links_outside_code, is_external_destination,
@@ -290,6 +290,49 @@ pub fn remove_inline_media_reference_at_opener(
         .find(|span| span.range.start == start)?;
     let range = expand_media_removal_range(body, span.range.start, span.range.end);
     Some((remove_ranges(body, vec![range]), span.reference))
+}
+
+/// The bytes of every line of the YouTube video `video_id` in `body`, in
+/// document order (SPEC_NOTE_BODY_CONTENT.md, МТ11.1): each embed in the
+/// picture syntax of Markdown whose address the shared grammar reads as this
+/// video, in whichever form the address is written. A line in code is an
+/// example, not a video, and is not listed.
+#[must_use]
+pub fn youtube_video_line_ranges(body: &str, video_id: &str) -> Vec<Range<usize>> {
+    body_embeds_outside_code(body)
+        .into_iter()
+        .filter(|span| matches!(&span.embed, BodyEmbed::YoutubeVideo(video) if video.video_id == video_id))
+        .map(|span| span.range)
+        .collect()
+}
+
+/// Put `replacement` in the place of every line of the YouTube video
+/// `video_id` (МТ11.7, Download Media): the downloaded file stands where the
+/// video stood, at each of its places. Every other byte stays as written.
+#[must_use]
+pub fn replace_youtube_video_lines(body: &str, video_id: &str, replacement: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut cursor = 0;
+    for range in youtube_video_line_ranges(body, video_id) {
+        out.push_str(&body[cursor..range.start]);
+        out.push_str(replacement);
+        cursor = range.end;
+    }
+    out.push_str(&body[cursor..]);
+    out
+}
+
+/// Remove every line of the YouTube video `video_id` (МТ11.7, Delete Embed),
+/// the way a medium is removed from a text: a line the video has to itself
+/// goes whole, with one of the blank lines round it
+/// (`remove_inline_media_references`).
+#[must_use]
+pub fn remove_youtube_video_lines(body: &str, video_id: &str) -> String {
+    let ranges = youtube_video_line_ranges(body, video_id)
+        .into_iter()
+        .map(|range| expand_media_removal_range(body, range.start, range.end))
+        .collect();
+    remove_ranges(body, ranges)
 }
 
 /// A Markdown image of a remote URL: never a reference to remove by name.
@@ -993,6 +1036,32 @@ Real  and .
             remove_inline_media_references(input, &removals),
             "Intro\n\nOutro"
         );
+    }
+
+    /// МТ11.7: every line of the video goes, in whichever form its address
+    /// is written; another video, a plain link and a line in code stay.
+    #[test]
+    fn remove_youtube_video_lines_removes_each_line_of_that_video_only() {
+        let body = "# Article\n\n![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\nText.\n\n![](https://youtu.be/dQw4w9WgXcQ)\n\n![](https://www.youtube.com/watch?v=9KDDhAOyv9k)\n\n[link](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\n`![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)`\n";
+        assert_eq!(
+            remove_youtube_video_lines(body, "dQw4w9WgXcQ"),
+            "# Article\n\nText.\n\n![](https://www.youtube.com/watch?v=9KDDhAOyv9k)\n\n[link](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\n`![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)`\n"
+        );
+        assert_eq!(remove_youtube_video_lines(body, "abcdefghijk"), body);
+        assert_eq!(remove_youtube_video_lines("![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n", "dQw4w9WgXcQ"), "");
+    }
+
+    /// МТ11.7: the file stands at each place of the video; every other byte
+    /// of the text stays, a line that shares its row with words included.
+    #[test]
+    fn replace_youtube_video_lines_puts_the_embed_at_each_place_of_the_video() {
+        let body = "# Article\r\n\r\n![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\r\n\r\nSee ![again](https://www.youtube.com/embed/dQw4w9WgXcQ) here.\r\n\r\n![](https://www.youtube.com/watch?v=9KDDhAOyv9k)\r\n";
+        assert_eq!(
+            replace_youtube_video_lines(body, "dQw4w9WgXcQ", "![[Article (video 1).mp4]]"),
+            "# Article\r\n\r\n![[Article (video 1).mp4]]\r\n\r\nSee ![[Article (video 1).mp4]] here.\r\n\r\n![](https://www.youtube.com/watch?v=9KDDhAOyv9k)\r\n"
+        );
+        assert_eq!(youtube_video_line_ranges(body, "dQw4w9WgXcQ").len(), 2);
+        assert!(youtube_video_line_ranges("```\n![](https://youtu.be/dQw4w9WgXcQ)\n```\n", "dQw4w9WgXcQ").is_empty());
     }
 
     #[test]

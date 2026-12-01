@@ -23,6 +23,7 @@ import {
   sourceVideoDownloadStatus,
   startSourceVideoDownload,
   youtubePlayerUrl,
+  type SourceVideoDownloadEvent,
   type SourceVideoDownloadState,
 } from "@/lib/commands";
 import type { YoutubeSource } from "@/lib/youtubeSource";
@@ -73,10 +74,10 @@ function restoredDownload(status: SourceVideoDownloadState | null) {
  *  over. See SPEC_MEDIA_ASSET_ACTIONS.md «Меню видео источника».
  *  The same player stands over the text for the video of the element's `url`
  *  and in the text at a video's own line (SPEC_NOTE_BODY_CONTENT.md, МТ11.3).
- *  Download Media and Delete Embed know only the element, whose video they
- *  take from its `url`: the player of any other video of the text
- *  (`elementSource` false) offers neither and follows no download. */
-export function YoutubeSourcePlayer({ slug, source, poster, title, placement = "lead", elementSource = true, onDelete, onDownloaded }: {
+ *  Every action acts on the video of this player (МТ11.7): its download is
+ *  named by the element and the video, so two players of one article follow
+ *  two downloads, and two players of one video follow the same one. */
+export function YoutubeSourcePlayer({ slug, source, poster, title, placement = "lead", onDelete, onDownloaded }: {
   slug: string;
   source: YoutubeSource;
   poster: string | null;
@@ -84,8 +85,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, placement = "
   /** `lead`: over the text, with the space under it its own. `body`: at its
    *  line in the text, whose media rows keep the space round it. */
   placement?: "lead" | "body";
-  /** The video is the one the element's `url` names. */
-  elementSource?: boolean;
+  /** Delete Embed of this player's video, confirmed. */
   onDelete: () => Promise<void>;
   onDownloaded: () => Promise<void>;
 }) {
@@ -136,22 +136,21 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, placement = "
 
   // A download keeps running when the element closes; reopening it shows where it
   // is, or why it failed.
+  const videoId = source.videoId;
   useEffect(() => {
     setDownload(null);
-    // The shell keeps a download by its element: it is the download of the
-    // video of the element's `url`, and of no other video of the text.
-    if (!elementSource) return undefined;
     let cancelled = false;
     // An event that lands before the stored state answers is newer than it.
     let eventSeen = false;
-    sourceVideoDownloadStatus(slug).then(
+    // The shell keeps a download by its element and its video.
+    sourceVideoDownloadStatus(slug, videoId).then(
       (status) => { if (!cancelled && !eventSeen) setDownload(restoredDownload(status)); },
       (error: unknown) => console.error("Could not read the download state:", error),
     );
-    const unlisten = listenPage<SourceVideoDownloadState & { slug: string }>(SOURCE_VIDEO_DOWNLOAD_EVENT, (event) => {
-      if (cancelled || event.payload.slug !== slug) return;
+    const unlisten = listenPage<SourceVideoDownloadEvent>(SOURCE_VIDEO_DOWNLOAD_EVENT, (event) => {
+      if (cancelled || event.payload.slug !== slug || event.payload.video_id !== videoId) return;
       eventSeen = true;
-      const { slug: _slug, ...state } = event.payload;
+      const { slug: _slug, video_id: _videoId, ...state } = event.payload;
       setDownload(state);
       if (state.state === "done") {
         void downloadedRef.current().catch((error) => console.error("Could not reload the element:", error));
@@ -161,7 +160,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, placement = "
       cancelled = true;
       void unlisten.then((stop) => stop());
     };
-  }, [elementSource, slug]);
+  }, [slug, videoId]);
 
   const running = isRunning(download);
   const startDownload = () => {
@@ -174,7 +173,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, placement = "
   // The video's menu, as data (src/lib/openElementMenus.ts): Download Media
   // cannot be chosen while a download runs, and a menu open meanwhile
   // follows it.
-  const menuSpec = useMemo(() => sourceVideoSpec({ downloading: running, elementSource }), [elementSource, running]);
+  const menuSpec = useMemo(() => sourceVideoSpec({ downloading: running }), [running]);
   const actOnMenu = async (action: MenuAction): Promise<MenuAnswer> => {
     if (action.kind !== "run") return { kind: "done" };
     switch (sourceVideoMenuItemId(action.id)) {
@@ -185,10 +184,10 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, placement = "
         copyTextToClipboard(source.sourceUrl, COPY_LINK_FAILED_TITLE);
         break;
       case "download":
-        if (elementSource && !running) startDownload();
+        if (!running) startDownload();
         break;
       case "delete-embed":
-        if (elementSource) setDeleteOpen(true);
+        setDeleteOpen(true);
         break;
       case null:
         break;
@@ -240,7 +239,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, placement = "
         download={download}
         onRetry={startDownload}
         onCancel={() => {
-          void cancelSourceVideoDownload(slug).catch((error) => console.error("Could not cancel the download:", error));
+          void cancelSourceVideoDownload(slug, videoId).catch((error) => console.error("Could not cancel the download:", error));
         }}
       />
       <a

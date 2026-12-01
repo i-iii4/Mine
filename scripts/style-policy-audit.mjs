@@ -9,7 +9,9 @@
 //   rule does not apply;
 // - nothing of the page is refused: every `<style>` it holds carries the
 //   nonce, CodeMirror's own `<style>` among them, and its rules apply to the
-//   editor. The one exception is the graph's libraries, which take no nonce:
+//   editor. A formula drawn in the editor holds its inline styles, and none
+//   of its `style` attributes is refused: the markup of a renderer enters
+//   the page without them (078, rule 4). The one exception is the graph's libraries, which take no nonce:
 //   their rules stand in `global.css`, and their `<style>` is refused in the
 //   app too (078, rule 3).
 //
@@ -77,6 +79,27 @@ try {
   check('CodeMirror\'s <style> carries the nonce', found.codeMirror);
   check('CodeMirror\'s rules apply to the editor', found.editorDisplay === 'flex', `display: ${found.editorDisplay}`);
   check('nothing of the page is refused', found.refusals.length === 0, JSON.stringify(found.refusals));
+
+  // The markup of a renderer, drawn: KaTeX places a formula's parts by
+  // inline styles. They reach the page through the CSSOM, and no `style`
+  // attribute reaches the HTML parser, which would refuse it (078, rule 4).
+  // The formulas stand below the first screen: the caret brings them in.
+  const formula = await page.evaluate(() => window.__editing.editor.after('Матрица в формуле'));
+  await page.evaluate((at) => window.__editing.editor.select(at), formula);
+  await page.waitForSelector('.mine-note-editor .katex [style]', { state: 'attached', timeout: COLD_START_MS });
+  await page.waitForTimeout(300);
+  const drawn = await page.evaluate((source) => ({
+    formulas: document.querySelectorAll('.mine-note-editor .katex').length,
+    styled: [...document.querySelectorAll('.mine-note-editor .katex .strut')].filter((strut) => strut.style.height !== '').length,
+    struts: document.querySelectorAll('.mine-note-editor .katex .strut').length,
+    waiting: document.querySelectorAll('[data-markup-style]').length,
+    refusals: window.__styleRefusals
+      .filter((refusal) => refusal.directive.startsWith('style-src') && !new RegExp(source).test(refusal.source ?? '')),
+  }), REFUSED_BY_DESIGN_SOURCE.source);
+  check('a drawn formula holds its inline styles', drawn.formulas > 0 && drawn.struts > 0 && drawn.styled === drawn.struts && drawn.waiting === 0,
+    JSON.stringify({ formulas: drawn.formulas, struts: drawn.struts, styled: drawn.styled, waiting: drawn.waiting }));
+  check('nothing of a drawn formula is refused', drawn.refusals.length === 0,
+    `${drawn.refusals.length}: ${JSON.stringify(drawn.refusals.slice(0, 3))}`);
 
   // A `<style>` without the nonce, as a library without one inserts it.
   const probe = await page.evaluate(async () => {

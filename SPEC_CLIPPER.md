@@ -1,6 +1,6 @@
 # Specification: Web Clipper (Browser Extension)
 
-**Состояние:** частично: реализовано для Chromium (Chrome, Dia); у Safari есть только заготовка без моста к помощнику; живая приёмка части разделов открыта. Источник: PLAN.md, Phase 8, Phase 12 «Редизайн расширения» и Phase 43; разделы «Один путь файла со страницы» и «Manifest (Safari)» ниже. **Сверка с кодом:** 30.11.2026 для раздела «Имя картинки из поста X», 29.11.2026 для разделов «Ход скачивания на кнопке сохранения» и «Скрипты страницы по требованию», 24.11.2026 для раздела «Клиппер поверх модального окна страницы», 19.11.2026 для разделов X («Новая версия веб-приложения X»), 15.11.2026 для остальных, существование названных файлов.
+**Состояние:** частично: реализовано для Chromium (Chrome, Dia); у Safari есть только заготовка без моста к помощнику; живая приёмка части разделов открыта. Источник: PLAN.md, Phase 8, Phase 12 «Редизайн расширения» и Phase 43; разделы «Один путь файла со страницы» и «Manifest (Safari)» ниже. **Сверка с кодом:** 01.12.2026 для раздела «Медиа и видео YouTube в тексте заметки», 30.11.2026 для раздела «Имя картинки из поста X», 29.11.2026 для разделов «Ход скачивания на кнопке сохранения» и «Скрипты страницы по требованию», 24.11.2026 для раздела «Клиппер поверх модального окна страницы», 19.11.2026 для разделов X («Новая версия веб-приложения X»), 15.11.2026 для остальных, существование названных файлов.
 
 ## Исправление целостности захвата и восстановления
 
@@ -697,7 +697,8 @@ cookie не идут, как и у помощника сейчас.
 | Видео X с возрастным ограничением | файл по найденному адресу | поиск адреса: cookie X и `yt-dlp` (раздел 3d) |
 | Instagram | подписанные файлы сервера раздачи в теле | чтение поста |
 | Bluesky | блоб `getBlob`, тип из ответа | разбор записи |
-| YouTube | превью `i.ytimg.com` | транскрипт и канал не файлы, само видео клиппер не скачивает |
+| YouTube | превью `i.ytimg.com`: `maxresdefault.jpg`, при отказе `hqdefault.jpg` | транскрипт и канал не файлы, само видео клиппер не скачивает |
+| Ролик YouTube в тексте статьи | обложка `i.ytimg.com` по тому же правилу | строка ролика не файл и не скачивается (раздел «Медиа и видео YouTube в тексте заметки») |
 | Видео в статье | прямой файл | HLS, DASH и `blob:` остаются как написаны |
 
 **Что доказано.**
@@ -796,6 +797,73 @@ Chrome, сохранением в пространство «Тест», и то
 7. Та же страница `https://hhkeyboard.us/hhkb/pro-hybrid`, сохранённая в папку браузера: все 17
    картинок стали файлами в папке медиа, в теле нет ссылок на сайт. Откуда пришёл каждый файл,
    видно в консоли фона (Б13).
+
+## Медиа и видео YouTube в тексте заметки (01.12.2026)
+
+Источник: [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+МТ7.1, МТ10.1, МТ10.2, МТ11.6; части Ч4 и Ч5, реализованы 01.12.2026. Раздел
+действует для обоих исполнителей клипа: помощника и папки браузера. Протокол
+между расширением и помощником не менялся, версия протокола прежняя.
+
+**Файл элемента стоит в тексте заметки.** Заметку строит одна функция ядра,
+`build_capture`. Файл, который запрос называет в `file` (картинка, видео,
+файл по прямой ссылке, снимок экрана, картинка страницы у ссылки), она
+ставит в текст вставкой `![[имя.расширение]]`: под заголовком H1, если текст
+с него начинается, иначе первой строкой. Свойства `file` у новой заметки нет.
+Обложка видео остаётся в свойстве `thumbnail`.
+
+**Заметка со страницы YouTube** получает в текст строку своего ролика
+`![](https://www.youtube.com/watch?v=<номер видео>)`: под заголовком, перед
+расшифровкой. Адрес страницы остаётся в `url`, как его сохранил клиппер,
+обложка в `thumbnail`. Строка не ставится, если текст уже показывает этот
+ролик или у заметки есть своё видео файлом.
+
+**Ролик в тексте статьи это видео, а не файл.** Строку
+`![](адрес YouTube)` клиппер не скачивает и не называет в ответе медиа,
+оставшимся удалённой ссылкой: `page_files::inline_media` и план файлов её
+пропускают. До 01.12.2026 помощник скачивал по такому адресу страницу
+YouTube, получал отказ и сообщал о ролике как о несохранённом медиа. Каждая
+строка ролика в тексте клипа записывается в одном виде,
+`![](https://www.youtube.com/watch?v=<номер видео>)`, какой бы формой адреса
+и с какой бы подписью её ни дала страница.
+
+**Обложки роликов текста.** Для каждого ролика текста, кроме ролика из `url`
+заметки, клиппер сохраняет обложку файлом в папку медиа. Список роликов,
+имена и адреса даёт ядро (`page_files::video_covers`, команда моста
+`video_covers`), поэтому оба исполнителя сохраняют одни файлы:
+
+- имя файла `<заметка> (poster <номер видео>).jpg`; расширение, как у любого
+  файла, поправляется по содержимому;
+- файл идёт по одному пути файла со страницы (Б4, Б8): его даёт браузер, а
+  если браузер не дал, скачивает помощник, с тем же пределом одновременных
+  запросов;
+- ссылки на файлы пишутся в свойство `Mine Video Covers` в порядке роликов в
+  тексте; повтор ролика в тексте даёт одну обложку.
+
+**Запасная обложка.** Обложку клиппер просит по адресу
+`https://i.ytimg.com/vi/<номер видео>/maxresdefault.jpg`. У части роликов
+этого файла нет. Тогда берётся `hqdefault.jpg` по тому же пути: он есть у
+каждого ролика. Правило одно для обложки ролика текста и для обложки заметки
+со страницы YouTube, чей адрес расширение передаёт в `image_url`; до
+01.12.2026 ролик без `maxresdefault.jpg` сохранялся без обложки. В плане
+файлов запасной адрес стоит отдельной записью с полем `fallback_of`, которое
+называет основной адрес. Браузер просит запасной адрес, только если не
+получил файл по основному, тем же порядком, каким постер просится только
+вместо своего видео. Расширение прежней сборки поля не знает и просит оба
+адреса; лишний файл уходит вместе с операцией.
+
+**Обложка не скачалась.** Сохранение не срывается. Заметка пишется, ролик
+остаётся в тексте строкой, записи в `Mine Video Covers` для него нет. Ответ
+называет обложку в `remote_media` записью `{ "url": <адрес hqdefault.jpg>,
+"kind": "poster", "reason": "download_failed" }`, как постер видео поста,
+который не удалось сохранить (Н10). В открытом элементе такой ролик до
+запуска показывает обложку по её адресу на YouTube.
+
+Предела числа роликов нет. Тесты: `mine-core` (`page_files.rs`, `save.rs`,
+`note_format.rs`), помощник `native_host_tests/note_body_tests.rs`, папка
+браузера `extension/lib/standaloneVault.pageFiles.test.ts`, порядок сбора
+`extension/lib/pageFiles.test.ts`, общие примеры
+`mine-core/tests/save-fixtures.json`.
 
 ## Пространство для клиппера: идентичность и синхронизация (28.09.2026)
 
@@ -1835,8 +1903,10 @@ those are creation modes. New native-host element writes omit `type`; old values
 remain legacy input, while feed/detail/search runtime kind is derived by the storage
 contract: body minus media embeds non-empty → `article`, bare media →
 `media`, `type: channel` →
-`channel`. New native-host media writes serialize `file` as
-`file: "[[name.ext]]"` while accepting legacy `file: name.ext` on read.
+`channel`. New media writes put the element's file into the body as the
+embed `![[name.ext]]` and write no `file` property (01.12.2026, раздел «Медиа
+и видео YouTube в тексте заметки»); `file: "[[name.ext]]"` and legacy
+`file: name.ext` are accepted on read.
 
 ## Architecture
 
@@ -1924,10 +1994,12 @@ Popup / overlay → background → выбранный исполнитель
 
 Результат: `.md` (без поля `type` — решение 044; body starts with H1 when a real page title exists) + миниатюра (если есть og:image). Runtime element kind derives `article` because body is non-empty. New link clips do not write `title:` frontmatter.
 
-Картинка страницы сохраняется собственным файлом элемента (`file:`). Пост,
-в тексте которого нет медиа, показывает свой `file:` как превью: до 30.09.2026
-план превью поста брал картинки только из текста, и сохранённая ссылка
-показывалась голым текстом ([SPEC_ELEMENT.md](SPEC_ELEMENT.md), ElementKind).
+Картинка страницы сохраняется файлом элемента и с 01.12.2026 стоит в тексте
+заметки вставкой под заголовком, а не в свойстве `file`
+([SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+МТ3.1). Адрес в текст не дописывается, он остаётся в `url`. Превью такой
+ссылки это её картинка, как и раньше: заметка прежнего вида со свойством
+`file` читается так же ([SPEC_ELEMENT.md](SPEC_ELEMENT.md), ElementKind).
 
 ### 2. Article (полная статья)
 
@@ -3214,11 +3286,11 @@ inline-media pipeline» ниже), а превью — по тому, что и�
 |---|---|
 | type | `image` |
 | url | URL страницы (источник) |
-| file | Файл по `img.src`, один путь со страницы: кэш страницы, запрос браузера, запасное скачивание помощником (раздел «Один путь файла со страницы», Б4); frontmatter writes canonical `[[file]]` |
+| body | Файл по `img.src`, один путь со страницы: кэш страницы, запрос браузера, запасное скачивание помощником (раздел «Один путь файла со страницы», Б4); вставка `![[file]]` в тексте заметки |
 | width/height | `img.naturalWidth` / `img.naturalHeight` |
 | source | `web-clipper` |
 
-Результат: `.md` (без поля `type`, empty body, `file: "[[...]]"`) + скачанный файл + thumbnail. Runtime element kind derives `media`.
+Результат: `.md` (без поля `type`, текст из одной вставки `![[...]]`, свойства `file` нет) + скачанный файл + thumbnail. Runtime element kind derives `media`.
 Image clips do not write generated `title:`. Alt/title attributes may be used
 as filename seeds or future captions, but not as automatic frontmatter title.
 
@@ -3238,7 +3310,7 @@ as filename seeds or future captions, but not as automatic frontmatter title.
 | thumbnail | `og:image`, файл по одному пути со страницы (раздел «Один путь файла со страницы», Б4, Б9) |
 | source | `web-clipper` |
 
-Результат: `.md` (compat `type: video`, optional body H1 for a real page title) + миниатюра. Page-title videos with body derive `article`; local/anonymous videos with empty body derive `media` and do not get synthetic title.
+Результат: `.md` (compat `type: video`, optional body H1 for a real page title) + миниатюра. Page-title videos with body derive `article`; local/anonymous videos with empty body derive `media` and do not get synthetic title. Заметка со страницы YouTube получает в текст строку своего ролика (раздел «Медиа и видео YouTube в тексте заметки»).
 
 ### 6. File (файл по прямой ссылке)
 
@@ -3248,10 +3320,10 @@ as filename seeds or future captions, but not as automatic frontmatter title.
 |---|---|
 | type | `file` |
 | url | URL файла |
-| file | Скачивается native host'ом; frontmatter writes canonical `[[file]]` |
+| body | Скачивается native host'ом; вставка `![[file]]` в тексте заметки |
 | source | `web-clipper` |
 
-Результат: `.md` (compat `type: file`, empty body, `file: "[[...]]"`) + скачанный файл. Runtime element kind derives `media`.
+Результат: `.md` (compat `type: file`, текст из одной вставки `![[...]]`, свойства `file` нет) + скачанный файл. Runtime element kind derives `media`.
 File clips use the downloaded filename as identity/fallback label, not as
 generated `title:` frontmatter.
 
@@ -3334,7 +3406,7 @@ dropped, so the post never reaches a later clipper.
 |---|---|
 | type | `image` |
 | url | URL страницы (для ссылки на источник) |
-| file | JPEG/PNG, залит через HTTP upload, pending id передаётся в save_element как `pre_uploaded_id`; frontmatter writes canonical `[[file]]` |
+| body | JPEG/PNG, залит через HTTP upload, pending id передаётся в save_element как `pre_uploaded_id`; вставка `![[file]]` в тексте заметки |
 | source | `web-clipper` |
 
 Screenshot clips do not write generated `title:`. If the user explicitly adds a
@@ -4633,9 +4705,9 @@ UI повторяет только её исходный payload/ID/binding. П�
 ```
 
 Native host получает файл `image_url` из `browser_files` или запасным скачиванием
-(раздел «Один путь файла со страницы», Б8, Б9), сохраняет его, пишет canonical frontmatter
-`file: "[[Media/resolved-name.ext]]"` с путём относительно корня пространства
-(каталог определяется настройкой media layout), upsert'ит local derived index, генерирует
+(раздел «Один путь файла со страницы», Б8, Б9), сохраняет его, пишет в текст заметки
+вставку `![[resolved-name.ext]]` кратчайшей ссылкой на файл (с папкой, когда имя
+не уникально; каталог файла определяется настройкой media layout), upsert'ит local derived index, генерирует
 Phase 1 thumbnail и синхронизирует `thumb_format` / `thumb_mtime`. Для AVIF,
 HEIC, VP8X WebP и других форматов, которые Rust не декодирует, Phase 1 пишет
 PNG placeholder из `fallback_label`; WebView upgrade выполнится при открытом
@@ -4656,7 +4728,7 @@ desktop app.
 `media_file` через `image_url` / data URL / `pre_uploaded_file` либо валидный
 `thumbnail`. Если источник отсутствует или скачивание/финализация media не
 удались, native host возвращает `ok:false`, а `.md` не создаётся. Это защищает
-vault от битых media-элементов без `file:`. Ошибка неудачного скачивания несёт
+vault от битых media-элементов без своего файла. Ошибка неудачного скачивания несёт
 его причину, а не `MissingMedia` (Б3).
 
 Инвариант для article creation mode: `frontmatter_type=article` не может быть записан

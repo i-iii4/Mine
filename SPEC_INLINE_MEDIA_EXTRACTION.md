@@ -1,6 +1,6 @@
 # Спецификация извлечения inline-медиа
 
-**Состояние:** отменено: срез заменён SPEC_MEDIA_ASSET_ACTIONS.md, команды `extract_inline_media` в коде нет, документ хранит историю среза. Источник: раздел «Status» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** отменено: срез заменён SPEC_MEDIA_ASSET_ACTIONS.md, команды `extract_inline_media` в коде нет, документ хранит историю среза. Источник: раздел «Status» ниже. **Сверка с кодом:** 01.12.2026 для статуса о записи файла вставкой, `src-tauri/src/commands/elements.rs` (`create_media_asset_element_inner`); 15.11.2026 для остального, существование названных файлов.
 
 Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)
 
@@ -11,6 +11,16 @@ canonical product contract for current media interactions is
 [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md): frontmatter media
 and body-embedded media must behave identically, actions target the local media
 file, and sidebar drag uses the generalized `media_asset` payload.
+
+Статус 01.12.2026: правило шага 7 раздела «Rust behavior» ниже («Write `.md`
+with canonical `file` and empty body») отменено
+[SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+МТ1 и МТ7.2. Элемент из медиа статьи создаёт `create_media_asset_element`
+([SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md)); его заметка
+называет файл вставкой `![[media_ref]]` в тексте и не имеет свойства `file`.
+Свойство `Mine Source Media` остаётся строкой происхождения. Заметка из одной
+вставки с 27.08.2026 читается медиа-элементом (`derive_element_kind`), поэтому
+вид нового элемента прежний.
 
 Статус 13.10.2026: команды `extract_inline_media`, её типов
 (`ExtractInlineMediaParams`, `InlineMediaExtractError`), обёртки

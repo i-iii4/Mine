@@ -30,6 +30,7 @@ pub mod merge_timing;
 pub mod native_shell_smoke;
 pub mod outside_window;
 pub mod note_edit;
+pub mod note_format;
 mod preview_reconcile;
 pub mod search;
 pub mod settings;
