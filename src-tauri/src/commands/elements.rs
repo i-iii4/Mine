@@ -1556,6 +1556,7 @@ fn create_media_asset_element_inner(
                 .and_then(|element| element.frontmatter.url.clone()),
             file: Some(media_link.clone()),
             thumbnail: None,
+            video_covers: Vec::new(),
             tags: if target_tag.is_empty() {
                 Vec::new()
             } else {
@@ -1710,6 +1711,7 @@ fn extract_text_selection_inner(
             url: source_element.frontmatter.url.clone(),
             file: None,
             thumbnail: None,
+            video_covers: Vec::new(),
             tags: if target_tag.is_empty() {
                 Vec::new()
             } else {
@@ -3385,6 +3387,7 @@ fn build_merged_element(
             url: first_safe_url_frontmatter(sources),
             file: None,
             thumbnail,
+            video_covers: Vec::new(),
             tags,
             related_notes,
             source_media: first_non_empty_frontmatter(sources, |frontmatter| {
@@ -6383,6 +6386,7 @@ mod tests {
                 url: Some("https://example.com/article".to_string()),
                 file: None,
                 thumbnail: None,
+                video_covers: Vec::new(),
                 tags: vec!["notes".to_string()],
                 related_notes: Vec::new(),
                 source_media: None,
@@ -6409,6 +6413,7 @@ mod tests {
                 url: None,
                 file: Some(file_name.to_string()),
                 thumbnail: None,
+                video_covers: Vec::new(),
                 tags: vec![],
                 related_notes: Vec::new(),
                 source_media: None,

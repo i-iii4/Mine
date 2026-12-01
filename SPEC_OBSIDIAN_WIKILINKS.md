@@ -1,8 +1,8 @@
 # Obsidian Wikilinks Specification
 
-**Состояние:** реализовано. Источник: PLAN.md, Phase 18.H. **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано; правило о главном медиафайле меняет решение 30.11.2026 (раздел «Главный медиафайл в тексте заметки»): чтение в ядре реализовано 01.12.2026, писатели пока пишут свойство `file`. Источник: PLAN.md, Phase 18.H и строка 51.82. **Сверка с кодом:** 01.12.2026, `mine-core/src/domain/element.rs`, `note_format.rs`; остальное 15.11.2026, существование названных файлов.
 
-Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md)
+Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md)
 
 ## Goal
 
@@ -91,6 +91,74 @@ file: name.ext
 Parser normalizes both forms to the same resolved media reference in the
 indexed read model.
 
+С решения 30.11.2026 это прежний вид заметки: он читается навсегда, а новые
+заметки его не получают (раздел «Главный медиафайл в тексте заметки»).
+
+### Главный медиафайл в тексте заметки
+
+Решение пользователя 30.11.2026,
+[SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md), МТ1 и МТ2; решение 079
+в [ARCHITECTURE.md](ARCHITECTURE.md).
+
+```markdown
+---
+url: https://example.com/page
+saved_at: 2026-10-13T06:24:26
+---
+# Заголовок страницы
+
+![[name.ext]]
+```
+
+- Файл элемента стоит в тексте вставкой `![[name.ext]]` без подписи. Цель та
+  же строка, которая стояла бы в `file`: кратчайшая ссылка, с папкой, когда
+  имя не уникально.
+- Место вставки: под заголовком H1, которым начинается текст, через пустую
+  строку; иначе первой строкой текста. За вставкой пустая строка и остальной
+  текст (`note_format::body_with_leading_embed`).
+- Свойство `file` дублем не остаётся: источник правды один, текст.
+- Главный медиафайл заметки определяет `element::primary_media`: свойство
+  `file`, иначе единственная вставка файла пространства в тексте без своих
+  слов. Заметка с `file` и вставкой того же файла имеет один главный
+  медиафайл.
+- Имя с `]]` вставкой не записать. Заметка с таким `file` остаётся в прежнем
+  виде (`NoteFormatRefusal::UnwritableName`).
+
+Состояние на 01.12.2026: правило чтения, место вставки и преобразование
+текста существующей заметки (`note_format::convert_note_format`) есть в ядре.
+Писатели по-прежнему пишут `file: "[[name.ext]]"`; на вставку они переходят
+в части Ч4, после читателей бэкенда и интерфейса. Существующие заметки
+переводит приложение в части Ч7.
+
+### Строка видео YouTube
+
+```markdown
+![](https://www.youtube.com/watch?v=E_Mqf-Guuik)
+```
+
+- Вставка в синтаксисе картинки Markdown, адрес которой читается как видео
+  YouTube (`video_source::parse_youtube_source`), это видео, а не картинка и
+  не файл пространства (SPEC_NOTE_BODY_CONTENT.md, МТ11.1). Так же эту строку
+  читает Obsidian.
+- Читаются все формы адреса грамматики (`youtu.be/ID`, `/shorts/ID`,
+  `/embed/ID`), пишется только форма выше (`video_source::youtube_video_line`).
+- Вставка `![[адрес]]`, ссылка `[текст](адрес)` и голый адрес видео не
+  являются.
+- Строку от остальных вставок отличает `element::body_embeds`. Читатели
+  медиа текста берут `element::body_media_references`, где строк YouTube нет.
+  Читатели бэкенда и интерфейса переходят на них в частях Ч2 и Ч3.
+
+### Ссылки на обложки в `Mine Video Covers`
+
+```yaml
+Mine Video Covers:
+  - "[[Статья (poster dQw4w9WgXcQ).jpg]]"
+```
+
+Обычные ссылки в кавычках, без подписи: справка Obsidian описывает в
+свойствах только ссылку `[[Link]]` (SPEC_NOTE_BODY_CONTENT.md, МТ11.5). Ролик
+обложки стоит в имени файла (`video_source::video_cover_id`).
+
 ### Reserved characters
 
 - `]]` — forbidden внутри `name` или `alt`. Writer делает fallback
@@ -122,8 +190,11 @@ Primary media writes use the same Obsidian filename identity in frontmatter:
   `file: "[[name.ext]]"`;
 - `thumbnail` remains a normal derived/metadata filename field unless a
   specific thumbnail wikilink migration is introduced later;
-- writer must not mirror a primary media file into body just to make a media
-  element render.
+- строка «writer must not mirror a primary media file into body just to make
+  a media element render» отменена решением 30.11.2026: она написана до
+  решения 044, когда текст из одной вставки делал элемент статьёй. Писатели
+  ставят файл вставкой в тексте с части Ч4 (раздел «Главный медиафайл в
+  тексте заметки»); до неё они пишут `file`, как описано выше.
 
 ### Read path (oba syntax)
 
@@ -223,10 +294,14 @@ frontmatter `file` field:
 + file: "[[image.png]]"
 ```
 
-It must not rewrite body bytes. Existing singleton embed bodies such as
-`![[image.png]]` remain body content and therefore derive `article` runtime
-kind. New inline-media extraction creates an empty-body media-element with
-`file: "[[image.png]]"` instead of writing a singleton embed body.
+It must not rewrite body bytes. Текст из одной вставки `![[image.png]]`
+остаётся текстом; с решения 044 (27.08.2026) такая заметка выводится
+медиа-элементом, а не статьёй. Извлечение картинки из статьи пока создаёт
+медиа-элемент с `file: "[[image.png]]"` и пустым текстом; на вставку оно
+переходит в части Ч4 (SPEC_NOTE_BODY_CONTENT.md, МТ7.2).
+
+Перевод свойства `file` во вставку текста это другое преобразование:
+`note_format::convert_note_format` (SPEC_NOTE_BODY_CONTENT.md, МТ9.2).
 
 ## Invariants
 
@@ -249,6 +324,8 @@ kind. New inline-media extraction creates an empty-body media-element with
    rename rewrites only the note target: `[[Old#^id]]` → `[[New#^id]]`.
 7. **Primary media canonicalization**: new `file` writes use quoted Obsidian
    wikilinks; legacy raw `file` values continue to read without migration.
+   С части Ч4 новые заметки свойства `file` не получают; оба вида записи
+   `file` читаются навсегда (SPEC_NOTE_BODY_CONTENT.md, МТ6.1).
 
 ## Testing plan
 

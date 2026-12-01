@@ -330,6 +330,7 @@ mod tests {
                 url: Some("https://example.com/article".to_string()),
                 file: None,
                 thumbnail: None,
+                video_covers: Vec::new(),
                 tags: vec![],
                 related_notes: Vec::new(),
                 source_media: None,

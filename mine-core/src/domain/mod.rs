@@ -13,6 +13,7 @@ pub mod markdown;
 pub mod markdown_images;
 pub mod markdown_link;
 pub mod media_type;
+pub mod note_format;
 pub mod search;
 pub mod source_patch;
 pub mod tag;

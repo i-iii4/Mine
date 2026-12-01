@@ -1,10 +1,205 @@
 # SPEC: domain/element
 
-**Состояние:** реализовано, включая уборку `frontmatter_type` из типов IPC (29.11.2026). Источник: PLAN.md, Phase 1; абзацы «Статус реализации (27.08.2026)» и «Типы обмена (29.11.2026)» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано, включая уборку `frontmatter_type` из типов IPC (29.11.2026) и правила ядра о содержимом в тексте заметки (01.12.2026, раздел «Содержимое в тексте заметки»). Источник: PLAN.md, Phase 1 и строка 51.82; абзацы «Статус реализации (27.08.2026)» и «Типы обмена (29.11.2026)» ниже. **Сверка с кодом:** 01.12.2026, `mine-core/src/domain/element.rs`, `note_format.rs`, `video_source.rs`.
 
-Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md)
+Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md)
 
 Эталонный модуль. Все последующие модули следуют его паттернам качества, тестирования и документирования.
+
+---
+
+## Содержимое в тексте заметки (01.12.2026)
+
+Правила задаёт [SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md); решение
+079 в [ARCHITECTURE.md](ARCHITECTURE.md). Здесь записано, что из них держит
+ядро после части Ч1. Писатели заметок и читатели бэкенда и интерфейса
+переходят на эти правила в частях Ч2–Ч7.
+
+### Вставки текста и строка видео YouTube
+
+Вставки текста перебирает одна функция:
+
+```rust
+enum BodyEmbed {
+    Media(InlineMediaReference),  // картинка, видео, файл, вставка заметки
+    YoutubeVideo(YoutubeSource),  // строка видео YouTube
+}
+struct BodyEmbedSpan { range: Range<usize>, embed: BodyEmbed }
+
+fn body_embeds(body: &str) -> Vec<BodyEmbedSpan>
+fn body_embeds_outside_code(body: &str) -> Vec<BodyEmbedSpan>
+fn body_media_references(body: &str) -> Vec<InlineMediaReference>
+fn youtube_video_of_embed(reference: &InlineMediaReference) -> Option<YoutubeSource>
+```
+
+- Строка видео YouTube это вставка в синтаксисе картинки Markdown, адрес
+  которой читает грамматика `video_source::parse_youtube_source`:
+  `![](https://www.youtube.com/watch?v=ID)`, а также `youtu.be/ID`,
+  `/shorts/ID`, `/embed/ID`. Подпись и заголовок картинки строке не мешают.
+- Вставка `![[адрес]]`, ссылка `[текст](адрес)` и голый адрес строкой видео
+  не являются.
+- `body_media_references` отдаёт вставки без строк YouTube: строка не плитка,
+  не первая картинка и не источник миниатюры (МТ11.4).
+- `body_embeds` читает и код, как `inline_media_spans`. Для правки текста
+  служит `body_embeds_outside_code`.
+- Пишется только каноническая строка: `video_source::youtube_video_line(id)`.
+
+### Вид элемента при строке видео
+
+Строка YouTube не свой текст элемента и не медиа пространства (МТ11.2).
+Правило вида с ней:
+
+| Заметка                                | Вид                 |
+|----------------------------------------|---------------------|
+| заголовок, строка YouTube, расшифровка | статья              |
+| `url` YouTube, только строка YouTube   | ссылка              |
+| только строка YouTube, `url` нет       | статья              |
+| статья с роликами в тексте             | статья              |
+| строка YouTube и одна картинка         | медиа, вид картинки |
+
+```rust
+enum YoutubeLineReading { Video, Picture }
+
+fn element_kind_reading(element: &ElementFile, reading: YoutubeLineReading) -> ElementKind
+fn frontmatter_type_reading(frontmatter: &Frontmatter, body: &str, reading: YoutubeLineReading) -> FrontmatterType
+
+const APPLIED_YOUTUBE_LINE_READING: YoutubeLineReading = YoutubeLineReading::Picture;
+```
+
+`derive_element_kind` и `derive_frontmatter_type` применяют
+`APPLIED_YOUTUBE_LINE_READING`. После Ч1 значение равно `Picture`: строка
+считается картинкой по адресу, как до МТ11. Причина: план превью бэкенда и
+открытый элемент ещё читают строку как картинку. Заметка из одних строк
+YouTube без своего текста получила бы другой вид (ссылка или статья вместо
+медиа), а остальные читатели продолжили бы считать её строку картинкой
+текста.
+Часть Ч2 ставит `Video` вместе с читателями бэкенда; после этого
+перечисление и функции `*_reading` сворачиваются в две функции вывода. Тест
+`the_application_reads_a_video_line_as_a_picture_until_its_readers_change`
+держит это место на виду.
+
+### Главный медиафайл
+
+```rust
+enum PrimaryMediaOrigin { Property, Body }   // в индексе: "property", "body"
+
+struct PrimaryMedia {
+    reference: String,               // значение `file` или цель вставки, как записано
+    origin: PrimaryMediaOrigin,
+    embed: Option<InlineMediaSpan>,  // вставка текста, которая называет этот файл
+}
+
+fn primary_media(element: &ElementFile) -> Option<PrimaryMedia>
+```
+
+Порядок (МТ2.1):
+
+1. свойство `file`, если оно есть: происхождение `Property`;
+2. иначе единственная вставка текста, если она называет файл пространства, а
+   своего текста у элемента нет (`body_without_media_embeds` пуст):
+   происхождение `Body`;
+3. иначе главного медиафайла нет.
+
+Уточнения:
+
+- Строка YouTube в счёт вставок не идёт и главным медиафайлом не бывает
+  (МТ2.9). Заметка из такой строки и одной картинки имеет главным медиафайлом
+  картинку.
+- Любая другая вторая вставка лишает элемент главного медиафайла (МТ2.8), в
+  том числе картинка по веб-адресу и вставка заметки.
+- Файл пространства отличает `names_space_file`: у цели есть расширение, оно
+  не `md`, и в ней нет схемы адреса. Вставка без расширения это вставка
+  заметки.
+- У происхождения `Property` поле `embed` называет первую вставку вне кода,
+  которая повторяет файл свойства. Такая заметка имеет один главный медиафайл
+  и показывает его один раз (МТ6.3).
+- Один ли файл называют две ссылки, решает `names_same_media_file` по тексту
+  ссылок: пути равны, или одна ссылка это последние части пути другой
+  (`Media/a.jpg` и `a.jpg`). Регистр букв различается. Ядро файлов не читает;
+  привести ссылку к файлу пространства должен вызывающий.
+- У страницы коллекции главного медиафайла нет.
+
+### Свойство `Mine Video Covers`
+
+Список ссылок на файлы обложек роликов, встроенных в текст (МТ11.5):
+
+```yaml
+Mine Video Covers:
+  - "[[Статья (poster dQw4w9WgXcQ).jpg]]"
+  - "[[Статья (poster 9KDDhAOyv9k).jpg]]"
+```
+
+- В модели это `Frontmatter.video_covers: Vec<String>`: цели ссылок без
+  скобок, каждая один раз, в порядке записи. Запись без скобок читается как
+  имя файла. Значение не списком и запись не строкой файла не называют.
+- Пишется обычными ссылками в кавычках, без подписей, после `thumbnail`.
+  Пустой список свойства не пишет.
+- Ключ входит в `MINE_FRONTMATTER_KEYS`: точечная правка
+  `source_patch::apply_element_changes` добавляет, меняет и убирает его, не
+  трогая остальные байты, и свойством пользователя он не считается.
+- Ролик обложки читается из имени файла: `video_source::video_cover_id`
+  берёт номер из последнего `(poster <номер>)`, которым имя кончается перед
+  расширением. После него допустим один хвост ` (N)`. Номер отдаётся как
+  записан, с регистром. Имя без такого конца не обложка ни одного ролика.
+- Имя новой обложки строит `video_source::video_cover_stem(заметка, номер)`.
+- Свойство не делает элемент медиа и не даёт ему главного медиафайла.
+
+### Место вставки и преобразование заметки
+
+Модуль `mine-core/src/domain/note_format.rs`.
+
+```rust
+fn body_with_leading_embed(body: &str, embed: &str, newline: &str) -> String
+fn body_with_file_embed(body: &str, target: &str, newline: &str) -> String
+fn body_with_youtube_line(body: &str, video: &YoutubeSource, newline: &str) -> String
+```
+
+Место вставки (МТ1.2): если текст начинается заголовком H1, вставка стоит
+после него через пустую строку; иначе она первая строка текста. За вставкой
+пустая строка и остальной текст. Пустые строки перед текстом и вокруг вставки
+не сохраняются. Текст, который кончается вставкой, кончается одним переводом
+строки. Так же с 27.09.2026 стоит скачанное видео YouTube
+(`insert_video_embed` в `commands/elements.rs`); тест сверяет оба правила на
+одних примерах. Перевод строки заметки передаёт вызывающий: `\n` или `\r\n`.
+
+```rust
+fn missing_youtube_line(element: &ElementFile) -> Option<YoutubeSource>
+fn pending_note_format(element: &ElementFile) -> PendingNoteFormat  // { file, youtube_video }
+fn is_legacy_note_format(element: &ElementFile) -> bool
+fn convert_note_format(slug: &str, source: &str) -> Result<Option<String>, NoteFormatRefusal>
+```
+
+- `missing_youtube_line`: `url` заметки это видео YouTube, в тексте вне кода
+  нет строки этого ролика, и у заметки нет своего видео ни в `file`, ни
+  вставкой (МТ11.6, МТ11.9). По этому условию строку получают и новая
+  заметка, и переведённая.
+- `pending_note_format` называет, что отделяет заметку от нового вида:
+  значение `file` и ролик без строки. `is_legacy_note_format` это признак
+  очереди перевода (МТ9.3). Страница коллекции и заметка, имя файла которой
+  нельзя записать вставкой, в очередь не попадают.
+- `convert_note_format` переводит текст одной заметки (МТ9.2). `Ok(None)`:
+  заметка уже нового вида. `Ok(Some(текст))`: новый текст. Свойство `file`
+  уходит, вставка встаёт по МТ1.2; если текст вне кода уже вставляет этот
+  файл, уходит только свойство. Строка ролика встаёт тем же правилом, выше
+  вставки файла, когда нужны обе. Разницу переносит
+  `source_patch::apply_element_changes`, он же перечитывает результат.
+  Сверх этого функция сверяет, что вид и производный тип заметки не
+  изменились и что повторный перевод ничего не найдёт.
+- Целью вставки служит значение `file`, как его читает разбор. Кратчайшую
+  ссылку в свойство уже записал писатель; ядро перевода её не пересчитывает.
+
+Отказы `NoteFormatRefusal`, запись ни в одном случае не делается:
+
+| Отказ                 | Когда                                                                   |
+|-----------------------|-------------------------------------------------------------------------|
+| `NotAnElement`        | нет свойств, нет годного `saved_at`, страница коллекции (МТ9.4)         |
+| `MalformedProperties` | свойства между `---` не читаются как YAML                               |
+| `UnwritableName`      | в имени файла стоит `]]` (МТ1.5)                                        |
+| `Patch`               | точечная правка не берёт раскладку свойств или результат читается иначе |
+| `ReadsDifferently`    | после перевода заметка читалась бы элементом другого вида               |
+
+Существует ли файл, который называет `file`, ядро не знает: это условие
+МТ9.4 проверяет приложение до вызова.
 
 ---
 
@@ -144,7 +339,8 @@ Derivation:
    preview comes from the media in its text; when the text holds none, from
    its own `file:` (a saved link keeps the page's picture there, 30.09.2026).
 3. Otherwise `file:` or a body embed → `ElementKind::Media`; image/video/file
-   разделяются расширением.
+   разделяются расширением. Строка видео YouTube вставкой здесь не считается,
+   когда читается как видео (раздел «Вид элемента при строке видео»).
 4. Otherwise URL → `ElementKind::Link`.
 5. Otherwise → `ElementKind::Article`; an empty ordinary note is not media.
 
@@ -165,6 +361,7 @@ struct Frontmatter {
     url: Option<String>,
     file: Option<String>,        // canonical write: Obsidian wikilink string
     thumbnail: Option<String>,   // имя файла-миниатюры
+    video_covers: Vec<String>,   // Mine Video Covers: цели ссылок на обложки роликов текста
     tags: Vec<String>,           // legacy physical field; semantic value is CollectionRef
     saved_at: DateTime,          // обязательное
     source: Option<String>,      // "browser-extension", "drag-drop", "manual", etc.
@@ -251,6 +448,8 @@ fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, ElementFileError>
   wikilinks to targets, and preserves fragments of block references such as
   `Source#^block-id`
 - `Mine Source Media` is optional provenance metadata
+- `Mine Video Covers` принимает список строк, приводит ссылки Obsidian к
+  целям и убирает повторы; значение не списком даёт пустой список
 - `tags` in YAML is user-owned Obsidian metadata and is ignored by the strict
   Mine collection parser
 - Неизвестные поля в YAML → игнорируются (forward compatibility)
@@ -293,10 +492,11 @@ fn serialize_frontmatter(frontmatter: &Frontmatter) -> String
 - Непустой `related_notes` serializes as quoted wikilinks under
   `Mine Related Notes`
 - `source_media` serializes as `Mine Source Media`
+- Непустой `video_covers` пишется ссылками в кавычках под `Mine Video Covers`
 - Legacy `title` serializes only when already present in `Frontmatter`; new
   write paths must not synthesize it from filename, selected text, tweet text,
   alt text, or URL metadata
-- Порядок полей: type, legacy title (only when present), description, url, file, thumbnail, Mine Collections, Mine Related Notes, Mine Source Media, saved_at, source, width, height, author
+- Порядок полей: type, legacy title (only when present), description, url, file, thumbnail, Mine Video Covers, Mine Collections, Mine Related Notes, Mine Source Media, saved_at, source, width, height, author
 
 ### derive_element_kind
 

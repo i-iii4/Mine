@@ -54,6 +54,7 @@ mod tests {
                 url: None,
                 file: None,
                 thumbnail: None,
+                video_covers: Vec::new(),
                 related_notes: Vec::new(),
                 source_media: None,
                 // infallible: parsing a hardcoded valid ISO-8601 literal.

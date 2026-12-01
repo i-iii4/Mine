@@ -1129,6 +1129,33 @@ mod tests {
     }
 
     #[test]
+    fn video_covers_are_added_changed_and_removed_in_place() {
+        // SPEC_NOTE_BODY_CONTENT.md, МТ11.5: the list is a Mine field, so an
+        // operation carries it into the note without touching the rest.
+        let source = "---\naliases: [Foo]\nurl: https://example.com\n# a comment\nrating: 5\nsaved_at: 2026-01-01\n---\nBody";
+        let before = read("Note", source);
+        let mut with_covers = before.clone();
+        with_covers.frontmatter.video_covers = vec!["Note (poster dQw4w9WgXcQ).jpg".to_string()];
+        let added = apply_element_changes(source, &before, &with_covers).unwrap();
+        assert_eq!(
+            added,
+            "---\naliases: [Foo]\nurl: https://example.com\n# a comment\nrating: 5\nsaved_at: 2026-01-01\nMine Video Covers:\n  - \"[[Note (poster dQw4w9WgXcQ).jpg]]\"\n---\nBody"
+        );
+        assert_eq!(read("Note", &added), with_covers);
+
+        let mut two = with_covers.clone();
+        two.frontmatter.video_covers.push("Note (poster 9KDDhAOyv9k).jpg".to_string());
+        let changed = apply_element_changes(&added, &with_covers, &two).unwrap();
+        assert_eq!(
+            changed,
+            "---\naliases: [Foo]\nurl: https://example.com\n# a comment\nrating: 5\nsaved_at: 2026-01-01\nMine Video Covers:\n  - \"[[Note (poster dQw4w9WgXcQ).jpg]]\"\n  - \"[[Note (poster 9KDDhAOyv9k).jpg]]\"\n---\nBody"
+        );
+        assert_eq!(apply_element_changes(&changed, &two, &before).unwrap(), source);
+        // The property is no longer one of the person's own.
+        assert!(!user_properties(&changed).unwrap().contains_key("Mine Video Covers"));
+    }
+
+    #[test]
     fn multi_line_field_is_replaced_as_a_whole() {
         let source = "---\nMine Related Notes:\n  - \"[[Old]]\"\n  - \"[[Other]]\"\n\nrating: 5\nsaved_at: 2026-01-01\n---\nBody";
         let before = read("Note", source);

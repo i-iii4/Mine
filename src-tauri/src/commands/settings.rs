@@ -694,6 +694,7 @@ pub(crate) fn promote_orphan_media_inner(
                 file: mine_core::links::LinkIndex::new(files::scan_vault_file_paths(&vs.vault)?)
                     .shortest_link(&file_name, false),
                 thumbnail: None,
+                video_covers: Vec::new(),
                 tags: Vec::new(),
                 related_notes: Vec::new(),
                 source_media: None,

@@ -6929,6 +6929,22 @@
         "scripts/native-shell-smoke.mjs"
       ],
       "command": "test:native-shell"
+    },
+    {
+      "paths": [
+        "mine-core/src/domain/note_format.rs",
+        "mine-core/src/domain/element.rs",
+        "mine-core/src/domain/video_source.rs",
+        "mine-core/src/domain/source_patch.rs"
+      ],
+      "requirement": "SPEC_ELEMENT.md### Содержимое в тексте заметки (01.12.2026)",
+      "tests": [
+        "mine-core/src/domain/note_format.rs",
+        "mine-core/src/domain/element.rs",
+        "mine-core/src/domain/video_source.rs",
+        "mine-core/src/domain/source_patch.rs"
+      ],
+      "command": "test:rust"
     }
   ],
   "release": null

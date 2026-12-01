@@ -24,6 +24,7 @@ use crate::domain::markdown_link::{
 };
 use crate::links::LinkSyntax;
 use crate::domain::source_patch::{frontmatter_bounds, FrontmatterBounds};
+use crate::domain::video_source::{parse_youtube_source, YoutubeSource};
 
 /// How `parse_markdown_document` read a note: without front matter, as an
 /// implicit article.
@@ -35,6 +36,9 @@ pub const MALFORMED_FRONTMATTER_ORIGIN: &str = "malformed_frontmatter";
 
 pub const MINE_RELATED_NOTES_FIELD: &str = "Mine Related Notes";
 pub const MINE_SOURCE_MEDIA_FIELD: &str = "Mine Source Media";
+/// The covers of the YouTube videos the text embeds, as links to their files
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ11.5).
+pub const MINE_VIDEO_COVERS_FIELD: &str = "Mine Video Covers";
 const MAX_FILENAME_STEM_CHARS: usize = 100;
 const MAX_FILENAME_STEM_NFD_BYTES: usize = 220;
 
@@ -211,6 +215,10 @@ pub struct Frontmatter {
     pub url: Option<String>,
     pub file: Option<String>,
     pub thumbnail: Option<String>,
+    /// The cover files of the YouTube videos the text embeds, each as the
+    /// target of its link; a cover is paired with its video by the video
+    /// identifier in the file name (`video_source::video_cover_id`).
+    pub video_covers: Vec<String>,
     pub tags: Vec<String>,
     pub related_notes: Vec<String>,
     pub source_media: Option<String>,
@@ -287,6 +295,7 @@ pub fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, ElementFileError> {
     let url = get_opt_string(&value, "url");
     let file = get_opt_string(&value, "file").and_then(|raw| normalize_attachment_reference(&raw));
     let thumbnail = get_opt_string(&value, "thumbnail");
+    let video_covers = parse_video_covers(&value);
     let source = get_opt_string(&value, "source");
     let author = get_opt_string(&value, "author");
 
@@ -311,6 +320,7 @@ pub fn parse_frontmatter(yaml: &str) -> Result<Frontmatter, ElementFileError> {
         url,
         file,
         thumbnail,
+        video_covers,
         tags,
         related_notes,
         source_media,
@@ -492,10 +502,49 @@ pub fn body_without_media_embeds(body: &str) -> String {
     out
 }
 
+/// How the kind rules read a YouTube video line of the text
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ11.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum YoutubeLineReading {
+    /// The line is a video on YouTube: neither the element's own text nor a
+    /// medium of the space. The rule of МТ11.2.
+    Video,
+    /// The line is read as a picture at a web address, the way every release
+    /// before МТ11 read it.
+    Picture,
+}
+
+/// The reading [`derive_element_kind`] and [`derive_frontmatter_type`] apply.
+///
+/// It stays `Picture` until the readers of the backend and of the page read
+/// the line as a video (SPEC_NOTE_BODY_CONTENT.md, parts Ч2 and Ч3): the
+/// preview plan and the open element still treat the line as a picture, and a
+/// kind that already ignored it would disagree with them. Part Ч2 sets
+/// `Video` here; the enum and the `*_reading` functions then fold into the
+/// two derivations.
+pub const APPLIED_YOUTUBE_LINE_READING: YoutubeLineReading = YoutubeLineReading::Picture;
+
+/// The body embeds the kind rules count as media under `reading`.
+fn kind_media_references(body: &str, reading: YoutubeLineReading) -> Vec<InlineMediaReference> {
+    match reading {
+        YoutubeLineReading::Video => body_media_references(body),
+        YoutubeLineReading::Picture => iter_inline_media_references(body),
+    }
+}
+
 /// The derived frontmatter type: content decides, the `type:` field does not exist
 /// for elements (decision 044). Channel survives as the collection-page marker,
 /// set during parsing.
 pub fn derive_frontmatter_type(frontmatter: &Frontmatter, body: &str) -> FrontmatterType {
+    frontmatter_type_reading(frontmatter, body, APPLIED_YOUTUBE_LINE_READING)
+}
+
+/// [`derive_frontmatter_type`] under a stated reading of YouTube video lines.
+pub fn frontmatter_type_reading(
+    frontmatter: &Frontmatter,
+    body: &str,
+    reading: YoutubeLineReading,
+) -> FrontmatterType {
     if frontmatter.frontmatter_type == FrontmatterType::Channel {
         return FrontmatterType::Channel;
     }
@@ -508,8 +557,8 @@ pub fn derive_frontmatter_type(frontmatter: &Frontmatter, body: &str) -> Frontma
     if let Some(ref file) = frontmatter.file {
         return media_frontmatter_type(file);
     }
-    if let Some(first) = iter_inline_media_sources(body).into_iter().next() {
-        return media_frontmatter_type(&first);
+    if let Some(first) = kind_media_references(body, reading).into_iter().next() {
+        return media_frontmatter_type(&first.source);
     }
     if frontmatter.url.is_some() {
         return FrontmatterType::Link;
@@ -518,6 +567,11 @@ pub fn derive_frontmatter_type(frontmatter: &Frontmatter, body: &str) -> Frontma
 }
 
 pub fn derive_element_kind(element: &ElementFile) -> ElementKind {
+    element_kind_reading(element, APPLIED_YOUTUBE_LINE_READING)
+}
+
+/// [`derive_element_kind`] under a stated reading of YouTube video lines.
+pub fn element_kind_reading(element: &ElementFile, reading: YoutubeLineReading) -> ElementKind {
     if element.frontmatter.frontmatter_type == FrontmatterType::Channel {
         return ElementKind::Channel;
     }
@@ -529,7 +583,7 @@ pub fn derive_element_kind(element: &ElementFile) -> ElementKind {
         return ElementKind::Article;
     }
     let has_media = element.frontmatter.file.is_some()
-        || !iter_inline_media_sources(&element.body).is_empty();
+        || !kind_media_references(&element.body, reading).is_empty();
     if has_media {
         ElementKind::Media
     } else if element.frontmatter.url.is_some() {
@@ -537,6 +591,131 @@ pub fn derive_element_kind(element: &ElementFile) -> ElementKind {
     } else {
         ElementKind::Article
     }
+}
+
+/// Where an element's primary media file is named
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ2.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum PrimaryMediaOrigin {
+    /// The `file` property: the form every release before МТ1 wrote.
+    Property,
+    /// The only embed of a text that says nothing of its own.
+    Body,
+}
+
+impl PrimaryMediaOrigin {
+    /// The value the index keeps beside the path of the file (МТ2.3).
+    #[must_use]
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Property => "property",
+            Self::Body => "body",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "property" => Some(Self::Property),
+            "body" => Some(Self::Body),
+            _ => None,
+        }
+    }
+}
+
+/// The primary media file of an element: the one file the element is, as the
+/// note names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrimaryMedia {
+    /// The reference as the note holds it: the value of `file`, or the target
+    /// of the embed. Resolving it to a file of the space is the caller's.
+    pub reference: String,
+    pub origin: PrimaryMediaOrigin,
+    /// The embed of the text that names this file. Always present for
+    /// [`PrimaryMediaOrigin::Body`]. For [`PrimaryMediaOrigin::Property`] it
+    /// is the first embed that repeats the file of the property, if there is
+    /// one: such a note still has one primary media file, shown once (МТ6.3).
+    pub embed: Option<InlineMediaSpan>,
+}
+
+/// The primary media file of an element (SPEC_NOTE_BODY_CONTENT.md, МТ2.1):
+///
+/// 1. the `file` property, when the note has one;
+/// 2. otherwise the only embed of the text, when it names a file of the space
+///    rather than a note and the element has no text of its own;
+/// 3. otherwise none.
+///
+/// A YouTube video line is no file of the space: it is never the primary
+/// media file and does not count among the embeds (МТ2.9). A collection page
+/// has none.
+#[must_use]
+pub fn primary_media(element: &ElementFile) -> Option<PrimaryMedia> {
+    if element.frontmatter.frontmatter_type == FrontmatterType::Channel {
+        return None;
+    }
+    if let Some(file) = element.frontmatter.file.as_ref() {
+        let embed = inline_media_spans_outside_code(&element.body)
+            .into_iter()
+            .find(|span| names_same_media_file(file, &span.reference.source));
+        return Some(PrimaryMedia {
+            reference: file.clone(),
+            origin: PrimaryMediaOrigin::Property,
+            embed,
+        });
+    }
+    if !body_without_media_embeds(&element.body).trim().is_empty() {
+        return None;
+    }
+    let mut media = body_embeds(&element.body)
+        .into_iter()
+        .filter_map(|span| match span.embed {
+            BodyEmbed::Media(reference) => Some(InlineMediaSpan {
+                range: span.range,
+                reference,
+            }),
+            BodyEmbed::YoutubeVideo(_) => None,
+        });
+    let only = media.next()?;
+    if media.next().is_some() || !names_space_file(&only.reference.source) {
+        return None;
+    }
+    Some(PrimaryMedia {
+        reference: only.reference.source.clone(),
+        origin: PrimaryMediaOrigin::Body,
+        embed: Some(only),
+    })
+}
+
+/// Whether an embed names a file of the space rather than a note or an
+/// address outside it. An embed without an extension, or with `.md`, embeds a
+/// note; one with a scheme is elsewhere.
+#[must_use]
+pub fn names_space_file(reference: &str) -> bool {
+    if reference.contains("://") {
+        return false;
+    }
+    media_extension(reference).is_some_and(|extension| extension != "md")
+}
+
+/// Whether two references of one note name the same media file, judged by
+/// their text alone: equal paths, or one being the last segments of the other
+/// (`Media/a.jpg` and `a.jpg`). Fragments and leading `./`, `../` and `/` are
+/// left out of the comparison.
+#[must_use]
+pub fn names_same_media_file(left: &str, right: &str) -> bool {
+    fn segments(reference: &str) -> Vec<&str> {
+        crate::links::link_file_part(reference.trim())
+            .split('/')
+            .filter(|segment| !matches!(*segment, "" | "." | ".."))
+            .collect()
+    }
+    let (left, right) = (segments(left), segments(right));
+    if left.is_empty() || right.is_empty() {
+        return false;
+    }
+    let (short, long) = if left.len() <= right.len() { (&left, &right) } else { (&right, &left) };
+    long.ends_with(short)
 }
 
 /// Derive the human display fallback from a path-based slug.
@@ -904,13 +1083,14 @@ pub fn canonical_attachment_wikilink(raw: &str) -> String {
 }
 
 /// Frontmatter keys Mine owns, in the order a new note writes them.
-pub const MINE_FRONTMATTER_KEYS: [&str; 17] = [
+pub const MINE_FRONTMATTER_KEYS: [&str; 18] = [
     "type",
     "title",
     "description",
     "url",
     "file",
     "thumbnail",
+    MINE_VIDEO_COVERS_FIELD,
     MINE_COLLECTIONS_FIELD,
     MINE_RELATED_NOTES_FIELD,
     MINE_SOURCE_MEDIA_FIELD,
@@ -931,7 +1111,7 @@ pub const MINE_FRONTMATTER_KEYS: [&str; 17] = [
 /// One renderer serves both a new note (`serialize_frontmatter`) and a
 /// surgical patch of an existing one (`source_patch`), so a field reads the
 /// same whichever way it was written.
-pub fn render_frontmatter_fields(frontmatter: &Frontmatter) -> [Option<String>; 17] {
+pub fn render_frontmatter_fields(frontmatter: &Frontmatter) -> [Option<String>; 18] {
     // Elements carry no `type`: their kind is derived from content, and a field
     // that duplicates a derivation lies the moment they disagree — the
     // clipper stamped `article` on every X post regardless of what it held.
@@ -947,6 +1127,13 @@ pub fn render_frontmatter_fields(frontmatter: &Frontmatter) -> [Option<String>; 
         .file
         .as_ref()
         .map(|value| format!("file: {}", yaml_quote(&canonical_attachment_wikilink(value))));
+    let video_covers = (!frontmatter.video_covers.is_empty()).then(|| {
+        let mut lines = vec![format!("{MINE_VIDEO_COVERS_FIELD}:")];
+        for cover in &frontmatter.video_covers {
+            lines.push(format!("  - {}", yaml_quote(&canonical_attachment_wikilink(cover))));
+        }
+        lines.join("\n")
+    });
     let collections = (!frontmatter.tags.is_empty()).then(|| {
         let mut lines = vec![format!("{MINE_COLLECTIONS_FIELD}:")];
         for tag in &frontmatter.tags {
@@ -968,6 +1155,7 @@ pub fn render_frontmatter_fields(frontmatter: &Frontmatter) -> [Option<String>; 
         quoted("url", &frontmatter.url),
         file,
         quoted("thumbnail", &frontmatter.thumbnail),
+        video_covers,
         collections,
         related_notes,
         quoted(MINE_SOURCE_MEDIA_FIELD, &frontmatter.source_media),
@@ -1195,6 +1383,79 @@ pub fn inline_media_spans_outside_code(body: &str) -> Vec<InlineMediaSpan> {
     inline_media_spans(body)
         .into_iter()
         .filter(|span| starts.contains(&span.range.start))
+        .collect()
+}
+
+/// What an embed of the text is (SPEC_NOTE_BODY_CONTENT.md, МТ11.1, МТ11.2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BodyEmbed {
+    /// A picture, a video or another file, of the space or at a web address;
+    /// an embedded note reads the same way.
+    Media(InlineMediaReference),
+    /// A YouTube video line: an embed in the picture syntax of Markdown whose
+    /// address the shared grammar reads as a video
+    /// (`video_source::parse_youtube_source`). It is neither a medium of the
+    /// space nor the element's own text.
+    YoutubeVideo(YoutubeSource),
+}
+
+/// An embed of the text and the bytes it occupies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BodyEmbedSpan {
+    /// From the `!` to past the closing `]]` or `)`.
+    pub range: Range<usize>,
+    pub embed: BodyEmbed,
+}
+
+/// The YouTube video an embed stands for, when it is a video line (МТ11.1).
+/// A wikilink embed, a plain link and a bare address are never one.
+#[must_use]
+pub fn youtube_video_of_embed(reference: &InlineMediaReference) -> Option<YoutubeSource> {
+    if reference.syntax != InlineMediaSyntax::MarkdownImage {
+        return None;
+    }
+    parse_youtube_source(&reference.source)
+}
+
+fn classify_embed(span: InlineMediaSpan) -> BodyEmbedSpan {
+    let embed = match youtube_video_of_embed(&span.reference) {
+        Some(video) => BodyEmbed::YoutubeVideo(video),
+        None => BodyEmbed::Media(span.reference),
+    };
+    BodyEmbedSpan { range: span.range, embed }
+}
+
+/// Every embed of the text in document order, a YouTube video line told
+/// apart from media: the one enumeration the kind of an element, its primary
+/// media file, the media fields of the index and the clipper share
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ11.2). Code is read too, as in
+/// [`inline_media_spans`].
+#[must_use]
+pub fn body_embeds(body: &str) -> Vec<BodyEmbedSpan> {
+    inline_media_spans(body).into_iter().map(classify_embed).collect()
+}
+
+/// [`body_embeds`] without the embeds that stand in code: what a rewrite or
+/// a removal may touch (`inline_media_spans_outside_code`).
+#[must_use]
+pub fn body_embeds_outside_code(body: &str) -> Vec<BodyEmbedSpan> {
+    inline_media_spans_outside_code(body)
+        .into_iter()
+        .map(classify_embed)
+        .collect()
+}
+
+/// The media the text embeds, in document order, without YouTube video
+/// lines: a line is not a tile, not the first picture and not the source of a
+/// thumbnail (МТ11.4).
+#[must_use]
+pub fn body_media_references(body: &str) -> Vec<InlineMediaReference> {
+    body_embeds(body)
+        .into_iter()
+        .filter_map(|span| match span.embed {
+            BodyEmbed::Media(reference) => Some(reference),
+            BodyEmbed::YoutubeVideo(_) => None,
+        })
         .collect()
 }
 
@@ -1542,6 +1803,26 @@ fn parse_related_notes(parent: &Value) -> Vec<String> {
     notes
 }
 
+/// The cover files `Mine Video Covers` links to, each once, in the order
+/// written. A value that is not a list, and an entry that is not text, name
+/// no file.
+fn parse_video_covers(parent: &Value) -> Vec<String> {
+    let Some(seq) = parent.get(MINE_VIDEO_COVERS_FIELD).and_then(Value::as_sequence) else {
+        return Vec::new();
+    };
+    let mut covers = Vec::with_capacity(seq.len());
+    for target in seq
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(normalize_attachment_reference)
+    {
+        if !covers.contains(&target) {
+            covers.push(target);
+        }
+    }
+    covers
+}
+
 fn normalize_related_note(raw: &str) -> String {
     let trimmed = raw.trim();
     let inner = trimmed
@@ -1561,6 +1842,7 @@ fn implicit_article_element(slug: &str, body: String, saved_at: DateTime) -> Ele
             url: None,
             file: None,
             thumbnail: None,
+            video_covers: Vec::new(),
             tags: Vec::new(),
             related_notes: Vec::new(),
             source_media: None,
@@ -1629,6 +1911,7 @@ fn parse_frontmatter_compat(
             file: get_opt_string(&value, "file")
                 .and_then(|raw| normalize_attachment_reference(&raw)),
             thumbnail: get_opt_string(&value, "thumbnail"),
+            video_covers: parse_video_covers(&value),
             tags,
             related_notes: parse_related_notes(&value),
             source_media: get_opt_string(&value, MINE_SOURCE_MEDIA_FIELD),
@@ -2055,6 +2338,7 @@ mod tests {
                 url: None,
                 file: Some("photo.png".to_string()),
                 thumbnail: None,
+                video_covers: Vec::new(),
                 tags: vec![],
                 related_notes: Vec::new(),
                 source_media: None,
@@ -2543,6 +2827,7 @@ mod tests {
             url: None,
             file: None,
             thumbnail: None,
+            video_covers: Vec::new(),
             tags: vec![],
             related_notes: Vec::new(),
             source_media: None,
@@ -2576,6 +2861,7 @@ mod tests {
             url: Some("https://example.com".to_string()),
             file: None,
             thumbnail: None,
+            video_covers: Vec::new(),
             tags: vec!["tag1".to_string(), "tag2".to_string()],
             related_notes: Vec::new(),
             source_media: None,
@@ -2607,6 +2893,7 @@ mod tests {
             url: None,
             file: Some("photo.png".to_string()),
             thumbnail: None,
+            video_covers: Vec::new(),
             tags: vec![],
             related_notes: Vec::new(),
             source_media: None,
@@ -2632,6 +2919,7 @@ mod tests {
             url: Some("U".to_string()),
             file: Some("F".to_string()),
             thumbnail: Some("TH".to_string()),
+            video_covers: Vec::new(),
             tags: vec!["tag".to_string()],
             related_notes: vec!["Related".to_string()],
             source_media: Some("Source (image 1).jpg".to_string()),
@@ -2690,6 +2978,7 @@ mod tests {
                 url: None,
                 file: None,
                 thumbnail: None,
+                video_covers: Vec::new(),
                 tags: vec![],
                 related_notes: Vec::new(),
                 source_media: None,
@@ -2720,6 +3009,7 @@ mod tests {
                 url: None,
                 file: None,
                 thumbnail: None,
+                video_covers: Vec::new(),
                 tags: vec![],
                 related_notes: Vec::new(),
                 source_media: None,
@@ -3189,6 +3479,284 @@ mod tests {
         let a = compute_body_hash("Закат в Токио — прекрасный вид");
         let b = compute_body_hash("Закат в Токио — прекрасный вид");
         assert_eq!(a, b);
+    }
+
+    // ── Primary media file (SPEC_NOTE_BODY_CONTENT.md, МТ2.1) ───────────
+
+    fn note(properties: &str, body: &str) -> ElementFile {
+        parse_element("Note", &format!("---\n{properties}saved_at: 2026-01-01\n---\n{body}")).unwrap()
+    }
+
+    #[test]
+    fn the_file_property_is_the_primary_media_file() {
+        for body in ["", "# Title\n\nText\n", "![[other.png]]\n", "![[a.png]]\n\n![[b.png]]\n"] {
+            let primary = primary_media(&note("file: \"[[photo.jpg]]\"\n", body)).unwrap();
+            assert_eq!(primary.reference, "photo.jpg", "{body:?}");
+            assert_eq!(primary.origin, PrimaryMediaOrigin::Property);
+            assert_eq!(primary.embed, None, "no embed of {body:?} repeats the file");
+        }
+        // The form without a wikilink reads the same.
+        let primary = primary_media(&note("file: My%20photo.jpg\n", "")).unwrap();
+        assert_eq!((primary.reference.as_str(), primary.origin), ("My photo.jpg", PrimaryMediaOrigin::Property));
+    }
+
+    #[test]
+    fn the_only_embed_of_a_text_without_words_is_the_primary_media_file() {
+        for (body, reference, syntax) in [
+            ("![[photo.jpg]]", "photo.jpg", InlineMediaSyntax::ObsidianEmbed),
+            ("\n![[Media/clip.mp4]]\n\n", "Media/clip.mp4", InlineMediaSyntax::ObsidianEmbed),
+            ("![[paper.pdf#page=2|the paper]]\n", "paper.pdf#page=2", InlineMediaSyntax::ObsidianEmbed),
+            ("![alt](../Media/My%20photo.jpg)\n", "../Media/My photo.jpg", InlineMediaSyntax::MarkdownImage),
+        ] {
+            let element = note("url: https://x.com/a/status/1\n", body);
+            let primary = primary_media(&element).unwrap_or_else(|| panic!("{body:?} has a primary media file"));
+            assert_eq!(primary.reference, reference);
+            assert_eq!(primary.origin, PrimaryMediaOrigin::Body);
+            let embed = primary.embed.expect("the embed of the text");
+            assert_eq!(embed.reference.syntax, syntax);
+            assert_eq!(&element.body[embed.range.clone()], body.trim());
+        }
+    }
+
+    #[test]
+    fn several_embeds_notes_addresses_and_words_give_no_primary_media_file() {
+        for body in [
+            // Nothing at all.
+            "",
+            // Two embeds (МТ2.8).
+            "![[a.jpg]]\n\n![[b.jpg]]\n",
+            "![[a.jpg]]\n\n![](https://example.com/b.jpg)\n",
+            // The embed of a note is not a file of the space.
+            "![[Another note]]\n",
+            "![[Another note#Heading]]\n",
+            "![[Another note.md]]\n",
+            // A picture outside the space.
+            "![](https://example.com/photo.jpg)\n",
+            // The element has text of its own.
+            "A thought.\n\n![[photo.jpg]]\n",
+            "# Title\n\n![[photo.jpg]]\n",
+            "![[photo.jpg]] caption\n",
+        ] {
+            assert_eq!(primary_media(&note("", body)), None, "{body:?}");
+        }
+        // A collection page has none, whatever it holds.
+        assert_eq!(primary_media(&note("type: channel\nfile: \"[[cover.jpg]]\"\n", "")), None);
+    }
+
+    #[test]
+    fn a_file_and_an_embed_of_it_are_one_primary_media_file() {
+        for (file, body) in [
+            ("photo.jpg", "![[photo.jpg]]\n"),
+            ("Media/photo.jpg", "Text\n\n![[photo.jpg|caption]]\n"),
+            ("photo.jpg", "![](../Media/photo.jpg)\n"),
+        ] {
+            let element = note(&format!("file: \"[[{file}]]\"\n"), body);
+            let primary = primary_media(&element).unwrap();
+            assert_eq!(primary.origin, PrimaryMediaOrigin::Property);
+            assert_eq!(primary.reference, file);
+            let embed = primary.embed.unwrap_or_else(|| panic!("{body:?} repeats {file}"));
+            assert!(element.body[embed.range].contains("photo.jpg"));
+        }
+        // An embed of another file is not the same file.
+        let primary = primary_media(&note("file: \"[[Media/photo.jpg]]\"\n", "![[Other/photo.jpg]]\n![[photo.png]]\n")).unwrap();
+        assert_eq!((primary.origin, primary.embed), (PrimaryMediaOrigin::Property, None));
+    }
+
+    #[test]
+    fn two_references_name_one_file_when_one_ends_the_path_of_the_other() {
+        assert!(names_same_media_file("photo.jpg", "photo.jpg"));
+        assert!(names_same_media_file("Media/photo.jpg", "photo.jpg"));
+        assert!(names_same_media_file("photo.jpg", "../Media/photo.jpg"));
+        assert!(names_same_media_file("Space/Media/photo.jpg", "/Media/photo.jpg"));
+        assert!(names_same_media_file("paper.pdf", "paper.pdf#page=2"));
+        assert!(!names_same_media_file("Media/photo.jpg", "Other/photo.jpg"));
+        assert!(!names_same_media_file("photo.jpg", "photo.png"));
+        assert!(!names_same_media_file("photo.jpg", "Photo.jpg"));
+        assert!(!names_same_media_file("", "photo.jpg"));
+    }
+
+    #[test]
+    fn the_origin_of_the_primary_media_file_has_two_index_values() {
+        for origin in [PrimaryMediaOrigin::Property, PrimaryMediaOrigin::Body] {
+            assert_eq!(PrimaryMediaOrigin::parse(origin.as_str()), Some(origin));
+        }
+        assert_eq!(PrimaryMediaOrigin::Property.as_str(), "property");
+        assert_eq!(PrimaryMediaOrigin::Body.as_str(), "body");
+        assert_eq!(PrimaryMediaOrigin::parse("frontmatter"), None);
+    }
+
+    // ── YouTube video line (МТ11.1, МТ11.2) ─────────────────────────────
+
+    #[derive(serde::Deserialize)]
+    struct YoutubeFixture {
+        url: String,
+        id: Option<String>,
+    }
+
+    fn youtube_fixtures() -> Vec<YoutubeFixture> {
+        serde_json::from_str(include_str!("../../../extension/lib/youtubeSource.fixtures.json"))
+            .expect("valid provider fixtures")
+    }
+
+    #[test]
+    fn every_address_of_the_grammar_reads_as_a_video_line() {
+        let fixtures = youtube_fixtures();
+        assert!(fixtures.iter().filter(|fixture| fixture.id.is_some()).count() >= 7);
+        for fixture in fixtures {
+            let body = format!("Before\n\n![]({})\n\nAfter", fixture.url);
+            let videos: Vec<String> = body_embeds(&body)
+                .into_iter()
+                .filter_map(|span| match span.embed {
+                    BodyEmbed::YoutubeVideo(video) => Some(video.video_id),
+                    BodyEmbed::Media(_) => None,
+                })
+                .collect();
+            assert_eq!(videos, fixture.id.into_iter().collect::<Vec<_>>(), "{}", fixture.url);
+        }
+    }
+
+    #[test]
+    fn a_video_line_is_told_apart_with_its_place_in_the_text() {
+        let body = "![[photo.jpg]]\n![cover](https://youtu.be/9KDDhAOyv9k \"title\")\n![](https://example.com/a.png)";
+        let embeds = body_embeds(body);
+        assert_eq!(embeds.len(), 3);
+        assert!(matches!(&embeds[0].embed, BodyEmbed::Media(reference) if reference.source == "photo.jpg"));
+        assert_eq!(embeds[1].embed, BodyEmbed::YoutubeVideo(YoutubeSource { video_id: "9KDDhAOyv9k".to_string() }));
+        assert_eq!(&body[embeds[1].range.clone()], "![cover](https://youtu.be/9KDDhAOyv9k \"title\")");
+        assert!(matches!(&embeds[2].embed, BodyEmbed::Media(reference) if reference.source == "https://example.com/a.png"));
+        let media: Vec<String> = body_media_references(body).into_iter().map(|reference| reference.source).collect();
+        assert_eq!(media, ["photo.jpg", "https://example.com/a.png"]);
+    }
+
+    #[test]
+    fn a_link_a_bare_address_and_a_wikilink_embed_are_not_video_lines() {
+        for body in [
+            "[Film](https://www.youtube.com/watch?v=9KDDhAOyv9k)",
+            "https://www.youtube.com/watch?v=9KDDhAOyv9k",
+            "<https://youtu.be/9KDDhAOyv9k>",
+            "![[https://www.youtube.com/watch?v=9KDDhAOyv9k]]",
+            "!(https://youtu.be/9KDDhAOyv9k)",
+        ] {
+            assert!(
+                !body_embeds(body).iter().any(|span| matches!(span.embed, BodyEmbed::YoutubeVideo(_))),
+                "{body}"
+            );
+        }
+        // A line shown as an example in code is found by the full enumeration
+        // only, as every embed is.
+        let code = "`![](https://youtu.be/9KDDhAOyv9k)`";
+        assert_eq!(body_embeds(code).len(), 1);
+        assert!(body_embeds_outside_code(code).is_empty());
+    }
+
+    #[test]
+    fn the_kind_of_a_note_with_video_lines_follows_the_table() {
+        let line = "![](https://www.youtube.com/watch?v=E_Mqf-Guuik)";
+        let youtube = "url: https://www.youtube.com/watch?v=E_Mqf-Guuik\n";
+        let reading = YoutubeLineReading::Video;
+        for (properties, body, kind, frontmatter_type) in [
+            // A heading, the line, a transcript.
+            (youtube, format!("# Film\n\n{line}\n\n**0:04** · words\n"), ElementKind::Article, FrontmatterType::Article),
+            // A `url` on YouTube and nothing but the line.
+            (youtube, format!("{line}\n"), ElementKind::Link, FrontmatterType::Link),
+            // Nothing but the line, no `url`: an empty note with a player.
+            ("", format!("{line}\n"), ElementKind::Article, FrontmatterType::Article),
+            // An article with videos in its text.
+            ("url: https://example.com/post\n", format!("# Post\n\nText\n\n{line}\n\n![](https://youtu.be/9KDDhAOyv9k)\n"), ElementKind::Article, FrontmatterType::Article),
+            // The line beside one picture: the picture decides (МТ2.9).
+            (youtube, format!("{line}\n\n![[still.jpg]]\n"), ElementKind::Media, FrontmatterType::Image),
+            ("", format!("{line}\n\n![[clip.mp4]]\n"), ElementKind::Media, FrontmatterType::Video),
+        ] {
+            let element = note(properties, &body);
+            assert_eq!(element_kind_reading(&element, reading), kind, "{body}");
+            assert_eq!(frontmatter_type_reading(&element.frontmatter, &element.body, reading), frontmatter_type, "{body}");
+        }
+    }
+
+    #[test]
+    fn a_video_line_is_never_the_primary_media_file() {
+        let line = "![](https://www.youtube.com/watch?v=E_Mqf-Guuik)";
+        assert_eq!(primary_media(&note("", &format!("{line}\n"))), None);
+        assert_eq!(primary_media(&note("", &format!("{line}\n\n![](https://youtu.be/9KDDhAOyv9k)\n"))), None);
+        // It does not count among the embeds: one picture beside it is the
+        // primary media file (МТ2.9).
+        let primary = primary_media(&note("", &format!("{line}\n\n![[still.jpg]]\n"))).unwrap();
+        assert_eq!((primary.reference.as_str(), primary.origin), ("still.jpg", PrimaryMediaOrigin::Body));
+        assert_eq!(primary_media(&note("", &format!("{line}\n\n![[a.jpg]]\n\n![[b.jpg]]\n"))), None);
+    }
+
+    #[test]
+    fn the_application_reads_a_video_line_as_a_picture_until_its_readers_change() {
+        // SPEC_NOTE_BODY_CONTENT.md, Ч1: the kind the application shows stays
+        // as it was until parts Ч2 and Ч3 read the line as a video. Part Ч2
+        // sets `YoutubeLineReading::Video` and removes this test.
+        assert_eq!(APPLIED_YOUTUBE_LINE_READING, YoutubeLineReading::Picture);
+        let element = note("url: https://youtu.be/E_Mqf-Guuik\n", "![](https://youtu.be/E_Mqf-Guuik)\n");
+        assert_eq!(derive_element_kind(&element), ElementKind::Media);
+        assert_eq!(derive_frontmatter_type(&element.frontmatter, &element.body), FrontmatterType::File);
+        assert_eq!(element_kind_reading(&element, YoutubeLineReading::Picture), ElementKind::Media);
+        assert_eq!(element_kind_reading(&element, YoutubeLineReading::Video), ElementKind::Link);
+        // Without a video line both readings agree.
+        for (properties, body) in [("file: \"[[a.jpg]]\"\n", ""), ("", "![[a.jpg]]\n"), ("url: https://example.com\n", ""), ("", "Text\n")] {
+            let element = note(properties, body);
+            assert_eq!(
+                element_kind_reading(&element, YoutubeLineReading::Picture),
+                element_kind_reading(&element, YoutubeLineReading::Video)
+            );
+        }
+    }
+
+    // ── `Mine Video Covers` (МТ11.5) ────────────────────────────────────
+
+    #[test]
+    fn video_covers_are_read_as_the_files_their_links_name() {
+        let element = note(
+            "Mine Video Covers:\n  - \"[[Статья (poster dQw4w9WgXcQ).jpg]]\"\n  - \"[[Media/Статья (poster 9KDDhAOyv9k).jpg]]\"\n  - \"[[Статья (poster dQw4w9WgXcQ).jpg]]\"\n  - Статья (poster _-_-_-_-_-_).jpg\n  - 42\n  - \"\"\n",
+            "",
+        );
+        assert_eq!(
+            element.frontmatter.video_covers,
+            [
+                "Статья (poster dQw4w9WgXcQ).jpg",
+                "Media/Статья (poster 9KDDhAOyv9k).jpg",
+                "Статья (poster _-_-_-_-_-_).jpg",
+            ]
+        );
+        // The property does not make the element media, and is not its file.
+        assert_eq!(derive_element_kind(&element), ElementKind::Article);
+        assert_eq!(primary_media(&element), None);
+        // A value that is not a list names no file.
+        assert!(note("Mine Video Covers: cover.jpg\n", "").frontmatter.video_covers.is_empty());
+        assert!(note("", "").frontmatter.video_covers.is_empty());
+    }
+
+    #[test]
+    fn video_covers_are_written_as_plain_links_after_the_thumbnail() {
+        let mut element = note("url: https://example.com/post\nthumbnail: cover.jpg\n", "# Post\n\nText\n");
+        element.frontmatter.video_covers = vec![
+            "Статья (poster dQw4w9WgXcQ).jpg".to_string(),
+            "Статья (poster 9KDDhAOyv9k).jpg".to_string(),
+        ];
+        let text = serialize_element(&element);
+        assert_eq!(
+            text,
+            "---\nurl: https://example.com/post\nthumbnail: cover.jpg\nMine Video Covers:\n  - \"[[Статья (poster dQw4w9WgXcQ).jpg]]\"\n  - \"[[Статья (poster 9KDDhAOyv9k).jpg]]\"\nsaved_at: 2026-01-01\n---\n# Post\n\nText\n"
+        );
+        assert_eq!(parse_element("Note", &text).unwrap(), element);
+        // The compatible parser, which the index reads with, agrees.
+        let read = parse_markdown_document("Note", &text, fallback_dt()).unwrap().element;
+        assert_eq!(read.frontmatter.video_covers, element.frontmatter.video_covers);
+        // No covers, no property.
+        element.frontmatter.video_covers.clear();
+        assert!(!serialize_element(&element).contains(MINE_VIDEO_COVERS_FIELD));
+    }
+
+    #[test]
+    fn video_covers_are_a_property_mine_owns() {
+        assert!(MINE_FRONTMATTER_KEYS.contains(&MINE_VIDEO_COVERS_FIELD));
+        assert_eq!(MINE_VIDEO_COVERS_FIELD, "Mine Video Covers");
+        let after_thumbnail = MINE_FRONTMATTER_KEYS.iter().position(|key| *key == "thumbnail").unwrap() + 1;
+        assert_eq!(MINE_FRONTMATTER_KEYS[after_thumbnail], MINE_VIDEO_COVERS_FIELD);
     }
 
     // ── Edge cases summary ──────────────────────────────────────────────

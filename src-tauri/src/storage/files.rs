@@ -2452,6 +2452,7 @@ mod tests {
                 url: None,
                 file: Some(format!("{}.jpg", slug)),
                 thumbnail: None,
+                video_covers: Vec::new(),
                 tags: vec!["test".to_string()],
                 related_notes: Vec::new(),
                 source_media: None,

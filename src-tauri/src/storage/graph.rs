@@ -683,6 +683,7 @@ mod tests {
                 url: None,
                 file: None,
                 thumbnail: None,
+                video_covers: Vec::new(),
                 tags: Vec::new(),
                 related_notes: related.iter().map(|value| (*value).to_string()).collect(),
                 source_media: None,

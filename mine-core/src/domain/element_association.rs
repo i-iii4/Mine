@@ -235,6 +235,7 @@ mod tests {
             url: None,
             file: None,
             thumbnail: None,
+            video_covers: Vec::new(),
             tags: Vec::new(),
             related_notes: Vec::new(),
             source_media: None,

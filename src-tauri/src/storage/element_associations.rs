@@ -674,6 +674,7 @@ mod tests {
                     url: self.url.map(str::to_string),
                     file: None,
                     thumbnail: None,
+                    video_covers: Vec::new(),
                     tags: Vec::new(),
                     related_notes: self.source_link.map(str::to_string).into_iter().collect(),
                     source_media: None,

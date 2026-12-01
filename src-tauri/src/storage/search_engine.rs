@@ -2861,6 +2861,7 @@ mod tests {
                 url: None,
                 file: None,
                 thumbnail: None,
+                video_covers: Vec::new(),
                 tags: tags.iter().map(|tag| (*tag).to_string()).collect(),
                 related_notes: Vec::new(),
                 source_media: None,

@@ -267,6 +267,7 @@ pub fn build_capture(request: &CaptureRequest) -> Result<ElementFile, SaveError>
             url: request.url.clone(),
             file: request.file.clone(),
             thumbnail: request.thumbnail.clone(),
+            video_covers: Vec::new(),
             tags: normalize_collections(&request.tags)?,
             related_notes: Vec::new(),
             source_media: None,

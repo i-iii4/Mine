@@ -239,6 +239,7 @@ fn import_arena_block(
             thumbnail: thumbnail
                 .as_deref()
                 .and_then(|path| links.shortest_link(path, false)),
+            video_covers: Vec::new(),
             tags: vec![tag.to_string()],
             related_notes: Vec::new(),
             source_media: None,
