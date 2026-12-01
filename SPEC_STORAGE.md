@@ -1,6 +1,6 @@
 # SPEC: storage layer
 
-**Состояние:** реализовано. Источник: PLAN.md, Phase 3; абзац «Перечисленные правила реализованы в Rust» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов; 29.11.2026, раздел `storage/thumbnails`.
+**Состояние:** реализовано. Источник: PLAN.md, Phase 3; абзац «Перечисленные правила реализованы в Rust» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов; 29.11.2026, раздел `storage/thumbnails`; 01.12.2026, поколение индекса `schema-13-semantics-1`, столбцы главного медиафайла и обложек, `storage/primary_media.rs`.
 
 Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md)
 
@@ -28,12 +28,44 @@ open_memory() -> Result<Connection>                  // для тестов
 
 ### Поколения и восстановление индекса
 
-Общий выбор производной базы реализован в [db.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/db.rs). Приложение, CLI, нативный обработчик и FFI выбирают индекс через `resolve_vault_index` или `open_vault_index`, а не копируют прежнюю базу. Номер схемы принадлежит [migrations.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/migrations.rs). Чистый контракт `INDEX_GENERATION` находится в [vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs): `schema-12-semantics-1` (с 25.11.2026: схема 12, одно имя элемента в таблицах, столбцах, индексах и триггерах, SPEC_ELEMENT_NAMING.md, ЭН4; до неё `schema-11-semantics-1`, с 24.11.2026: схема 11, порядок коллекций в индексе, SPEC_COLLECTION_ORDER.md, КП11; до неё `schema-7-semantics-1`, с 11.10.2026: схема 7, таблица `vault_conflicts` по полному пути, SPEC_ICLOUD_CONFLICTS.md; до неё `schema-6-semantics-1`, столбцы связей элементов, SPEC_ELEMENT_ASSOCIATIONS.md). Его совместимость определяется схемой и смыслом проекции, а не версией приложения. База другой версии схемы в выбранном поколении не мигрирует, а откладывается, и строится новая; поэтому каждое изменение схемы меняет и этот ключ: сборки разных схем не делят одно поколение и не откладывают базы друг друга.
+Общий выбор производной базы реализован в [db.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/db.rs). Приложение, CLI, нативный обработчик и FFI выбирают индекс через `resolve_vault_index` или `open_vault_index`: своих правил пути и своих копий базы у них нет. Номер схемы принадлежит [migrations.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/migrations.rs). Чистый контракт `INDEX_GENERATION` находится в [vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs): `schema-13-semantics-1` (с 01.12.2026: схема 13, столбцы главного медиафайла, обложек роликов и прежнего вида заметки, [SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md), МТ8.1; до неё `schema-12-semantics-1`, с 25.11.2026: схема 12, одно имя элемента в таблицах, столбцах, индексах и триггерах, SPEC_ELEMENT_NAMING.md, ЭН4; до неё `schema-11-semantics-1`, с 24.11.2026: схема 11, порядок коллекций в индексе, SPEC_COLLECTION_ORDER.md, КП11; до неё `schema-7-semantics-1`, с 11.10.2026: схема 7, таблица `vault_conflicts` по полному пути, SPEC_ICLOUD_CONFLICTS.md; до неё `schema-6-semantics-1`, столбцы связей элементов, SPEC_ELEMENT_ASSOCIATIONS.md). Его совместимость определяется схемой и смыслом проекции, а не версией приложения. База другой версии схемы в выбранном поколении не мигрирует на месте, а откладывается, и строится новая; поэтому каждое изменение схемы меняет и этот ключ: сборки разных схем не делят одно поколение и не откладывают базы друг друга. С 01.12.2026 новое поколение может начаться с копии базы прежнего (правило ниже, решение 080 в [ARCHITECTURE.md](ARCHITECTURE.md)); база прежнего поколения при этом остаётся базой прежней сборки и не меняется.
 
 ```text
-<derived_root>/indexes/schema-12-semantics-1/index.db
-<derived_root>/indexes/schema-12-semantics-1/recovery-<slot>/index.db
+<derived_root>/indexes/schema-13-semantics-1/index.db
+<derived_root>/indexes/schema-13-semantics-1/recovery-<slot>/index.db
 ```
+
+#### Первая база поколения из базы прежнего поколения (01.12.2026)
+
+**Что изменилось.** До 01.12.2026 каждое новое поколение строилось из заметок: проход читал каждую заметку пространства, а поиск считал заново фрагменты и векторы. Правило говорило, что прежнюю базу не копируют и не открывают ради миграции. Теперь поколение `schema-13-semantics-1` начинается с копии базы поколения `schema-12-semantics-1`, если она есть, и шаг миграции 12 → 13 идёт по копии.
+
+**Причина прежнего правила и почему она сохранена.** Правило защищало от двух бед. Первая: сборка новой схемы повышает базу на месте, и компонент прежней сборки (утилита `mine`, помощник клиппера) перестаёт её читать или откладывает её и строит свою, после чего сборки по очереди откладывают базы друг друга ([SPEC_SYSTEM_RELIABILITY.md](SPEC_SYSTEM_RELIABILITY.md), IDX-01, IDX-06). Вторая: перенос повреждённой или чужой базы под видом своей. Копия не делает ни того, ни другого: база прежнего поколения остаётся на своём месте и в своей версии, новая сборка пишет только в каталог своего поколения, а копию принимает только проверка схемы после миграции. Запрет открывать общую старую базу в корне производного хранилища и базу внутри `.arena` остаётся без изменений.
+
+**Зачем.** Схема 13 только добавляет столбцы, которые заполняются из самих строк ([SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md), МТ8.1). Построение из заметок ради трёх столбцов читало бы каждую заметку, у пространства в iCloud просило бы их из облака и считало бы заново векторы поиска (МТ8.4).
+
+**Когда берётся копия** (`db::seed_from_previous_generation`). Все условия сразу:
+
+1. В каталоге нового поколения ещё нет ни `index.db`, ни `active-slot`: это первое открытие поколения.
+2. Выбор идёт не после отклонённой или повреждённой базы. Номер базы, выбранный после такой, всегда строится из заметок: повреждение могло прийти с копией.
+3. У поколения `schema-12-semantics-1` есть выбранная база (по его `active-slot`, иначе `index.db`), и её версия схемы ровно 12.
+
+**Как берётся копия.**
+
+1. Прежняя база открывается только для чтения. Снимок снимает одна команда `VACUUM INTO`: он согласован, кто бы ни держал базу открытой и ни писал в неё в это время.
+2. Снимок пишется в `index.db.seed` в каталоге нового поколения. Там же, под этим именем, он проходит шаг миграции 12 → 13 и проверку схемы.
+3. Готовая база встаёт на место `index.db` переименованием. `active-slot` пишется после этого, как при создании любой базы.
+
+**Что не меняется в прежнем поколении.** Файл базы и её существующий журнал остаются байт в байт. SQLite читает базу в режиме WAL только с журналом рядом: если базу в этот момент никто не держит открытой, чтение оставляет рядом пустой `index.db-wal` и файл общей памяти `index.db-shm`, как любое чтение этой базы прежней сборкой. Прежнее поколение удаляется по общему правилу отложенных поколений (абзац ниже): сразу после открытия нового, если им никто не пользуется, иначе при следующем открытии.
+
+**Прерывание и отказ.** Незаконченная копия никогда не стоит под именем `index.db` и не попадает в `active-slot`: до переименования выбор поколения её не видит. Процесс, остановленный посреди копии или шага миграции, оставляет только `index.db.seed` и его журналы; следующее открытие удаляет их и начинает копию заново. Любой отказ (прежняя база не читается, копия не пишется, шаг миграции или проверка схемы не проходят) пишется в журнал приложения, файлы копии удаляются, и поколение строится из заметок, как до 01.12.2026.
+
+**После копии.** Копия несёт отпечатки источников, состояния превью, фрагменты и векторы поиска. Первый проход по пространству читает только заметки, изменённые с тех пор, как их видела прежняя сборка: так же проход ведёт себя после перерыва в работе приложения. Строки, смысл медиаполей которых изменился, пересчитываются по своим столбцам («Главный медиафайл и обложки в индексе»).
+
+**Место на диске.** На время перехода база лежит дважды: копия занимает столько же, сколько прежняя база, или меньше (`VACUUM INTO` пишет её без свободных страниц). Поколение одного пространства занимало 150 МБ (абзац ниже). Вторая копия уходит вместе с прежним поколением.
+
+**Следующие схемы.** Правило задано одной парой «поколение, версия схемы» (`SEED_GENERATION`). Каждая следующая схема решает заново, можно ли её изменения вывести из строк. Если нельзя, пара убирается, и поколение строится из заметок.
+
+Тесты (`storage/db.rs`): `schema_13_starts_from_the_index_of_schema_12_without_reading_a_note` (база открыта другим процессом, каталог прежнего поколения байт в байт, векторы поиска на месте), `copying_the_index_of_schema_12_changes_no_byte_of_it`, `the_selected_slot_of_schema_12_is_the_one_carried_over`, `an_interrupted_copy_is_never_selected_and_the_next_opening_starts_anew`, `a_copy_that_does_not_migrate_leaves_the_generation_to_be_built`, `an_index_that_cannot_be_carried_over_leaves_an_empty_one`, `a_slot_chosen_after_a_damaged_database_is_built_from_the_sources`.
 
 После того как `open_vault_index` открыл текущее поколение, остальные поколения пространства (`indexes/<другое поколение>/`) удаляются целиком (SPEC_DEEP_AUDIT.md, Н14, Е5.14). Поколение остаётся, если им пользуется другой процесс: процесс, который выбирает или строит там базу, держит её `selection.lock` или `build.lock`, а процесс с открытой базой держит блокировку SQLite на байте 128 её файла общей памяти `-shm` (`UNIX_SHM_DMS`), и `fcntl(F_GETLK)` её видит. Сбой удаления пишется в журнал и оставляет поколение до следующего открытия. До 13.10.2026 каждое изменение схемы оставляло прежнее поколение навсегда, 150 МБ у одного пространства.
 
@@ -215,6 +247,13 @@ connection is returned.
   failure the transaction rolls back, including the schema version update.
 - Upgrade tests cover fresh creation, representative unversioned data, V1
   search data, malformed legacy schema, future versions and concurrent opens.
+- Version 13 (01.12.2026) adds three columns to `elements`:
+  `media_file_origin`, `video_covers` and `legacy_format`
+  (SPEC_NOTE_BODY_CONTENT.md, МТ8.1). The step fills `media_file_origin`
+  with `property` wherever `media_file` holds a file: every earlier version
+  took that column from the `file` property. No note is read. A database of
+  version 12 reaches this step as the copy a new generation starts from
+  («Поколения и восстановление индекса»).
 `title` in the physical schema is legacy metadata. The body column carries
 Markdown H1 text, so search still sees new content headings without storing a
 generated `frontmatter.title`.
@@ -391,7 +430,9 @@ struct IndexedElement {
     fallback_label: String, // filename stem/media filename for utility surfaces
     description: Option<String>,
     url: Option<String>,
-    media_file: Option<String>, // normalized from frontmatter.file wikilink/raw value
+    media_file: Option<String>, // the primary media file as a path from the space root
+    media_file_origin: Option<PrimaryMediaOrigin>, // property | body; None exactly when media_file is
+    video_covers: BTreeMap<String, String>, // video id -> cover path from the space root
     thumbnail: Option<String>,
     saved_at: String,
     source: Option<String>,
@@ -418,7 +459,9 @@ struct LightElement {
     display_title: Option<String>,
     fallback_label: String,
     url: Option<String>,
-    media_file: Option<String>, // normalized from frontmatter.file wikilink/raw value
+    media_file: Option<String>, // the primary media file as a path from the space root
+    media_file_origin: Option<PrimaryMediaOrigin>, // property | body; None exactly when media_file is
+    video_covers: BTreeMap<String, String>, // video id -> cover path from the space root
     thumbnail: Option<String>,
     saved_at: String,
     width: Option<u32>,
@@ -1391,6 +1434,30 @@ remove_channel(conn: &Connection, tag: &str) -> Result<bool>
 - Не генерирует thumbnail и не угадывает `thumb_format` по slug. Thumbnail
   metadata синхронизируется отдельным `sync_thumb_metadata` после записи thumb.
 
+### Главный медиафайл и обложки в индексе (01.12.2026)
+
+Правила [SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md), МТ2.2–МТ2.4, МТ8 и МТ11.4–МТ11.5 для слоя хранения. Какой файл у элемента главный, говорит ядро (`element::primary_media`). Модуль [primary_media.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/primary_media.rs) приводит его к файлу пространства и единственный в приложении трогает само свойство `file`; проверка `scripts/primary-media-readers.mjs` называет любое другое место, которое его трогает (МТ-Т3).
+
+Столбцы строки элемента:
+
+| Столбец             | Что хранит                                                                                                 |
+|---------------------|------------------------------------------------------------------------------------------------------------|
+| `media_file`        | Путь главного медиафайла от корня пространства при любом происхождении                                     |
+| `media_file_origin` | `property`, если файл назван свойством `file`; `body`, если единственной вставкой текста; пусто без файла  |
+| `video_covers`      | Все файлы свойства `Mine Video Covers` списком путей от корня (JSON), в порядке свойства                   |
+| `legacy_format`     | 1, если заметка в прежнем виде и ждёт перевода (МТ9.3): у неё есть `file` или нет строки её ролика YouTube |
+
+- Файл, которого нет в пространстве, остаётся в `media_file` ссылкой, как её держит заметка. Так столбец всегда вёл себя для свойства `file`.
+- У элемента со своим текстом в новом виде заметки главного медиафайла нет (МТ2.1), и `media_file` пуст: его картинка стоит среди картинок текста (`media_urls`). У той же заметки в прежнем виде `media_file` заполнен из свойства. Вид, производный тип и картинки плана превью у обеих форм одинаковы.
+- `video_covers` хранит список путей, а не пары «номер видео, путь». Причина: файл списка, из имени которого убрали `(poster <номер>)`, остаётся файлом элемента (не сирота, удаляется с элементом, переименование правит ссылку), хотя обложкой ролика уже не служит. Номер видео читается из имени файла (`primary_media::video_covers`), и интерфейс получает готовые пары «номер видео → путь».
+- `legacy_format` ставится только заметке, прочитанной как заметка Mine: заметка без свойств и заметка с неразобранными свойствами в очередь не попадают (МТ9.4). Остальные условия перевода проверяет сам перевод.
+- Строка YouTube не входит в `first_image`, `media_urls`, `media_dimensions` и в зависимости отпечатка источника. Обложки роликов входят в зависимости отпечатка: замена файла обложки вне Mine это изменение элемента.
+- Заметка, собранная обратно из строки (`IndexedElement::to_domain_element`, пересчёты `backfill_*`), получает свойство `file` только при происхождении `property`. При `body` вставка уже стоит в столбце `body`.
+
+**Версия медиаполей 10.** `backfill_media_index` выводит строки версии 9 заново из их же столбцов: ни одна заметка не читается, и заметка, содержимое которой в iCloud, выводится как любая другая. Строка заметки из одной вставки без своего текста получает `media_file` с происхождением `body`, строка YouTube уходит из медиаполей, заполняется `legacy_format`.
+
+Превью при этом не трогается, если строка была версии 9, рецепт превью текущий, вид элемента прежний и новый план называет те же картинки, что прежний (`picture_plans_differ`). У такой строки остаются манифест с измеренными размерами, состояние `ready` и отпечаток превью: лента показывает её превью всё время, а проход превью ничего не строит. До версии 10 пересчёт сбрасывал состояние каждой строки в `stale` без отпечатка, и лента не показывала превью, пока проход превью не доходил до строки. Строка, у которой вид или картинки плана изменились, помечается `stale` без отпечатка, как раньше: проход превью берёт готовые файлы с диска и строит только недостающие.
+
 ### Поведение thumbnail metadata / preview queries
 
 - `sync_thumb_metadata` читает on-disk thumb magic bytes и mtime, затем пишет
@@ -1857,11 +1924,13 @@ is_video_ext(ext: &str) -> bool
 
 Единая точка входа для thumbnail generation. Вызывается и из native host (Phase 1 at save time), и из watcher handler (full_scan, index_md_file). Cascade с graceful fallback chain:
 
-1. `frontmatter.file` указывает на existing image → `generate_thumbnail`
+1. Главный медиафайл элемента (`element::primary_media`: свойство `file`, иначе
+   единственная вставка текста без своих слов, SPEC_NOTE_BODY_CONTENT.md, МТ2.1)
+   указывает на existing image → `generate_thumbnail`
    (`file` may be canonical `[[...]]` or legacy raw syntax on read)
-2. `frontmatter.file` указывает на existing video → `generate_video_thumbnail` (с fallback к text при ошибке)
+2. Главный медиафайл указывает на existing video → `generate_video_thumbnail` (с fallback к text при ошибке)
 3. `frontmatter.thumbnail` field указывает на existing image → `generate_thumbnail`
-4. First existing local embedded media in body (`![[local_file]]`, `![[local_file|alt]]`, legacy `![](local_file)`) in markdown order:
+4. First existing local embedded media in body (`![[local_file]]`, `![[local_file|alt]]`, legacy `![](local_file)`) in markdown order; у элемента, чья единственная вставка это его главный медиафайл, шаги 4 и 5 пропускаются, и он идёт к шагу 6, как та же заметка со свойством `file`:
    - если первым идёт video → `generate_video_thumbnail` (с fallback через дальнейший article media cascade)
    - если первым идёт image → `generate_thumbnail` из одного изображения
 5. Later body media fallback:
@@ -1884,6 +1953,12 @@ against the persisted manifest before it may publish `Ready`.
 Для inline video `preview_manifest.tiles[].preview_path` не должен указывать
 на derived `<video-stem>.jpg`, пока такой per-video thumbnail реально не
 создаётся. Video tiles используют element-level `<slug>.jpg` poster fallback.
+
+Заметка нового вида и та же заметка прежнего вида получают одну миниатюру байт
+в байт (МТ2.4): картинку, кадр видео или заглушку с названием файла. Строка
+видео YouTube (`![](адрес YouTube)`) не медиа текста и источником миниатюры не
+бывает (МТ11.4): заметка со страницы YouTube берёт постер из `thumbnail`,
+статья с одними роликами получает текстовую миниатюру.
 
 Возвращает `ThumbSource` enum (`Image | Video | Text | None`) для telemetry и определения необходимости WebView upgrade (см. SPEC_THUMBNAILS.md Phase 2).
 

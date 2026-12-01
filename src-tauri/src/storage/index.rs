@@ -12,12 +12,13 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::element::{
-    build_preview_text, derive_frontmatter_type, derive_element_kind, derive_title_fields,
-    extract_note_wikilinks, iter_inline_media_references, markdown_image_source,
-    parse_markdown_document, strip_first_markdown_h1, ElementFile, FrontmatterType, ElementKind, DateTime,
-    Frontmatter, FEED_PREVIEW_TEXT_BUFFER_CHARS, FOREIGN_MARKDOWN_ORIGIN,
-    MALFORMED_FRONTMATTER_ORIGIN,
+    body_media_references, build_preview_text, derive_frontmatter_type, derive_element_kind,
+    derive_title_fields, extract_note_wikilinks, markdown_image_source,
+    parse_markdown_document, strip_first_markdown_h1, youtube_video_of_embed, ElementFile,
+    FrontmatterType, ElementKind, DateTime, Frontmatter, InlineMediaReference, InlineMediaSyntax,
+    FEED_PREVIEW_TEXT_BUFFER_CHARS, FOREIGN_MARKDOWN_ORIGIN, MALFORMED_FRONTMATTER_ORIGIN,
 };
+use crate::storage::primary_media::{self, primary_media, PrimaryMediaOrigin};
 #[cfg(test)]
 use crate::domain::channel::Channel;
 #[cfg(test)]
@@ -60,7 +61,16 @@ pub use crate::storage::channel_index::{
 /// re-derives only rows of an older version, and the reconcile pass never
 /// reads an unchanged note again. A test pins the parse to this version.
 /// Version 9: an embed starting with `../` resolves from the note's folder.
-const MEDIA_INDEX_VERSION: i64 = 9;
+/// Version 10: the only embed of a text without words of its own is the
+/// element's media file, a YouTube video line is no medium of the text, and
+/// the row says whether its note is in the earlier form
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ8.2).
+const MEDIA_INDEX_VERSION: i64 = 10;
+/// The media index version at which the media file of an element came to be
+/// read from its text. A row of the version before it holds a preview made by
+/// the same generator from the same files, so a row whose pictures the new
+/// reading leaves as they were keeps its preview and its state.
+const PRIMARY_MEDIA_IN_TEXT_VERSION: i64 = 10;
 /// The media index version at which a `#` inside a media file name stopped
 /// reading as a heading fragment. Elements indexed before it hold a text
 /// placeholder where their media preview belongs; the backfill discards it.
@@ -88,7 +98,23 @@ pub struct IndexedElement {
     pub fallback_label: String,
     pub description: Option<String>,
     pub url: Option<String>,
+    /// The element's primary media file as a path from the space root
+    /// (SPEC_NOTE_BODY_CONTENT.md, МТ2.3).
     pub media_file: Option<String>,
+    /// Where the note names `media_file`: its `file` property or the only
+    /// embed of its text. `None` exactly when `media_file` is.
+    pub media_file_origin: Option<PrimaryMediaOrigin>,
+    /// The cover files of the YouTube videos of the text, from the video
+    /// identifier to the path from the space root (МТ11.5). The cover of the
+    /// video of `url` is `thumbnail` and is not repeated here.
+    pub video_covers: std::collections::BTreeMap<String, String>,
+    /// Every file of `Mine Video Covers` as a path from the space root, the
+    /// ones without a video identifier in their name included: the files of
+    /// the element, for the readers of the application. The page gets
+    /// `video_covers`.
+    #[serde(skip)]
+    #[specta(skip)]
+    pub cover_files: Vec<String>,
     pub thumbnail: Option<String>,
     pub saved_at: String,
     pub source: Option<String>,
@@ -138,9 +164,9 @@ impl IndexedElement {
                 title: self.title.clone(),
                 description: self.description.clone(),
                 url: self.url.clone(),
-                file: self.media_file.clone(),
+                file: primary_media::property_of_row(self.media_file.as_deref(), self.media_file_origin),
                 thumbnail: self.thumbnail.clone(),
-                video_covers: Vec::new(),
+                video_covers: self.cover_files.clone(),
                 tags: self.tags.clone(),
                 related_notes: self.related_notes.clone(),
                 source_media: None,
@@ -173,7 +199,18 @@ pub struct LightElement {
     pub display_title: Option<String>,
     pub fallback_label: String,
     pub url: Option<String>,
+    /// The element's primary media file as a path from the space root
+    /// (SPEC_NOTE_BODY_CONTENT.md, МТ2.3).
     pub media_file: Option<String>,
+    /// Where the note names `media_file`: its `file` property or the only
+    /// embed of its text. `None` exactly when `media_file` is.
+    #[serde(default)]
+    pub media_file_origin: Option<PrimaryMediaOrigin>,
+    /// The cover files of the YouTube videos of the text, from the video
+    /// identifier to the path from the space root (МТ11.5). The cover of the
+    /// video of `url` is `thumbnail` and is not repeated here.
+    #[serde(default)]
+    pub video_covers: std::collections::BTreeMap<String, String>,
     pub thumbnail: Option<String>,
     pub saved_at: String,
     pub width: Option<u32>,
@@ -470,14 +507,15 @@ fn extract_media_urls(
 
 /// Every inline media source of the body, local ones vault-root-relative
 /// when they resolve. Without a vault to resolve against, sources stay as
-/// written.
+/// written. A YouTube video line is no medium of the text and is left out
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ11.4).
 fn extract_media_sources(
     element: &ElementFile,
     resolver: Option<&mut media_refs::MediaResolver<'_>>,
 ) -> Vec<String> {
     match resolver {
         Some(resolver) => extract_media_sources_with_resolver(element, resolver),
-        None => iter_inline_media_references(&element.body)
+        None => body_media_references(&element.body)
             .into_iter()
             .map(|reference| reference.source)
             .collect(),
@@ -488,7 +526,7 @@ fn extract_media_sources_with_resolver(
     element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> Vec<String> {
-    iter_inline_media_references(&element.body)
+    body_media_references(&element.body)
         .into_iter()
         .map(|reference| {
             if is_remote_media(&reference.source) {
@@ -585,6 +623,9 @@ fn dimensions_for_src(
 /// form: wikilink names pass through verbatim (they always match disk);
 /// markdown URLs get percent-decoded when local so consumers do not
 /// need to know the underlying syntax or apply decoding themselves.
+///
+/// A YouTube video line is no medium of the text (МТ11.4): it gives nothing,
+/// as it gives no entry of `media_urls`, so the two stay in step.
 fn parse_inline_media_src(line: &str) -> Option<String> {
     let start = line.find("![")?;
     let after_excl = start + 2;
@@ -599,7 +640,12 @@ fn parse_inline_media_src(line: &str) -> Option<String> {
         // Standard `![alt](url "title")`, read the way every Markdown
         // reader of Mine reads it (SPEC_AUDIT_FIXES.md, В1.1).
         let image = mine_core::domain::markdown_link::inline_link_at(line, start)?;
-        markdown_image_source(&line[image.destination])
+        let source = markdown_image_source(&line[image.destination])?;
+        let reference = InlineMediaReference {
+            source,
+            syntax: InlineMediaSyntax::MarkdownImage,
+        };
+        youtube_video_of_embed(&reference).is_none().then_some(reference.source)
     }
 }
 
@@ -710,12 +756,13 @@ fn extract_social_preview_tiles(
     tiles
 }
 
-/// A post whose text holds no picture shows its own `file` (a saved link
-/// keeps the page's picture there). Only body embeds used to count, so a
+/// A post whose text holds no picture shows its primary media file, `primary`
+/// (a link saved in the earlier form keeps the page's picture in `file`). Only body embeds used to count, so a
 /// saved link showed as bare text (30.09.2026). A body with media keeps its
 /// own plan; `thumbnail` stays reserved for the YouTube source poster.
 fn own_media_when_body_has_none(
     element: &ElementFile,
+    primary: Option<&str>,
     body_plan: FeedPreviewManifest,
     dims: &std::collections::HashMap<String, [u32; 2]>,
     width: Option<u32>,
@@ -724,11 +771,7 @@ fn own_media_when_body_has_none(
     if body_plan.kind != FeedPreviewKind::Text {
         return body_plan;
     }
-    let own = element
-        .frontmatter
-        .file
-        .as_deref()
-        .filter(|source| is_image_media(source) || is_video_media(source));
+    let own = primary.filter(|source| is_image_media(source) || is_video_media(source));
     let Some(source) = own else {
         return body_plan;
     };
@@ -770,8 +813,13 @@ fn plans_every_part(element: &ElementFile) -> bool {
         || crate::domain::element::is_element_merge_source(element.frontmatter.source.as_deref())
 }
 
+/// The preview plan of `element`. `primary` is its primary media file as a
+/// path from the space root (`primary_media::indexed_path`): a note in the
+/// earlier form and the same note with the file embedded in its text get one
+/// plan (SPEC_NOTE_BODY_CONTENT.md, МТ2.4).
 fn serialize_feed_preview_manifest(
     element: &ElementFile,
+    primary: Option<&str>,
     width: Option<u32>,
     height: Option<u32>,
     media_dimensions: Option<&str>,
@@ -947,10 +995,7 @@ fn serialize_feed_preview_manifest(
 
     let mut manifest = match element_kind {
         ElementKind::Media => {
-            let visual_source = element
-                .frontmatter
-                .file
-                .as_deref()
+            let visual_source = primary
                 .filter(|source| is_image_media(source) || is_video_media(source))
                 .or_else(|| {
                     element
@@ -987,12 +1032,13 @@ fn serialize_feed_preview_manifest(
                     }],
                     overflow_count: 0,
                 }
-            } else if crate::domain::element::iter_inline_media_sources(&element.body)
+            } else if body_media_references(&element.body)
                 .iter()
-                .any(|source| !source.is_empty())
+                .any(|reference| !reference.source.is_empty())
             {
-                // A media element with no frontmatter file: its pictures are body
-                // embeds, and the gallery manifest comes from them.
+                // A media element without a primary picture or video: its
+                // pictures are body embeds, and the gallery manifest comes
+                // from them.
                 plan_from_body()
             } else {
                 FeedPreviewManifest {
@@ -1059,7 +1105,7 @@ fn serialize_feed_preview_manifest(
             }
         }
         ElementKind::Article => {
-            own_media_when_body_has_none(element, plan_from_body(), &dims, width, height)
+            own_media_when_body_has_none(element, primary, plan_from_body(), &dims, width, height)
         }
     };
 
@@ -1077,6 +1123,7 @@ struct IndexedPlanFields<'a> {
     frontmatter_type: FrontmatterType,
     url: Option<&'a str>,
     media_file: Option<&'a str>,
+    media_file_origin: Option<PrimaryMediaOrigin>,
     thumbnail: Option<&'a str>,
     width: Option<u32>,
     height: Option<u32>,
@@ -1095,7 +1142,7 @@ fn serialize_feed_preview_manifest_from_index_row(row: &IndexedPlanFields<'_>) -
             title: None,
             description: None,
             url: row.url.map(str::to_string),
-            file: row.media_file.map(str::to_string),
+            file: primary_media::property_of_row(row.media_file, row.media_file_origin),
             thumbnail: row.thumbnail.map(str::to_string),
             video_covers: Vec::new(),
             tags: Vec::new(),
@@ -1113,7 +1160,10 @@ fn serialize_feed_preview_manifest_from_index_row(row: &IndexedPlanFields<'_>) -
         body: row.body.to_string(),
     };
 
-    serialize_feed_preview_manifest(&element, row.width, row.height, row.media_dimensions, row.media_urls)
+    // The row's `media_file` is the path of the primary media file whatever
+    // names it; an element whose reading gives none has none.
+    let primary = primary_media(&element).and(row.media_file);
+    serialize_feed_preview_manifest(&element, primary, row.width, row.height, row.media_dimensions, row.media_urls)
 }
 
 fn parse_feed_preview_manifest(raw: Option<&str>) -> Option<FeedPreviewManifest> {
@@ -1472,29 +1522,56 @@ pub fn upsert_element_with_resolver(
 /// A pass reads them when it reads the note (`reconcile::prepare_source`).
 #[derive(Debug, Clone)]
 pub(crate) struct UpsertMedia {
+    /// The primary media file as a path from the space root, and where the
+    /// note names it (SPEC_NOTE_BODY_CONTENT.md, МТ2.3).
+    primary: Option<(String, PrimaryMediaOrigin)>,
     first_image: Option<String>,
     media_urls: Option<String>,
     media_dimensions: Option<String>,
+    /// The `video_covers` column (МТ11.5).
+    video_covers: Option<String>,
 }
 
 impl UpsertMedia {
     pub(crate) fn read(element: &ElementFile, mut resolver: Option<&mut media_refs::MediaResolver<'_>>) -> Self {
+        let primary = primary_media(element).map(|primary| {
+            (
+                primary_media::indexed_path(resolver.as_deref_mut(), &element.slug, &primary),
+                primary.origin,
+            )
+        });
         let first_image = extract_first_image(element, resolver.as_deref_mut());
         let media_urls = extract_media_urls(element, resolver.as_deref_mut());
+        let video_covers = primary_media::cover_files_json(&primary_media::cover_files(
+            resolver.as_deref_mut(),
+            element,
+        ));
         let media_dimensions = resolver.and_then(|resolver| {
             build_media_dimensions_json(
                 resolver,
                 &element.slug,
-                element.frontmatter.file.as_deref(),
+                primary.as_ref().map(|(path, _)| path.as_str()),
                 &element.body,
             )
         });
         Self {
+            primary,
             first_image,
             media_urls,
             media_dimensions,
+            video_covers,
         }
     }
+}
+
+/// Whether the note of a row is still in the form notes had before their
+/// media stood in the text, the queue of the conversion
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ9.3). Only a note read as an element Mine
+/// saved is in the queue (МТ9.4): one without properties, or with properties
+/// that do not parse, is never converted.
+fn is_legacy_format_row(element: &ElementFile, origin: Option<&str>) -> bool {
+    !origin.is_some_and(is_implicit_article_origin)
+        && mine_core::domain::note_format::is_legacy_note_format(element)
 }
 
 /// One upsert is one write that nests: a transaction of its own outside a
@@ -1537,10 +1614,17 @@ fn upsert_element_inner(
     index_warning: Option<&str>,
 ) -> Result<i64> {
     let UpsertMedia {
+        primary,
         first_image,
         media_urls,
         media_dimensions,
+        video_covers,
     } = media;
+    let (media_file, media_file_origin) = match primary {
+        Some((path, origin)) => (Some(path), Some(origin)),
+        None => (None, None),
+    };
+    let legacy_format = is_legacy_format_row(element, origin);
     let title_fields =
         derive_title_fields(&element.slug, element.frontmatter.title.as_deref(), &element.body);
     let element_kind = derive_element_kind(element);
@@ -1579,7 +1663,7 @@ fn upsert_element_inner(
         // Last resort: read from file. One-time cost per element, cached in DB.
         vault_root
             .and_then(|root| {
-                let file_name = element.frontmatter.file.as_deref()?;
+                let file_name = media_file.as_deref()?;
                 let path = root.join(file_name);
                 use crate::storage::media_dimensions::{
                     extract_image_dimensions, extract_video_dimensions,
@@ -1596,6 +1680,7 @@ fn upsert_element_inner(
     };
     let preview_manifest = serialize_feed_preview_manifest(
         element,
+        media_file.as_deref(),
         width,
         height,
         media_dimensions.as_deref(),
@@ -1604,7 +1689,7 @@ fn upsert_element_inner(
     let feed_playback = serialize_feed_playback(
         vault_root,
         element_kind,
-        element.frontmatter.file.as_deref(),
+        media_file.as_deref(),
         width,
         height,
         preview_manifest.as_deref(),
@@ -1622,8 +1707,10 @@ fn upsert_element_inner(
         "INSERT INTO elements (slug, frontmatter_type, element_kind, title, content_heading, display_title, fallback_label, description, url, media_file,
             thumbnail, saved_at, source, width, height, author, body, first_image,
             media_urls, media_dimensions, preview_manifest, feed_playback, related_notes, preview_text, preview_text_cap,
-            body_hash, origin, index_warning, media_index_version, collection_index_version, graph_link_index_version, preview_schema_version)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32)
+            body_hash, origin, index_warning, media_index_version, collection_index_version, graph_link_index_version, preview_schema_version,
+            media_file_origin, video_covers, legacy_format)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32,
+            ?33, ?34, ?35)
          ON CONFLICT(slug) DO UPDATE SET
             frontmatter_type = excluded.frontmatter_type,
             element_kind = excluded.element_kind,
@@ -1634,6 +1721,9 @@ fn upsert_element_inner(
             description = excluded.description,
             url = excluded.url,
             media_file = excluded.media_file,
+            media_file_origin = excluded.media_file_origin,
+            video_covers = excluded.video_covers,
+            legacy_format = excluded.legacy_format,
             thumbnail = excluded.thumbnail,
             saved_at = excluded.saved_at,
             source = excluded.source,
@@ -1685,7 +1775,7 @@ fn upsert_element_inner(
             title_fields.fallback_label,
             element.frontmatter.description,
             element.frontmatter.url,
-            element.frontmatter.file,
+            media_file,
             element.frontmatter.thumbnail,
             // Older files hold UTC, newer ones local time; the column keeps
             // one form so ordering by it stays chronological.
@@ -1710,6 +1800,9 @@ fn upsert_element_inner(
             COLLECTION_INDEX_VERSION,
             db::GRAPH_LINK_INDEX_VERSION,
             PREVIEW_SCHEMA_VERSION,
+            media_file_origin.map(|origin| origin.as_str()),
+            video_covers,
+            legacy_format,
         ],
     )
     .context("failed to upsert element")?;
@@ -1934,6 +2027,16 @@ pub fn backfill_missing_thumb_metadata(conn: &Connection, vault: &VaultLayout) -
 /// This is versioned because fields such as `media_urls` and
 /// `preview_manifest` may be non-null but stale after a resolver migration,
 /// and the type, kind and preview text after a change to the body parse.
+/// No note is read: every row is derived again from its own columns, so a
+/// note whose contents are in iCloud is derived like any other
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ8.2).
+///
+/// A row of the version before the media file came to be read from the text
+/// keeps its preview and the state of that preview when the new reading draws
+/// it from the same pictures (`picture_plans_differ`): nothing is made again
+/// and the feed goes on showing it. A row whose pictures changed is marked
+/// stale without a stamp, and the preview pass adopts the artifacts that are
+/// on disk or makes the missing ones.
 /// The dependencies the element's source stamp records follow the new parse in
 /// the same savepoint, or an edit to a file only the new parse reads would go
 /// unnoticed (`reconcile::rederive_source_dependencies`; Д1.5).
@@ -1946,7 +2049,8 @@ pub fn backfill_missing_thumb_metadata(conn: &Connection, vault: &VaultLayout) -
 pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<usize> {
     let mut stmt = conn.prepare(
         "SELECT slug, frontmatter_type, url, media_file, thumbnail, width, height, body, thumb_format, body_hash,
-                media_index_version, origin, element_kind, media_urls, preview_manifest
+                media_index_version, origin, element_kind, media_urls, preview_manifest,
+                media_file_origin, video_covers, source, preview_schema_version
          FROM elements
          WHERE slug != ''
            AND element_kind != 'channel'
@@ -1971,6 +2075,10 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
                 element_kind: row.get(12)?,
                 media_urls: row.get(13)?,
                 preview_manifest: row.get(14)?,
+                media_file_origin: row.get(15)?,
+                video_covers: row.get(16)?,
+                source: row.get(17)?,
+                preview_schema_version: row.get(18)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -1995,8 +2103,13 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
         element_kind: indexed_element_kind,
         media_urls: indexed_media_urls,
         preview_manifest: indexed_preview_manifest,
+        media_file_origin,
+        video_covers: indexed_video_covers,
+        source,
+        preview_schema_version: indexed_preview_schema_version,
     } in rows
     {
+        let media_file_origin = media_file_origin.as_deref().and_then(PrimaryMediaOrigin::parse);
         let stored_type = FrontmatterType::from_str(&raw_type)
             .with_context(|| format!("unknown frontmatter_type in media index backfill: {raw_type}"))?;
         let width = width.map(|value| value as u32);
@@ -2008,14 +2121,14 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
                 title: None,
                 description: None,
                 url,
-                file: media_file,
+                file: primary_media::property_of_row(media_file.as_deref(), media_file_origin),
                 thumbnail,
-                video_covers: Vec::new(),
+                video_covers: primary_media::parse_cover_files(indexed_video_covers.as_deref()),
                 tags: Vec::new(),
                 related_notes: Vec::new(),
                 source_media: None,
                 saved_at: DateTime::new("1970-01-01T00:00:00Z")?,
-                source: None,
+                source,
                 width,
                 height,
                 author: None,
@@ -2038,13 +2151,26 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
         let media_sources = extract_media_sources_with_resolver(&element, &mut resolver);
         let first_image = media_sources.first().cloned();
         let media_urls = media_urls_from_sources(&media_sources);
+        let primary = primary_media(&element).map(|primary| {
+            (
+                primary_media::indexed_path(Some(&mut resolver), &element.slug, &primary),
+                primary.origin,
+            )
+        });
+        let primary_path = primary.as_ref().map(|(path, _)| path.as_str());
+        let video_covers = primary_media::cover_files_json(&primary_media::cover_files(
+            Some(&mut resolver),
+            &element,
+        ));
+        let legacy_format = is_legacy_format_row(&element, origin.as_deref());
         let media_dimensions = build_media_dimensions_json_from_sources(
             vault.root(),
-            element.frontmatter.file.as_deref(),
+            primary_path,
             &media_sources,
         );
         let preview_manifest = serialize_feed_preview_manifest(
             &element,
+            primary_path,
             width,
             height,
             media_dimensions.as_deref(),
@@ -2054,7 +2180,7 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
         let feed_playback = serialize_feed_playback(
             Some(vault.root()),
             derive_element_kind(&element),
-            element.frontmatter.file.as_deref(),
+            primary_path,
             width,
             height,
             preview_manifest.as_deref(),
@@ -2081,6 +2207,14 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
             discard_derived_previews(vault, &element.slug, indexed_preview_manifest.as_deref());
             discard_derived_previews(vault, &element.slug, preview_manifest.as_deref());
         }
+        // The preview of a row stays as it is when nothing it is made from
+        // changed: the row is of the version just before this reading, of the
+        // current preview recipe, of the same kind, and drawn from the same
+        // pictures.
+        let keeps_preview = indexed_version == PRIMARY_MEDIA_IN_TEXT_VERSION - 1
+            && indexed_preview_schema_version == PREVIEW_SCHEMA_VERSION
+            && indexed_element_kind.as_deref() == Some(element_kind.as_str())
+            && !picture_plans_differ(indexed_preview_manifest.as_deref(), preview_manifest.as_deref());
         // The element and the dependencies its source stamp records move to the
         // new parse together, or neither does (Д1.5).
         conn.execute_batch("SAVEPOINT media_backfill_element")
@@ -2091,17 +2225,21 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
                  SET first_image = ?2,
                      media_urls = ?3,
                      media_dimensions = ?4,
-                     preview_manifest = ?5,
-                     preview_state = 'stale',
-                     preview_source_stamp = NULL,
-                     preview_error_kind = NULL,
+                     preview_manifest = CASE WHEN ?18 THEN preview_manifest ELSE ?5 END,
+                     preview_state = CASE WHEN ?18 THEN preview_state ELSE 'stale' END,
+                     preview_source_stamp = CASE WHEN ?18 THEN preview_source_stamp ELSE NULL END,
+                     preview_error_kind = CASE WHEN ?18 THEN preview_error_kind ELSE NULL END,
                      feed_playback = ?6,
                      media_index_version = ?7,
                      element_kind = ?9,
                      preview_schema_version = ?10,
                      frontmatter_type = ?11,
                      preview_text = ?12,
-                     preview_text_cap = ?13
+                     preview_text_cap = ?13,
+                     media_file = ?14,
+                     media_file_origin = ?15,
+                     video_covers = ?16,
+                     legacy_format = ?17
                  WHERE slug = ?1 AND body_hash IS ?8",
                 params![
                     slug,
@@ -2117,6 +2255,11 @@ pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<us
                     element.frontmatter.frontmatter_type.as_str(),
                     preview_text,
                     FEED_PREVIEW_TEXT_BUFFER_CHARS as i64,
+                    primary_path,
+                    primary.as_ref().map(|(_, origin)| origin.as_str()),
+                    video_covers,
+                    legacy_format,
+                    keeps_preview,
                 ],
             )?;
             if changed > 0 {
@@ -2164,6 +2307,11 @@ struct MediaBackfillRow {
     element_kind: Option<String>,
     media_urls: Option<String>,
     preview_manifest: Option<String>,
+    media_file_origin: Option<String>,
+    video_covers: Option<String>,
+    /// A merged element is planned from every part (`plans_every_part`).
+    source: Option<String>,
+    preview_schema_version: i64,
 }
 
 /// Whether a note indexed with this origin is read as an implicit article,
@@ -2176,8 +2324,8 @@ fn is_implicit_article_origin(origin: &str) -> bool {
 /// Whether the element names a media file with `#` in it: its own file or an
 /// embed in the body.
 fn names_media_with_hash(element: &ElementFile) -> bool {
-    element.frontmatter.file.as_deref().is_some_and(|file| file.contains('#'))
-        || iter_inline_media_references(&element.body)
+    primary_media(element).is_some_and(|primary| primary.reference.contains('#'))
+        || body_media_references(&element.body)
             .iter()
             .any(|reference| reference.source.contains('#'))
 }
@@ -2287,7 +2435,7 @@ pub fn backfill_collection_index(conn: &Connection, vault: &VaultLayout) -> Resu
 pub fn backfill_missing_preview_manifest(conn: &Connection) -> Result<usize> {
     let mut stmt = conn.prepare(
         "SELECT slug, frontmatter_type, url, media_file, thumbnail, width, height, body, media_dimensions, media_urls,
-                preview_schema_version, preview_manifest, source
+                preview_schema_version, preview_manifest, source, media_file_origin
          FROM elements
          WHERE slug != ''
            AND element_kind != 'channel'
@@ -2310,6 +2458,7 @@ pub fn backfill_missing_preview_manifest(conn: &Connection) -> Result<usize> {
                 row.get::<_, i64>(10)?,
                 row.get::<_, Option<String>>(11)?,
                 row.get::<_, Option<String>>(12)?,
+                row.get::<_, Option<String>>(13)?,
             ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -2329,6 +2478,7 @@ pub fn backfill_missing_preview_manifest(conn: &Connection) -> Result<usize> {
         previous_version,
         previous_manifest,
         source,
+        media_file_origin,
     ) in rows
     {
         // Each recipe since version 2 changes the plan of a few elements only:
@@ -2359,6 +2509,7 @@ pub fn backfill_missing_preview_manifest(conn: &Connection) -> Result<usize> {
             frontmatter_type,
             url: url.as_deref(),
             media_file: media_file.as_deref(),
+            media_file_origin: media_file_origin.as_deref().and_then(PrimaryMediaOrigin::parse),
             thumbnail: thumbnail.as_deref(),
             width: width.map(|value| value as u32),
             height: height.map(|value| value as u32),
@@ -2713,7 +2864,16 @@ pub fn rename_slug(conn: &Connection, old_slug: &str, new_slug: &str) -> Result<
 // ─── Tests ──────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
+mod body_media_tests;
+
+#[cfg(test)]
 mod tests {
+    /// The primary media file of a test element as its note names it: the
+    /// tests of the plan resolve nothing.
+    fn written_primary(element: &ElementFile) -> Option<String> {
+        primary_media(element).map(|primary| primary.reference)
+    }
+
     use super::*;
     use crate::domain::element::{normalize_local_markdown_url, Frontmatter};
     use crate::storage::db;
@@ -4299,7 +4459,7 @@ mod tests {
             let mut element = make_element_full("film", "article", None, "2026-01-01T00:00:00Z", &[], body);
             element.frontmatter.url = Some("https://youtu.be/9KDDhAOyv9k".into());
             element.frontmatter.thumbnail = Some("source-poster.jpg".into());
-            let manifest: FeedPreviewManifest = serde_json::from_str(&serialize_feed_preview_manifest(&element, None, None, None, Some(urls)).unwrap()).unwrap();
+            let manifest: FeedPreviewManifest = serde_json::from_str(&serialize_feed_preview_manifest(&element, written_primary(&element).as_deref(), None, None, None, Some(urls)).unwrap()).unwrap();
             assert_eq!(manifest.kind, kind);
             assert!(manifest.tiles.iter().all(|tile| tile.source_path != "source-poster.jpg"));
         }
@@ -4311,7 +4471,7 @@ mod tests {
             let mut element = make_element_full("article", "article", None, "2026-01-01T00:00:00Z", &[], "[Film](https://youtu.be/9KDDhAOyv9k)");
             element.frontmatter.url = Some(url.into());
             element.frontmatter.thumbnail = Some("source-poster.jpg".into());
-            let manifest: FeedPreviewManifest = serde_json::from_str(&serialize_feed_preview_manifest(&element, None, None, None, None).unwrap()).unwrap();
+            let manifest: FeedPreviewManifest = serde_json::from_str(&serialize_feed_preview_manifest(&element, written_primary(&element).as_deref(), None, None, None, None).unwrap()).unwrap();
             assert_eq!(manifest.kind, FeedPreviewKind::Text);
         }
     }
@@ -4371,7 +4531,7 @@ mod tests {
 
         let manifest: FeedPreviewManifest = serde_json::from_str(
             &serialize_feed_preview_manifest(
-                &element,
+                &element, written_primary(&element).as_deref(),
                 None,
                 None,
                 Some(r#"{"oversized-clip (poster).jpg":[720,1280]}"#),
@@ -4402,7 +4562,7 @@ mod tests {
         element.frontmatter.url = Some("https://x.com/user/status/1".to_string());
 
         let manifest: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&element, None, None, None, Some("[]")).unwrap(),
+            &serialize_feed_preview_manifest(&element, written_primary(&element).as_deref(), None, None, None, Some("[]")).unwrap(),
         )
         .unwrap();
 
@@ -4424,7 +4584,7 @@ mod tests {
         );
         let manifest: FeedPreviewManifest = serde_json::from_str(
             &serialize_feed_preview_manifest(
-                &element,
+                &element, written_primary(&element).as_deref(),
                 None,
                 None,
                 Some(r#"{"clip.mp4":[588,720]}"#),
@@ -4458,7 +4618,7 @@ mod tests {
         element.frontmatter.file = Some("Media/Kevin – Product Designer.jpg".to_string());
         let manifest: FeedPreviewManifest = serde_json::from_str(
             &serialize_feed_preview_manifest(
-                &element,
+                &element, written_primary(&element).as_deref(),
                 None,
                 None,
                 Some(r#"{"Media/Kevin – Product Designer.jpg":[1200,630]}"#),
@@ -4490,7 +4650,7 @@ mod tests {
         element.frontmatter.url = Some("https://x.com/willmcgugan/status/2105290478795010239".to_string());
         element.frontmatter.file = Some("Media/Dinkus.png".to_string());
         let manifest: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&element, Some(1202), Some(634), None, None).unwrap(),
+            &serialize_feed_preview_manifest(&element, written_primary(&element).as_deref(), Some(1202), Some(634), None, None).unwrap(),
         )
         .unwrap();
         assert_eq!(manifest.kind, FeedPreviewKind::Image);
@@ -4509,7 +4669,7 @@ mod tests {
         );
         element.frontmatter.file = Some("cover.jpg".to_string());
         let manifest: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&element, None, None, None, Some(r#"["a.jpg","b.jpg"]"#))
+            &serialize_feed_preview_manifest(&element, written_primary(&element).as_deref(), None, None, None, Some(r#"["a.jpg","b.jpg"]"#))
                 .unwrap(),
         )
         .unwrap();
@@ -4528,7 +4688,7 @@ mod tests {
             "text\n\n![[clip.mp4]]",
         );
         let manifest: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&element, None, None, None, Some(r#"["clip.mp4"]"#))
+            &serialize_feed_preview_manifest(&element, written_primary(&element).as_deref(), None, None, None, Some(r#"["clip.mp4"]"#))
                 .unwrap(),
         )
         .unwrap();
@@ -4881,13 +5041,13 @@ mod tests {
         let mut element = make_element_full("Playground — merged", "article", None, "2026-11-10T16:11:22Z", &[], body);
         element.frontmatter.url = Some("https://emmiwu.com/playground/".into());
         let ordinary: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&element, None, None, None, Some(&urls)).unwrap(),
+            &serialize_feed_preview_manifest(&element, written_primary(&element).as_deref(), None, None, None, Some(&urls)).unwrap(),
         )
         .unwrap();
         element.frontmatter.source = Some(crate::domain::element::ELEMENT_MERGE_SOURCE.into());
 
         let merged: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&element, None, None, None, Some(&urls)).unwrap(),
+            &serialize_feed_preview_manifest(&element, written_primary(&element).as_deref(), None, None, None, Some(&urls)).unwrap(),
         )
         .unwrap();
 
@@ -4910,7 +5070,7 @@ mod tests {
         // A merge before 25.11.2026 wrote its old name (SPEC_ELEMENT_NAMING.md, ЭН5).
         element.frontmatter.source = Some(mine_core::legacy_names::LEGACY_ELEMENT_MERGE_SOURCE.into());
         let merged_earlier: FeedPreviewManifest = serde_json::from_str(
-            &serialize_feed_preview_manifest(&element, None, None, None, Some(&urls)).unwrap(),
+            &serialize_feed_preview_manifest(&element, written_primary(&element).as_deref(), None, None, None, Some(&urls)).unwrap(),
         )
         .unwrap();
         assert_eq!(merged_earlier, merged);
@@ -5526,18 +5686,28 @@ mod tests {
             "[![x](nested.jpg)](https://e.com) ![a][r]\n\n[r]: ref.jpg",
             "- item ![x](list.jpg)\n> quote ![[quoted.jpg]]",
             "",
+            // Version 10: the only embed of a text without words of its own
+            // is the element's media file, and a YouTube video line is no
+            // medium of the text.
+            "![[only.jpg]]\n",
+            "# Title\n\n![[under-heading.jpg]]\n",
+            "![[Note]]\n",
+            "![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n",
+            "![](https://youtu.be/E_Mqf-Guuik)\n\n![[beside-video.mp4]]\n",
+            "Text\n\n![](https://www.youtube.com/shorts/E_Mqf-Guuik)\n\n![x](after-video.jpg)",
         ];
-        const PINNED: (i64, &str) = (9, "e52322d685d067fe");
+        const PINNED: (i64, &str) = (10, "29062d8f8e76d194");
         let fallback = DateTime::new("2026-04-22T00:00:00Z").unwrap();
         let mut outputs = String::new();
         for body in CORPUS {
             let element = parse_markdown_document("Element", body, fallback.clone()).unwrap().element;
-            let references: Vec<String> = iter_inline_media_references(body)
+            let references: Vec<String> = body_media_references(body)
                 .into_iter()
                 .map(|reference| format!("{:?}:{}", reference.syntax, reference.source))
                 .collect();
+            let primary = primary_media(&element).map(|primary| (primary.reference, primary.origin));
             outputs.push_str(&format!(
-                "{references:?}|{}|{}|{:?}|{}|{:?}\n",
+                "{references:?}|{primary:?}|{}|{}|{:?}|{}|{:?}\n",
                 element.frontmatter.frontmatter_type.as_str(),
                 derive_element_kind(&element).as_str(),
                 crate::domain::element::body_without_media_embeds(body),

@@ -44,6 +44,8 @@ const SHARED = {
   fallback_label: "A long article",
   url: "https://example.test/a-long-article",
   media_file: null,
+  media_file_origin: null,
+  video_covers: {},
   thumbnail: null,
   saved_at: "2026-11-15T10:00:00Z",
   width: null,

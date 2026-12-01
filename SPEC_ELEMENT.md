@@ -12,8 +12,8 @@ Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_PRD.md](SPEC_PRD.m
 
 Правила задаёт [SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md); решение
 079 в [ARCHITECTURE.md](ARCHITECTURE.md). Здесь записано, что из них держит
-ядро после части Ч1. Писатели заметок и читатели бэкенда и интерфейса
-переходят на эти правила в частях Ч2–Ч7.
+ядро после части Ч1. Читатели бэкенда перешли на эти правила в части Ч2
+(01.12.2026), писатели заметок и интерфейс переходят в частях Ч3–Ч7.
 
 ### Вставки текста и строка видео YouTube
 
@@ -57,26 +57,17 @@ fn youtube_video_of_embed(reference: &InlineMediaReference) -> Option<YoutubeSou
 | статья с роликами в тексте             | статья              |
 | строка YouTube и одна картинка         | медиа, вид картинки |
 
-```rust
-enum YoutubeLineReading { Video, Picture }
+Правило применяют `derive_element_kind` и `derive_frontmatter_type`: медиа
+текста для них это `body_media_references`, вставки без строк YouTube.
 
-fn element_kind_reading(element: &ElementFile, reading: YoutubeLineReading) -> ElementKind
-fn frontmatter_type_reading(frontmatter: &Frontmatter, body: &str, reading: YoutubeLineReading) -> FrontmatterType
-
-const APPLIED_YOUTUBE_LINE_READING: YoutubeLineReading = YoutubeLineReading::Picture;
-```
-
-`derive_element_kind` и `derive_frontmatter_type` применяют
-`APPLIED_YOUTUBE_LINE_READING`. После Ч1 значение равно `Picture`: строка
-считается картинкой по адресу, как до МТ11. Причина: план превью бэкенда и
-открытый элемент ещё читают строку как картинку. Заметка из одних строк
-YouTube без своего текста получила бы другой вид (ссылка или статья вместо
-медиа), а остальные читатели продолжили бы считать её строку картинкой
-текста.
-Часть Ч2 ставит `Video` вместе с читателями бэкенда; после этого
-перечисление и функции `*_reading` сворачиваются в две функции вывода. Тест
-`the_application_reads_a_video_line_as_a_picture_until_its_readers_change`
-держит это место на виду.
+После Ч1 правило было записано в ядре, но приложение читало строку
+картинкой по адресу, как до МТ11 (постоянная
+`APPLIED_YOUTUBE_LINE_READING = Picture` и функции `*_reading`): план превью
+бэкенда и открытый элемент ещё считали строку картинкой. Часть Ч2
+(01.12.2026) перевела читателей бэкенда и включила правило; перечисление,
+постоянная и функции `*_reading` свёрнуты в две функции вывода. Тест
+`the_kind_of_a_note_with_video_lines_follows_the_table` проверяет таблицу на
+них.
 
 ### Главный медиафайл
 

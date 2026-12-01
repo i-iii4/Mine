@@ -70,12 +70,22 @@ function restoredDownload(status: SourceVideoDownloadState | null) {
  *  in the frame by the pointer being over it, as the page reports.
  *  Download Media runs in the shell; this surface shows its progress and, once
  *  the file is in the space, asks the element to reload so the local video takes
- *  over. See SPEC_MEDIA_ASSET_ACTIONS.md «Меню видео источника». */
-export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onDownloaded }: {
+ *  over. See SPEC_MEDIA_ASSET_ACTIONS.md «Меню видео источника».
+ *  The same player stands over the text for the video of the element's `url`
+ *  and in the text at a video's own line (SPEC_NOTE_BODY_CONTENT.md, МТ11.3).
+ *  Download Media and Delete Embed know only the element, whose video they
+ *  take from its `url`: the player of any other video of the text
+ *  (`elementSource` false) offers neither and follows no download. */
+export function YoutubeSourcePlayer({ slug, source, poster, title, placement = "lead", elementSource = true, onDelete, onDownloaded }: {
   slug: string;
   source: YoutubeSource;
   poster: string | null;
   title: string;
+  /** `lead`: over the text, with the space under it its own. `body`: at its
+   *  line in the text, whose media rows keep the space round it. */
+  placement?: "lead" | "body";
+  /** The video is the one the element's `url` names. */
+  elementSource?: boolean;
   onDelete: () => Promise<void>;
   onDownloaded: () => Promise<void>;
 }) {
@@ -127,10 +137,13 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
   // A download keeps running when the element closes; reopening it shows where it
   // is, or why it failed.
   useEffect(() => {
+    setDownload(null);
+    // The shell keeps a download by its element: it is the download of the
+    // video of the element's `url`, and of no other video of the text.
+    if (!elementSource) return undefined;
     let cancelled = false;
     // An event that lands before the stored state answers is newer than it.
     let eventSeen = false;
-    setDownload(null);
     sourceVideoDownloadStatus(slug).then(
       (status) => { if (!cancelled && !eventSeen) setDownload(restoredDownload(status)); },
       (error: unknown) => console.error("Could not read the download state:", error),
@@ -148,7 +161,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
       cancelled = true;
       void unlisten.then((stop) => stop());
     };
-  }, [slug]);
+  }, [elementSource, slug]);
 
   const running = isRunning(download);
   const startDownload = () => {
@@ -161,7 +174,7 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
   // The video's menu, as data (src/lib/openElementMenus.ts): Download Media
   // cannot be chosen while a download runs, and a menu open meanwhile
   // follows it.
-  const menuSpec = useMemo(() => sourceVideoSpec({ downloading: running }), [running]);
+  const menuSpec = useMemo(() => sourceVideoSpec({ downloading: running, elementSource }), [elementSource, running]);
   const actOnMenu = async (action: MenuAction): Promise<MenuAnswer> => {
     if (action.kind !== "run") return { kind: "done" };
     switch (sourceVideoMenuItemId(action.id)) {
@@ -172,10 +185,10 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
         copyTextToClipboard(source.sourceUrl, COPY_LINK_FAILED_TITLE);
         break;
       case "download":
-        if (!running) startDownload();
+        if (elementSource && !running) startDownload();
         break;
       case "delete-embed":
-        setDeleteOpen(true);
+        if (elementSource) setDeleteOpen(true);
         break;
       case null:
         break;
@@ -184,7 +197,11 @@ export function YoutubeSourcePlayer({ slug, source, poster, title, onDelete, onD
   };
 
   return (
-    <div className="mb-6" data-youtube-source-player={source.videoId}>
+    <div
+      className={placement === "lead" ? "mb-6" : "w-full"}
+      data-youtube-source-player={source.videoId}
+      data-youtube-player-placement={placement}
+    >
       <div
         ref={surfaceRef}
         className="relative aspect-video overflow-hidden rounded-1 bg-black"

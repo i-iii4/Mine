@@ -440,9 +440,21 @@ describe("deleteMediaFileDescription", () => {
       .toBe(cleared);
   });
 
+  const shownAsMain = `${cleared} Elements that show it as their main media will show nothing in its place.`;
+
   it("warns that an element showing it as main media shows nothing", () => {
-    expect(deleteMediaFileDescription([reference(["body_embed"]), reference(["frontmatter_file", "body_embed"])]))
-      .toBe(`${cleared} Elements that show it as their main media will show nothing in its place.`);
+    expect(deleteMediaFileDescription([reference(["body_embed"]), reference(["frontmatter_file", "primary_media"])]))
+      .toBe(shownAsMain);
+  });
+
+  // SPEC_NOTE_BODY_CONTENT.md, МТ2.5: the main file of a note in the current
+  // form is the only embed of its text.
+  it("warns the same when the main media is named by an embed of the text", () => {
+    expect(deleteMediaFileDescription([reference(["body_embed", "primary_media"])])).toBe(shownAsMain);
+  });
+
+  it("does not take a file named in a property or embedded for main media by that alone", () => {
+    expect(deleteMediaFileDescription([reference(["frontmatter_file"]), reference(["body_embed"])])).toBe(cleared);
   });
 });
 
@@ -2397,7 +2409,7 @@ describe("Detail", () => {
           display_title: "Photo Element",
           fallback_label: "Photo Element",
           element_kind: "media",
-          reference_kinds: ["frontmatter_file"],
+          reference_kinds: ["frontmatter_file", "primary_media"],
         },
         {
           slug: "Source Article",

@@ -23,6 +23,7 @@ use crate::storage::preview_plan::{
     self, media_ext_lower, PreviewMediaKind, ResolvedPreviewMedia, MICRO_PREVIEW_IMAGE_LIMIT,
 };
 pub use crate::storage::preview_plan::{is_image_ext, is_video_ext};
+use crate::storage::primary_media::{self, primary_media, PrimaryMediaOrigin};
 use crate::storage::{files, media_refs};
 
 /// Default max side for thumbnails: 640px covers masonry columns up to
@@ -186,12 +187,13 @@ pub fn expected_thumb(
     element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> ExpectedThumb {
-    // 1. Element has an explicit media file. Use the filename from
-    //    frontmatter directly — it IS the source of truth per
-    //    Markdown File First principle. Do not construct from slug.
-    if let Some(ref file_name) = element.frontmatter.file {
-        let ext = ext_lower(file_name);
-        if let Some(media_path) = resolve_element_media_path(element, resolver, file_name) {
+    // 1. Element has a primary media file: its `file` property or the only
+    //    embed of its text (SPEC_NOTE_BODY_CONTENT.md, МТ2.1). The note names
+    //    it — the source of truth per Markdown File First principle. Do not
+    //    construct from slug.
+    if let Some((primary, media_path)) = primary_media::resolve_of(resolver, element) {
+        let ext = ext_lower(&primary.reference);
+        if let Some(media_path) = media_path {
             if is_image_ext(&ext) {
                 if is_rust_decodable(&media_path) {
                     return ExpectedThumb::OnlyJpeg;
@@ -223,7 +225,7 @@ pub fn expected_thumb(
     // 3. Article body: first embedded media in markdown order. If the
     //    article starts with a video and later includes images, the feed
     //    poster must still be derived from the video source.
-    if preview_plan::has_body_media(element) {
+    if preview_plan::previews_from_body_media(element) {
         if let Some(media) = preview_plan::find_first_existing_article_media(element, resolver) {
             if media.kind == PreviewMediaKind::Video {
                 return ExpectedThumb::Either;
@@ -258,10 +260,8 @@ fn preview_dependency_paths(
     element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> Vec<std::path::PathBuf> {
-    if let Some(ref file_name) = element.frontmatter.file {
-        if let Some(media_path) = resolve_element_media_path(element, resolver, file_name) {
-            return vec![media_path];
-        }
+    if let Some((_, Some(media_path))) = primary_media::resolve_of(resolver, element) {
+        return vec![media_path];
     }
 
     if let Some(thumb_file) = element.frontmatter.thumbnail.as_ref()
@@ -271,7 +271,7 @@ fn preview_dependency_paths(
         }
     }
 
-    if preview_plan::has_body_media(element) {
+    if preview_plan::previews_from_body_media(element) {
         if let Some(media) = preview_plan::find_first_existing_article_media(element, resolver) {
             if media.kind == PreviewMediaKind::Video {
                 return vec![media.path];
@@ -302,7 +302,7 @@ fn preview_dependency_paths(
 /// thumb. An element with none of these (an empty `.md`) produces no thumb at
 /// all, so there is nothing to draw, ever.
 pub fn element_has_renderable_source(element: &ElementFile) -> bool {
-    element.frontmatter.file.is_some()
+    primary_media(element).is_some()
         || element.frontmatter.thumbnail.is_some()
         || element.frontmatter.title.is_some()
         || !element.body.trim().is_empty()
@@ -1449,7 +1449,7 @@ pub enum ThumbSource {
 
 /// Generate a thumbnail for an element following the full cascade:
 ///
-/// 1. `frontmatter.file` points to an existing image or video
+/// 1. The primary media file (`primary_media`) is an existing image or video
 /// 2. `frontmatter.thumbnail` points to an existing image
 /// 3. First `![](...)` in body is an existing local image
 /// 4. First `![](...)` in body is an existing local video (frame extraction)
@@ -1720,23 +1720,32 @@ fn generate_for_element_inner(
     let slug = &element.slug;
     let thumb_path = vault.thumb_path(slug);
     let title_fields = derive_title_fields(slug, element.frontmatter.title.as_deref(), &element.body);
-    let preview_body = strip_first_markdown_h1(&element.body);
+    let primary = primary_media::resolve_of(resolver, element);
+    // The words a text placeholder is baked from. An element whose only embed
+    // is its primary media file has none, as the same note with the file in
+    // its property has none (МТ2.4).
+    let preview_body = if primary.as_ref().is_some_and(|(primary, _)| primary.origin == PrimaryMediaOrigin::Body) {
+        String::new()
+    } else {
+        strip_first_markdown_h1(&element.body)
+    };
 
-    // 1. Element has an explicit media file. We only try Rust decode if the
+    // 1. Element has a primary media file, named by its `file` property or
+    //    by the only embed of its text (МТ2.1). We only try Rust decode if the
     //    file bytes start with one of the formats image crate can actually
     //    handle (JPEG/PNG/GIF). Everything else — VP8X WebP, HEIC, AVIF,
     //    TIFF — goes through the cascade so text placeholder can be written
     //    and the element gets queued for WebView upgrade in Phase 2.
-    if let Some(ref file_name) = element.frontmatter.file {
-        let ext = ext_lower(file_name);
-        if let Some(media_path) = resolve_element_media_path(element, resolver, file_name) {
-            if is_image_ext(&ext) && is_rust_decodable(&media_path) {
-                match generate_thumbnail(&media_path, &thumb_path, DEFAULT_MAX_SIZE) {
+    if let Some((primary, media_path)) = primary.as_ref() {
+        let ext = ext_lower(&primary.reference);
+        if let Some(media_path) = media_path {
+            if is_image_ext(&ext) && is_rust_decodable(media_path) {
+                match generate_thumbnail(media_path, &thumb_path, DEFAULT_MAX_SIZE) {
                     Ok(_) => return ThumbSource::Image,
                     Err(e) => log::warn!("image thumb failed for {}: {}", slug, e),
                 }
             } else if is_video_ext(&ext) {
-                match generate_video_thumbnail(&media_path, &thumb_path, DEFAULT_MAX_SIZE) {
+                match generate_video_thumbnail(media_path, &thumb_path, DEFAULT_MAX_SIZE) {
                     Ok(_) => return ThumbSource::Video,
                     Err(e) => log::warn!("video thumb failed for {}: {}", slug, e),
                 }
@@ -1765,7 +1774,10 @@ fn generate_for_element_inner(
     //      is a micro-preview asset: use one representative media file, never a
     //      baked composite. Rich multi-tile rendering belongs to
     //      `preview_manifest`, not the hot sidebar/related-notes thumbnail.
-    if preview_plan::has_body_media(element) {
+    //      An element whose only embed is its primary media file was handled
+    //      above and takes the universal fallback below, as the same note
+    //      with the file in its property does (МТ2.4).
+    if preview_plan::previews_from_body_media(element) {
         if let Some(media) = preview_plan::find_first_existing_article_media(element, resolver) {
             if media.kind == PreviewMediaKind::Video {
                 match generate_video_thumbnail(&media.path, &thumb_path, DEFAULT_MAX_SIZE) {
@@ -1829,7 +1841,7 @@ fn generate_for_element_inner(
     //    on disk" for elements that have preview intent, so Phase 2
     //    (list_pending_thumb_upgrades) can upgrade to a real decoded JPEG
     //    via the WebView.
-    let has_preview_intent = element.frontmatter.file.is_some()
+    let has_preview_intent = primary.is_some()
         || element.frontmatter.thumbnail.is_some()
         || title_fields.display_title.is_some()
         || !preview_body.is_empty();
@@ -1894,14 +1906,16 @@ fn media_may_still_be_arriving(
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> bool {
     let vault = resolver.vault();
-    let declares_missing = element
-        .frontmatter
-        .file
-        .as_deref()
-        .into_iter()
-        .chain(element.frontmatter.thumbnail.as_deref())
-        .filter(|reference| !preview_plan::is_remote_media(reference))
-        .any(|reference| resolve_element_media_path(element, resolver, reference).is_none());
+    let primary_missing = primary_media(element)
+        .filter(|primary| !preview_plan::is_remote_media(&primary.reference))
+        .is_some_and(|primary| primary_media::resolve(resolver, &element.slug, &primary).is_none());
+    let declares_missing = primary_missing
+        || element
+            .frontmatter
+            .thumbnail
+            .as_deref()
+            .filter(|reference| !preview_plan::is_remote_media(reference))
+            .is_some_and(|reference| resolve_element_media_path(element, resolver, reference).is_none());
     if !declares_missing {
         return false;
     }
@@ -2697,6 +2711,108 @@ mod tests {
         std::fs::write(vault.element_path("with-media"), "---\n---\n").unwrap();
 
         assert_eq!(generate_for_element(&element, &vault), ThumbSource::Image);
+    }
+
+    /// The media note of `make_media_element` in the current form: the file is
+    /// the only embed of its text (SPEC_NOTE_BODY_CONTENT.md, МТ1.1).
+    fn make_embedded_media_element(slug: &str, file: &str) -> ElementFile {
+        let mut element = make_media_element(slug, file);
+        element.frontmatter.file = None;
+        element.body = format!("![[{file}]]\n");
+        element
+    }
+
+    /// МТ2.4: the thumbnail of a note in the current form is the thumbnail of
+    /// the same note in the earlier form, byte for byte: a picture Rust
+    /// decodes, and the placeholder of one it does not.
+    #[test]
+    fn a_note_in_the_current_form_gets_the_thumbnail_of_its_earlier_form() {
+        let avif = |path: &Path| std::fs::write(path, b"\x00\x00\x00\x1cftypavif\x00\x00").unwrap();
+        let jpeg = |path: &Path| create_test_image(path, 640, 480);
+        type Case<'a> = (&'a str, &'a dyn Fn(&Path), ThumbSource, ExpectedThumb);
+        let cases: [Case<'_>; 2] = [
+            ("Shot.jpg", &jpeg, ThumbSource::Image, ExpectedThumb::OnlyJpeg),
+            ("Shot.avif", &avif, ThumbSource::Text, ExpectedThumb::Either),
+        ];
+        for (file, write, source, expected) in cases {
+            let made: Vec<Vec<u8>> = [make_media_element("Shot", file), make_embedded_media_element("Shot", file)]
+                .into_iter()
+                .map(|element| {
+                    let dir = tempfile::tempdir().unwrap();
+                    let vault = make_vault(dir.path());
+                    write(&vault.root().join(file));
+                    let mut resolver = media_refs::MediaResolver::new(&vault);
+
+                    assert!(element_has_renderable_source(&element));
+                    assert_eq!(expected_thumb(&element, &mut resolver), expected, "{file}");
+                    assert_eq!(
+                        preview_dependency_paths(&element, &mut resolver),
+                        [vault.root().join(file)],
+                        "{file}"
+                    );
+                    assert_eq!(generate_for_element(&element, &vault), source, "{file}");
+                    std::fs::read(vault.thumb_path("Shot")).unwrap()
+                })
+                .collect();
+            assert_eq!(made[0], made[1], "{file}");
+        }
+    }
+
+    /// The note of a new element lands a moment before its picture in the
+    /// current form too: no text placeholder is baked for that moment.
+    #[test]
+    fn missing_media_on_a_fresh_element_in_the_current_form_waits_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = make_vault(dir.path());
+        let element = make_embedded_media_element("just-saved", "just-saved.png");
+        std::fs::write(vault.element_path("just-saved"), "---\n---\n![[just-saved.png]]\n").unwrap();
+
+        assert_eq!(generate_for_element(&element, &vault), ThumbSource::None);
+        assert!(!vault.thumb_path("just-saved").exists());
+    }
+
+    /// A media file iCloud holds is found by its flags in both forms, so a
+    /// pass that may not wait for iCloud leaves the element as it is.
+    #[test]
+    fn the_media_file_in_icloud_is_found_in_both_forms_of_a_note() {
+        for element in [
+            make_media_element("Cloud", "cloud.jpg"),
+            make_embedded_media_element("Cloud", "cloud.jpg"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let vault = make_vault(dir.path());
+            let picture = vault.root().join("cloud.jpg");
+            create_test_image(&picture, 64, 48);
+            crate::storage::cloud_files::test_seam::mark_offloaded(&picture);
+            let mut resolver = media_refs::MediaResolver::new(&vault);
+
+            let waiting = preview_plan::first_preview_source_in_cloud(&element, &mut resolver);
+
+            assert_eq!(waiting, Some(("cloud.jpg".to_string(), picture.clone())));
+            assert_eq!(crate::storage::cloud_files::test_seam::reads_of(&picture), 0);
+        }
+    }
+
+    /// МТ11.4: a text that embeds nothing but YouTube video lines has no
+    /// media of its own: its thumbnail is the poster of its video, or its
+    /// text.
+    #[test]
+    fn a_youtube_video_line_is_no_source_of_a_thumbnail() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = make_vault(dir.path());
+        create_test_image(&vault.root().join("Film.jpg"), 640, 360);
+        let line = "![](https://www.youtube.com/watch?v=E_Mqf-Guuik)";
+
+        let mut film = make_article("Film", &format!("# Film\n\n{line}\n\nwords\n"));
+        film.frontmatter.url = Some("https://www.youtube.com/watch?v=E_Mqf-Guuik".into());
+        film.frontmatter.thumbnail = Some("Film.jpg".into());
+        assert!(!preview_plan::has_body_media(&film));
+        assert!(!preview_plan::body_precedes_source_poster(&film));
+        assert_eq!(generate_for_element(&film, &vault), ThumbSource::Image);
+
+        let article = make_article("Article", &format!("# Article\n\nText\n\n{line}\n"));
+        assert!(!preview_plan::has_body_media(&article));
+        assert_eq!(generate_for_element(&article, &vault), ThumbSource::Text);
     }
 
     #[test]

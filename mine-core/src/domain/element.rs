@@ -502,49 +502,14 @@ pub fn body_without_media_embeds(body: &str) -> String {
     out
 }
 
-/// How the kind rules read a YouTube video line of the text
-/// (SPEC_NOTE_BODY_CONTENT.md, МТ11.2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum YoutubeLineReading {
-    /// The line is a video on YouTube: neither the element's own text nor a
-    /// medium of the space. The rule of МТ11.2.
-    Video,
-    /// The line is read as a picture at a web address, the way every release
-    /// before МТ11 read it.
-    Picture,
-}
-
-/// The reading [`derive_element_kind`] and [`derive_frontmatter_type`] apply.
-///
-/// It stays `Picture` until the readers of the backend and of the page read
-/// the line as a video (SPEC_NOTE_BODY_CONTENT.md, parts Ч2 and Ч3): the
-/// preview plan and the open element still treat the line as a picture, and a
-/// kind that already ignored it would disagree with them. Part Ч2 sets
-/// `Video` here; the enum and the `*_reading` functions then fold into the
-/// two derivations.
-pub const APPLIED_YOUTUBE_LINE_READING: YoutubeLineReading = YoutubeLineReading::Picture;
-
-/// The body embeds the kind rules count as media under `reading`.
-fn kind_media_references(body: &str, reading: YoutubeLineReading) -> Vec<InlineMediaReference> {
-    match reading {
-        YoutubeLineReading::Video => body_media_references(body),
-        YoutubeLineReading::Picture => iter_inline_media_references(body),
-    }
-}
-
 /// The derived frontmatter type: content decides, the `type:` field does not exist
 /// for elements (decision 044). Channel survives as the collection-page marker,
 /// set during parsing.
+///
+/// A YouTube video line is neither the element's own text nor a medium of the
+/// space (SPEC_NOTE_BODY_CONTENT.md, МТ11.2): the media of the text are
+/// [`body_media_references`].
 pub fn derive_frontmatter_type(frontmatter: &Frontmatter, body: &str) -> FrontmatterType {
-    frontmatter_type_reading(frontmatter, body, APPLIED_YOUTUBE_LINE_READING)
-}
-
-/// [`derive_frontmatter_type`] under a stated reading of YouTube video lines.
-pub fn frontmatter_type_reading(
-    frontmatter: &Frontmatter,
-    body: &str,
-    reading: YoutubeLineReading,
-) -> FrontmatterType {
     if frontmatter.frontmatter_type == FrontmatterType::Channel {
         return FrontmatterType::Channel;
     }
@@ -557,7 +522,7 @@ pub fn frontmatter_type_reading(
     if let Some(ref file) = frontmatter.file {
         return media_frontmatter_type(file);
     }
-    if let Some(first) = kind_media_references(body, reading).into_iter().next() {
+    if let Some(first) = body_media_references(body).into_iter().next() {
         return media_frontmatter_type(&first.source);
     }
     if frontmatter.url.is_some() {
@@ -566,12 +531,9 @@ pub fn frontmatter_type_reading(
     FrontmatterType::Article
 }
 
+/// The kind an element shows. A YouTube video line counts neither as its own
+/// text nor as its media (SPEC_NOTE_BODY_CONTENT.md, МТ11.2).
 pub fn derive_element_kind(element: &ElementFile) -> ElementKind {
-    element_kind_reading(element, APPLIED_YOUTUBE_LINE_READING)
-}
-
-/// [`derive_element_kind`] under a stated reading of YouTube video lines.
-pub fn element_kind_reading(element: &ElementFile, reading: YoutubeLineReading) -> ElementKind {
     if element.frontmatter.frontmatter_type == FrontmatterType::Channel {
         return ElementKind::Channel;
     }
@@ -583,7 +545,7 @@ pub fn element_kind_reading(element: &ElementFile, reading: YoutubeLineReading) 
         return ElementKind::Article;
     }
     let has_media = element.frontmatter.file.is_some()
-        || !kind_media_references(&element.body, reading).is_empty();
+        || !body_media_references(&element.body).is_empty();
     if has_media {
         ElementKind::Media
     } else if element.frontmatter.url.is_some() {
@@ -3653,7 +3615,6 @@ mod tests {
     fn the_kind_of_a_note_with_video_lines_follows_the_table() {
         let line = "![](https://www.youtube.com/watch?v=E_Mqf-Guuik)";
         let youtube = "url: https://www.youtube.com/watch?v=E_Mqf-Guuik\n";
-        let reading = YoutubeLineReading::Video;
         for (properties, body, kind, frontmatter_type) in [
             // A heading, the line, a transcript.
             (youtube, format!("# Film\n\n{line}\n\n**0:04** · words\n"), ElementKind::Article, FrontmatterType::Article),
@@ -3668,8 +3629,8 @@ mod tests {
             ("", format!("{line}\n\n![[clip.mp4]]\n"), ElementKind::Media, FrontmatterType::Video),
         ] {
             let element = note(properties, &body);
-            assert_eq!(element_kind_reading(&element, reading), kind, "{body}");
-            assert_eq!(frontmatter_type_reading(&element.frontmatter, &element.body, reading), frontmatter_type, "{body}");
+            assert_eq!(derive_element_kind(&element), kind, "{body}");
+            assert_eq!(derive_frontmatter_type(&element.frontmatter, &element.body), frontmatter_type, "{body}");
         }
     }
 
@@ -3683,27 +3644,6 @@ mod tests {
         let primary = primary_media(&note("", &format!("{line}\n\n![[still.jpg]]\n"))).unwrap();
         assert_eq!((primary.reference.as_str(), primary.origin), ("still.jpg", PrimaryMediaOrigin::Body));
         assert_eq!(primary_media(&note("", &format!("{line}\n\n![[a.jpg]]\n\n![[b.jpg]]\n"))), None);
-    }
-
-    #[test]
-    fn the_application_reads_a_video_line_as_a_picture_until_its_readers_change() {
-        // SPEC_NOTE_BODY_CONTENT.md, Ч1: the kind the application shows stays
-        // as it was until parts Ч2 and Ч3 read the line as a video. Part Ч2
-        // sets `YoutubeLineReading::Video` and removes this test.
-        assert_eq!(APPLIED_YOUTUBE_LINE_READING, YoutubeLineReading::Picture);
-        let element = note("url: https://youtu.be/E_Mqf-Guuik\n", "![](https://youtu.be/E_Mqf-Guuik)\n");
-        assert_eq!(derive_element_kind(&element), ElementKind::Media);
-        assert_eq!(derive_frontmatter_type(&element.frontmatter, &element.body), FrontmatterType::File);
-        assert_eq!(element_kind_reading(&element, YoutubeLineReading::Picture), ElementKind::Media);
-        assert_eq!(element_kind_reading(&element, YoutubeLineReading::Video), ElementKind::Link);
-        // Without a video line both readings agree.
-        for (properties, body) in [("file: \"[[a.jpg]]\"\n", ""), ("", "![[a.jpg]]\n"), ("url: https://example.com\n", ""), ("", "Text\n")] {
-            let element = note(properties, body);
-            assert_eq!(
-                element_kind_reading(&element, YoutubeLineReading::Picture),
-                element_kind_reading(&element, YoutubeLineReading::Video)
-            );
-        }
     }
 
     // ── `Mine Video Covers` (МТ11.5) ────────────────────────────────────

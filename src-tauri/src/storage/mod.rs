@@ -30,6 +30,7 @@ pub mod note_edit;
 pub mod note_links;
 pub mod note_write;
 pub mod preview_plan;
+pub mod primary_media;
 pub mod projection;
 pub mod reconcile;
 pub mod root_guard;

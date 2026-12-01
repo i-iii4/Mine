@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::domain::element_association::author_key;
 use crate::domain::search::{SearchFilter, SearchQuery};
 use crate::domain::windows::TabLocation;
+use crate::storage::primary_media::PrimaryMediaOrigin;
 use crate::storage::index::{
     parse_element_kind_row, parse_related_notes_json, row_to_preview_element,
     IndexedElement, LightElement, PendingThumbUpgradeElement, PreviewElement, TagCount, ThumbFormat,
@@ -134,6 +135,14 @@ const COLLECTIONS_COLUMN: &str = "collections";
 /// without them.
 const PREVIEW_ERROR_KIND_COLUMN: &str = "preview_error_kind";
 
+/// Names of the columns every element query selects the origin of the primary
+/// media file and the covers of the videos of the text into
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ2.3, МТ11.5). The row readers read them by
+/// name, so a query that leaves one out fails instead of drawing an element
+/// without it.
+const MEDIA_FILE_ORIGIN_COLUMN: &str = "media_file_origin";
+const VIDEO_COVERS_COLUMN: &str = "video_covers";
+
 /// The one condition that makes an `element_tags` row a collection membership
 /// (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К9): a collection page with the same
 /// ref is in `channels`. `element_tags` mirrors every `Mine Collections` link of
@@ -193,6 +202,7 @@ pub fn list_elements_light(conn: &Connection) -> Result<Vec<LightElement>> {
                 thumbnail, saved_at, width, height, author,
                 SUBSTR(body, 1, ?1), preview_text, first_image, media_urls, media_dimensions, preview_manifest, feed_playback,
                 CASE WHEN preview_state != 'ready' THEN preview_error_kind END AS {PREVIEW_ERROR_KIND_COLUMN},
+                media_file_origin, video_covers,
                 {collections}
          FROM elements
          ORDER BY saved_at DESC, slug COLLATE NOCASE ASC, slug ASC"
@@ -331,6 +341,7 @@ pub(crate) fn grid_row_columns_sql(alias: &str) -> String {
                    OR ({b}.preview_state = 'stale' AND {b}.preview_source_stamp IS NOT NULL)
               THEN {b}.feed_playback END,
          CASE WHEN {b}.preview_state != 'ready' THEN {b}.preview_error_kind END AS {PREVIEW_ERROR_KIND_COLUMN},
+         {b}.media_file_origin, {b}.video_covers,
          {collections}"
     )
 }
@@ -789,13 +800,15 @@ pub struct NoteFileMentions {
     pub slug: String,
     pub media_file: Option<String>,
     pub thumbnail: Option<String>,
+    /// The files of `Mine Video Covers` (SPEC_NOTE_BODY_CONTENT.md, МТ11.5).
+    pub cover_files: Vec<String>,
     pub body: String,
 }
 
 /// Every indexed note but those in `except`, with what it says about files.
 ///
 /// The delete window asks the index which notes use the media of an element, or
-/// of a whole selection (decision of 11.10.2026): the four columns are all it
+/// of a whole selection (decision of 11.10.2026): the five columns are all it
 /// reads, so the answer needs neither the notes on disk nor the rest of each
 /// row. `except` is the element or the selection going away.
 pub fn list_note_file_mentions(
@@ -803,7 +816,7 @@ pub fn list_note_file_mentions(
     except: &BTreeSet<String>,
 ) -> Result<Vec<NoteFileMentions>> {
     let mut stmt = conn.prepare(
-        "SELECT slug, media_file, thumbnail, COALESCE(body, '') FROM elements
+        "SELECT slug, media_file, thumbnail, COALESCE(body, ''), video_covers FROM elements
          WHERE slug != '' ORDER BY slug",
     )?;
     let rows = stmt.query_map([], |row| {
@@ -812,6 +825,9 @@ pub fn list_note_file_mentions(
             media_file: row.get(1)?,
             thumbnail: row.get(2)?,
             body: row.get(3)?,
+            cover_files: crate::storage::primary_media::parse_cover_files(
+                row.get::<_, Option<String>>(4)?.as_deref(),
+            ),
         })
     })?;
     let mut notes = Vec::new();
@@ -825,8 +841,8 @@ pub fn list_note_file_mentions(
 }
 
 /// What one indexed note says that may link to another note: its body, its
-/// `Mine Related Notes`, its collections and its file and thumbnail, as the
-/// index holds them, joined in one text.
+/// `Mine Related Notes`, its collections and its file, thumbnail and video
+/// covers, as the index holds them, joined in one text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoteLinkText {
     pub slug: String,
@@ -841,6 +857,7 @@ pub fn list_note_link_texts(conn: &Connection) -> Result<Vec<NoteLinkText>> {
         "SELECT b.slug,
                 COALESCE(b.body, '') || char(10) || COALESCE(b.related_notes, '') || char(10)
                 || COALESCE(b.media_file, '') || char(10) || COALESCE(b.thumbnail, '') || char(10)
+                || COALESCE(b.video_covers, '') || char(10)
                 || COALESCE((SELECT group_concat(t.tag, char(10)) FROM element_tags t WHERE t.element_id = b.id), '')
          FROM elements b
          WHERE b.slug != '' ORDER BY b.slug",
@@ -968,7 +985,7 @@ pub fn get_element(conn: &Connection, slug: &str) -> Result<Option<IndexedElemen
             "SELECT id, slug, element_kind, title, content_heading, display_title, COALESCE(fallback_label, slug), description, url, media_file,
                     thumbnail, saved_at, source, width, height, author, body, preview_text, first_image, media_urls,
                     media_dimensions, preview_manifest, feed_playback, related_notes, body_hash, origin, index_warning,
-                    thumb_format, thumb_mtime
+                    thumb_format, thumb_mtime, media_file_origin, video_covers
              FROM elements WHERE slug = ?1",
         )
         .context("failed to prepare get_element")?;
@@ -990,7 +1007,7 @@ pub fn list_elements(conn: &Connection) -> Result<Vec<IndexedElement>> {
         "SELECT id, slug, element_kind, title, content_heading, display_title, COALESCE(fallback_label, slug), description, url, media_file,
                 thumbnail, saved_at, source, width, height, author, body, preview_text, first_image, media_urls,
                 media_dimensions, preview_manifest, feed_playback, related_notes, body_hash, origin, index_warning,
-                thumb_format, thumb_mtime
+                thumb_format, thumb_mtime, media_file_origin, video_covers
          FROM elements ORDER BY saved_at DESC",
     )?;
     collect_elements(conn, &mut stmt, &[] as &[&dyn rusqlite::types::ToSql])
@@ -1008,7 +1025,7 @@ pub fn list_elements_by_tag(conn: &Connection, tag: &str) -> Result<Vec<IndexedE
                 b.media_file, b.thumbnail, b.saved_at, b.source, b.width,
                 b.height, b.author, b.body, b.preview_text, b.first_image, b.media_urls, b.media_dimensions, b.preview_manifest,
                 b.feed_playback, b.related_notes, b.body_hash, b.origin, b.index_warning,
-                b.thumb_format, b.thumb_mtime
+                b.thumb_format, b.thumb_mtime, b.media_file_origin, b.video_covers
          FROM elements b
          JOIN element_tags bt ON bt.element_id = b.id
          WHERE bt.tag = ?1
@@ -1112,7 +1129,7 @@ pub fn search_elements(conn: &Connection, query: &SearchQuery) -> Result<Vec<Ind
                 b.media_file, b.thumbnail, b.saved_at, b.source, b.width,
                 b.height, b.author, b.body, b.preview_text, b.first_image, b.media_urls, b.media_dimensions, b.preview_manifest,
                 b.feed_playback, b.related_notes, b.body_hash, b.origin, b.index_warning,
-                b.thumb_format, b.thumb_mtime
+                b.thumb_format, b.thumb_mtime, b.media_file_origin, b.video_covers
          FROM elements b",
     );
 
@@ -1149,6 +1166,8 @@ pub(crate) fn light_element_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Resul
         fallback_label: row.get(6)?,
         url: row.get(7)?,
         media_file: row.get(8)?,
+        media_file_origin: media_file_origin_from_row(row)?,
+        video_covers: crate::storage::primary_media::video_covers(&cover_files_from_row(row)?),
         thumbnail: row.get(9)?,
         saved_at: row.get(10)?,
         width: row.get::<_, Option<i64>>(11)?.map(|v| v as u32),
@@ -1166,6 +1185,22 @@ pub(crate) fn light_element_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Resul
         collections: collections_from_row(row)?,
         search_match: None,
     })
+}
+
+/// The `media_file_origin` column of a row, read by its name wherever it
+/// stands in the row.
+fn media_file_origin_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<PrimaryMediaOrigin>> {
+    let index = row.as_ref().column_index(MEDIA_FILE_ORIGIN_COLUMN)?;
+    let raw: Option<String> = row.get(index)?;
+    Ok(raw.as_deref().and_then(PrimaryMediaOrigin::parse))
+}
+
+/// The `video_covers` column of a row, read by its name: every file of the
+/// note's `Mine Video Covers` as a path from the space root.
+fn cover_files_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Vec<String>> {
+    let index = row.as_ref().column_index(VIDEO_COVERS_COLUMN)?;
+    let raw: Option<String> = row.get(index)?;
+    Ok(crate::storage::primary_media::parse_cover_files(raw.as_deref()))
 }
 
 /// Decode the [`collections_column_sql`] column. SQLite built the array, so a
@@ -1292,6 +1327,7 @@ fn load_bidirectional_related_notes(
 fn row_to_element(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexedElement> {
     let raw_thumb_format = row.get::<_, Option<String>>(27)?;
     let thumb_mtime = row.get::<_, Option<i64>>(28)?.unwrap_or(0).max(0) as u64;
+    let cover_files = cover_files_from_row(row)?;
     Ok(IndexedElement {
         id: row.get(0)?,
         slug: row.get(1)?,
@@ -1303,6 +1339,9 @@ fn row_to_element(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexedElement> {
         description: row.get(7)?,
         url: row.get(8)?,
         media_file: row.get(9)?,
+        media_file_origin: media_file_origin_from_row(row)?,
+        video_covers: crate::storage::primary_media::video_covers(&cover_files),
+        cover_files,
         thumbnail: row.get(10)?,
         saved_at: row.get(11)?,
         source: row.get(12)?,

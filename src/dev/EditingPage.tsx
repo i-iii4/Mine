@@ -83,6 +83,8 @@ const NEUTRAL_ELEMENT: Omit<IndexedElement, "slug" | "body" | "body_hash" | "dis
   description: null,
   url: null,
   media_file: null,
+  media_file_origin: null,
+  video_covers: {},
   thumbnail: null,
   saved_at: "2026-10-18T14:23:24Z",
   source: null,

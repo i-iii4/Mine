@@ -12,10 +12,10 @@
 use thiserror::Error;
 
 use crate::domain::element::{
-    body_embeds_outside_code, element_kind_reading, extract_first_markdown_h1,
-    frontmatter_type_reading, inline_media_spans_outside_code, media_frontmatter_type,
+    body_embeds_outside_code, derive_element_kind, derive_frontmatter_type,
+    extract_first_markdown_h1, inline_media_spans_outside_code, media_frontmatter_type,
     names_same_media_file, parse_markdown_document, written_saved_at, BodyEmbed, ElementFile,
-    FrontmatterType, YoutubeLineReading, PARTIAL_FRONTMATTER_ORIGIN,
+    FrontmatterType, PARTIAL_FRONTMATTER_ORIGIN,
 };
 use crate::domain::source_patch::{apply_element_changes, SourcePatchError};
 use crate::domain::video_source::{parse_youtube_source, youtube_video_line, YoutubeSource};
@@ -223,15 +223,12 @@ pub fn convert_note_format(slug: &str, source: &str) -> Result<Option<String>, N
 
     let converted = apply_element_changes(source, &before, &after)?;
 
-    // The kind an element shows must not move with the form of its note. The
-    // comparison reads a YouTube line as a video: under the earlier reading
-    // the line itself would count as a picture and change the kind.
-    let reading = YoutubeLineReading::Video;
-    if element_kind_reading(&before, reading) != element_kind_reading(&after, reading) {
+    // The kind an element shows must not move with the form of its note.
+    if derive_element_kind(&before) != derive_element_kind(&after) {
         return Err(NoteFormatRefusal::ReadsDifferently { what: "kind" });
     }
-    if frontmatter_type_reading(&before.frontmatter, &before.body, reading)
-        != frontmatter_type_reading(&after.frontmatter, &after.body, reading)
+    if derive_frontmatter_type(&before.frontmatter, &before.body)
+        != derive_frontmatter_type(&after.frontmatter, &after.body)
     {
         return Err(NoteFormatRefusal::ReadsDifferently { what: "type" });
     }
@@ -587,18 +584,12 @@ mod tests {
                 let current = converted(&earlier);
                 let (earlier, current) = (read(&earlier), read(&current));
                 assert!(current.frontmatter.file.is_none());
-                for reading in [YoutubeLineReading::Video, YoutubeLineReading::Picture] {
-                    assert_eq!(
-                        element_kind_reading(&earlier, reading),
-                        element_kind_reading(&current, reading),
-                        "{extension} {body:?}"
-                    );
-                    assert_eq!(
-                        frontmatter_type_reading(&earlier.frontmatter, &earlier.body, reading),
-                        frontmatter_type_reading(&current.frontmatter, &current.body, reading),
-                        "{extension} {body:?}"
-                    );
-                }
+                assert_eq!(derive_element_kind(&earlier), derive_element_kind(&current), "{extension} {body:?}");
+                assert_eq!(
+                    derive_frontmatter_type(&earlier.frontmatter, &earlier.body),
+                    derive_frontmatter_type(&current.frontmatter, &current.body),
+                    "{extension} {body:?}"
+                );
                 if body.is_empty() {
                     assert_eq!(derive_element_kind(&current), ElementKind::Media);
                     assert_eq!(
@@ -674,9 +665,8 @@ mod tests {
             text,
             "---\nurl: https://youtu.be/E_Mqf-Guuik\nthumbnail: Film.jpg\nrating: 5\nsaved_at: 2026-01-01\n---\n![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n"
         );
-        let reading = YoutubeLineReading::Video;
-        assert_eq!(element_kind_reading(&read(source), reading), ElementKind::Link);
-        assert_eq!(element_kind_reading(&read(&text), reading), ElementKind::Link);
+        assert_eq!(derive_element_kind(&read(source)), ElementKind::Link);
+        assert_eq!(derive_element_kind(&read(&text)), ElementKind::Link);
     }
 
     #[test]

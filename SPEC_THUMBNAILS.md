@@ -1,6 +1,6 @@
 # SPEC: Thumbnail Pipeline
 
-**Состояние:** реализовано, ручная проверка открыта. Источник: PLAN.md, Phase 12 «Thumbnail pipeline»; раздел «Implemented contract» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов; 29.11.2026, правила П11 (включая превью сверх предела через ImageIO), П12 (кадр видео через AVFoundation) и «Имя файла превью», Phase D (крейты видео).
+**Состояние:** реализовано, ручная проверка открыта. Источник: PLAN.md, Phase 12 «Thumbnail pipeline»; раздел «Implemented contract» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов; 29.11.2026, правила П11 (включая превью сверх предела через ImageIO), П12 (кадр видео через AVFoundation) и «Имя файла превью», Phase D (крейты видео); 01.12.2026, раздел «Главный медиафайл в тексте заметки», `storage/thumbnails.rs`, `preview_plan.rs`, `derived_preview.rs`.
 
 Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [DEVLOG.md](DEVLOG.md)
 
@@ -15,6 +15,19 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 Раньше WebP целиком считался недекодируемым и уходил в браузерный путь, где
 плитки галереи упирались в проверку имени назначения и не записывались никогда.
+
+## Главный медиафайл в тексте заметки (01.12.2026)
+
+Правило [SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md), МТ2.4: план превью, манифест, постер и миниатюра заметки нового вида строятся так же, как у той же заметки прежнего вида. На этом равенстве стоит перевод существующих заметок без пересборки превью.
+
+- Кандидат первого шага каскада это главный медиафайл элемента (`element::primary_media`): свойство `file` или единственная вставка текста без своих слов. Его читают все три зеркальные функции `storage/thumbnails.rs`: `generate_for_element_inner`, `expected_thumb` и `preview_dependency_paths`.
+- Элемент, чья единственная вставка это его главный медиафайл, не идёт по шагам «медиа текста» (`preview_plan::previews_from_body_media`). Картинку, которую Rust не декодирует, он получает заглушкой с названием файла, как заметка со свойством `file`; слова для заглушки у него пусты, как у неё.
+- Манифест медиа-элемента с главным медиафайлом строится от этого файла при любом происхождении: один вид, один путь главного превью, одна плитка с тем же источником (`index::serialize_feed_preview_manifest`). Размеры `width` и `height` свойств относятся к главному медиафайлу при любом происхождении.
+- Ожидание файла и iCloud спрашивают главный медиафайл одинаково: заметка нового элемента приходит раньше картинки и ждёт её 30 с без текстовой заглушки (`media_may_still_be_arriving`); выгруженный файл находится по флагу без чтения (`preview_plan::first_preview_source_in_cloud`, `derived_preview::primary_source_state`).
+- Строка видео YouTube не медиа текста (МТ11.4): `preview_plan::has_body_media` её не считает, постер из `thumbnail` у заметки со страницы YouTube остаётся источником миниатюры и плитки.
+- Версии `PREVIEW_SCHEMA_VERSION` и `GENERATOR_VERSION` не менялись (МТ8.3): картинки превью прежние.
+
+Тесты: `a_note_in_the_current_form_gets_the_thumbnail_of_its_earlier_form`, `missing_media_on_a_fresh_element_in_the_current_form_waits_too`, `the_media_file_in_icloud_is_found_in_both_forms_of_a_note`, `a_youtube_video_line_is_no_source_of_a_thumbnail` (`storage/thumbnails.rs`); `a_media_note_reads_the_same_in_both_forms`, `the_new_reading_of_an_existing_index_reads_no_note_and_makes_no_preview` (`storage/index/body_media_tests.rs`).
 
 ## Имя назначения плитки
 

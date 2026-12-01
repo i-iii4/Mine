@@ -1,6 +1,6 @@
 # Media Asset Actions Specification
 
-**Состояние:** реализовано, ручная проверка открыта. Источник: PLAN.md, Phase 25. **Сверка с кодом:** 15.11.2026, существование названных файлов; раздел «Copy Media» по коду и тестам 20.11.2026; «Меню видео источника» и «Системное меню WebKit» по коду и тестам 21.11.2026; строка журнала системного меню убрана 29.11.2026.
+**Состояние:** реализовано, ручная проверка открыта. Источник: PLAN.md, Phase 25. **Сверка с кодом:** 15.11.2026, существование названных файлов; раздел «Copy Media» по коду и тестам 20.11.2026; «Меню видео источника» и «Системное меню WebKit» по коду и тестам 21.11.2026; строка журнала системного меню убрана 29.11.2026; `referenceKind` главного медиафайла и обложки роликов в действиях по коду и тестам 01.12.2026 (`commands/elements_body_media_tests.rs`).
 
 Медиа-действия разрешают короткие имена через общий storage resolver независимо
 от наличия плитки превью. Неоднозначное имя отклоняется без изменения файлов.
@@ -133,6 +133,13 @@ type MediaAssetRef = {
   bodyOffset?: number;
 };
 ```
+
+`referenceKind` of an element's primary media file follows where the note names
+it ([SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md), МТ2.5), which the
+element row tells as `media_file_origin`: `frontmatter_file` for `property`,
+`body_embed` with occurrence 0 for `body`. A note in the current form holds
+its file as the only embed of its text, so every action on that file acts on
+the embed.
 
 Validation rules:
 
@@ -1049,8 +1056,14 @@ chosen in it is done» и два теста «opens the menu again without…» 
 3. Backend renames the physical media file.
 4. Backend rewrites all parseable references to the old media ref:
    - `frontmatter.file`;
+   - `thumbnail` and every entry of `Mine Video Covers` that names the file
+     (SPEC_NOTE_BODY_CONTENT.md, МТ11.5);
    - body wikilinks;
    - legacy local markdown image URLs.
+
+   An element whose file is the only embed of its text keeps it as its
+   primary media file: the embed is renamed, and the row's `media_file`
+   follows with the origin `body`.
 5. Backend refreshes index rows, media dimensions, preview manifests, and
    affected derived thumbnails.
 6. Element filenames, titles, H1s, source URLs, and collection membership stay
@@ -1091,8 +1104,22 @@ indexing:
 4. Backend removes all parseable references to that file:
    - `frontmatter.file`;
    - matching `thumbnail`;
+   - matching entries of `Mine Video Covers`; the video lines of the text
+     stay, and the player of such a video draws its cover from its address on
+     YouTube (SPEC_NOTE_BODY_CONTENT.md, МТ11.5);
    - body wikilink embeds;
    - legacy local Markdown image URLs.
+
+   An element whose file was the only embed of its text is left empty, as an
+   element whose `file` was removed is.
+
+   The plan (`prepare_delete_media_asset`) tells for each element how it
+   names the file, `reference_kinds`: `frontmatter_file`,
+   `frontmatter_thumbnail`, `frontmatter_video_cover`, `body_embed`. Beside
+   them stands `primary_media` when the file is the element's primary media
+   file, whichever way the note names it (decision of 01.12.2026): the
+   window says of such an element that it will show nothing in the file's
+   place.
 5. Backend deletes the physical media file.
 6. Backend refreshes affected index rows and thumbnails/previews in the same
    command, before it answers: the row with its source stamp, the feed's
@@ -1171,8 +1198,12 @@ type DeleteMediaAssetPlan = {
 
 1. User chooses `Remove from Element` from a media menu.
 2. UI confirms that only the current element reference will be removed.
-3. Backend removes `frontmatter.file`/matching `thumbnail` for primary media,
-   or removes matching inline body embeds for body media.
+3. Backend removes `frontmatter.file`/matching `thumbnail` for primary media
+   named by the property (`frontmatter_file`), or removes matching inline body
+   embeds (`body_embed`): the embed of a note in the current form, occurrence
+   0, or an embed of an article. The element stays, empty when it held
+   nothing else (SPEC_NOTE_BODY_CONTENT.md, МТ2.5). Entries of
+   `Mine Video Covers` are not touched: a cover has no menu of its own.
 4. Backend does not delete the media file.
 5. Backend does not rewrite other elements/notes that reference the same file.
 

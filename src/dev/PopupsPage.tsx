@@ -126,7 +126,7 @@ const MEDIA_PLAN: DeleteMediaAssetPlan = {
   media_ref: "Media/tokyo-sunset.jpg",
   media_kind: "image",
   referenced_by: [
-    { slug: "popup-1", title: "Local-first software", display_title: "Local-first software", fallback_label: "Local-first software", element_kind: "article", reference_kinds: ["frontmatter_file"] },
+    { slug: "popup-1", title: "Local-first software", display_title: "Local-first software", fallback_label: "Local-first software", element_kind: "article", reference_kinds: ["frontmatter_file", "primary_media"] },
     { slug: "popup-2", title: "CRDTs explained", display_title: "CRDTs explained", fallback_label: "CRDTs explained", element_kind: "article", reference_kinds: ["body_embed"] },
   ],
   canvases: [],

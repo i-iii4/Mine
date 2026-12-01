@@ -377,6 +377,27 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     expect(picture.media?.aspectRatio).toBeCloseTo(600 / 400);
   });
 
+  // SPEC_NOTE_BODY_CONTENT.md, МТ-Т10: the feed shows a note the same
+  // whether its main media file is named by `file` or by the text's embed.
+  it.each([
+    ["a picture", "Media/photo.jpg", "![[photo.jpg]]\n", readyImageManifest({ previewWidth: 600, previewHeight: 400 }), null],
+    ["a video", "Media/clip.mp4", "![[clip.mp4]]\n", JSON.stringify({
+      kind: "video_poster", primary_preview_path: "clip.jpg", preview_width: 320, preview_height: 568,
+      tiles: [{ source_path: "Media/clip.mp4", preview_path: "clip.jpg", preview_width: 320, preview_height: 568, is_video: true, is_video_poster: false }],
+      overflow_count: 0,
+    }), null],
+    ["a file without a preview", "Media/paper.pdf", "![[paper.pdf]]\n", null, null],
+    ["a post's one picture", "Media/post (image 1).jpg", "![[post (image 1).jpg]]\n", readyImageManifest({ previewWidth: 600, previewHeight: 400 }), "https://x.com/someone/status/1"],
+  ])("describes %s named by the text's embed as the same one named by `file`", (_name, mediaFile, embed, manifest, url) => {
+    const row = { element_kind: "media" as const, media_file: mediaFile, width: 1200, height: 800, url, author: "@someone", preview_manifest: manifest };
+    const ofProperty = makeElement({ ...row, media_file_origin: "property", body: "" });
+    const ofText = makeElement({ ...row, media_file_origin: "body", body: embed });
+    for (const show of ["elements", "media", "media-only"] as const) {
+      expect(deriveElementLayoutDescriptor(ofText, show)).toEqual(deriveElementLayoutDescriptor(ofProperty, show));
+    }
+    expect(content(ofText).source).toBe(content(ofProperty).source);
+  });
+
   it("reads url-only media with a page picture as a link", () => {
     const link = content(makeElement({
       element_kind: "media",

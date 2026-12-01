@@ -14,8 +14,9 @@ use thiserror::Error;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::domain::element::{
-    iter_inline_media_references, parse_markdown_document, ElementFile, FrontmatterType, DateTime,
+    body_media_references, parse_markdown_document, ElementFile, FrontmatterType, DateTime,
 };
+use crate::storage::primary_media::{primary_media, PrimaryMediaOrigin};
 use crate::domain::vault::VaultLayout;
 use crate::storage::{article_audio, db, file_identity, files, index, media_refs};
 use mine_core::links::LinkIndex;
@@ -1715,13 +1716,21 @@ fn collect_dependency_paths(
     media_resolver: &mut media_refs::MediaResolver<'_>,
 ) -> std::result::Result<Vec<(String, PathBuf)>, String> {
     let mut paths = BTreeMap::<String, PathBuf>::new();
+    // The primary media file named by the `file` property; one named by an
+    // embed is among the media of the text below. The covers of the videos
+    // of the text are files of the element too (SPEC_NOTE_BODY_CONTENT.md,
+    // МТ11.5).
+    let property = primary_media(element)
+        .filter(|primary| primary.origin == PrimaryMediaOrigin::Property)
+        .map(|primary| primary.reference);
     for reference in [
-        element.frontmatter.file.as_deref(),
+        property.as_deref(),
         element.frontmatter.thumbnail.as_deref(),
         element.frontmatter.source_media.as_deref(),
     ]
     .into_iter()
     .flatten()
+    .chain(element.frontmatter.video_covers.iter().map(String::as_str))
     {
         if let Some(path) = media_resolver
             .resolve_frontmatter_media(&element.slug, reference)
@@ -1730,7 +1739,7 @@ fn collect_dependency_paths(
             insert_dependency(vault, &mut paths, path)?;
         }
     }
-    for reference in iter_inline_media_references(&element.body) {
+    for reference in body_media_references(&element.body) {
         if reference.source.starts_with("http://") || reference.source.starts_with("https://") {
             continue;
         }

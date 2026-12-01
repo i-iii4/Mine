@@ -1,6 +1,6 @@
 # Settings Window — отдельное окно настроек
 
-**Состояние:** реализовано. Источник: PLAN.md, Phase 29. **Сверка с кодом:** 15.11.2026, существование названных файлов; `Add Space` — 30.11.2026, `src-tauri/src/commands/settings.rs` и `src-tauri/src/space_registry.rs`.
+**Состояние:** реализовано. Источник: PLAN.md, Phase 29. **Сверка с кодом:** 15.11.2026, существование названных файлов; `Add Space` — 30.11.2026, `src-tauri/src/commands/settings.rs` и `src-tauri/src/space_registry.rs`; определение сироты (главный медиафайл в тексте, обложки роликов) — 01.12.2026, тесты `commands/settings.rs`.
 
 Related documents: [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [ARCHITECTURE.md](ARCHITECTURE.md)
 
@@ -438,10 +438,18 @@ Graph View не содержит собственного поиска, scope sw
 она говорила `space root`, SPEC_DEEP_AUDIT.md, Е6.15), с медиа-расширением
 (канон `preview_plan`: image + video; `.md` и служебные файлы исключены), на
 который не ссылается ни один элемент ни одним способом учёта медиа (frontmatter
-`file`/`thumbnail` и inline-ссылки тела, wikilinks и markdown, через тот же
-`MediaResolver`, что использует delete-план, `collect_delete_media_for_element`)
+`file`/`thumbnail`, записи `Mine Video Covers` и inline-ссылки тела, wikilinks и
+markdown, через тот же `MediaResolver`, что использует delete-план,
+`collect_delete_media_for_element`)
 и который не показывает ни один холст Obsidian (`.canvas`, файловый узел, фон
 группы или ссылка в тексте узла; SPEC_DEEP_AUDIT.md, Е5.6).
+
+Главный медиафайл элемента не сирота при любом виде заметки: названный
+свойством `file` и стоящий единственной вставкой в тексте
+([SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md), МТ2.2). Обложка
+ролика из `Mine Video Covers` это файл элемента и не сирота, в том числе файл,
+из имени которого убрали `(poster <номер>)` (МТ11.5). Обложка, запись о
+которой из свойства убрали, становится сиротой, как любой файл без ссылки.
 
 Команда `list_orphan_media(vault_id) -> OrphanMediaList { vault_id, orphans:
 Vec<OrphanMedia { file_name, size_bytes, modified_at }> }`: один проход по

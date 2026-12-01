@@ -27,6 +27,14 @@ static CONNECTION_INIT_LOCK: Mutex<()> = Mutex::new(());
 
 const ACTIVE_SLOT_FILE: &str = "active-slot";
 
+/// The generation whose database the current generation starts from, and the
+/// schema version of that database (SPEC_STORAGE.md, «Поколения и
+/// восстановление индекса»). Schema 13 only adds columns that are filled from
+/// the rows themselves (`migrations::migrate_v12_to_v13`,
+/// SPEC_NOTE_BODY_CONTENT.md, МТ8.1), so the index of a space is carried over
+/// instead of being built again from every note.
+const SEED_GENERATION: (&str, i64) = ("schema-12-semantics-1", 12);
+
 /// Selection failures retain environmental causes instead of triggering recovery.
 #[derive(Debug, Error)]
 pub enum IndexSelectionError {
@@ -316,6 +324,7 @@ fn resolve_index_slot(
         .map_err(|error| unavailable(&lock_path, error))?;
     let selector = directory.join(ACTIVE_SLOT_FILE);
     let mut initial_slot = None;
+    let mut never_selected = false;
     let mut slot = match std::fs::read(&selector) {
         Ok(value) => match std::str::from_utf8(&value)
             .ok()
@@ -344,7 +353,10 @@ fn resolve_index_slot(
                 next_unused_slot(&directory).map_err(|error| unavailable(&directory, error))?
             }
         },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            never_selected = true;
+            0
+        }
         Err(error) => return Err(unavailable(&selector, error)),
     };
     let mut rejected = 0usize;
@@ -352,6 +364,12 @@ fn resolve_index_slot(
     loop {
         let path = slot_path(&directory, slot);
         if !path.exists() {
+            // The first database of the generation starts from the previous
+            // generation's. A slot chosen after a rejected or damaged
+            // database is always built from the sources.
+            if never_selected && slot == 0 && rejected == 0 && damaged.is_none() {
+                seed_from_previous_generation(&vault, &path);
+            }
             // A failed creation is environmental and is never retried in a loop.
             drop(open_or_create(&path).map_err(|error| unavailable(&path, error))?);
             super::files::write_atomically(&selector, slot.to_string().as_bytes())
@@ -388,6 +406,106 @@ fn resolve_index_slot(
             Err(error) => return Err(unavailable(&path, error)),
         }
     }
+}
+
+/// Start the first database of the current generation from the database the
+/// previous generation selected: a copy of it stands at `destination`, and
+/// opening it migrates the copy (`migrations::migrate_and_validate`).
+///
+/// The copy is one consistent snapshot (`VACUUM INTO`), whoever else has the
+/// previous database open; that database is not written. The previous
+/// generation stays where it is and is removed like any retired one
+/// (`remove_retired_generations`). Whatever the copy holds that the space no
+/// longer does, the first pass over the space corrects, as it corrects an
+/// index that missed changes while the application was closed.
+///
+/// Nothing is copied when the previous generation has no database of its
+/// schema version. The copy is made and migrated beside `destination`
+/// (`index.db.seed`) and renamed into place when it is whole, so a failure
+/// or a process stopped midway leaves no database at `destination`: the
+/// generation is then built from the sources, and the next opening removes
+/// what the attempt left.
+fn seed_from_previous_generation(vault: &VaultLayout, destination: &Path) {
+    let (generation, schema) = SEED_GENERATION;
+    let directory = vault.derived_root().join("indexes").join(generation);
+    let seeded = (|| -> Result<bool> {
+        let slot = match std::fs::read(directory.join(ACTIVE_SLOT_FILE)) {
+            Ok(bytes) => match std::str::from_utf8(&bytes).ok().and_then(|value| value.trim().parse::<u64>().ok()) {
+                Some(slot) => slot,
+                None => return Ok(false),
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
+            Err(error) => return Err(error.into()),
+        };
+        let source = slot_path(&directory, slot);
+        if !source.is_file() {
+            return Ok(false);
+        }
+        // Read-only by its open flags alone: `VACUUM INTO` is refused on a
+        // connection under `query_only`, which `open_read_only` sets.
+        let conn = Connection::open_with_flags(&source, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .with_context(|| format!("failed to open {}", source.display()))?;
+        conn.busy_timeout(std::time::Duration::from_millis(5000))?;
+        let installed: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if installed != schema {
+            return Ok(false);
+        }
+        // What an interrupted attempt left is no copy: this one starts anew.
+        remove_seed_files(destination)?;
+        let partial = seed_path(destination);
+        let target = partial.to_str().context("the index path is not UTF-8")?;
+        conn.execute("VACUUM INTO ?1", [target])
+            .context("failed to copy the previous generation's index")?;
+        drop(conn);
+        // The copy is migrated under its own name and stands at
+        // `destination` only whole: a process stopped anywhere before the
+        // rename leaves nothing the selection could take for a database.
+        let copy = open_or_create(&partial)?;
+        copy.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
+            .context("failed to settle the migrated copy")?;
+        drop(copy);
+        for journal in ["db.seed-wal", "db.seed-shm"] {
+            match std::fs::remove_file(destination.with_extension(journal)) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+                _ => {}
+            }
+        }
+        std::fs::rename(&partial, destination).context("failed to place the copied index")?;
+        Ok(true)
+    })();
+    match seeded {
+        Ok(true) => log::info!("index generation started from {}", directory.display()),
+        Ok(false) => {}
+        Err(error) => {
+            log::warn!(
+                "index of {} is not carried over, the generation is built from the notes: {error:#}",
+                directory.display()
+            );
+            if let Err(error) = remove_seed_files(destination) {
+                log::warn!("a copy of the previous index stays beside {}: {error:#}", destination.display());
+            }
+        }
+    }
+}
+
+/// Where the copy of the previous generation's database is made and
+/// migrated before it becomes the database at `destination`.
+fn seed_path(destination: &Path) -> PathBuf {
+    destination.with_extension("db.seed")
+}
+
+/// Remove the copy in the making and its journals.
+fn remove_seed_files(destination: &Path) -> Result<()> {
+    for suffix in ["db.seed", "db.seed-wal", "db.seed-shm"] {
+        let path = destination.with_extension(suffix);
+        match std::fs::remove_file(&path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(error).with_context(|| format!("remove {}", path.display()));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn next_unused_slot(directory: &Path) -> Result<u64> {
@@ -653,11 +771,15 @@ mod tests {
         let stdin = child.stdin.as_mut().unwrap();
         writeln!(stdin, "SELECT 'open' FROM elements LIMIT 1; SELECT 'ready';").unwrap();
         stdin.flush().unwrap();
-        let mut line = String::new();
-        std::io::BufReader::new(child.stdout.as_mut().unwrap())
-            .read_line(&mut line)
-            .unwrap();
-        assert_eq!(line.trim(), "ready");
+        // A database with elements answers `open` first.
+        let mut answers = std::io::BufReader::new(child.stdout.as_mut().unwrap());
+        loop {
+            let mut line = String::new();
+            assert_ne!(answers.read_line(&mut line).unwrap(), 0, "sqlite3 closed before it was ready");
+            if line.trim() == "ready" {
+                break;
+            }
+        }
         child
     }
 
@@ -690,32 +812,284 @@ mod tests {
         assert!(vault.index_generation_dir().join("index.db").exists());
     }
 
-    /// ЭН-Т5 (SPEC_ELEMENT_NAMING.md): schema 12 is built in its own
-    /// generation from the sources, with the element names, while the
-    /// generation of schema 11 another process holds open stays untouched.
+    /// The index of schema 12 as a build of that schema left it, with the
+    /// selected database in `slot`: one element with a media file and a
+    /// ready preview, one without media.
+    fn schema_12_generation(vault: &VaultLayout, slot: u64) -> PathBuf {
+        let previous = vault.derived_root().join("indexes").join("schema-12-semantics-1");
+        let path = slot_path(&previous, slot);
+        let conn = migrations::create_at_version(&path, 12).unwrap();
+        conn.execute_batch(
+            "INSERT INTO elements (slug, frontmatter_type, element_kind, saved_at, body, media_file,
+                                   preview_state, preview_source_stamp, media_index_version)
+             VALUES ('Elements/Picture', 'image', 'media', '2026-11-01T10:00:00', '', 'Media/a.jpg',
+                     'ready', 'stamp-1', 9),
+                    ('Elements/Words', 'article', 'article', '2026-11-02T10:00:00', 'Words', NULL,
+                     'ready', 'stamp-2', 9);
+             UPDATE index_build_state SET ready = 1;
+             INSERT INTO search_document_state (element_id, slug, document_hash)
+             SELECT id, slug, 'document-' || id FROM elements;
+             INSERT INTO search_chunks (element_id, slug, field, chunk_index, text, start_char, end_char, text_hash)
+             SELECT id, slug, 'body', 0, 'Words', 0, 5, 'text-' || id FROM elements;
+             INSERT INTO search_embeddings (chunk_id, model_id, dim, vector, text_hash)
+             SELECT id, 'model', 2, x'0102030405060708', text_hash FROM search_chunks;",
+        )
+        .unwrap();
+        drop(conn);
+        if slot != 0 {
+            std::fs::write(previous.join(ACTIVE_SLOT_FILE), slot.to_string()).unwrap();
+        }
+        previous
+    }
+
+    /// A carried row: its name, its media file and the origin of that file,
+    /// the state and the stamp of its preview, and its place in the queue of
+    /// the conversion.
+    type CarriedRow = (String, Option<String>, Option<String>, String, Option<String>, i64);
+
+    fn carried_rows(conn: &Connection) -> Vec<CarriedRow> {
+        conn.prepare(
+            "SELECT slug, media_file, media_file_origin, preview_state, preview_source_stamp, legacy_format
+             FROM elements ORDER BY slug",
+        )
+        .unwrap()
+        .query_map([], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+    }
+
+    /// Every file of a generation with its bytes, the shared memory file
+    /// left out: SQLite keeps the marks of its readers there, and every
+    /// reader of a database writes them.
+    fn generation_bytes(directory: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+        let mut files = std::collections::BTreeMap::new();
+        let mut folders = vec![directory.to_path_buf()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if !path.to_string_lossy().ends_with("-shm") {
+                    files.insert(path.strip_prefix(directory).unwrap().to_path_buf(), std::fs::read(&path).unwrap());
+                }
+            }
+        }
+        files
+    }
+
+    /// The search documents, fragments and vectors of an index.
+    fn search_rows(conn: &Connection) -> Vec<(String, String, String, Vec<u8>)> {
+        conn.prepare(
+            "SELECT d.slug, d.document_hash, c.text_hash, e.vector
+             FROM search_document_state d
+             JOIN search_chunks c ON c.element_id = d.element_id
+             JOIN search_embeddings e ON e.chunk_id = c.id
+             ORDER BY d.slug",
+        )
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+    }
+
+    /// SPEC_NOTE_BODY_CONTENT.md, МТ8.1, МТ-Т5: schema 13 lives in its own
+    /// generation and starts from the index of schema 12. The step fills the
+    /// origin of every media file from the row itself; no note is read (the
+    /// space holds none), previews keep their state, and the generation of
+    /// schema 12 another process holds open stays as it was.
     #[test]
-    fn schema_12_is_built_in_its_own_generation_beside_one_still_in_use() {
+    fn schema_13_starts_from_the_index_of_schema_12_without_reading_a_note() {
         let directory = tempfile::tempdir().unwrap();
         let vault = fixture_vault(directory.path());
-        let previous = vault.derived_root().join("indexes").join("schema-11-semantics-1");
-        drop(open_or_create(&previous.join("index.db")).unwrap());
+        let previous = schema_12_generation(&vault, 0);
         let mut holder = hold_open_elsewhere(&previous.join("index.db"));
+        let previous_before = generation_bytes(&previous);
+        let search_before = search_rows(&open_read_only(&previous.join("index.db")).unwrap());
+        assert_eq!(search_before.len(), 2);
 
-        let (opened, conn, _) = open_vault_index(vault.clone()).unwrap();
+        let (opened, conn, count) = open_vault_index(vault.clone()).unwrap();
 
-        assert!(vault.index_generation_dir().ends_with("schema-12-semantics-1"));
+        // The database of schema 12 another process has open was copied as
+        // it stood, and not one byte of its generation changed.
+        assert_eq!(generation_bytes(&previous), previous_before);
+        // The search documents, fragments and vectors came with the copy.
+        assert_eq!(search_rows(&conn), search_before);
+        assert!(!seed_path(&opened.index_db_path()).exists());
+
+        assert!(vault.index_generation_dir().ends_with("schema-13-semantics-1"));
         assert!(opened.index_db_path().starts_with(vault.index_generation_dir()));
         let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
-        assert_eq!(version, 12);
-        for table in ["elements", "element_tags", "elements_fts"] {
-            let found: i64 = conn
-                .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = ?1", [table], |row| row.get(0))
-                .unwrap();
-            assert_eq!(found, 1, "{table}");
-        }
-        assert!(previous.join("index.db").exists(), "a generation in use was removed");
+        assert_eq!(version, 13);
+        assert_eq!(count, 2);
+        assert_eq!(
+            carried_rows(&conn),
+            [
+                (
+                    "Elements/Picture".to_string(),
+                    Some("Media/a.jpg".to_string()),
+                    Some("property".to_string()),
+                    "ready".to_string(),
+                    Some("stamp-1".to_string()),
+                    0
+                ),
+                ("Elements/Words".to_string(), None, None, "ready".to_string(), Some("stamp-2".to_string()), 0),
+            ]
+        );
+        assert!(index_is_ready(&conn).unwrap(), "a carried index is as ready as it was");
+
+        // The database of schema 12 is another build's: it is read, never
+        // written, and stays while that build has it open.
+        let left = open_read_only(&previous.join("index.db")).unwrap();
+        let left_version: i64 = left.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        assert_eq!(left_version, 12);
+        drop(left);
         drop(holder.stdin.take());
         holder.wait().unwrap();
+
+        // Once nobody uses it, it goes like any retired generation.
+        drop(conn);
+        open_vault_index(vault.clone()).unwrap();
+        assert!(!previous.exists());
+    }
+
+    /// The index is carried over from the database the previous generation
+    /// selected, a recovery slot included.
+    #[test]
+    fn the_selected_slot_of_schema_12_is_the_one_carried_over() {
+        let directory = tempfile::tempdir().unwrap();
+        let vault = fixture_vault(directory.path());
+        schema_12_generation(&vault, 2);
+
+        let (_, conn, count) = open_vault_index(vault).unwrap();
+
+        assert_eq!(count, 2);
+        assert_eq!(carried_rows(&conn)[0].2.as_deref(), Some("property"));
+    }
+
+    /// Only the first database of the generation starts from the previous
+    /// one. A slot chosen after a damaged database is built from the
+    /// sources: what damaged the database may have come with the copy.
+    #[test]
+    fn a_slot_chosen_after_a_damaged_database_is_built_from_the_sources() {
+        let directory = tempfile::tempdir().unwrap();
+        let vault = fixture_vault(directory.path());
+        let previous = schema_12_generation(&vault, 0);
+        let mut holder = hold_open_elsewhere(&previous.join("index.db"));
+        let (selected, conn, count) = open_vault_index(vault.clone()).unwrap();
+        assert_eq!(count, 2);
+        drop(conn);
+
+        let corruption: anyhow::Error =
+            rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT), None).into();
+        let recovered = recover_vault_index_after_error(selected.clone(), &corruption).unwrap();
+
+        assert_ne!(recovered.index_db_path(), selected.index_db_path());
+        let (_, count) = open_snapshot(&recovered.index_db_path()).unwrap();
+        assert_eq!(count, 0);
+        assert!(previous.join("index.db").exists());
+        drop(holder.stdin.take());
+        holder.wait().unwrap();
+    }
+
+    /// A previous generation nobody has open is copied the same way: its
+    /// database stays byte for byte. SQLite reads a database in WAL mode only
+    /// with its journal beside it, so a reader of a database nobody has open
+    /// leaves an empty journal there, as every reader of it does; nothing
+    /// else appears.
+    #[test]
+    fn copying_the_index_of_schema_12_changes_no_byte_of_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let vault = fixture_vault(directory.path());
+        let previous = schema_12_generation(&vault, 0);
+        let before = generation_bytes(&previous);
+
+        let selected = resolve_vault_index(vault).unwrap();
+
+        let mut after = generation_bytes(&previous);
+        assert_eq!(after.remove(Path::new("index.db-wal")), Some(Vec::new()));
+        assert_eq!(after, before);
+        let (_, count) = open_snapshot(&selected.index_db_path()).unwrap();
+        assert_eq!(count, 2);
+    }
+
+    /// A process stopped while it copied or migrated leaves a copy in the
+    /// making and no database: nothing was selected. The next opening
+    /// starts the copy anew.
+    #[test]
+    fn an_interrupted_copy_is_never_selected_and_the_next_opening_starts_anew() {
+        let directory = tempfile::tempdir().unwrap();
+        let vault = fixture_vault(directory.path());
+        schema_12_generation(&vault, 0);
+        let generation = vault.index_generation_dir();
+        std::fs::create_dir_all(&generation).unwrap();
+        let destination = generation.join("index.db");
+        // Stopped mid-copy: half a file. Stopped mid-migration: a journal.
+        std::fs::write(seed_path(&destination), b"SQLite format 3\0 cut short").unwrap();
+        std::fs::write(destination.with_extension("db.seed-wal"), b"journal").unwrap();
+        assert!(!destination.exists());
+        assert!(!generation.join(ACTIVE_SLOT_FILE).exists());
+        assert!(existing_selected_index(&vault).unwrap().is_none());
+
+        let (opened, conn, count) = open_vault_index(vault.clone()).unwrap();
+
+        assert_eq!(opened.index_db_path(), destination);
+        assert_eq!(count, 2);
+        assert_eq!(carried_rows(&conn)[0].2.as_deref(), Some("property"));
+        assert!(!seed_path(&destination).exists());
+        assert!(!destination.with_extension("db.seed-wal").exists());
+    }
+
+    /// A copy that does not migrate never stands at the place of the
+    /// database: the generation is built from the sources.
+    #[test]
+    fn a_copy_that_does_not_migrate_leaves_the_generation_to_be_built() {
+        let directory = tempfile::tempdir().unwrap();
+        let vault = fixture_vault(directory.path());
+        let previous = schema_12_generation(&vault, 0);
+        // The step adds a column that is already there: it fails.
+        let conn = Connection::open(previous.join("index.db")).unwrap();
+        conn.execute_batch("ALTER TABLE elements ADD COLUMN media_file_origin TEXT;").unwrap();
+        drop(conn);
+
+        let (opened, conn, count) = open_vault_index(vault.clone()).unwrap();
+
+        assert_eq!(count, 0);
+        let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+        assert_eq!(version, 13);
+        assert_eq!(opened.index_db_path(), vault.index_generation_dir().join("index.db"));
+        assert!(!seed_path(&opened.index_db_path()).exists());
+        assert!(!opened.index_db_path().with_extension("db.seed-wal").exists());
+    }
+
+    /// A previous index that cannot be copied, or is of another schema,
+    /// leaves the generation to be built from the sources, with nothing of
+    /// the failed copy beside it.
+    #[test]
+    fn an_index_that_cannot_be_carried_over_leaves_an_empty_one() {
+        for damage in ["not a database", "another schema"] {
+            let directory = tempfile::tempdir().unwrap();
+            let vault = fixture_vault(directory.path());
+            let previous = vault.derived_root().join("indexes").join("schema-12-semantics-1");
+            match damage {
+                "not a database" => {
+                    std::fs::create_dir_all(&previous).unwrap();
+                    std::fs::write(previous.join("index.db"), b"these bytes are no database").unwrap();
+                }
+                _ => drop(migrations::create_at_version(&previous.join("index.db"), 11).unwrap()),
+            }
+
+            let (opened, conn, count) = open_vault_index(vault.clone()).unwrap();
+
+            assert_eq!(count, 0, "{damage}");
+            let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0)).unwrap();
+            assert_eq!(version, 13, "{damage}");
+            assert_eq!(opened.index_db_path(), vault.index_generation_dir().join("index.db"));
+            assert!(!vault.index_generation_dir().join("index.db.seed").exists(), "{damage}");
+        }
     }
 
     #[test]

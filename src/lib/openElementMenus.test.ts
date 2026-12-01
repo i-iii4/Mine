@@ -100,6 +100,15 @@ describe("an embedded video's menu", () => {
     expect(menuSpecSize(spec)).toEqual(menuSpecSize(sourceVideoSpec({ downloading: false })));
   });
 
+  // SPEC_NOTE_BODY_CONTENT.md, МТ11.7 until Ч6: Download Media and Delete
+  // Embed know only the video of the element's `url`.
+  it("offers a video that is not the element's source its link's actions alone", () => {
+    const spec = sourceVideoSpec({ downloading: false, elementSource: false });
+    expect(rows(spec)).toEqual(["open-original", "copy-link"]);
+    expect(rows(sourceVideoSpec({ downloading: true, elementSource: false }))).toEqual(["open-original", "copy-link"]);
+    expect(rows(sourceVideoSpec({ downloading: false, elementSource: true }))).toEqual(rows(sourceVideoSpec({ downloading: false })));
+  });
+
   it("tells its items by their ids", () => {
     expect(sourceVideoMenuItemId("delete-embed")).toBe("delete-embed");
     expect(sourceVideoMenuItemId("delete")).toBeNull();

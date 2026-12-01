@@ -88,17 +88,26 @@ export function sourceVideoMenuItemId(id: string): SourceVideoMenuItemId | null 
 }
 
 /** An embedded video's menu, with only the actions a link supports.
- *  Download Media cannot be chosen while a download of the video runs. */
-export function sourceVideoSpec({ downloading }: { downloading: boolean }): MenuSpec {
+ *  Download Media cannot be chosen while a download of the video runs.
+ *  Download Media and Delete Embed act on the video the element's `url`
+ *  names: the player of any other video of the text offers neither
+ *  (SPEC_NOTE_BODY_CONTENT.md, МТ11.7, «Состояние после Ч3»). */
+export function sourceVideoSpec({ downloading, elementSource = true }: {
+  downloading: boolean;
+  /** The video is the one the element's `url` names. */
+  elementSource?: boolean;
+}): MenuSpec {
   const item = (id: SourceVideoMenuItemId, label: string, more: Parameters<typeof menuItem>[2] = {}) => menuItem(id, label, more);
+  const link = [item("open-original", "Open Original"), item("copy-link", "Copy Link")];
   return {
     role: "action",
-    entries: [
-      item("open-original", "Open Original"),
-      item("copy-link", "Copy Link"),
-      item("download", "Download Media", { disabled: downloading }),
-      { kind: "separator" },
-      item("delete-embed", "Delete Embed", { icon: "trash", variant: "destructive" }),
-    ],
+    entries: elementSource
+      ? [
+        ...link,
+        item("download", "Download Media", { disabled: downloading }),
+        { kind: "separator" },
+        item("delete-embed", "Delete Embed", { icon: "trash", variant: "destructive" }),
+      ]
+      : link,
   };
 }

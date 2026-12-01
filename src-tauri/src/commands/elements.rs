@@ -39,6 +39,7 @@ use crate::domain::vault::{
 };
 use crate::source_video_download::ElementFileKey;
 use crate::storage::index::IndexedElement;
+use crate::storage::primary_media::{self, primary_media, PrimaryMediaOrigin, PropertyChange, PropertyFile};
 use crate::storage::source_mutation::{SourceFileWrite, SourceMutationError, StagedSourceMutation};
 use crate::storage::note_links::{self, NoteLinkQuery, NoteLinkSuggestion};
 use crate::storage::task_toggle::{self, TaskToggleError, ToggleTaskItemParams};
@@ -446,6 +447,7 @@ struct MediaAssetElementWrite {
     element: ElementFile,
 }
 
+#[derive(Debug)]
 struct FileRename {
     from: PathBuf,
     to: PathBuf,
@@ -2588,15 +2590,7 @@ fn split_media_by_index_users(
                 continue;
             }
             let references = iter_file_references(&note.body);
-            users.add_note(
-                resolver,
-                &NoteFiles {
-                    slug: &note.slug,
-                    file: note.media_file.as_deref(),
-                    thumbnail: note.thumbnail.as_deref(),
-                    references: &references,
-                },
-            );
+            users.add_note(resolver, &NoteFiles::of_row(note, &references));
         }
         users.add_canvases(vault, resolver, &read_canvases(vault)?);
     }
@@ -2676,12 +2670,7 @@ pub(crate) fn notes_that_may_name(
             continue;
         }
         let references = iter_file_references(&note.body);
-        let forms = media_reference_forms(&NoteFiles {
-            slug: &note.slug,
-            file: note.media_file.as_deref(),
-            thumbnail: note.thumbnail.as_deref(),
-            references: &references,
-        });
+        let forms = media_reference_forms(&NoteFiles::of_row(&note, &references));
         if forms
             .iter()
             .any(|form| names.iter().any(|name| form.contains(name.as_str())))
@@ -2797,8 +2786,9 @@ fn read_canvases(vault: &VaultLayout) -> anyhow::Result<Vec<ReadCanvas>> {
 /// (`build_delete_element_plan_from_index`).
 struct NoteFiles<'a> {
     slug: &'a str,
-    file: Option<&'a str>,
-    thumbnail: Option<&'a str>,
+    /// The files the properties name: `file`, `thumbnail` and the covers of
+    /// the videos of the text (SPEC_NOTE_BODY_CONTENT.md, МТ11.5).
+    properties: Vec<&'a str>,
     references: &'a [FileReference],
 }
 
@@ -2807,8 +2797,27 @@ impl<'a> NoteFiles<'a> {
     fn of_element(element: &'a ElementFile, references: &'a [FileReference]) -> Self {
         Self {
             slug: &element.slug,
-            file: element.frontmatter.file.as_deref(),
-            thumbnail: element.frontmatter.thumbnail.as_deref(),
+            properties: primary_media::property_files(element)
+                .into_iter()
+                .map(|(_, reference)| reference)
+                .collect(),
+            references,
+        }
+    }
+
+    /// A note as the index holds it, whose body makes `references`. The
+    /// row's media file is the element's primary media file whatever names
+    /// it; one named by an embed is among `references` as well.
+    fn of_row(note: &'a element_queries::NoteFileMentions, references: &'a [FileReference]) -> Self {
+        Self {
+            slug: &note.slug,
+            properties: note
+                .media_file
+                .as_deref()
+                .into_iter()
+                .chain(note.thumbnail.as_deref())
+                .chain(note.cover_files.iter().map(String::as_str))
+                .collect(),
             references,
         }
     }
@@ -2886,16 +2895,15 @@ impl<'m> MediaUsers<'m> {
     }
 }
 
-/// Whether `note` names `media_path` in its file or thumbnail or in any
-/// reference of its body.
+/// Whether `note` names `media_path` in a property (its file, its thumbnail,
+/// a cover of a video of its text) or in any reference of its body.
 fn note_uses_media(
     resolver: &mut media_refs::MediaResolver<'_>,
     note: &NoteFiles<'_>,
     media_path: &Path,
 ) -> bool {
-    [note.file, note.thumbnail]
-        .into_iter()
-        .flatten()
+    note.properties
+        .iter()
         .any(|reference| {
             resolver
                 .resolve_indexed_media(note.slug, reference)
@@ -2915,13 +2923,13 @@ fn fold_media_name(text: &str) -> String {
     text.nfc().collect::<String>().to_lowercase()
 }
 
-/// Every reference of `note` that `note_uses_media` resolves (the
-/// frontmatter file and thumbnail, each body reference), as written and
-/// percent-decoded, folded by `fold_media_name`.
+/// Every reference of `note` that `note_uses_media` resolves (the files its
+/// properties name, each body reference), as written and percent-decoded,
+/// folded by `fold_media_name`.
 fn media_reference_forms(note: &NoteFiles<'_>) -> Vec<String> {
-    note.file
-        .into_iter()
-        .chain(note.thumbnail)
+    note.properties
+        .iter()
+        .copied()
         .chain(note.references.iter().map(|reference| reference.target.as_str()))
         .flat_map(|reference| {
             let decoded = percent_encoding::percent_decode_str(reference).decode_utf8_lossy();
@@ -2963,6 +2971,9 @@ struct MergePlan {
     /// properties (SPEC_ELEMENT_MERGE.md, «New Frontmatter»).
     merged_text: String,
     reference_writes: Vec<MergeReferenceWrite>,
+    /// The covers of YouTube videos that take a name saying their video
+    /// (SPEC_ELEMENT_MERGE.md, «Video Covers»).
+    cover_renames: Vec<FileRename>,
 }
 
 fn plan_merge_elements(
@@ -2983,11 +2994,12 @@ fn plan_merge_elements(
     timing.pictures = u32::try_from(merge_source_pictures(&sources)).unwrap_or(u32::MAX);
     let merged_slug = timing.time(MergeStep::MergedName, || merged_element_slug(conn, vault, &sources))?;
     let moves = timing.time(MergeStep::ScanSpaceFiles, || merge_note_moves(vault, &sources, &merged_slug))?;
-    let (merged_element, merged_text) = timing.time(MergeStep::Compose, || {
-        let mut merged_element = build_merged_element(&sources, &moves, merged_slug)?;
+    let (merged_element, merged_text, cover_renames) = timing.time(MergeStep::Compose, || {
+        let covers = plan_merged_video_covers(conn, vault, &sources, &selected_slugs, &moves, &merged_slug)?;
+        let mut merged_element = build_merged_element(&sources, &moves, merged_slug, &covers)?;
         merged_element.body = retarget_wikilinks(&merged_element.body, |target| moves.retarget(target));
         let merged_text = merged_element_text(&merged_element, &sources)?;
-        Ok::<_, MergeElementsError>((merged_element, merged_text))
+        Ok::<_, MergeElementsError>((merged_element, merged_text, covers.renames))
     })?;
     let reference_writes = timing.time(MergeStep::ReferenceWrites, || {
         build_merge_reference_writes(conn, vault, &selected_slugs, &moves)
@@ -2998,21 +3010,175 @@ fn plan_merge_elements(
         merged_element,
         merged_text,
         reference_writes,
+        cover_renames,
     })
 }
 
+/// The cover of the video a source was saved from: its `url` is a YouTube
+/// video and its `thumbnail` holds the cover of that video. The cover is
+/// given as the file its property names, without the brackets of a link.
+fn youtube_cover(element: &ElementFile) -> Option<(String, String)> {
+    let video = mine_core::domain::video_source::parse_youtube_source(element.frontmatter.url.as_deref()?)?;
+    let cover = trimmed_option(element.frontmatter.thumbnail.as_deref()).and_then(normalize_attachment_reference)?;
+    Some((video.video_id, cover))
+}
+
+/// The address of the merged element and the source whose cover becomes its
+/// `thumbnail`: the first address and the first cover in merge order
+/// (SPEC_ELEMENT_MERGE.md, «New Frontmatter»).
+fn merged_address_and_cover(sources: &[MergeSourceElement]) -> (Option<String>, Option<usize>) {
+    let cover = sources
+        .iter()
+        .position(|source| trimmed_option(source.element.frontmatter.thumbnail.as_deref()).is_some());
+    (first_safe_url_frontmatter(sources), cover)
+}
+
+/// What the merge does with the covers of YouTube videos
+/// (SPEC_ELEMENT_MERGE.md, «Video Covers»; SPEC_NOTE_BODY_CONTENT.md, МТ11.5).
+#[derive(Debug, Default)]
+struct MergedVideoCovers {
+    /// `Mine Video Covers` of the merged element: one entry for a video,
+    /// the first in merge order.
+    list: Vec<String>,
+    /// The `thumbnail` of the merged element when its file takes a new name.
+    thumbnail: Option<String>,
+    /// The cover files that take a name saying their video.
+    renames: Vec<FileRename>,
+}
+
+/// Plan the covers of the merged element.
+///
+/// The entries of `Mine Video Covers` of every source are joined, one entry
+/// for a video. The cover of a source saved from a YouTube page, its
+/// `thumbnail`, joins the list too, so the video keeps its cover under the
+/// player of its line and the cover is not embedded in the section as a
+/// picture. A cover is paired with its video by the identifier in its file
+/// name: a cover named after its note is renamed to
+/// `<merged note> (poster <video id>).<ext>`. It keeps its name when another
+/// note or the text of a merged one names the file, or when the file is not
+/// in the space: then the entry stands in the list without a video.
+///
+/// The one cover that stays out of the list is the cover that becomes the
+/// `thumbnail` of the merged element while the address of the merged element
+/// is its video: there the two are paired as in a note saved from YouTube.
+fn plan_merged_video_covers(
+    conn: &rusqlite::Connection,
+    vault: &VaultLayout,
+    sources: &[MergeSourceElement],
+    selected_slugs: &BTreeSet<String>,
+    moves: &NoteMoves,
+    merged_slug: &str,
+) -> Result<MergedVideoCovers, MergeElementsError> {
+    use mine_core::domain::video_source::{parse_youtube_source, video_cover_id, video_cover_stem};
+
+    let merged_note = format!("{merged_slug}.md");
+    let merged_name = merged_slug.rsplit('/').next().unwrap_or(merged_slug);
+    let (merged_url, merged_cover) = merged_address_and_cover(sources);
+    let merged_video = merged_url
+        .as_deref()
+        .and_then(parse_youtube_source)
+        .map(|video| video.video_id);
+    let mut resolver = media_refs::MediaResolver::new(vault);
+
+    // The covers that need a new name, as files of the space.
+    let candidates: Vec<PathBuf> = sources
+        .iter()
+        .filter_map(|source| {
+            let (video, cover) = youtube_cover(&source.element)?;
+            (video_cover_id(&cover).as_deref() != Some(video.as_str()))
+                .then(|| resolver.resolve_indexed_media(&source.element.slug, &cover))
+                .flatten()
+        })
+        .collect();
+    // A file some note names besides the `thumbnail` of its source keeps
+    // its name: a note outside the merge, or the text of a merged one.
+    let mut users = MediaUsers::new(&candidates);
+    if users.wanted() {
+        for note in element_queries::list_note_file_mentions(conn, selected_slugs).map_err(internal_merge_error)? {
+            if validate_slug(&note.slug).is_err() {
+                continue;
+            }
+            let references = iter_file_references(&note.body);
+            users.add_note(&mut resolver, &NoteFiles::of_row(&note, &references));
+        }
+        for source in sources {
+            let references = iter_file_references(&source.element.body);
+            users.add_note(
+                &mut resolver,
+                &NoteFiles {
+                    slug: &source.element.slug,
+                    properties: Vec::new(),
+                    references: &references,
+                },
+            );
+        }
+    }
+    let named_elsewhere = users.into_users();
+    let mut occupied = files::scan_vault_file_paths(vault).map_err(internal_merge_error)?;
+
+    let mut covers = MergedVideoCovers::default();
+    let mut covered = BTreeSet::new();
+    for (index, source) in sources.iter().enumerate() {
+        let note = format!("{}.md", source.element.slug);
+        let carried = |reference: &str| {
+            retarget_note_relative_property(reference, moves, &note, &merged_note)
+                .unwrap_or_else(|| reference.to_string())
+        };
+        if let Some((video, cover)) = youtube_cover(&source.element) {
+            let is_merged_cover = Some(index) == merged_cover;
+            let paired_by_address = is_merged_cover && merged_video.as_deref() == Some(video.as_str());
+            if covered.insert(video.clone()) && !paired_by_address {
+                let renamed = (video_cover_id(&cover).as_deref() != Some(video.as_str()))
+                    .then(|| resolver.resolve_indexed_media(&source.element.slug, &cover))
+                    .flatten()
+                    .filter(|path| !named_elsewhere.contains_key(path))
+                    .and_then(|from| {
+                        let extension = from.extension()?.to_str()?.to_string();
+                        let stem = mine_core::save::select_unique_file_stem(
+                            &video_cover_stem(merged_name, &video),
+                            &extension,
+                            &occupied,
+                        )
+                        .ok()?;
+                        let name = format!("{stem}.{extension}");
+                        let to = from.with_file_name(&name);
+                        occupied.extend(vault.root_relative_reference(&to));
+                        covers.renames.push(FileRename { from, to });
+                        Some(name)
+                    });
+                let entry = match renamed {
+                    Some(name) => {
+                        if is_merged_cover {
+                            covers.thumbnail = Some(name.clone());
+                        }
+                        name
+                    }
+                    None => carried(&cover),
+                };
+                push_unique(&mut covers.list, entry);
+            }
+        }
+        for entry in &source.element.frontmatter.video_covers {
+            let entry = carried(entry);
+            // A second cover of a video already covered stays out of the list.
+            if video_cover_id(&entry).is_none_or(|video| covered.insert(video)) {
+                push_unique(&mut covers.list, entry);
+            }
+        }
+    }
+    Ok(covers)
+}
+
 /// The pictures the merged elements name, for the measurement
-/// (SPEC_ELEMENT_MERGE.md, «Замер слияния»): their `file` and `thumbnail` when
-/// those are images, and every image their bodies embed or link.
+/// (SPEC_ELEMENT_MERGE.md, «Замер слияния»): the files their properties name
+/// when those are images, and every image their bodies embed or link.
 fn merge_source_pictures(sources: &[MergeSourceElement]) -> usize {
     sources
         .iter()
         .map(|source| {
-            let frontmatter = &source.element.frontmatter;
-            let properties = [frontmatter.file.as_deref(), frontmatter.thumbnail.as_deref()]
+            let properties = primary_media::property_files(&source.element)
                 .into_iter()
-                .flatten()
-                .filter(|reference| crate::storage::preview_plan::is_image_media(reference))
+                .filter(|(_, reference)| crate::storage::preview_plan::is_image_media(reference))
                 .count();
             let body = iter_file_references(&source.element.body)
                 .iter()
@@ -3036,6 +3202,7 @@ fn apply_merge_plan(
         merged_element,
         merged_text,
         reference_writes,
+        cover_renames,
     } = plan;
     let merged_path = vault.element_path(&merged_element.slug);
     let mut suppressed_paths = vec![merged_path.clone(), vault.thumb_path(&merged_element.slug)];
@@ -3049,6 +3216,11 @@ fn apply_merge_plan(
             .iter()
             .flat_map(|write| [write.path.clone(), vault.thumb_path(&write.element.slug)]),
     );
+    suppressed_paths.extend(
+        cover_renames
+            .iter()
+            .flat_map(|rename| [rename.from.clone(), rename.to.clone()]),
+    );
     if let Some(state) = state {
         timing
             .time(MergeStep::SuppressPaths, || {
@@ -3060,15 +3232,14 @@ fn apply_merge_plan(
             .map_err(internal_merge_error)?;
     }
 
-    let indexed = match apply_merge_elements(
-        conn,
-        vault,
-        &merged_element,
-        &merged_text,
-        &sources,
-        &reference_writes,
-        &mut timing,
-    ) {
+    let writes = MergeWrites {
+        merged_element: &merged_element,
+        merged_text: &merged_text,
+        sources: &sources,
+        reference_writes: &reference_writes,
+        cover_renames: &cover_renames,
+    };
+    let indexed = match apply_merge_elements(conn, vault, &writes, &mut timing) {
         Ok(indexed) => indexed,
         Err(error) => {
             let notes: Vec<PathBuf> = std::iter::once(merged_path)
@@ -3119,16 +3290,31 @@ fn follow_notes_after_refused_write(
     }
 }
 
+/// Everything one merge writes: the merged note, the notes that link the
+/// merged elements, the sources that go, and the covers that take a new name.
+struct MergeWrites<'a> {
+    merged_element: &'a ElementFile,
+    merged_text: &'a str,
+    sources: &'a [MergeSourceElement],
+    reference_writes: &'a [MergeReferenceWrite],
+    cover_renames: &'a [FileRename],
+}
+
 fn apply_merge_elements(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
-    merged_element: &ElementFile,
-    merged_text: &str,
-    sources: &[MergeSourceElement],
-    reference_writes: &[MergeReferenceWrite],
+    merge: &MergeWrites<'_>,
     timing: &mut MergeTiming,
 ) -> Result<IndexedElement, MergeElementsError> {
-    let mut writes = Vec::with_capacity(1 + reference_writes.len() + sources.len());
+    let MergeWrites {
+        merged_element,
+        merged_text,
+        sources,
+        reference_writes,
+        cover_renames,
+    } = *merge;
+    let mut writes =
+        Vec::with_capacity(1 + reference_writes.len() + sources.len() + cover_renames.len());
     writes.push(SourceFileWrite::create(
         vault.element_path(&merged_element.slug),
         merged_text.as_bytes().to_vec(),
@@ -3148,6 +3334,11 @@ fn apply_merge_elements(
     writes.extend(sources.iter().map(|source| {
         SourceFileWrite::delete_if_unchanged(source.path.clone(), source.source.clone().into_bytes())
     }));
+    writes.extend(
+        cover_renames
+            .iter()
+            .map(|rename| SourceFileWrite::rename(rename.from.clone(), rename.to.clone())),
+    );
     let staged = timing
         .time(MergeStep::Stage, || StagedSourceMutation::stage(writes))
         .map_err(merge_mutation_error)?;
@@ -3324,6 +3515,7 @@ fn build_merged_element(
     sources: &[MergeSourceElement],
     moves: &NoteMoves,
     slug: String,
+    covers: &MergedVideoCovers,
 ) -> Result<ElementFile, MergeElementsError> {
     let now = crate::commands::state::now_saved_at();
     let saved_at = DateTime::new(&now).map_err(internal_merge_error)?;
@@ -3349,12 +3541,12 @@ fn build_merged_element(
     let merged_note = format!("{slug}.md");
     // The first cover in merge order is the merged element's cover; every other
     // cover stays in its element's section (SPEC_ELEMENT_MERGE.md, «New
-    // Frontmatter», SPEC_DEEP_AUDIT.md, Е1.8).
-    let cover = sources
-        .iter()
-        .position(|source| trimmed_option(source.element.frontmatter.thumbnail.as_deref()).is_some());
-    let thumbnail = cover.and_then(|index| {
-        let source = &sources[index];
+    // Frontmatter», SPEC_DEEP_AUDIT.md, Е1.8). The cover of a YouTube video
+    // is never embedded as a picture: it stands in `Mine Video Covers`, and
+    // the section shows the video by its line («Video Covers»).
+    let (url, cover) = merged_address_and_cover(sources);
+    let thumbnail = covers.thumbnail.clone().or_else(|| {
+        let source = &sources[cover?];
         let reference = trimmed_option(source.element.frontmatter.thumbnail.as_deref())?;
         let note = format!("{}.md", source.element.slug);
         Some(
@@ -3367,7 +3559,8 @@ fn build_merged_element(
         .enumerate()
         .map(|(index, source)| {
             let note = format!("{}.md", source.element.slug);
-            let section = merged_section_body(&source.element, Some(index) != cover);
+            let with_cover = Some(index) != cover && youtube_cover(&source.element).is_none();
+            let section = merged_section_body(&source.element, with_cover);
             retarget_markdown_destinations(&section, |destination| {
                 moves.retarget_markdown(&note, &merged_note, destination)
             })
@@ -3384,10 +3577,10 @@ fn build_merged_element(
             description: first_non_empty_frontmatter(sources, |frontmatter| {
                 frontmatter.description.as_ref()
             }),
-            url: first_safe_url_frontmatter(sources),
+            url,
             file: None,
             thumbnail,
-            video_covers: Vec::new(),
+            video_covers: covers.list.clone(),
             tags,
             related_notes,
             source_media: first_non_empty_frontmatter(sources, |frontmatter| {
@@ -3469,19 +3662,15 @@ fn rewrite_note_links(element: &ElementFile, moves: &NoteMoves, note_before: &st
     rewritten.body = retarget_markdown_destinations(&rewritten.body, |destination| {
         moves.retarget_markdown(note_before, note_after, destination)
     });
-    for property in [&mut rewritten.frontmatter.file, &mut rewritten.frontmatter.thumbnail] {
-        let updated = property
-            .as_deref()
-            .and_then(|reference| retarget_note_relative_property(reference, moves, note_before, note_after));
-        if updated.is_some() {
-            *property = updated;
-        }
-    }
+    primary_media::rewrite_property_files(&mut rewritten, |_, reference| {
+        retarget_note_relative_property(reference, moves, note_before, note_after)
+            .map_or(PropertyChange::Keep, PropertyChange::Replace)
+    });
     rewritten
 }
 
-/// Whether a `file` or `thumbnail` property names its file by a path from
-/// the note, which is how `media_refs::resolve_frontmatter_media` reads it.
+/// Whether a property that names a file (`file`, `thumbnail`, a video cover)
+/// names it by a path from the note, which is how `media_refs::resolve_frontmatter_media` reads it.
 fn is_note_relative_property(reference: &str) -> bool {
     reference.starts_with("./") || reference.starts_with("../")
 }
@@ -3519,10 +3708,22 @@ fn retarget_related_note(note: &str, moves: &NoteMoves) -> Option<String> {
 /// `thumbnail` is embedded in its section, unless the section names it
 /// already; the first cover in merge order is the merged element's own
 /// `thumbnail` instead (SPEC_ELEMENT_MERGE.md, «Source Element Content Mapping»).
+///
+/// A source saved from a YouTube page whose text does not show its video yet
+/// gets the line of the video, placed as in a new note
+/// (`note_format::missing_youtube_line`): the merged element holds one
+/// address, and the video of any other source would be lost with its `url`.
 fn merged_section_body(element: &ElementFile, with_cover: bool) -> String {
     let mut parts = Vec::new();
-    let body = element.body.trim();
-    let file = trimmed_option(element.frontmatter.file.as_deref());
+    let with_line = mine_core::domain::note_format::missing_youtube_line(element)
+        .map(|video| mine_core::domain::note_format::body_with_youtube_line(&element.body, &video, "\n"));
+    let body = with_line.as_deref().unwrap_or(&element.body).trim();
+    // A primary media file named by the `file` property becomes an embed of
+    // the section; one named by an embed stands in the body already.
+    let property = primary_media(element)
+        .filter(|primary| primary.origin == PrimaryMediaOrigin::Property)
+        .map(|primary| primary.reference);
+    let file = trimmed_option(property.as_deref());
     if let Some(file) = file {
         if body.is_empty() || !body.contains(file) {
             parts.push(section_media_embed(file));
@@ -3732,6 +3933,15 @@ pub(crate) fn collect_delete_media_for_element(
 
     if let Some(thumbnail) = element.thumbnail.as_deref() {
         if let Some(path) = resolver.resolve_indexed_media(&element.slug, thumbnail) {
+            insert_delete_media(vault, &mut media, &element.slug, &path, false);
+        }
+    }
+
+    // The covers of the videos of the text are files of the element: they go
+    // with it unless another element names them, as its `thumbnail` does
+    // (SPEC_NOTE_BODY_CONTENT.md, МТ11.5).
+    for cover in &element.cover_files {
+        if let Some(path) = resolver.resolve_indexed_media(&element.slug, cover) {
             insert_delete_media(vault, &mut media, &element.slug, &path, false);
         }
     }
@@ -3955,30 +4165,17 @@ fn remove_media_asset_from_element_inner(
 
     match reference_kind.as_str() {
         "frontmatter_file" => {
-            if element
-                .frontmatter
-                .file
-                .as_deref()
-                .and_then(|reference| {
-                    media_refs::resolve_indexed_media(vault, &element.slug, reference)
-                })
-                .is_some_and(|path| same_path(&path, &media_path))
-            {
-                element.frontmatter.file = None;
-                changed = true;
-            }
-            if element
-                .frontmatter
-                .thumbnail
-                .as_deref()
-                .and_then(|reference| {
-                    media_refs::resolve_indexed_media(vault, &element.slug, reference)
-                })
-                .is_some_and(|path| same_path(&path, &media_path))
-            {
-                element.frontmatter.thumbnail = None;
-                changed = true;
-            }
+            let slug = element.slug.clone();
+            changed = primary_media::rewrite_property_files(&mut element, |kind, reference| {
+                if kind != PropertyFile::VideoCover
+                    && media_refs::resolve_indexed_media(vault, &slug, reference)
+                        .is_some_and(|path| same_path(&path, &media_path))
+                {
+                    PropertyChange::Remove
+                } else {
+                    PropertyChange::Keep
+                }
+            });
         }
         "body_embed" => {
             // With an opener index the reader clicked one image: exactly that
@@ -4310,7 +4507,9 @@ fn attach_downloaded_source_video_inner(
     let has_body_video = iter_inline_media_references(&element.body)
         .iter()
         .any(|reference| !is_remote_media_reference(&reference.source) && is_video_file_name(&reference.source));
-    if element.frontmatter.file.is_some() || has_body_video {
+    let has_file_property =
+        primary_media(&element).is_some_and(|primary| primary.origin == PrimaryMediaOrigin::Property);
+    if has_file_property || has_body_video {
         return Err(MediaAssetActionError::InvalidMediaRef {
             reason: "the element already has its own video".into(),
         });
@@ -4858,24 +5057,17 @@ fn rewrite_element_media_asset_references(
     new_ref: &str,
 ) -> ElementFile {
     let mut rewritten = element.clone();
-    if element
-        .frontmatter
-        .file
-        .as_deref()
-        .and_then(|reference| media_refs::resolve_indexed_media(vault, &element.slug, reference))
-        .is_some_and(|path| same_path(&path, old_path))
-    {
-        rewritten.frontmatter.file = Some(new_ref.to_string());
-    }
-    if element
-        .frontmatter
-        .thumbnail
-        .as_deref()
-        .and_then(|reference| media_refs::resolve_indexed_media(vault, &element.slug, reference))
-        .is_some_and(|path| same_path(&path, old_path))
-    {
-        rewritten.frontmatter.thumbnail = Some(new_ref.to_string());
-    }
+    // A property that names the file follows it: `file`, `thumbnail` and a
+    // cover of a video of the text (SPEC_NOTE_BODY_CONTENT.md, МТ11.5).
+    primary_media::rewrite_property_files(&mut rewritten, |_, reference| {
+        if media_refs::resolve_indexed_media(vault, &element.slug, reference)
+            .is_some_and(|path| same_path(&path, old_path))
+        {
+            PropertyChange::Replace(new_ref.to_string())
+        } else {
+            PropertyChange::Keep
+        }
+    });
 
     let mut body_renames = BTreeMap::new();
     for reference in iter_inline_media_references(&element.body) {
@@ -4895,28 +5087,16 @@ fn remove_element_media_asset_references(
     media_path: &Path,
 ) -> Option<ElementFile> {
     let mut rewritten = element.clone();
-    let mut changed = false;
-
-    if element
-        .frontmatter
-        .file
-        .as_deref()
-        .and_then(|reference| resolver.resolve_indexed_media(&element.slug, reference))
-        .is_some_and(|path| same_path(&path, media_path))
-    {
-        rewritten.frontmatter.file = None;
-        changed = true;
-    }
-    if element
-        .frontmatter
-        .thumbnail
-        .as_deref()
-        .and_then(|reference| resolver.resolve_indexed_media(&element.slug, reference))
-        .is_some_and(|path| same_path(&path, media_path))
-    {
-        rewritten.frontmatter.thumbnail = None;
-        changed = true;
-    }
+    let mut changed = primary_media::rewrite_property_files(&mut rewritten, |_, reference| {
+        if resolver
+            .resolve_indexed_media(&element.slug, reference)
+            .is_some_and(|path| same_path(&path, media_path))
+        {
+            PropertyChange::Remove
+        } else {
+            PropertyChange::Keep
+        }
+    });
 
     let mut body_removals = BTreeSet::new();
     for reference in iter_inline_media_references(&element.body) {
@@ -4942,23 +5122,29 @@ fn media_asset_reference_kinds(
     media_path: &Path,
 ) -> Vec<String> {
     let mut kinds = BTreeSet::new();
-    if element
-        .frontmatter
-        .file
-        .as_deref()
-        .and_then(|reference| resolver.resolve_indexed_media(&element.slug, reference))
+    // The file the element is, wherever its note names it: the plan of a
+    // deletion tells the person that such an element will show nothing
+    // (SPEC_NOTE_BODY_CONTENT.md, МТ2.5).
+    if primary_media::resolve_of(resolver, element)
+        .and_then(|(_, path)| path)
         .is_some_and(|path| same_path(&path, media_path))
     {
-        kinds.insert("frontmatter_file".to_string());
+        kinds.insert("primary_media".to_string());
     }
-    if element
-        .frontmatter
-        .thumbnail
-        .as_deref()
-        .and_then(|reference| resolver.resolve_indexed_media(&element.slug, reference))
-        .is_some_and(|path| same_path(&path, media_path))
-    {
-        kinds.insert("frontmatter_thumbnail".to_string());
+    for (kind, reference) in primary_media::property_files(element) {
+        if resolver
+            .resolve_indexed_media(&element.slug, reference)
+            .is_some_and(|path| same_path(&path, media_path))
+        {
+            kinds.insert(
+                match kind {
+                    PropertyFile::File => "frontmatter_file",
+                    PropertyFile::Thumbnail => "frontmatter_thumbnail",
+                    PropertyFile::VideoCover => "frontmatter_video_cover",
+                }
+                .to_string(),
+            );
+        }
     }
     if iter_inline_media_references(&element.body)
         .into_iter()
@@ -5913,8 +6099,8 @@ fn build_planned_element_writes(
 
 /// Point `rewritten`, the note `element` with its links already retargeted by
 /// `rewrite_note_links`, at the media an element rename moves, for the one kind of
-/// reference that pass leaves: a `file` or `thumbnail` property that names
-/// its file the way a wikilink does. Resolved from the note, a property that
+/// reference that pass leaves: a property (`file`, `thumbnail`, a video
+/// cover) that names its file the way a wikilink does. Resolved from the note, a property that
 /// names a moved file follows it (`SPEC_AUDIT_FIXES.md`, Ф3, Б1.6). Markdown
 /// images and properties written as a path from the note are Markdown paths,
 /// and `rewrite_note_links` rewrote them already.
@@ -5939,12 +6125,12 @@ fn retarget_moved_media_properties(
             .retarget(reference)
             .or_else(|| vault.root_relative_reference(&to))
     };
-    if let Some(file) = retarget_property(element.frontmatter.file.as_deref()) {
-        rewritten.frontmatter.file = Some(file);
-    }
-    if let Some(thumbnail) = retarget_property(element.frontmatter.thumbnail.as_deref()) {
-        rewritten.frontmatter.thumbnail = Some(thumbnail);
-    }
+    // `rewrite_note_links` changed only properties written as a path from
+    // the note, and those stay such paths: every other property of
+    // `rewritten` still holds the reference the note has.
+    primary_media::rewrite_property_files(rewritten, |_, reference| {
+        retarget_property(Some(reference)).map_or(PropertyChange::Keep, PropertyChange::Replace)
+    });
 }
 
 fn article_audio_should_invalidate_after_rename(old_element: &ElementFile, new_element: &ElementFile) -> bool {
@@ -5974,10 +6160,7 @@ fn collect_mine_owned_media_renames(
     let new_name = new_slug.rsplit('/').next().unwrap_or(new_slug);
     let mut resolver = media_refs::MediaResolver::new(vault);
     let mut owned = BTreeSet::new();
-    for reference in [&element.frontmatter.file, &element.frontmatter.thumbnail]
-        .into_iter()
-        .flatten()
-    {
+    for (_, reference) in primary_media::property_files(element) {
         owned.extend(resolver.resolve_indexed_media(&element.slug, reference));
     }
     for reference in iter_inline_media_references(&element.body) {
@@ -6015,6 +6198,20 @@ fn mine_owned_rename_family_target(name: &str, old_name: &str, new_name: &str) -
     }
     generated_inline_target(name, old_name, new_name, "image")
         .or_else(|| generated_inline_target(name, old_name, new_name, "video"))
+        .or_else(|| video_cover_target(name, old_name, new_name))
+}
+
+/// The new name of the cover of a video of the element's text,
+/// `<element> (poster <video id>).<ext>`: the part that names the video
+/// stays, with the ` (N)` of a second file of the same name
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ11.5).
+fn video_cover_target(name: &str, old_name: &str, new_name: &str) -> Option<String> {
+    let rest = name.strip_prefix(old_name)?;
+    if !rest.starts_with(" (poster ") {
+        return None;
+    }
+    mine_core::domain::video_source::video_cover_id(name)?;
+    Some(format!("{new_name}{rest}"))
 }
 
 fn primary_media_extension<'a>(name: &'a str, element_name: &str) -> Option<&'a str> {
@@ -6040,6 +6237,12 @@ fn generated_inline_target(
     }
     Some(format!("{new_name} ({kind} {index}).{ext}"))
 }
+
+// Beside this file, not in a folder of its own: the tests of the command
+// modules read every entry of `commands/` as a module.
+#[cfg(test)]
+#[path = "elements_body_media_tests.rs"]
+mod body_media_tests;
 
 #[cfg(test)]
 mod tests {
@@ -6931,7 +7134,8 @@ mod tests {
         let sources = load_merge_source_elements(&vault, &ordered_slugs).unwrap();
         let merged_slug = merged_element_slug(&conn, &vault, &sources).unwrap();
         let moves = merge_note_moves(&vault, &sources, &merged_slug).unwrap();
-        let mut merged_element = build_merged_element(&sources, &moves, merged_slug).unwrap();
+        let mut merged_element =
+            build_merged_element(&sources, &moves, merged_slug, &MergedVideoCovers::default()).unwrap();
         merged_element.body =
             retarget_wikilinks(&merged_element.body, |target| moves.retarget(target));
         let mut reference_writes =
@@ -6949,7 +7153,18 @@ mod tests {
         });
 
         let merged_text = merged_element_text(&merged_element, &sources).unwrap();
-        let error = apply_merge_elements(&conn, &vault, &merged_element, &merged_text, &sources, &reference_writes, &mut MergeTiming::default())
+        let error = apply_merge_elements(
+            &conn,
+            &vault,
+            &MergeWrites {
+                merged_element: &merged_element,
+                merged_text: &merged_text,
+                sources: &sources,
+                reference_writes: &reference_writes,
+                cover_renames: &[],
+            },
+            &mut MergeTiming::default(),
+        )
             .unwrap_err();
         assert!(matches!(error, MergeElementsError::Internal { .. }));
 
@@ -7283,9 +7498,11 @@ mod tests {
         assert_eq!(plan.media_kind, DeleteMediaAssetKind::Image);
         assert_eq!(plan.referenced_by.len(), 2);
         assert_eq!(plan.referenced_by[0].slug, "Photo Element");
+        // The element that is the picture names it as its main media; the
+        // article only shows it in its text.
         assert_eq!(
             plan.referenced_by[0].reference_kinds,
-            vec!["frontmatter_file".to_string()]
+            vec!["frontmatter_file".to_string(), "primary_media".to_string()]
         );
         assert_eq!(
             plan.referenced_by[1].reference_kinds,

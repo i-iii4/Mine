@@ -6945,6 +6945,66 @@
         "mine-core/src/domain/source_patch.rs"
       ],
       "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src/components/Detail.noteBody.test.tsx",
+        "src/components/editing/youtubeLine.test.tsx",
+        "src/components/Detail.tsx",
+        "src/components/YoutubeSourcePlayer.tsx",
+        "src/components/YoutubeSourcePlayer.test.tsx",
+        "src/lib/youtubeSource.ts",
+        "src/lib/youtubeSource.test.ts",
+        "src/lib/openElementMenus.ts",
+        "src/lib/openElementMenus.test.ts",
+        "src/lib/elementLayout.test.ts",
+        "src/styles/global.css"
+      ],
+      "requirement": "SPEC_FRONTEND.md### Медиа элемента из текста заметки (01.12.2026)",
+      "tests": [
+        "src/components/Detail.noteBody.test.tsx",
+        "src/components/editing/youtubeLine.test.tsx",
+        "src/components/YoutubeSourcePlayer.test.tsx",
+        "src/lib/youtubeSource.test.ts",
+        "src/lib/openElementMenus.test.ts",
+        "src/lib/elementLayout.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/detail-image-geometry-audit.mjs"
+      ],
+      "requirement": "SPEC_FRONTEND.md### Медиа элемента из текста заметки (01.12.2026)",
+      "tests": [
+        "scripts/detail-image-geometry-audit.mjs"
+      ],
+      "command": "test:detail-image-geometry"
+    },
+    {
+      "paths": [
+        "src-tauri/src/storage/primary_media.rs",
+        "src-tauri/src/storage/index/body_media_tests.rs",
+        "src-tauri/src/commands/elements_body_media_tests.rs"
+      ],
+      "requirement": "SPEC_STORAGE.md#### Главный медиафайл и обложки в индексе (01.12.2026)",
+      "tests": [
+        "src-tauri/src/storage/primary_media.rs",
+        "src-tauri/src/storage/index/body_media_tests.rs",
+        "src-tauri/src/commands/elements_body_media_tests.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "scripts/primary-media-readers.mjs",
+        "scripts/primary-media-readers.test.mjs"
+      ],
+      "requirement": "SPEC_NOTE_BODY_CONTENT.md#### МТ2. Главный медиафайл элемента: правило чтения",
+      "tests": [
+        "scripts/primary-media-readers.test.mjs"
+      ],
+      "command": "test:scripts"
     }
   ],
   "release": null

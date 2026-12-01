@@ -9,8 +9,10 @@
 // article's column, a video's box is its frame, a panel taller than the
 // window scrolls to its last section, a link's page picture stands in the one
 // media frame by its own proportion, and a picture whose record has a wrong
-// size takes its own. Real layout, which the jsdom tests of Detail cannot
-// measure.
+// size takes its own, and the player of a YouTube line of the text is a row
+// of the text's media as wide as the column (SPEC_FRONTEND.md, «Медиа
+// элемента из текста заметки», М4). Real layout, which the jsdom tests of
+// Detail cannot measure.
 // Starts and stops its own Vite.
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
@@ -37,7 +39,9 @@ const vite=await startAuditVite([{
       const params=new URLSearchParams(location.search);
       const sample=params.get('sample');
       const width=Number(params.get('w')),height=Number(params.get('h'));
-      window.__TAURI_INTERNALS__={convertFileSrc:path=>sample?location.origin+'/media/'+encodeURIComponent(path.split('/').pop()):location.origin+'/image/'+(path.includes('thumbs')?'preview':'original'),invoke:async command=>{if(command==='get_element')return null;throw Error(command);}};
+      // The player listens to its page's events (the shell's report of a right
+      // click in its frame): the page has a name, and no event ever comes.
+      window.__TAURI_INTERNALS__={convertFileSrc:path=>sample?location.origin+'/media/'+encodeURIComponent(path.split('/').pop()):location.origin+'/image/'+(path.includes('thumbs')?'preview':'original'),invoke:async(command,args)=>{if(command==='get_element')return null;if(command==='youtube_player_url')return location.origin+'/player/'+new URL(args.sourceUrl).searchParams.get('v');if(command==='report_source_video_pointer')return null;if(command==='plugin:event|listen')return 0;if(command==='plugin:event|unlisten')return null;throw Error(command);},transformCallback:()=>0,metadata:{currentWindow:{label:'tab-1'},currentWebview:{windowLabel:'tab-1',label:'tab-1'}}};
       const base={id:1,slug:'element',element_kind:'media',title:'Element',display_title:'Element',fallback_label:'Element',description:null,url:null,media_file:null,thumbnail:null,saved_at:'2026-09-19T00:00:00Z',source:null,width:null,height:null,author:null,body:'',preview_text:null,first_image:null,media_urls:null,media_dimensions:null,preview_manifest:null,feed_playback:null,thumb_format:null,thumb_mtime:0,related_notes:[],tags:[]};
       const text='A line of the article that is long enough to fill the reading column from its left edge to its right edge. '.repeat(6);
       const samples={
@@ -47,6 +51,7 @@ const vite=await startAuditVite([{
         panel:{...base,element_kind:'article',url:'https://example.com/p',author:'Author',body:text,related_notes:Array.from({length:16},(_,index)=>'Note '+(index+1))},
         link:{...base,element_kind:'link',url:'https://example.com/l',title:'Page',display_title:'Page',description:'The page description.',thumbnail:'Media/og.png',preview_manifest:JSON.stringify({kind:'image',primary_preview_path:'link.jpg',tiles:[{source_path:'Media/og.png',is_video:false,is_video_poster:false}]})},
         wrong:{...base,media_file:'Media/wide.png',width:1077,height:1500},
+        youtube:{...base,element_kind:'article',url:'https://example.com/y',body:text+'\\n\\n![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\\n\\n'+text+'\\n\\n![[small.png]]\\n\\n'+text,video_covers:{dQw4w9WgXcQ:'Media/cover.png'},preview_manifest:JSON.stringify({kind:'image',primary_preview_path:'element.jpg',tiles:[{source_path:'Media/small.png',preview_path:'element.preview-1.jpg',width:600,height:300,is_video:false,is_video_poster:false}]})},
       };
       const element=sample?samples[sample]:{...base,slug:'image',title:'Image',display_title:'Image',fallback_label:'Image',media_file:'image.jpg',width:params.has('legacy')?null:width,height:params.has('legacy')?null:height};
       const noop=()=>{};
@@ -307,6 +312,73 @@ try{
     near(controls.top,geometry.image.top+8,'wrong size: controls at the picture\'s top edge');
     assert.deepEqual(errors,[]);
     console.log('PASS wrong size: stored 1077 × 1500, loaded 1920 × 1080: frame 16:9 at 680, centred beside the panel, controls at the picture\'s corner');
+    await page.close();
+  }
+
+  // The player of a YouTube line of the text (М4): a row of the article's
+  // media like the picture after it, at the column's width where the
+  // picture keeps its own, 16:9, with the picture's space over and under its
+  // row, and its link under the frame inside the row. The player's page and
+  // the cover are served here; nothing is asked of the network.
+  {
+    const page=await browser.newPage({viewport:{width:1600,height:HEIGHT}});
+    const errors=[],outside=[];page.on('pageerror',error=>errors.push(error.message));
+    await page.route('**/*',async route=>{
+      const url=new URL(route.request().url());
+      if(url.origin!==vite.origin){outside.push(url.href);return route.abort();}
+      if(url.pathname.startsWith('/player/'))return route.fulfill({contentType:'text/html',body:'<html><body style="margin:0;background:#000"></body></html>'});
+      if(url.pathname.startsWith('/media/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"><rect width="100%" height="100%" fill="orange"/></svg>'});
+      return route.continue();
+    });
+    await page.goto(new URL('/__detail-image-audit?sample=youtube',vite.origin).href,{waitUntil:'domcontentloaded'});
+    await page.waitForSelector('[data-youtube-source-player] iframe',{timeout:COLD_START_MS});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForTimeout(150);
+    const geometry=await page.evaluate(()=>{
+      const box=node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+      const rows=[...document.querySelectorAll('[data-article-media-stack]')].map(stack=>({
+        frame:box(stack.querySelector(':scope > [data-detail-media-action-frame]')),
+        player:stack.querySelector('[data-youtube-source-player]')!==null,
+        over:stack.getBoundingClientRect().top-stack.previousElementSibling.getBoundingClientRect().bottom,
+        under:stack.nextElementSibling.getBoundingClientRect().top-stack.getBoundingClientRect().bottom,
+        inside:{top:stack.querySelector(':scope > [data-detail-media-action-frame]').getBoundingClientRect().top-stack.getBoundingClientRect().top,bottom:stack.getBoundingClientRect().bottom-stack.querySelector(':scope > [data-detail-media-action-frame]').getBoundingClientRect().bottom},
+      }));
+      const player=document.querySelector('[data-youtube-source-player]');
+      return {
+        column:box(document.querySelector('[data-detail-article-column]')),
+        rows,
+        players:document.querySelectorAll('[data-youtube-source-player]').length,
+        placement:player.getAttribute('data-youtube-player-placement'),
+        surface:box(player.querySelector('[data-source-video-surface]')),
+        frame:box(player.querySelector('iframe')),
+        source:player.querySelector('iframe').getAttribute('src'),
+        link:box(player.querySelector('a')),
+        pictures:[...document.querySelectorAll('img')].map(image=>image.getAttribute('src')),
+      };
+    });
+    assert.equal(geometry.players,1,'youtube line: one player');
+    assert.equal(geometry.placement,'body','youtube line: the player stands in the text');
+    assert.equal(geometry.rows.length,2,'youtube line: the player\'s row and the picture\'s');
+    const [video,picture]=geometry.rows;
+    assert(video.player&&!picture.player,'youtube line: the player first, as written');
+    near(geometry.column.width,COLUMN,'youtube line: the article holds the reading column');
+    near(video.frame.width,COLUMN,'youtube line: the player\'s row as wide as the column');
+    near(video.frame.left,geometry.column.left,'youtube line: the row from the column\'s left edge');
+    near(geometry.surface.width,COLUMN,'youtube line: the frame as wide as the column');
+    near(geometry.surface.height,COLUMN*9/16,'youtube line: the frame 16:9');
+    for(const side of ['left','top','width','height'])near(geometry.frame[side],geometry.surface[side],`youtube line: the player ${side} equals its frame`);
+    assert(geometry.source.endsWith('/player/dQw4w9WgXcQ'),'youtube line: the player\'s page is the local one of its video');
+    near(picture.frame.width,600,'youtube line: the picture keeps its own width');
+    near(picture.frame.left-geometry.column.left,geometry.column.right-picture.frame.right,'youtube line: the picture centred in the column');
+    near(video.over,picture.over,'youtube line: the space over the player\'s row is a picture\'s');
+    near(video.under,picture.under,'youtube line: the space under the player\'s row is a picture\'s');
+    near(video.inside.top,picture.inside.top,'youtube line: no space of the player\'s own over it');
+    near(video.inside.bottom,picture.inside.bottom,'youtube line: no space of the player\'s own under it');
+    assert(geometry.link.top>=geometry.surface.bottom-0.5&&geometry.link.bottom<=video.frame.bottom+0.5,'youtube line: Open Original under the frame, inside the row');
+    assert(!geometry.pictures.some(src=>src?.includes('youtube.com')),'youtube line: no picture with the video\'s address');
+    assert.deepEqual(outside,[],'youtube line: nothing asked of the network');
+    assert.deepEqual(errors,[]);
+    console.log(`PASS youtube line: the player's row ${COLUMN} wide in the column, frame 16:9, the picture's space over (${video.over}) and under (${video.under}) it, its link inside the row, nothing asked of the network`);
     await page.close();
   }
 

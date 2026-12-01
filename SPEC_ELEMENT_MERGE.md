@@ -1,6 +1,6 @@
 # Element Merge Specification
 
-**Состояние:** реализовано. Источник: строка «Status» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано. Источник: строка «Status» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов; 01.12.2026, раздел «Video Covers» и обе формы заметки-источника по коду и тестам (`commands/elements.rs`, `commands/elements_body_media_tests.rs`).
 
 Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)
 
@@ -176,22 +176,23 @@ source: element-merge
 
 Rules:
 
-| Field | Rule |
-|---|---|
-| `type` | Always `article`. |
-| `url` | First safe `http://` or `https://` `url` in merge order. Empty, relative or non-openable values are ignored so the merge can fall through to the next element. |
-| `author` | First non-empty `author` in merge order. |
-| `description` | First non-empty `description` in merge order, only if present. |
-| `Mine Collections` | Ordered union of every selected source element's `Mine Collections`, deduped by collection ref. |
-| `Mine Related Notes` | Ordered union of every selected source element's related-note refs, after relationship rewrite rules below. |
-| `saved_at` | Merge time. |
-| `source` | Literal `element-merge`. |
-| `file` | Omitted. Media references live in the body sections. |
-| `thumbnail` | First non-empty `thumbnail` in merge order: the cover of the first element that has one is the merged element's cover. A reference written as a path from the note (`./`, `../`) is written again from the merged element's folder; any other form is copied as written. The covers of the other elements are embedded in their sections (Source Element Content Mapping). |
-| `Mine Source Media` | First non-empty value in merge order. Provenance only, as on the source element. |
-| User properties | Every key Mine does not own (`MINE_FRONTMATTER_KEYS`), from every source, after Mine's keys: Obsidian `tags`, `aliases`, `rating`, any other. A key one source has keeps its value. A key several sources have takes the first value in merge order; when any of the values is a list, the merged value is the ordered union of all of them, each value once, a single value counting as one item. The merged note is read back before it is written: Mine's fields and these properties must read as composed. |
-| `title` | Not synthesized. Legacy `title` is not copied into new writes. |
-| `width` / `height` | Omitted. A merged article is not one primary media asset. |
+| Field                | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+|----------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `type`               | Always `article`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `url`                | First safe `http://` or `https://` `url` in merge order. Empty, relative or non-openable values are ignored so the merge can fall through to the next element.                                                                                                                                                                                                                                                                                                                                                  |
+| `author`             | First non-empty `author` in merge order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `description`        | First non-empty `description` in merge order, only if present.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `Mine Collections`   | Ordered union of every selected source element's `Mine Collections`, deduped by collection ref.                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `Mine Related Notes` | Ordered union of every selected source element's related-note refs, after relationship rewrite rules below.                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `saved_at`           | Merge time.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `source`             | Literal `element-merge`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `file`               | Omitted. Media references live in the body sections.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `thumbnail`          | First non-empty `thumbnail` in merge order: the cover of the first element that has one is the merged element's cover. A reference written as a path from the note (`./`, `../`) is written again from the merged element's folder; any other form is copied as written. The covers of the other elements are embedded in their sections (Source Element Content Mapping), except the cover of a YouTube video, which goes to `Mine Video Covers` (Video Covers).                                               |
+| `Mine Video Covers`  | The covers of the YouTube videos of the merged text: the entries of every source and the covers of the sources saved from a YouTube page, one entry for a video, the first in merge order (Video Covers). Omitted when there is none.                                                                                                                                                                                                                                                                           |
+| `Mine Source Media`  | First non-empty value in merge order. Provenance only, as on the source element.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| User properties      | Every key Mine does not own (`MINE_FRONTMATTER_KEYS`), from every source, after Mine's keys: Obsidian `tags`, `aliases`, `rating`, any other. A key one source has keeps its value. A key several sources have takes the first value in merge order; when any of the values is a list, the merged value is the ordered union of all of them, each value once, a single value counting as one item. The merged note is read back before it is written: Mine's fields and these properties must read as composed. |
+| `title`              | Not synthesized. Legacy `title` is not copied into new writes.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `width` / `height`   | Omitted. A merged article is not one primary media asset.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 `source: element-merge` records operation provenance. It must not be confused with
 the user's source URL, which lives in `url`.
@@ -255,13 +256,14 @@ Section rules:
 
 ### Source Element Content Mapping
 
-| Source element shape | Section content |
-|---|---|
-| Bodyful article/element | Source body as-is, trimmed at section boundary only. |
-| Empty-body media element with `media_file` | `![[<media_file>]]`. |
-| Empty-body link element with `url` and no media | Markdown link using display label as text. |
-| Empty-body file/video element with `media_file` | `![[<media_file>]]`. |
-| Empty-body element with neither media nor url | Display/fallback label as plain text. |
+| Source element shape                                                     | Section content                                                                                                                                                                                                                                                               |
+|--------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Bodyful article/element                                                  | Source body as-is, trimmed at section boundary only.                                                                                                                                                                                                                          |
+| Empty-body media element with `media_file`                               | `![[<media_file>]]`. A note that names the file in its `file` property gets the embed; a note in the current form holds the same embed as its text already ([SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md), МТ1). Both give one section, with the file embedded once. |
+| Element saved from a YouTube page whose text lacks the line of its video | Source body with the line `![](https://www.youtube.com/watch?v=<id>)` placed as in a new note: under the first-level heading, else first (МТ1.2, МТ11.6).                                                                                                                     |
+| Empty-body link element with `url` and no media                          | Markdown link using display label as text.                                                                                                                                                                                                                                    |
+| Empty-body file/video element with `media_file`                          | `![[<media_file>]]`.                                                                                                                                                                                                                                                          |
+| Empty-body element with neither media nor url                            | Display/fallback label as plain text.                                                                                                                                                                                                                                         |
 
 Media-element sections may also append `Source:` and `Author:` if those fields are
 present on the source element.
@@ -272,6 +274,48 @@ names it: `![[<thumbnail>]]`, or `![](<path>)` for a path from the note and
 for a remote picture. Every cover stays referenced by the merged element, so
 merge leaves no media file without a reference (decision of 13.10.2026,
 [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md), Е1.8).
+
+The cover of a YouTube video is the exception: it is never embedded as a
+picture, or the cover of the video would stand under its own player. It goes
+to `Mine Video Covers` (Video Covers).
+
+### Video Covers
+
+Rules of [SPEC_NOTE_BODY_CONTENT.md](SPEC_NOTE_BODY_CONTENT.md), МТ11.5,
+«Слияние», decided 30.11.2026 and implemented 01.12.2026
+(`plan_merged_video_covers`).
+
+1. The entries of `Mine Video Covers` of every source are joined in merge
+   order. One video has one entry, the first; an entry whose file name names no
+   video is kept as it is. The files keep their names.
+2. A source saved from a YouTube page (its `url` is a YouTube video) holds the
+   cover of that video in `thumbnail`. The cover joins the list as the entry of
+   its video. A cover is paired with its video by the identifier in its file
+   name, and a cover from `thumbnail` is named after its note, so the merge
+   renames the file to `<merged note> (poster <video id>).<ext>`; the name is
+   unique in the space (`select_unique_file_stem`). The rename is one write of
+   the same atomic mutation as the merge.
+3. The cover keeps its name when a note outside the merge names the file, when
+   the text of a merged element names it, or when the file is not in the space.
+   Its entry then stands in the list without a video, the file stays a file of
+   the merged element, and the player of that video draws its cover from its
+   address on YouTube. The index answers who names the file; no note is read.
+4. One cover stays out of the list: the cover that becomes the merged
+   element's `thumbnail` while the merged element's `url` is its video. The two
+   are paired by the address, as in a note saved from YouTube, and the file
+   keeps its name.
+5. When the first cover in merge order is the cover of a YouTube video and the
+   merged element's `url` is another address, the cover is both the merged
+   element's `thumbnail` (the tile of the feed) and an entry of the list (the
+   cover of its video); `thumbnail` holds the new name of the file.
+6. A second source of a video already covered adds no entry. Its cover file is
+   left as it is and is listed by Orphans once nothing names it: merge deletes
+   no media.
+7. Every source saved from a YouTube page shows its video in its section by
+   the line of that video. A source of the earlier form, without the line, gets
+   it (`note_format::missing_youtube_line`). The merged element holds one
+   address, so the video of any other source would otherwise be lost with its
+   `url`.
 
 ### Example
 
@@ -369,11 +413,13 @@ Merged-элемент — это `article` с multi-section body, поэтому
 
 ## Media Ownership
 
-Merge must never copy, rewrite, rename or delete media files.
+Merge must never copy, rewrite or delete media files. The one file it renames
+is the cover of a YouTube video that joins `Mine Video Covers` (Video Covers,
+rule 2).
 
 Rules:
 
-1. Existing media filenames remain unchanged.
+1. Existing media filenames remain unchanged, except that cover.
 2. Source body media embeds are copied as references into the merged body.
 3. Empty-body media elements become body wikilinks to their existing media file.
 4. No new media binary is created.
@@ -708,7 +754,15 @@ Rows:
 - output `Mine Collections` is ordered union and deduped;
 - output `Mine Related Notes` is ordered union and deduped;
 - bodyful articles preserve body Markdown;
-- empty-body media elements become `![[media]]` body sections;
+- empty-body media elements become `![[media]]` body sections, the file
+  embedded once in either form of the source note
+  (`a_merge_embeds_the_file_of_each_source_once_in_both_forms`);
+- the covers of YouTube videos are joined in `Mine Video Covers`, a cover from
+  `thumbnail` is renamed after its video, and each such source shows its video
+  by a line
+  (`a_merge_of_an_article_with_videos_and_two_youtube_notes_keeps_every_cover_with_its_video`,
+  `the_cover_of_the_video_the_merged_element_is_addressed_by_stays_its_thumbnail`,
+  `a_merge_lists_one_cover_for_a_video_and_leaves_a_shared_cover_its_name`);
 - empty-body link elements become Markdown link sections;
 - sections are separated by `---`;
 - per-section `Source:` and `Author:` append only when present;

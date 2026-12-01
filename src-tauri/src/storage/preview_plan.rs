@@ -10,11 +10,11 @@
 use std::path::{Path, PathBuf};
 
 use crate::domain::element::{
-    derive_element_kind, iter_inline_media_references, iter_inline_media_sources, ElementFile, ElementKind,
-    InlineMediaReference,
+    body_media_references, derive_element_kind, ElementFile, ElementKind, InlineMediaReference,
 };
 use crate::domain::vault::VaultLayout;
 use crate::storage::media_refs;
+use crate::storage::primary_media::{self, primary_media, PrimaryMediaOrigin};
 
 pub const PREVIEW_TILE_LIMIT: usize = 4;
 pub const MICRO_PREVIEW_IMAGE_LIMIT: usize = 1;
@@ -55,10 +55,23 @@ pub fn is_article_element(element: &ElementFile) -> bool {
 /// decision 044 a body of bare embeds is a Media element — and its previews
 /// still come from those embeds, so the gate asks about content shape, not
 /// about the display kind.
+///
+/// A YouTube video line is no medium of the text (SPEC_NOTE_BODY_CONTENT.md,
+/// МТ11.4): a text that embeds nothing but such lines has no body media.
 pub fn has_body_media(element: &ElementFile) -> bool {
-    iter_inline_media_references(&element.body)
+    body_media_references(&element.body)
         .iter()
         .any(|reference| !reference.source.is_empty())
+}
+
+/// Whether the previews of `element` are made from the media of its text one
+/// by one: the text has media, and none of them is the element's primary
+/// media file. An element whose only embed is its primary media file is drawn
+/// from that file, exactly as the same note with the file in its `file`
+/// property is (МТ2.4).
+pub fn previews_from_body_media(element: &ElementFile) -> bool {
+    has_body_media(element)
+        && !primary_media(element).is_some_and(|primary| primary.origin == PrimaryMediaOrigin::Body)
 }
 
 /// A provider poster is a fallback; the article's own media stays authoritative.
@@ -208,7 +221,7 @@ pub fn find_local_media(body: &str, ext_predicate: fn(&str) -> bool, limit: usiz
     }
 
     let mut results = Vec::new();
-    for src in iter_inline_media_sources(body) {
+    for src in body_media_references(body).into_iter().map(|reference| reference.source) {
         if src.is_empty() || is_remote_media(&src) {
             continue;
         }
@@ -228,7 +241,7 @@ pub fn find_first_local_media(body: &str, ext_predicate: fn(&str) -> bool) -> Op
 }
 
 pub fn find_first_local_media_any(body: &str) -> Option<(String, PreviewMediaKind)> {
-    for src in iter_inline_media_sources(body) {
+    for src in body_media_references(body).into_iter().map(|reference| reference.source) {
         if src.is_empty() || is_remote_media(&src) {
             continue;
         }
@@ -253,7 +266,7 @@ fn find_local_media_refs(
     }
 
     let mut results = Vec::new();
-    for reference in iter_inline_media_references(body) {
+    for reference in body_media_references(body) {
         if reference.source.is_empty() || is_remote_media(&reference.source) {
             continue;
         }
@@ -292,7 +305,7 @@ pub fn find_first_existing_article_media(
     if !has_body_media(element) {
         return None;
     }
-    for reference in iter_inline_media_references(&element.body) {
+    for reference in body_media_references(&element.body) {
         if reference.source.is_empty() || is_remote_media(&reference.source) {
             continue;
         }
@@ -316,8 +329,8 @@ pub fn find_first_existing_article_media(
 }
 
 /// The first file the pictures of `element` may be made from whose contents
-/// are in iCloud, as the element names it and as a path: its media file, its
-/// poster, or a picture or video of its body. Only file flags are read
+/// are in iCloud, as the element names it and as a path: its primary media
+/// file, its poster, or a picture or video of its body. Only file flags are read
 /// (`cloud_files::is_content_offloaded`), so asking never brings a file down.
 ///
 /// The paths that make an element's pictures ask it before they read: a reader
@@ -328,11 +341,12 @@ pub fn first_preview_source_in_cloud(
     element: &ElementFile,
     resolver: &mut media_refs::MediaResolver<'_>,
 ) -> Option<(String, PathBuf)> {
-    let named = [element.frontmatter.file.as_deref(), element.frontmatter.thumbnail.as_deref()];
-    for reference in named.into_iter().flatten() {
-        if is_remote_media(reference) {
-            continue;
+    if let Some((primary, Some(path))) = primary_media::resolve_of(resolver, element) {
+        if crate::storage::cloud_files::is_content_offloaded(&path) {
+            return Some((primary.reference, path));
         }
+    }
+    if let Some(reference) = element.frontmatter.thumbnail.as_deref().filter(|reference| !is_remote_media(reference)) {
         if let Some(path) = resolver.resolve_indexed_media(&element.slug, reference) {
             if crate::storage::cloud_files::is_content_offloaded(&path) {
                 return Some((reference.to_string(), path));
@@ -342,7 +356,7 @@ pub fn first_preview_source_in_cloud(
     if !has_body_media(element) {
         return None;
     }
-    for reference in iter_inline_media_references(&element.body) {
+    for reference in body_media_references(&element.body) {
         if reference.source.is_empty() || is_remote_media(&reference.source) {
             continue;
         }
@@ -400,7 +414,7 @@ pub fn collect_gallery_video_posters(element: &ElementFile, vault: &VaultLayout)
     let mut out = Vec::new();
     let mut tile_count = 0usize;
     let mut resolver = media_refs::MediaResolver::new(vault);
-    for reference in iter_inline_media_references(&element.body) {
+    for reference in body_media_references(&element.body) {
         if tile_count >= PREVIEW_TILE_LIMIT {
             break;
         }

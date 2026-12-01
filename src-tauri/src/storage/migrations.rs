@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use anyhow::{bail, Context, Result};
 use rusqlite::Connection;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 12;
+pub const CURRENT_SCHEMA_VERSION: i64 = 13;
 pub const GRAPH_LINK_INDEX_VERSION: i64 = 2;
 
 const ELEMENT_COLUMNS: &[(&str, &str)] = &[
@@ -25,6 +25,9 @@ const ELEMENT_COLUMNS: &[(&str, &str)] = &[
     ("description", "TEXT"),
     ("url", "TEXT"),
     ("media_file", "TEXT"),
+    ("media_file_origin", "TEXT"),
+    ("video_covers", "TEXT"),
+    ("legacy_format", "INTEGER"),
     ("thumbnail", "TEXT"),
     ("saved_at", "TEXT"),
     ("source", "TEXT"),
@@ -217,41 +220,7 @@ pub fn migrate_and_validate(conn: &Connection) -> Result<()> {
             );
         }
 
-        for target in (installed + 1)..=CURRENT_SCHEMA_VERSION {
-            match target {
-                1 => migrate_v0_to_v1(conn)?,
-                2 => migrate_v1_to_v2(conn)?,
-                3 => migrate_v2_to_v3(conn)?,
-                4 => migrate_v3_to_v4(conn)?,
-                5 => conn
-                    .execute_batch(
-                        "CREATE TABLE index_build_state (
-                        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-                        ready INTEGER NOT NULL DEFAULT 0 CHECK (ready IN (0, 1))
-                    );
-                    INSERT INTO index_build_state (singleton, ready) VALUES (1, 0);",
-                    )
-                    .context("failed to create index build state")?,
-                6 => migrate_v5_to_v6(conn)?,
-                7 => migrate_v6_to_v7(conn)?,
-                8 => migrate_v7_to_v8(conn)?,
-                9 => migrate_v8_to_v9(conn)?,
-                10 => migrate_v9_to_v10(conn)?,
-                11 => migrate_v10_to_v11(conn)?,
-                // Version 12 gave the tables, columns, indexes and triggers of
-                // an element its one name (SPEC_ELEMENT_NAMING.md, ЭН4). The
-                // steps above already write the new names, and a database of
-                // an earlier version is never migrated to it: it stays in its
-                // own index generation and is retired with it (SPEC_STORAGE.md,
-                // «Поколения и восстановление индекса»). The step has nothing
-                // left to do.
-                12 => {}
-                _ => bail!("missing SQLite migration implementation for version {target}"),
-            }
-            conn.pragma_update(None, "user_version", target)
-                .with_context(|| format!("failed to persist SQLite schema version {target}"))?;
-        }
-
+        migrate_steps(conn, installed, CURRENT_SCHEMA_VERSION)?;
         validate_schema(conn)
     })();
 
@@ -271,6 +240,60 @@ pub fn migrate_and_validate(conn: &Connection) -> Result<()> {
 
     backfill_graph_link_index(conn)?;
     Ok(())
+}
+
+/// Run the schema steps after version `installed` up to `last`, recording
+/// each in `user_version`.
+fn migrate_steps(conn: &Connection, installed: i64, last: i64) -> Result<()> {
+    for target in (installed + 1)..=last {
+        match target {
+            1 => migrate_v0_to_v1(conn)?,
+            2 => migrate_v1_to_v2(conn)?,
+            3 => migrate_v2_to_v3(conn)?,
+            4 => migrate_v3_to_v4(conn)?,
+            5 => conn
+                .execute_batch(
+                    "CREATE TABLE index_build_state (
+                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                    ready INTEGER NOT NULL DEFAULT 0 CHECK (ready IN (0, 1))
+                );
+                INSERT INTO index_build_state (singleton, ready) VALUES (1, 0);",
+                )
+                .context("failed to create index build state")?,
+            6 => migrate_v5_to_v6(conn)?,
+            7 => migrate_v6_to_v7(conn)?,
+            8 => migrate_v7_to_v8(conn)?,
+            9 => migrate_v8_to_v9(conn)?,
+            10 => migrate_v9_to_v10(conn)?,
+            11 => migrate_v10_to_v11(conn)?,
+            // Version 12 gave the tables, columns, indexes and triggers of
+            // an element its one name (SPEC_ELEMENT_NAMING.md, ЭН4). The
+            // steps above already write the new names, and a database of
+            // an earlier version is never migrated to it: it stays in its
+            // own index generation and is retired with it (SPEC_STORAGE.md,
+            // «Поколения и восстановление индекса»). The step has nothing
+            // left to do.
+            12 => {}
+            13 => migrate_v12_to_v13(conn)?,
+            _ => bail!("missing SQLite migration implementation for version {target}"),
+        }
+        conn.pragma_update(None, "user_version", target)
+            .with_context(|| format!("failed to persist SQLite schema version {target}"))?;
+    }
+    Ok(())
+}
+
+/// A database of the schema version `version`, as a build of that version
+/// left it: for the tests of what a later version does with it.
+#[cfg(test)]
+pub(crate) fn create_at_version(path: &std::path::Path, version: i64) -> Result<Connection> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let conn = Connection::open(path)?;
+    conn.execute_batch("PRAGMA journal_mode = WAL;")?;
+    migrate_steps(&conn, 0, version)?;
+    Ok(conn)
 }
 
 fn user_version(conn: &Connection) -> Result<i64> {
@@ -873,6 +896,34 @@ fn migrate_v10_to_v11(conn: &Connection) -> Result<()> {
          );",
     )
     .context("failed to add the collection order to the index")?;
+    Ok(())
+}
+
+/// The element's media stands in the text of its note
+/// (SPEC_NOTE_BODY_CONTENT.md, МТ8.1). Three columns of `elements`:
+///
+/// - `media_file_origin`: where the note names the file of `media_file`,
+///   `property` or `body` (МТ2.3). Every row written before this version took
+///   `media_file` from the `file` property, so the step fills `property`
+///   wherever the column holds a file, without reading a note;
+/// - `video_covers`: the files of `Mine Video Covers`, a JSON array of paths
+///   from the space root (МТ11.5). The video of a cover is read from the
+///   name of its file (`primary_media::video_covers`);
+/// - `legacy_format`: 1 for a note still in the earlier form, the queue of
+///   the conversion (МТ9.3). The media backfill of version 10 fills it from
+///   the row (`index::backfill_media_index`).
+///
+/// This is the first version an index of the previous one is migrated to:
+/// the new generation of the index starts from a copy of the previous
+/// generation's database (`db::seed_from_previous_generation`).
+fn migrate_v12_to_v13(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "ALTER TABLE elements ADD COLUMN media_file_origin TEXT;
+         ALTER TABLE elements ADD COLUMN video_covers TEXT;
+         ALTER TABLE elements ADD COLUMN legacy_format INTEGER NOT NULL DEFAULT 0;
+         UPDATE elements SET media_file_origin = 'property' WHERE media_file IS NOT NULL;",
+    )
+    .context("failed to add the origin of the media file to the index")?;
     Ok(())
 }
 

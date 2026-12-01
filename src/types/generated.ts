@@ -782,7 +782,23 @@ export type ImportProgress = { channel_slug: string; current: number; total: num
 /**
  * An element as read from the database index.
  */
-export type IndexedElement = { id: number; slug: string; element_kind: ElementKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; description: string | null; url: string | null; media_file: string | null; thumbnail: string | null; saved_at: string; source: string | null; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null; thumb_format: ThumbFormat | null; thumb_mtime: number; related_notes: string[]; body_hash: string | null; origin: string | null; index_warning: string | null; tags: string[] }
+export type IndexedElement = { id: number; slug: string; element_kind: ElementKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; description: string | null; url: string | null;
+/**
+ * The element's primary media file as a path from the space root
+ * (SPEC_NOTE_BODY_CONTENT.md, МТ2.3).
+ */
+media_file: string | null;
+/**
+ * Where the note names `media_file`: its `file` property or the only
+ * embed of its text. `None` exactly when `media_file` is.
+ */
+media_file_origin: PrimaryMediaOrigin | null;
+/**
+ * The cover files of the YouTube videos of the text, from the video
+ * identifier to the path from the space root (МТ11.5). The cover of the
+ * video of `url` is `thumbnail` and is not repeated here.
+ */
+video_covers: Partial<{ [key in string]: string }>; thumbnail: string | null; saved_at: string; source: string | null; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null; thumb_format: ThumbFormat | null; thumb_mtime: number; related_notes: string[]; body_hash: string | null; origin: string | null; index_warning: string | null; tags: string[] }
 
 /**
  * One address the body shows, with every place that shows it: a repeated
@@ -869,7 +885,23 @@ end: number }
  * description is omitted, source is omitted. Read back from a page too: the
  * outside window shows the element a page sends (SPEC_OUTSIDE_WINDOW.md, НО7).
  */
-export type LightElement = { id: number; slug: string; element_kind: ElementKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; url: string | null; media_file: string | null; thumbnail: string | null; saved_at: string; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null;
+export type LightElement = { id: number; slug: string; element_kind: ElementKind; title: string | null; content_heading: string | null; display_title: string | null; fallback_label: string; url: string | null;
+/**
+ * The element's primary media file as a path from the space root
+ * (SPEC_NOTE_BODY_CONTENT.md, МТ2.3).
+ */
+media_file: string | null;
+/**
+ * Where the note names `media_file`: its `file` property or the only
+ * embed of its text. `None` exactly when `media_file` is.
+ */
+media_file_origin?: PrimaryMediaOrigin | null;
+/**
+ * The cover files of the YouTube videos of the text, from the video
+ * identifier to the path from the space root (МТ11.5). The cover of the
+ * video of `url` is `thumbnail` and is not repeated here.
+ */
+video_covers?: Partial<{ [key in string]: string }>; thumbnail: string | null; saved_at: string; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null;
 /**
  * The element's own media exists, but iCloud is holding its contents.
  *
@@ -2001,6 +2033,20 @@ export type PreviewStep =
  * One numbered step of a showing.
  */
 export type PreviewStepRequest = { page: string; show: number; number: number; step: PreviewStep }
+
+/**
+ * Where an element's primary media file is named
+ * (SPEC_NOTE_BODY_CONTENT.md, МТ2.1).
+ */
+export type PrimaryMediaOrigin =
+/**
+ * The `file` property: the form every release before МТ1 wrote.
+ */
+"property" |
+/**
+ * The only embed of a text that says nothing of its own.
+ */
+"body"
 
 export type ProjectionRevision = number
 

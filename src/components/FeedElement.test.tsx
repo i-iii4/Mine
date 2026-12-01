@@ -313,7 +313,7 @@ describe("Element", () => {
               overflow_count: 0,
             }),
           }),
-          thumb_format: "png",
+          thumb_format: "png" as const,
           thumb_mtime: 123,
         }}
         vaultPath={VAULT}

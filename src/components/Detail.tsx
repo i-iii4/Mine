@@ -80,6 +80,7 @@ import type {
   MenuAnswer,
   MenuSpec,
   TagCount,
+  PrimaryMediaOrigin,
 } from "@/types";
 import { preprocessWikilinks, inlineMediaOccurrenceIndex, markdownSourceByteOffset, markdownSourceOffset } from "@/lib/markdownWikilinks";
 import { firstImageOffset, readingTree } from "@/lib/reading/tree";
@@ -127,7 +128,7 @@ import {
   sameMediaProportion,
   type DetailMediaSize,
 } from "@/lib/detailLayout";
-import { parseYoutubeSource } from "@/lib/youtubeSource";
+import { parseYoutubeSource, youtubeCoverReference } from "@/lib/youtubeSource";
 import { YoutubeSourcePlayer } from "@/components/YoutubeSourcePlayer";
 import {
   setActiveMineTextSelectionDragPayload,
@@ -397,12 +398,15 @@ function loneMediaSize(
   const content = deriveElementContent(element);
   const manifest = normalizeDetailPreviewManifest(element.preview_manifest);
   if (content.source === "image") {
+    // With the players of the text's YouTube lines under it, the picture
+    // stands in the column, as a video with text under it does.
+    if (bodyYoutubeVideoIds(element.body).length > 0) return null;
     const recorded = detailMediaSize(element.width ?? manifest?.width, element.height ?? manifest?.height);
     return recorded && (pictureOwnSize ?? recorded);
   }
   if (content.source !== "video") return null;
   const bodyVideoReferences = localBodyVideoReferences(element.body, manifest);
-  if (playsYoutubeSource(element, bodyVideoReferences)) return null;
+  if (playsYoutubeSource(element, bodyVideoReferences, bodyYoutubeVideoIds(element.body))) return null;
   const lead = videoElementLead(element, content, element.body, manifest, bodyVideoReferences);
   return lead.sourcePath && !lead.showBody ? lead.size : null;
 }
@@ -1829,23 +1833,85 @@ function primaryLocalVideoRef(element: LightElement | IndexedElement): string | 
     : null;
 }
 
-/** Whether the open element plays its YouTube source in the player: the element
- *  has neither a local video file nor a video in its body. */
+/** Where the note names the element's main media file: its `file` property
+ *  or the only embed of its text (SPEC_NOTE_BODY_CONTENT.md, МТ2.3). A row
+ *  read before the field existed named it by the property, the only way then. */
+function primaryMediaOrigin(element: LightElement | IndexedElement): PrimaryMediaOrigin | null {
+  return element.media_file ? element.media_file_origin ?? "property" : null;
+}
+
+/** Whether a reference of the text and a path from the space root name one
+ *  file, as the core decides it (`names_same_media_file`, МТ2.1): the two are
+ *  equal, or one is the last parts of the other. */
+function namesSameMediaFile(reference: string, path: string): boolean {
+  return reference === path || path.endsWith(`/${reference}`) || reference.endsWith(`/${path}`);
+}
+
+/** The YouTube videos the text embeds, a line `![](address)` each, in the
+ *  order of the text (МТ11.1). */
+function bodyYoutubeVideoIds(body: string): string[] {
+  if (!body.includes("![")) return [];
+  const videos: string[] = [];
+  function visit(node: Nodes) {
+    if (node.type === "image") {
+      const video = parseYoutubeSource(node.url);
+      if (video) videos.push(video.videoId);
+    }
+    if ("children" in node) node.children.forEach(visit);
+  }
+  visit(readingTree(preprocessWikilinks(body)));
+  return videos;
+}
+
+/** The element's main media file as the text embeds it, in the name the
+ *  text's own reading gives it; `null` when the text has no embed of it. */
+function primaryEmbedInBody(
+  element: LightElement | IndexedElement,
+  body: string,
+  manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
+): string | null {
+  const mediaFile = element.media_file;
+  if (!mediaFile || !body.includes("![")) return null;
+  const sources: string[] = [];
+  function visit(node: Nodes) {
+    if (node.type === "image") {
+      const decoded = decodeLocalMarkdownUrl(node.url);
+      sources.push(findPreviewTileForSource(manifest, decoded)?.sourcePath ?? decoded);
+      return;
+    }
+    if ("children" in node) node.children.forEach(visit);
+  }
+  visit(readingTree(preprocessWikilinks(body)));
+  return sources.find((source) => namesSameMediaFile(source, mediaFile)) ?? null;
+}
+
+/** Whether the open element plays its YouTube source in the player over the
+ *  text: the element has neither a local video file nor a video in its body,
+ *  and the text has no line of that video, whose player stands at the line
+ *  (МТ11.3). This is a note of the form before МТ11, and one whose downloaded
+ *  video was deleted. */
 function playsYoutubeSource(
   element: LightElement | IndexedElement,
   bodyVideoReferences: string[],
+  bodyYoutubeVideos: string[],
 ): boolean {
-  return parseYoutubeSource(element.url) !== null
+  const source = parseYoutubeSource(element.url);
+  return source !== null
     && primaryLocalVideoRef(element) === null
-    && bodyVideoReferences.length === 0;
+    && bodyVideoReferences.length === 0
+    && !bodyYoutubeVideos.includes(source.videoId);
 }
 
 /** What a media element whose content is a video leads with. */
 interface VideoElementLead {
   /** Its file, or the body's first video embed. */
   sourcePath: string | null;
-  /** The lead when it is the body's embed, which the body then leaves out. */
+  /** The lead as the body embeds it, which the body then leaves out: the
+   *  element's main media is shown once, whether the note names it by its
+   *  only embed or by `file` and the same embed (МТ2.6, МТ6.3). */
   omittedEmbed: { source: string } | null;
+  /** How the note names the lead, as its media actions address it (МТ2.5). */
+  referenceKind: "frontmatter_file" | "body_embed";
   /** Whether the body has more to show under the video. */
   showBody: boolean;
   /** The video's size as the record knows it (Р6). */
@@ -1861,13 +1927,18 @@ function videoElementLead(
 ): VideoElementLead {
   const sourcePath = content.media?.items.find((item) => item.isVideo)?.sourcePath
     ?? element.media_file;
-  const leadIsBodyEmbed = !!sourcePath
-    && sourcePath !== element.media_file
-    && bodyVideoReferences.includes(sourcePath);
-  const omittedEmbed = leadIsBodyEmbed && sourcePath ? { source: sourcePath } : null;
+  const embedded = sourcePath
+    ? bodyVideoReferences.find((reference) => namesSameMediaFile(reference, sourcePath)) ?? null
+    : null;
+  const omittedEmbed = embedded === null ? null : { source: embedded };
+  const namedByProperty = !!sourcePath
+    && primaryMediaOrigin(element) === "property"
+    && !!element.media_file
+    && namesSameMediaFile(sourcePath, element.media_file);
   return {
     sourcePath,
     omittedEmbed,
+    referenceKind: omittedEmbed && !namedByProperty ? "body_embed" : "frontmatter_file",
     showBody: !!body && (!omittedEmbed || bodyHasMoreThanEmbed(body, manifest, omittedEmbed.source)),
     size: recordedVideoSize(element, manifest, sourcePath),
   };
@@ -2055,23 +2126,89 @@ function DetailElementContent({
     () => (readsBodyVideos ? localBodyVideoReferences(body, previewManifest) : []),
     [body, previewManifest, readsBodyVideos],
   );
-  const mainVideoIsInBody = !!element.media_file && bodyVideoReferences.some((source) => (
-    source === element.media_file || (!source.includes("/") && element.media_file?.endsWith(`/${source}`))
-  ));
+  const mediaFile = element.media_file;
+  const mainVideoIsInBody = !!mediaFile
+    && bodyVideoReferences.some((source) => namesSameMediaFile(source, mediaFile));
+  // The text's YouTube lines decide whether the video of `url` plays over
+  // the text or at its line (МТ11.3), and whether a link or a media
+  // element, whose text is nothing but such lines, has a text to draw.
+  // A media element says nothing of its own, so under its picture or file
+  // only such lines can stand.
+  const readsBodyYoutube = sourceVideo !== null || element.element_kind === "link" || element.element_kind === "media";
+  const bodyYoutubeVideos = useMemo(
+    () => (readsBodyYoutube ? bodyYoutubeVideoIds(body) : []),
+    [body, readsBodyYoutube],
+  );
   const primaryLocalVideo = resolveDetailMediaReference(vaultPath, primaryLocalVideoRef(element));
-  const sourcePlayer = sourceVideo && playsYoutubeSource(element, bodyVideoReferences) ? (
+  const videoTitle = displayTitle ?? navigationLabel;
+  const elementSlug = element.slug;
+  const elementUrl = element.url;
+  const elementThumbnail = element.thumbnail;
+  const elementVideoCovers = element.video_covers;
+  // What a player of the text needs of its element: the rows its cover is
+  // read from (МТ11.5) and the element's own video actions.
+  const sourceVideos = useMemo<ArticleSourceVideos>(
+    () => ({
+      element: { url: elementUrl, thumbnail: elementThumbnail, video_covers: elementVideoCovers },
+      title: videoTitle,
+      onDelete: () => onDeleteSourceVideo(elementSlug),
+      onDownloaded: onSourceVideoDownloaded,
+    }),
+    [elementSlug, elementThumbnail, elementUrl, elementVideoCovers, onDeleteSourceVideo, onSourceVideoDownloaded, videoTitle],
+  );
+  const sourcePlayer = sourceVideo && playsYoutubeSource(element, bodyVideoReferences, bodyYoutubeVideos) ? (
     <YoutubeSourcePlayer
       key={sourceVideo.videoId}
       source={sourceVideo}
-      poster={element.thumbnail && !isSafeUrl(element.thumbnail)
-        ? resolveDetailMediaReference(vaultPath, element.thumbnail)
-        : null}
-      title={displayTitle ?? navigationLabel}
+      poster={resolveDetailMediaReference(vaultPath, youtubeCoverReference(element, sourceVideo.videoId))}
+      title={videoTitle}
       slug={element.slug}
-      onDelete={() => onDeleteSourceVideo(element.slug)}
+      onDelete={sourceVideos.onDelete}
       onDownloaded={onSourceVideoDownloaded}
     />
   ) : null;
+  const sourceBodyHash = fullElement?.body_hash ?? (isIndexedElement(element) ? element.body_hash : null);
+  /** The element's text, in the reading mode or in the editor. */
+  const text = (omittedEmbed: { source: string } | null = null, anchor: string | null | undefined = scrollAnchor) => (
+    <ArticleBody
+      elementKind={element.element_kind}
+      omittedEmbed={omittedEmbed}
+      body={body}
+      vaultPath={vaultPath}
+      thumbsRootPath={resolvedThumbsRoot}
+      previewManifest={previewManifest}
+      sourceSlug={element.slug}
+      sourceBodyHash={sourceBodyHash}
+      sourceVideos={sourceVideos}
+      scrollAnchor={anchor}
+      tags={tags}
+      currentTag={currentTag}
+      onCreateMediaAssetElement={onCreateMediaAssetElement}
+      onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
+      onRenameMediaAsset={onRenameMediaAsset}
+      onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
+      onDeleteMediaAsset={onDeleteMediaAsset}
+      onOpenImagePreview={onOpenImagePreview}
+      onOpenRelatedNote={onOpenRelatedNote}
+      onTextSelectionDrop={onTextSelectionDrop}
+      onCreateChannelAndTextSelectionElement={onCreateChannelAndTextSelectionElement}
+      onTextSelectionDelete={onTextSelectionDelete}
+      onBodyWritten={onBodyWritten}
+      onEditedBodyWritten={onEditedBodyWritten}
+      onBodyStale={onBodyStale}
+    />
+  );
+
+  // The players of the YouTube lines of a picture's or a file's element
+  // stand under it, as the text stands under a media element's video, in
+  // the same box; the text leaves out the embed that names the medium,
+  // shown above (МТ2.6, МТ2.9, МТ11.3).
+  const linesUnderMedia = element.element_kind === "media" && bodyYoutubeVideos.length > 0
+    ? (() => {
+      const embedded = primaryEmbedInBody(element, body, previewManifest);
+      return <div className="p-6">{text(embedded === null ? null : { source: embedded }, null)}</div>;
+    })()
+    : null;
 
   switch (element.element_kind) {
     case "article": {
@@ -2082,7 +2219,7 @@ function DetailElementContent({
             // under it lies outside the frame, which holds the picture only.
             <div className="mb-6 flex justify-center" data-detail-lead-video>
               <MediaAssetActionFrame
-                asset={mediaAssetFromPrimary(element, "video")}
+                asset={mediaAssetFromPrimary(element, "video", body)}
                 vaultPath={vaultPath}
                 thumbsRootPath={resolvedThumbsRoot}
                 tags={tags}
@@ -2105,31 +2242,7 @@ function DetailElementContent({
               </MediaAssetActionFrame>
             </div>
           ) : sourcePlayer}
-          <ArticleBody
-            elementKind={element.element_kind}
-            body={body}
-            vaultPath={vaultPath}
-            thumbsRootPath={resolvedThumbsRoot}
-            previewManifest={previewManifest}
-            sourceSlug={element.slug}
-            sourceBodyHash={fullElement?.body_hash ?? (isIndexedElement(element) ? element.body_hash : null)}
-            scrollAnchor={scrollAnchor}
-            tags={tags}
-            currentTag={currentTag}
-            onCreateMediaAssetElement={onCreateMediaAssetElement}
-            onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
-            onRenameMediaAsset={onRenameMediaAsset}
-            onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
-            onDeleteMediaAsset={onDeleteMediaAsset}
-            onOpenImagePreview={onOpenImagePreview}
-            onOpenRelatedNote={onOpenRelatedNote}
-            onTextSelectionDrop={onTextSelectionDrop}
-            onCreateChannelAndTextSelectionElement={onCreateChannelAndTextSelectionElement}
-            onTextSelectionDelete={onTextSelectionDelete}
-            onBodyWritten={onBodyWritten}
-            onEditedBodyWritten={onEditedBodyWritten}
-            onBodyStale={onBodyStale}
-          />
+          {text()}
         </div>
       );
     }
@@ -2138,31 +2251,7 @@ function DetailElementContent({
       if (body.trim()) {
         return (
           <div>
-            <ArticleBody
-              elementKind={element.element_kind}
-              body={body}
-              vaultPath={vaultPath}
-              thumbsRootPath={resolvedThumbsRoot}
-              previewManifest={previewManifest}
-              sourceSlug={element.slug}
-              sourceBodyHash={fullElement?.body_hash ?? (isIndexedElement(element) ? element.body_hash : null)}
-              scrollAnchor={scrollAnchor}
-              tags={tags}
-              currentTag={currentTag}
-              onCreateMediaAssetElement={onCreateMediaAssetElement}
-              onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
-              onRenameMediaAsset={onRenameMediaAsset}
-              onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
-              onDeleteMediaAsset={onDeleteMediaAsset}
-              onOpenImagePreview={onOpenImagePreview}
-              onOpenRelatedNote={onOpenRelatedNote}
-              onTextSelectionDrop={onTextSelectionDrop}
-              onCreateChannelAndTextSelectionElement={onCreateChannelAndTextSelectionElement}
-              onTextSelectionDelete={onTextSelectionDelete}
-              onBodyWritten={onBodyWritten}
-              onEditedBodyWritten={onEditedBodyWritten}
-              onBodyStale={onBodyStale}
-            />
+            {text()}
           </div>
         );
       }
@@ -2177,17 +2266,25 @@ function DetailElementContent({
 
     case "link": {
       if (sourcePlayer) return <div>{sourcePlayer}</div>;
+      // A link's text is nothing but YouTube lines, when it has one: each
+      // line's player stands at its place (МТ11.3). The page of a YouTube
+      // video is the player alone, as it is over the text.
+      const lines = bodyYoutubeVideos.length > 0 ? text() : null;
+      if (sourceVideo && lines) return <div>{lines}</div>;
       return (
-        <DetailLinkPage
-          element={element}
-          previewManifest={previewManifest}
-          vaultPath={vaultPath}
-          thumbsRootPath={resolvedThumbsRoot}
-          showPicture={content.source === "link" && previewManifest?.kind !== "text"}
-          title={displayTitle}
-          description={description}
-          onOpenImagePreview={onOpenImagePreview}
-        />
+        <>
+          <DetailLinkPage
+            element={element}
+            previewManifest={previewManifest}
+            vaultPath={vaultPath}
+            thumbsRootPath={resolvedThumbsRoot}
+            showPicture={content.source === "link" && previewManifest?.kind !== "text"}
+            title={displayTitle}
+            description={description}
+            onOpenImagePreview={onOpenImagePreview}
+          />
+          {lines}
+        </>
       );
     }
 
@@ -2199,59 +2296,69 @@ function DetailElementContent({
           vaultPath,
           thumbsRootPath: resolvedThumbsRoot,
         });
+        const picture = (
+          <MediaAssetActionFrame
+            asset={mediaAssetFromPrimary(element, "image", body)}
+            vaultPath={vaultPath}
+            thumbsRootPath={resolvedThumbsRoot}
+            tags={tags}
+            currentTag={currentTag}
+            canDrag
+            onCreateMediaAssetElement={onCreateMediaAssetElement}
+            onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
+            onRenameMediaAsset={onRenameMediaAsset}
+            onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
+            onDeleteMediaAsset={onDeleteMediaAsset}
+            onOpenImagePreview={onOpenImagePreview}
+            onOpenRelatedNote={onOpenRelatedNote}
+            imageSrc={src}
+            fullSizeImageSrc={src}
+          >
+            <DetailImage
+              key={src}
+              src={src}
+              sourceWidth={element.width ?? previewManifest?.width}
+              sourceHeight={element.height ?? previewManifest?.height}
+              previewSrc={detailBackingPreviewSource({
+                element,
+                previewManifest,
+                thumbsRootPath: resolvedThumbsRoot,
+              })}
+              previewSlug={element.slug}
+              contentInCloud={isContentInCloud(element)}
+              mediaRef={element.media_file}
+              alt={navigationLabel}
+              className="block max-h-[var(--detail-media-max-height)] max-w-full object-contain"
+              onOwnSize={(size) => onLonePictureOwnSize({ slug: element.slug, mediaRef: element.media_file, size })}
+            />
+          </MediaAssetActionFrame>
+        );
+        if (linesUnderMedia === null) {
+          return <div className="flex min-h-full items-center justify-center">{picture}</div>;
+        }
         return (
-          <div className="flex min-h-full items-center justify-center">
-            <MediaAssetActionFrame
-              asset={mediaAssetFromPrimary(element, "image")}
-              vaultPath={vaultPath}
-              thumbsRootPath={resolvedThumbsRoot}
-              tags={tags}
-              currentTag={currentTag}
-              canDrag
-              onCreateMediaAssetElement={onCreateMediaAssetElement}
-              onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
-              onRenameMediaAsset={onRenameMediaAsset}
-              onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
-              onDeleteMediaAsset={onDeleteMediaAsset}
-              onOpenImagePreview={onOpenImagePreview}
-              onOpenRelatedNote={onOpenRelatedNote}
-              imageSrc={src}
-              fullSizeImageSrc={src}
-            >
-              <DetailImage
-                key={src}
-                src={src}
-                sourceWidth={element.width ?? previewManifest?.width}
-                sourceHeight={element.height ?? previewManifest?.height}
-                previewSrc={detailBackingPreviewSource({
-                  element,
-                  previewManifest,
-                  thumbsRootPath: resolvedThumbsRoot,
-                })}
-                previewSlug={element.slug}
-                contentInCloud={isContentInCloud(element)}
-                mediaRef={element.media_file}
-                alt={navigationLabel}
-                className="block max-h-[var(--detail-media-max-height)] max-w-full object-contain"
-                onOwnSize={(size) => onLonePictureOwnSize({ slug: element.slug, mediaRef: element.media_file, size })}
-              />
-            </MediaAssetActionFrame>
+          <div className="flex min-h-full flex-col">
+            <div className="flex flex-1 items-center justify-center">{picture}</div>
+            {linesUnderMedia}
           </div>
         );
       }
 
       if (content.source === "link") {
         return (
-          <DetailLinkPage
-            element={element}
-            previewManifest={previewManifest}
-            vaultPath={vaultPath}
-            thumbsRootPath={resolvedThumbsRoot}
-            showPicture
-            title={displayTitle}
-            description={description}
-            onOpenImagePreview={onOpenImagePreview}
-          />
+          <>
+            <DetailLinkPage
+              element={element}
+              previewManifest={previewManifest}
+              vaultPath={vaultPath}
+              thumbsRootPath={resolvedThumbsRoot}
+              showPicture
+              title={displayTitle}
+              description={description}
+              onOpenImagePreview={onOpenImagePreview}
+            />
+            {linesUnderMedia}
+          </>
         );
       }
 
@@ -2261,6 +2368,7 @@ function DetailElementContent({
         const {
           sourcePath: videoSourcePath,
           omittedEmbed,
+          referenceKind: videoReferenceKind,
           showBody,
           size: videoSize,
         } = videoElementLead(element, content, body, previewManifest, bodyVideoReferences);
@@ -2289,13 +2397,13 @@ function DetailElementContent({
               ) : localSrc ? (
                 <MediaAssetActionFrame
                   asset={videoSourcePath
-                    ? omittedEmbed
+                    ? omittedEmbed && videoReferenceKind === "body_embed"
                       ? mediaAssetFromMediaRef(
                         element.slug,
                         videoSourcePath,
                         "video",
                         "body_embed",
-                        leadEmbedOccurrenceIndex(body, previewManifest, videoSourcePath) ?? undefined,
+                        leadEmbedOccurrenceIndex(body, previewManifest, omittedEmbed.source) ?? undefined,
                       )
                       : mediaAssetFromMediaRef(element.slug, videoSourcePath, "video", "frontmatter_file")
                     : null}
@@ -2332,39 +2440,15 @@ function DetailElementContent({
             </div>
             {showBody && (
               <div className="p-6">
-                <ArticleBody
-                  elementKind={element.element_kind}
-                  omittedEmbed={omittedEmbed}
-                  body={body}
-                  vaultPath={vaultPath}
-                  thumbsRootPath={resolvedThumbsRoot}
-                  previewManifest={previewManifest}
-                  sourceSlug={element.slug}
-                  sourceBodyHash={fullElement?.body_hash ?? (isIndexedElement(element) ? element.body_hash : null)}
-                  tags={tags}
-                  currentTag={currentTag}
-                  onCreateMediaAssetElement={onCreateMediaAssetElement}
-                  onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
-                  onRenameMediaAsset={onRenameMediaAsset}
-                  onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
-                  onDeleteMediaAsset={onDeleteMediaAsset}
-                  onOpenImagePreview={onOpenImagePreview}
-                  onOpenRelatedNote={onOpenRelatedNote}
-                  onTextSelectionDrop={onTextSelectionDrop}
-                  onCreateChannelAndTextSelectionElement={onCreateChannelAndTextSelectionElement}
-                  onTextSelectionDelete={onTextSelectionDelete}
-                  onBodyWritten={onBodyWritten}
-                  onEditedBodyWritten={onEditedBodyWritten}
-                  onBodyStale={onBodyStale}
-                />
+                {text(omittedEmbed, null)}
               </div>
             )}
           </div>
         );
       }
 
-      return (
-        <div className="flex min-h-full flex-col items-center justify-center gap-3">
+      const file = (
+        <div className={cn("flex flex-col items-center justify-center gap-3", linesUnderMedia === null ? "min-h-full" : "flex-1")}>
           <div className="flex h-16 w-16 items-center justify-center rounded-1 bg-accent text-lg font-semibold text-muted-foreground">
             {element.media_file?.split(".").pop()?.toUpperCase() ?? "FILE"}
           </div>
@@ -2374,6 +2458,13 @@ function DetailElementContent({
           {element.media_file && (
             <p className="text-sm text-muted-foreground">{element.media_file}</p>
           )}
+        </div>
+      );
+      if (linesUnderMedia === null) return file;
+      return (
+        <div className="flex min-h-full flex-col">
+          {file}
+          {linesUnderMedia}
         </div>
       );
     }
@@ -3222,7 +3313,8 @@ export function RemoveMediaAssetFromElementDialog({
 /** The description of `Delete media file?` (DESIGN_SYSTEM.md, «Тексты окон»):
  *  the file goes to the Trash, and the references cleared from the elements
  *  stay cleared even when the file comes back. An element that shows the file
- *  as its main media (`frontmatter_file`) shows nothing in its place. Until the
+ *  as its main media (`primary_media`, whichever way its note names the file:
+ *  SPEC_NOTE_BODY_CONTENT.md, МТ2.5) shows nothing in its place. Until the
  *  plan names the elements, only what is true of every file is said. */
 export function deleteMediaFileDescription(
   references: DeleteMediaAssetPlan["referenced_by"] | null,
@@ -3231,7 +3323,7 @@ export function deleteMediaFileDescription(
   if (references === null || references.length === 0) return trash;
   const cleared = `${trash} Its references are removed from the elements below and do not come back if you restore the file.`;
   const showsAsMain = references.some((reference) =>
-    reference.reference_kinds.includes("frontmatter_file"),
+    reference.reference_kinds.includes("primary_media"),
   );
   return showsAsMain
     ? `${cleared} Elements that show it as their main media will show nothing in its place.`
@@ -3583,6 +3675,7 @@ function ArticleBody({
   previewManifest,
   sourceSlug,
   sourceBodyHash,
+  sourceVideos = null,
   scrollAnchor,
   tags,
   currentTag,
@@ -3600,6 +3693,8 @@ function ArticleBody({
   onEditedBodyWritten,
   onBodyStale,
 }: {
+  /** What the players of the text's YouTube lines need of the element. */
+  sourceVideos?: ArticleSourceVideos | null;
   /** An embed already shown above the body (a media element's lead video): its
    * first image in the body is not drawn twice. */
   omittedEmbed?: { source: string } | null;
@@ -3834,6 +3929,7 @@ function ArticleBody({
       tags,
       currentTag,
       omittedImageOffset,
+      sourceVideos,
       onCreateMediaAssetElement,
       onCreateChannelAndMediaAssetElement,
       onRenameMediaAsset,
@@ -3846,6 +3942,7 @@ function ArticleBody({
       body,
       currentTag,
       omittedImageOffset,
+      sourceVideos,
       onCreateMediaAssetElement,
       onCreateChannelAndMediaAssetElement,
       onDeleteMediaAsset,
@@ -3986,6 +4083,17 @@ function ArticleBody({
   );
 }
 
+/** What the player of a YouTube line of the text needs of its element. */
+interface ArticleSourceVideos {
+  /** The rows a video's cover is read from (МТ11.5). */
+  element: Pick<LightElement, "url" | "thumbnail" | "video_covers">;
+  /** The element's title, the player frame's name. */
+  title: string;
+  /** Delete Embed and a finished Download Media of the video of `url`. */
+  onDelete: () => Promise<void>;
+  onDownloaded: () => Promise<void>;
+}
+
 /** What a picture or video of the body needs of its article: the body for
  *  its place among the body's images, the element's media and their actions. */
 interface ArticleMediaState {
@@ -3998,6 +4106,8 @@ interface ArticleMediaState {
   currentTag?: string;
   /** Where the lead video's image starts in the rendered body: not drawn. */
   omittedImageOffset: number | null;
+  /** The element of the text's YouTube lines; `null` draws no player. */
+  sourceVideos: ArticleSourceVideos | null;
   onCreateMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
   onCreateChannelAndMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
   onRenameMediaAsset: (asset: MediaAssetRef, newStem: string) => Promise<void>;
@@ -4011,7 +4121,10 @@ const ArticleMediaContext = createContext<ArticleMediaState | null>(null);
 
 /** A picture or a video of the body, with its media actions (Р5, Р6,
  *  SPEC_MEDIA_ASSET_ACTIONS.md). One component for every article: what
- *  changes comes from the context, so a new body does not remount it. */
+ *  changes comes from the context, so a new body does not remount it.
+ *  An embed whose address is a YouTube video is that video: its player
+ *  stands at the line, in the reading mode and in the editor's widget
+ *  (SPEC_NOTE_BODY_CONTENT.md, МТ11.3). */
 function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & ExtraProps) {
   const media = useContext(ArticleMediaContext);
   // Drawn in the editor's widget: its place is the editor's to count.
@@ -4029,6 +4142,7 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
     tags,
     currentTag,
     omittedImageOffset,
+    sourceVideos,
     onCreateMediaAssetElement,
     onCreateChannelAndMediaAssetElement,
     onRenameMediaAsset,
@@ -4037,6 +4151,41 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
     onOpenImagePreview,
     onOpenRelatedNote,
   } = media;
+  const youtubeVideo = sourceVideos ? parseYoutubeSource(src) : null;
+  if (sourceVideos && youtubeVideo) {
+    // In the frame every medium of the text stands in, which the rows of a
+    // paragraph of media centre and part (Р5); the player takes the
+    // column's width, as it does over the text (Р1).
+    return (
+      <MediaAssetActionFrame
+        asset={null}
+        vaultPath={vaultPath}
+        thumbsRootPath={thumbsRootPath}
+        tags={tags}
+        currentTag={currentTag}
+        canDrag={false}
+        onCreateMediaAssetElement={onCreateMediaAssetElement}
+        onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
+        onRenameMediaAsset={onRenameMediaAsset}
+        onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
+        onDeleteMediaAsset={onDeleteMediaAsset}
+        onOpenRelatedNote={onOpenRelatedNote}
+        className="w-full"
+      >
+        <YoutubeSourcePlayer
+          key={youtubeVideo.videoId}
+          placement="body"
+          source={youtubeVideo}
+          poster={resolveDetailMediaReference(vaultPath, youtubeCoverReference(sourceVideos.element, youtubeVideo.videoId))}
+          title={sourceVideos.title}
+          slug={sourceSlug ?? ""}
+          elementSource={!!sourceSlug && parseYoutubeSource(sourceVideos.element.url)?.videoId === youtubeVideo.videoId}
+          onDelete={sourceVideos.onDelete}
+          onDownloaded={sourceVideos.onDownloaded}
+        />
+      </MediaAssetActionFrame>
+    );
+  }
   const decodedSrc = decodeLocalMarkdownUrl(src ?? "");
   const previewTile = findPreviewTileForSource(previewManifest, decodedSrc);
   const resolvedSrc = previewTile?.sourcePath ?? decodedSrc;
@@ -4783,15 +4932,26 @@ function resolveImageSrc(src: string, vaultPath: string): string {
   return mediaUrl(vaultPath, src);
 }
 
+/** The element's main media file as its actions address it (МТ2.5): by the
+ *  `file` property, or by the embed of the text that names it. That embed is
+ *  the text's only one besides YouTube lines (МТ2.1, МТ2.9), so its place
+ *  among the body's `![` is the first that is no such line: 0 in a note of
+ *  one embed. */
 function mediaAssetFromPrimary(
   element: LightElement | IndexedElement,
   mediaKind: MediaAssetRef["media_kind"],
+  body: string,
 ): MediaAssetRef | null {
   const mediaRef = element.media_file;
   if (!mediaRef || !isLocalMediaRef(mediaRef)) {
     return null;
   }
-  return mediaAssetFromMediaRef(element.slug, mediaRef, mediaKind, "frontmatter_file");
+  if (primaryMediaOrigin(element) !== "body") {
+    return mediaAssetFromMediaRef(element.slug, mediaRef, mediaKind, "frontmatter_file");
+  }
+  const offset = firstImageOffset(preprocessWikilinks(body), (url) => parseYoutubeSource(url) === null);
+  const occurrenceIndex = offset === null ? null : inlineMediaOccurrenceIndex(body, offset);
+  return mediaAssetFromMediaRef(element.slug, mediaRef, mediaKind, "body_embed", occurrenceIndex ?? 0);
 }
 
 function mediaAssetFromMediaRef(

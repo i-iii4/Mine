@@ -168,4 +168,37 @@ describe("DeleteSourceVideoDialog", () => {
     fireEvent.error(poster);
     expect(container.querySelector("img")).toBeNull();
   });
+
+  // SPEC_NOTE_BODY_CONTENT.md, МТ11.7 until Ч6: the shell keeps a download
+  // by its element, the download of the video of the element's `url`.
+  it("follows no download and offers no element action for a video that is not the element's source", async () => {
+    vi.mocked(sourceVideoDownloadStatus).mockReset();
+    vi.mocked(sourceVideoDownloadStatus).mockResolvedValue({ state: "downloading", percent: 40 });
+    vi.mocked(startSourceVideoDownload).mockClear();
+    const source = parseYoutubeSource(SOURCE_URL);
+    if (!source) throw new Error("The test source must be a YouTube video");
+    const { container } = render(
+      <YoutubeSourcePlayer
+        slug="article"
+        source={source}
+        poster={null}
+        title="Article"
+        placement="body"
+        elementSource={false}
+        onDelete={vi.fn(async () => {})}
+        onDownloaded={vi.fn(async () => {})}
+      />,
+    );
+    await act(async () => {});
+    expect(sourceVideoDownloadStatus).not.toHaveBeenCalled();
+    // A download of the element's own video says nothing here.
+    act(() => {
+      window.dispatchEvent(new CustomEvent("source-video-download", { detail: { payload: { slug: "article", state: "preparing" } } }));
+    });
+    expect(container.querySelector("[data-source-video-download]")).toBeNull();
+    fireEvent.contextMenu(container.querySelector("[data-source-video-surface]")!);
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Open Original" })).toBeInTheDocument());
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open Original", "Copy Link"]);
+    expect(startSourceVideoDownload).not.toHaveBeenCalled();
+  });
 });

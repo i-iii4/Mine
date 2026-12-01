@@ -53,6 +53,8 @@ export function lightElementContentEqual(a: LightElement, b: LightElement): bool
     a.fallback_label === b.fallback_label &&
     a.url === b.url &&
     a.media_file === b.media_file &&
+    (a.media_file_origin ?? null) === (b.media_file_origin ?? null) &&
+    videoCoversEqual(a.video_covers, b.video_covers) &&
     a.thumbnail === b.thumbnail &&
     a.saved_at === b.saved_at &&
     a.width === b.width &&
@@ -70,6 +72,14 @@ export function lightElementContentEqual(a: LightElement, b: LightElement): bool
     stringListEqual(a.collections, b.collections) &&
     searchMatchEqual(a.search_match, b.search_match)
   );
+}
+
+/// The covers of the videos of an element's text: a cover saved, removed or
+/// renamed changes the element. A row without the field has no covers.
+function videoCoversEqual(a: LightElement["video_covers"], b: LightElement["video_covers"]): boolean {
+  const left = Object.entries(a ?? {});
+  const right = b ?? {};
+  return left.length === Object.keys(right).length && left.every(([video, path]) => right[video] === path);
 }
 
 /// An element's collections, in order: connecting it to one changes the element.

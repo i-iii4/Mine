@@ -1091,11 +1091,8 @@ pub fn is_ignored_vault_dir(path: &Path) -> bool {
         })
 }
 
-/// Normalize local frontmatter/body media refs for indexing.
-///
-/// Obsidian interprets local refs relative to the note. Mine's frontend and
-/// preview manifest consume root-relative paths, so the index stores resolved
-/// root-relative values without rewriting the source markdown.
+/// Normalize local frontmatter media refs for indexing
+/// (`primary_media::normalize_property_references`).
 ///
 /// References resolve through `resolver`, so a pass that indexes many notes
 /// shares one snapshot of the vault's file list across all of them.
@@ -1103,21 +1100,7 @@ pub fn normalize_element_media_refs_for_index(
     resolver: &mut media_refs::MediaResolver<'_>,
     element: &mut ElementFile,
 ) {
-    let vault = resolver.vault();
-    if let Some(file) = element.frontmatter.file.clone() {
-        if let Some(resolved) = resolver.resolve_frontmatter_media(&element.slug, &file) {
-            if let Some(root_relative) = vault.root_relative_reference(&resolved) {
-                element.frontmatter.file = Some(root_relative);
-            }
-        }
-    }
-    if let Some(thumbnail) = element.frontmatter.thumbnail.clone() {
-        if let Some(resolved) = resolver.resolve_frontmatter_media(&element.slug, &thumbnail) {
-            if let Some(root_relative) = vault.root_relative_reference(&resolved) {
-                element.frontmatter.thumbnail = Some(root_relative);
-            }
-        }
-    }
+    crate::storage::primary_media::normalize_property_references(resolver, element);
 }
 
 /// Copy a media file into the vault with slug-based naming.

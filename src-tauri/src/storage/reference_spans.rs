@@ -29,6 +29,9 @@ pub(crate) fn references_in(content: &str) -> Vec<Reference> {
     let mut offset = 0;
     let mut frontmatter = false;
     let mut link_list = false;
+    // Inside `Mine Video Covers`: each item names a file, as `file` does
+    // (SPEC_NOTE_BODY_CONTENT.md, МТ11.5).
+    let mut media_list = false;
     let mut fence: Option<(u8, usize)> = None;
 
     for line in content.split_inclusive('\n') {
@@ -46,6 +49,9 @@ pub(crate) fn references_in(content: &str) -> Vec<Reference> {
         if frontmatter {
             if !bare.starts_with(' ') {
                 link_list = false;
+                media_list = bare
+                    .split_once(':')
+                    .is_some_and(|(key, value)| key == "Mine Video Covers" && value.trim().is_empty());
                 if let Some((key, value)) = bare.split_once(':') {
                     if matches!(key, "Mine Collections" | "Mine Related Notes") {
                         link_list = value.trim().is_empty();
@@ -56,6 +62,13 @@ pub(crate) fn references_in(content: &str) -> Vec<Reference> {
                 }
             }
             if let Some(reference) = frontmatter_media(bare, offset) {
+                result.push(reference);
+            } else if let Some(reference) = media_list
+                .then(|| bare.find("- "))
+                .flatten()
+                .filter(|dash| bare[..*dash].trim().is_empty())
+                .and_then(|dash| frontmatter_media_value(bare, dash + 2, offset))
+            {
                 result.push(reference);
             } else if link_list && bare.trim_start().starts_with("- ") {
                 scan_inline(bare, offset, &mut result);
@@ -168,9 +181,14 @@ fn frontmatter_media(line: &str, offset: usize) -> Option<Reference> {
     ) {
         return None;
     }
-    let value_start = colon
-        + 1
-        + line[colon + 1..]
+    frontmatter_media_value(line, colon + 1, offset)
+}
+
+/// The file a property value names: the value that starts at `from` in
+/// `line`, after the colon of a property or the dash of a list item.
+fn frontmatter_media_value(line: &str, from: usize, offset: usize) -> Option<Reference> {
+    let value_start = from
+        + line[from..]
             .bytes()
             .take_while(|byte| *byte == b' ')
             .count();
@@ -440,6 +458,30 @@ mod tests {
     fn does_not_guess_complex_yaml_values() {
         let text = "---\nfile: [one.jpg, two.jpg]\nthumbnail: https://example.com/a.jpg\nsource_media: |\n  photo.jpg\n---\n";
         assert!(references_in(text).is_empty());
+    }
+
+    /// SPEC_NOTE_BODY_CONTENT.md, МТ11.5: a cover of `Mine Video Covers` is
+    /// a file the note names, so a rename of the file rewrites the entry.
+    #[test]
+    fn reads_the_files_of_the_video_covers_list() {
+        let text = "---\nMine Video Covers:\n  - \"[[Article (poster dQw4w9WgXcQ).jpg]]\"\n  - Media/Article (poster 9KDDhAOyv9k).jpg\n  - 'Article (poster aaaaaaaaaaa).jpg' # kept\nsaved_at: 2026-12-01\nother:\n  - plain.jpg\n---\n";
+        let references = references_in(text);
+        assert_eq!(
+            references
+                .iter()
+                .map(|reference| (reference.raw.as_str(), reference.syntax))
+                .collect::<Vec<_>>(),
+            [
+                ("Article (poster dQw4w9WgXcQ).jpg", ReferenceSyntax::FrontmatterMedia),
+                ("Media/Article (poster 9KDDhAOyv9k).jpg", ReferenceSyntax::FrontmatterMedia),
+                ("Article (poster aaaaaaaaaaa).jpg", ReferenceSyntax::FrontmatterMedia),
+            ]
+        );
+        let renamed = replace_target(text, &references[0], "Renamed (poster dQw4w9WgXcQ).jpg").unwrap();
+        assert!(renamed.contains("  - \"[[Renamed (poster dQw4w9WgXcQ).jpg]]\"\n"));
+        for reference in &references {
+            assert_eq!(&text[reference.start..reference.end], reference.raw);
+        }
     }
 
     #[test]

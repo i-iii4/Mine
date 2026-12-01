@@ -1222,7 +1222,9 @@ enum PrimarySourceState {
 /// parked in iCloud, and a format this build cannot decode all sent the reader
 /// looking for the wrong problem.
 ///
-/// The primary preview of an element without a media file is made from its
+/// The element's own media is its primary media file, named by the `file`
+/// property or by the only embed of its text (SPEC_NOTE_BODY_CONTENT.md,
+/// МТ2.1). The primary preview of an element without one is made from its
 /// poster or from the media of its body (a post, an article): media of
 /// either kind in iCloud is `InCloud` too. Until 17.11.2026 only the media
 /// file was asked, and a post whose video iCloud held was reported as a
@@ -1231,12 +1233,12 @@ fn primary_source_state(
     resolver: &mut media_refs::MediaResolver<'_>,
     element: &ElementFile,
 ) -> PrimarySourceState {
-    if let Some(reference) = element.frontmatter.file.as_deref() {
-        let Some(path) = resolver.resolve_indexed_media(&element.slug, reference) else {
-            return PrimarySourceState::Missing(reference.to_string());
+    if let Some((primary, path)) = crate::storage::primary_media::resolve_of(resolver, element) {
+        let Some(path) = path else {
+            return PrimarySourceState::Missing(primary.reference);
         };
         if crate::storage::cloud_files::is_content_offloaded(&path) {
-            return PrimarySourceState::InCloud(reference.to_string(), path);
+            return PrimarySourceState::InCloud(primary.reference, path);
         }
         return PrimarySourceState::Present;
     }

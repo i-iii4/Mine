@@ -952,6 +952,46 @@ mod tests {
         );
     }
 
+    /// SPEC_NOTE_BODY_CONTENT.md, МТ2.2: the file of an element is no orphan
+    /// in either form of its note.
+    #[test]
+    fn the_media_file_of_an_element_is_no_orphan_in_either_form_of_its_note() {
+        let (_root, _derived, vs) = make_vault();
+        for name in ["property.jpg", "embedded.jpg", "lonely.jpg"] {
+            write_media(&vs, name);
+        }
+        index_markdown(&vs, "earlier", "---\nfile: \"[[property.jpg]]\"\nsaved_at: 2026-01-01T00:00:00Z\n---\n");
+        index_markdown(&vs, "current", "---\nsaved_at: 2026-01-01T00:00:00Z\n---\n![[embedded.jpg]]\n");
+
+        let orphans = scan_orphans(&vs).expect("scan");
+        let names: Vec<_> = orphans.iter().map(|o| o.file_name.as_str()).collect();
+        assert_eq!(names, vec!["lonely.jpg"]);
+    }
+
+    /// МТ11.5: a cover of a video of the text is a file of the element, with
+    /// or without the video in its name; the cover a note no longer lists is
+    /// an orphan like any file.
+    #[test]
+    fn the_covers_of_the_videos_of_a_note_are_no_orphans() {
+        let (_root, _derived, vs) = make_vault();
+        for name in [
+            "Article (poster dQw4w9WgXcQ).jpg",
+            "Renamed by hand.jpg",
+            "Article (poster 9KDDhAOyv9k).jpg",
+        ] {
+            write_media(&vs, name);
+        }
+        index_markdown(
+            &vs,
+            "Article",
+            "---\nMine Video Covers:\n  - \"[[Article (poster dQw4w9WgXcQ).jpg]]\"\n  - \"[[Renamed by hand.jpg]]\"\nsaved_at: 2026-01-01T00:00:00Z\n---\n# Article\n\n![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n",
+        );
+
+        let orphans = scan_orphans(&vs).expect("scan");
+        let names: Vec<_> = orphans.iter().map(|o| o.file_name.as_str()).collect();
+        assert_eq!(names, vec!["Article (poster 9KDDhAOyv9k).jpg"]);
+    }
+
     /// В1.1: an image a note links with a title, in angle brackets or with
     /// parentheses in its name is in use, not an orphan.
     #[test]

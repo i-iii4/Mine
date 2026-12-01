@@ -593,7 +593,7 @@ pub fn index_md_file(
         // incremental updates and the initial bulk load agree.
         if let Some(app) = app {
             let is_text = derive_element_kind(&job.element) == ElementKind::Article
-                && job.element.frontmatter.file.is_none()
+                && crate::storage::primary_media::primary_media(&job.element).is_none()
                 && job.element.frontmatter.thumbnail.is_none()
                 && thumbnails::find_first_local_media(&job.element.body, thumbnails::is_image_ext)
                     .is_none();
