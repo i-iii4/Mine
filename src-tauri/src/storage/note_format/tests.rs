@@ -228,9 +228,55 @@ fn space_of_notes_to_convert() -> Space {
 fn the_queue_is_the_notes_the_index_holds_in_the_earlier_form() {
     let space = space_of_notes_to_convert();
     space.index();
-    assert_eq!(queue(&space.conn).unwrap(), ["Both", "Earlier link", "Film", "Link", "Picture"]);
+    assert_eq!(queue(&space.conn, &space.vault).unwrap(), ["Both", "Earlier link", "Film", "Link", "Picture"]);
     assert!(any_queued(&space.conn, &["Words".to_string(), "Film".to_string()]).unwrap());
     assert!(!any_queued(&space.conn, &["Words".to_string(), "Post".to_string(), "No such".to_string()]).unwrap());
+}
+
+/// МТ9.3, МТ8.2: the first opening after the index of schema 12. The
+/// generation of schema 13 starts from a copy of that index, whose step
+/// leaves every row out of the queue; the media backfill of version 10
+/// judges the rows on a thread of its own, row by row, while the opening's
+/// pass of the conversion reads the queue. On 02.12.2026 the installed Mine
+/// read the queue when the backfill had judged 195 rows of 374, and 179
+/// notes waited for the next opening. The queue a pass reads holds every
+/// note of the earlier form, and one pass converts them all.
+#[test]
+fn the_first_pass_after_the_index_of_schema_12_converts_every_note_of_the_earlier_form() {
+    let space = space_of_notes_to_convert();
+    space.index();
+    let Space { _dir, vault, conn } = space;
+    drop(conn);
+
+    // The index as a build of schema 12 and media version 9 left it in its
+    // own generation: no row took its media file from the text, and no row
+    // has the columns of schema 13.
+    let generations = vault.derived_root().join("indexes");
+    std::fs::rename(vault.index_generation_dir(), generations.join("schema-12-semantics-1")).unwrap();
+    let previous = db::open_or_create(&generations.join("schema-12-semantics-1").join("index.db")).unwrap();
+    previous
+        .execute_batch(
+            "UPDATE elements SET media_file = NULL WHERE media_file_origin = 'body';
+             UPDATE elements SET media_index_version = 9;
+             ALTER TABLE elements DROP COLUMN legacy_format;
+             ALTER TABLE elements DROP COLUMN video_covers;
+             ALTER TABLE elements DROP COLUMN media_file_origin;
+             PRAGMA user_version = 12;
+             PRAGMA wal_checkpoint(TRUNCATE);",
+        )
+        .unwrap();
+    drop(previous);
+
+    // The opening: the generation of schema 13 from the copy, then the pass
+    // over the space, which finds every note as the index knows it.
+    let (vault, conn, _) = db::open_vault_index(vault).unwrap();
+    let opening = reconcile::reconcile_vault(&conn, &vault).unwrap();
+    assert!(opening.upserted.is_empty(), "{:?}", opening.upserted);
+
+    assert_eq!(queue(&conn, &vault).unwrap(), ["Both", "Earlier link", "Film", "Link", "Picture"]);
+    let report = convert_queue(&conn, &vault, &ConversionChecks::outside_the_app()).unwrap();
+    assert_eq!(converted_slugs(&report), ["Both", "Earlier link", "Film", "Link", "Picture"]);
+    assert!(queue(&conn, &vault).unwrap().is_empty());
 }
 
 // ─── МТ9.2, МТ9.6: what is written ──────────────────────────────────────────
@@ -328,7 +374,7 @@ fn a_converted_note_keeps_its_previews_its_thumbnail_and_its_search_document() {
     // The rows read as before, their previews ready by the same manifests.
     assert_eq!(space.preview_states(), states_before);
     assert_eq!(slugs.iter().map(|slug| space.reading(slug)).collect::<Vec<_>>(), readings_before);
-    assert!(queue(&space.conn).unwrap().is_empty());
+    assert!(queue(&space.conn, &space.vault).unwrap().is_empty());
 
     // The pass over the space reads no note: the index holds the stamp of
     // each written file.
@@ -567,7 +613,7 @@ fn a_failed_index_step_leaves_the_note_and_the_index_as_they_were() {
     assert_eq!(space.text("One"), text);
     assert_eq!(space.modified("One"), long_ago());
     assert_eq!(space.reading("One"), reading);
-    assert_eq!(queue(&space.conn).unwrap(), ["One"]);
+    assert_eq!(queue(&space.conn, &space.vault).unwrap(), ["One"]);
     assert_eq!(space.index().content_reads, 0);
 
     assert_eq!(converted_slugs(&space.convert()), ["One"]);
@@ -591,7 +637,7 @@ fn a_write_the_index_never_took_is_finished_by_the_next_pass_over_the_space() {
     let converted = convert_note_format("One", &space.text("One")).unwrap().unwrap();
     std::fs::write(space.path("One"), &converted).unwrap();
     set_modified(&space.path("One"), long_ago()).unwrap();
-    assert_eq!(queue(&space.conn).unwrap(), ["One", "Two"]);
+    assert_eq!(queue(&space.conn, &space.vault).unwrap(), ["One", "Two"]);
 
     // Before the pass over the space the conversion finds the file ahead of
     // the index and leaves it.
@@ -604,7 +650,7 @@ fn a_write_the_index_never_took_is_finished_by_the_next_pass_over_the_space() {
 
     let pass = space.index();
     assert_eq!(pass.upserted, ["One"]);
-    assert_eq!(queue(&space.conn).unwrap(), ["Two"]);
+    assert_eq!(queue(&space.conn, &space.vault).unwrap(), ["Two"]);
     let previews = derived_preview::reconcile_all_previews(&space.conn, &space.vault).unwrap();
     assert_eq!(previews.changed_slugs, ["One"]);
     assert_eq!(space.column("One", "preview_state").as_deref(), Some("ready"));
@@ -826,7 +872,7 @@ fn a_trial_run_writes_nothing_and_asks_icloud_for_nothing() {
     assert_eq!(outcome["Lost"], Err("file missing"));
     assert_eq!(outcome["Film"], Ok(Change { drops_file_property: false, embeds_file: false, adds_youtube_line: true }));
     assert_eq!(outcome["Picture"], Ok(Change { drops_file_property: true, embeds_file: true, adds_youtube_line: false }));
-    assert_eq!(queue(&space.conn).unwrap().len(), 6);
+    assert_eq!(queue(&space.conn, &space.vault).unwrap().len(), 6);
 }
 
 /// A space whose folder is gone ends the pass at its first note: nothing is
@@ -895,7 +941,7 @@ fn the_earlier_bytes_are_kept_and_the_way_back_returns_them() {
     assert_eq!(tree(&space.vault.thumbs_dir()), pictures_before);
     assert_eq!(space.preview_states(), states_before);
     assert_eq!(space.slugs().iter().map(|slug| space.reading(slug)).collect::<Vec<_>>(), readings_before);
-    assert_eq!(queue(&space.conn).unwrap().len(), 5);
+    assert_eq!(queue(&space.conn, &space.vault).unwrap().len(), 5);
     assert_eq!(space.index().content_reads, 0);
 
     // The way back gone twice changes nothing.
@@ -995,7 +1041,7 @@ fn a_note_saved_from_a_youtube_page_gets_the_line_of_its_video() {
         .raw("Downloaded", &downloaded)
         .raw("Article", &article);
     space.settle();
-    assert_eq!(queue(&space.conn).unwrap(), ["Film"]);
+    assert_eq!(queue(&space.conn, &space.vault).unwrap(), ["Film"]);
     let pictures_before = tree(&space.vault.thumbs_dir());
     let states_before = space.preview_states();
     let reading = space.reading("Film");

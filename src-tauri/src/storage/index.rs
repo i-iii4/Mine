@@ -2041,12 +2041,20 @@ pub fn backfill_missing_thumb_metadata(conn: &Connection, vault: &VaultLayout) -
 /// the same savepoint, or an edit to a file only the new parse reads would go
 /// unnoticed (`reconcile::rederive_source_dependencies`; Д1.5).
 ///
+/// One backfill runs at a time in the process: a caller that comes while
+/// another runs waits for it, then derives what is left, usually nothing.
+/// The conversion of notes reads its queue after a backfill of its own
+/// (`note_format::queue`), so it waits for the backfill of the opening
+/// instead of reading rows that backfill has not reached yet.
+///
 /// # Errors
 ///
 /// A read or write of the index fails, or a row holds a type or a source
 /// stamp that does not parse; the element being derived keeps its previous
 /// state.
 pub fn backfill_media_index(conn: &Connection, vault: &VaultLayout) -> Result<usize> {
+    static RUNNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one_at_a_time = RUNNING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut stmt = conn.prepare(
         "SELECT slug, frontmatter_type, url, media_file, thumbnail, width, height, body, thumb_format, body_hash,
                 media_index_version, origin, element_kind, media_urls, preview_manifest,

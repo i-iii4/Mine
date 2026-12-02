@@ -66,10 +66,22 @@ const ROLL_BACK_OPERATION: &str = "roll_back_note_format";
 /// conversion (МТ9.3). The index sets the mark with the same rule of the core
 /// that converts the text.
 ///
+/// The mark of a row the index has not derived by its current reading is not
+/// known yet: an index carried from the previous generation holds every row
+/// out of the queue until the media backfill derives it (МТ8.2). So the
+/// rows are derived first, by the same backfill and without a note read
+/// (`index::backfill_media_index`); a backfill another thread runs is waited
+/// for. Without this the first pass after the index of schema 12 read the
+/// queue while the backfill of the opening was halfway through it.
+///
 /// # Errors
 ///
-/// When the index cannot be read.
-pub fn queue(conn: &Connection) -> anyhow::Result<Vec<String>> {
+/// When the index cannot be read, or the backfill fails.
+pub fn queue(conn: &Connection, vault: &VaultLayout) -> anyhow::Result<Vec<String>> {
+    let derived = index::backfill_media_index(conn, vault).context("failed to derive the rows of the index before the queue")?;
+    if derived > 0 {
+        log::info!("note format: {derived} rows of the index derived by the current reading before the queue was read");
+    }
     let mut statement = conn.prepare("SELECT slug FROM elements WHERE legacy_format = 1 ORDER BY slug")?;
     let slugs = statement
         .query_map([], |row| row.get::<_, String>(0))?
@@ -863,7 +875,7 @@ pub fn settle_file_history(vault: &VaultLayout) {
 /// was not converted is no error: the report names it.
 pub fn convert_queue(conn: &Connection, vault: &VaultLayout, checks: &ConversionChecks<'_>) -> anyhow::Result<PassReport> {
     let mut pass = Pass::new(vault, checks);
-    for slug in queue(conn)? {
+    for slug in queue(conn, vault)? {
         let hold = element_folder::hold_shared(vault)?;
         let outcome = pass.convert(&hold, conn, &slug);
         if outcome.as_ref().is_err_and(|left| left.ends_the_pass()) {
@@ -894,7 +906,7 @@ pub fn survey_queue(
     checks: &ConversionChecks<'_>,
 ) -> anyhow::Result<Vec<(String, Result<Change, Left>)>> {
     let mut pass = Pass::new(vault, checks);
-    Ok(queue(conn)?
+    Ok(queue(conn, vault)?
         .into_iter()
         .map(|slug| {
             let outcome = pass.survey(conn, &slug);

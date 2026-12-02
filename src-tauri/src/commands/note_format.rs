@@ -113,7 +113,7 @@ fn run(app: &AppHandle, vault: &VaultLayout, reason: &str) {
     }
     let queue = db::open_or_create(&vault.index_db_path()).and_then(|conn| {
         if db::index_is_ready(&conn)? {
-            note_format::queue(&conn)
+            note_format::queue(&conn, vault)
         } else {
             Ok(Vec::new())
         }

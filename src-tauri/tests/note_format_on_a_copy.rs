@@ -255,7 +255,7 @@ fn index_phase(conn: &Connection, vault: &VaultLayout) {
     }
     println!("thumbnails made: {}; still stale: {}", stale.len(), stale_thumbnails(conn, vault).len());
     println!("search chunks written: {}", search_engine::warm_search_index(conn, None).unwrap());
-    println!("queue of the conversion: {}", note_format::queue(conn).unwrap().len());
+    println!("queue of the conversion: {}", note_format::queue(conn, vault).unwrap().len());
 }
 
 /// The trial run: what a pass would do, with nothing written.
