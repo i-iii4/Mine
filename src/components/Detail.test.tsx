@@ -2975,7 +2975,11 @@ describe("Detail", () => {
     await act(async () => {
       vi.advanceTimersByTime(HOVER_INTENT.fadeInMs + 20);
     });
-    expect(warmPreview).toHaveTextContent("Second note body");
+    // The file name leads the preview, and the heading and the text go on from
+    // the first word the name does not say (SPEC_ELEMENT_UNIFIED.md, Е17).
+    expect(warmPreview).toHaveTextContent("second-note");
+    expect(warmPreview).toHaveTextContent("continued here");
+    expect(warmPreview).not.toHaveTextContent("Second note body");
     expect(warmPreview?.querySelector("button")).toBeNull();
 
     // Leaving the panel fades it, and past the warm window the delay is back.
