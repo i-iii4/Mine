@@ -6,10 +6,12 @@
 // `MenuSpecView`, on the page and in the menu panel alike
 // (SPEC_MENU_WINDOW.md, МО16, МО23).
 
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useContext, useMemo, useRef } from "react";
+import { OpenElementsElsewhereContext } from "@/lib/openPlace";
 import type { MembershipAnswer } from "@/components/CollectionPicker";
 import { groupConnectSpec, groupMenuItemId, groupSelectionSpec } from "@/lib/groupSelectionMenu";
 import type { LightElement, MenuAction, MenuAnswer, MenuSpec, TagCount } from "@/types";
+import { copyToSpace, copyToSpaceId, useOtherSpaces } from "@/lib/spaceCopy";
 import { useCollectionNameCheck } from "./useCollectionNameRefusal";
 import { useGroupSelectionMenuActions } from "./useGroupSelectionMenuActions";
 
@@ -55,29 +57,44 @@ export function useGroupSelectionMenu(kind: "menu" | "connect", input: GroupSele
   const actions = useGroupSelectionMenuActions(input);
   const checkName = useCollectionNameCheck(undefined);
   const { selectedSlugs, tagLookup, actionError } = actions;
+  const spaces = useOtherSpaces();
+  const openElsewhere = useContext(OpenElementsElsewhereContext);
+  const opensElsewhere = openElsewhere !== null;
 
   const spec = useMemo(() => {
     const picker = { elements: selectedSlugs, tags, lookup: tagLookup };
     return kind === "connect"
       ? groupConnectSpec(picker)
-      : groupSelectionSpec({ count: selectedElements.length, inCollection: Boolean(currentTag), error: actionError, picker });
-  }, [kind, selectedSlugs, tags, tagLookup, selectedElements.length, currentTag, actionError]);
+      : groupSelectionSpec({ count: selectedElements.length, inCollection: Boolean(currentTag), error: actionError, picker, spaces, opensElsewhere });
+  }, [kind, selectedSlugs, tags, tagLookup, selectedElements.length, currentTag, actionError, spaces, opensElsewhere]);
 
   const largest = useMemo(() => {
     if (kind === "connect" || actionError !== null) return spec;
     const picker = { elements: selectedSlugs, tags, lookup: tagLookup };
-    return groupSelectionSpec({ count: selectedElements.length, inCollection: Boolean(currentTag), error: ERROR_PLACEHOLDER, picker });
-  }, [kind, actionError, spec, selectedSlugs, tags, tagLookup, selectedElements.length, currentTag]);
+    return groupSelectionSpec({ count: selectedElements.length, inCollection: Boolean(currentTag), error: ERROR_PLACEHOLDER, picker, spaces, opensElsewhere });
+  }, [kind, actionError, spec, selectedSlugs, tags, tagLookup, selectedElements.length, currentTag, spaces, opensElsewhere]);
 
   // What a choice acts on when it comes: the props and the actions as they
   // stand.
-  const now = useRef({ input, actions, checkName });
-  now.current = { input, actions, checkName };
+  const now = useRef({ input, actions, checkName, openElsewhere });
+  now.current = { input, actions, checkName, openElsewhere };
 
   const act = useCallback(async (action: MenuAction): Promise<MenuAnswer> => {
     const current = now.current;
     if (action.kind === "run") {
+      // Copies of the selection in another space (decision of 02.12.2026).
+      const space = copyToSpaceId(action.id);
+      if (space !== null) {
+        void copyToSpace(space, [...current.actions.selectedSlugs]);
+        return { kind: "done" };
+      }
       switch (groupMenuItemId(action.id)) {
+        case "open-tabs":
+          current.openElsewhere?.([...current.actions.selectedSlugs], false);
+          break;
+        case "open-window":
+          current.openElsewhere?.([...current.actions.selectedSlugs], true);
+          break;
         case "disconnect":
           // The selection stays until the answer: a Disconnect that was not
           // made keeps it, to be tried again (SPEC_DEEP_AUDIT.md, Е6.1).

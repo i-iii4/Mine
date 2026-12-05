@@ -78,7 +78,7 @@ describe("links of the editor (SPEC_EDITING.md, Л10.1)", () => {
     const { pressDefault, clickDefault } = click(link);
     expect(pressDefault).toBe(false);
     expect(clickDefault).toBe(false);
-    expect(host.openNote).toHaveBeenCalledWith("Пример заметки");
+    expect(host.openNote).toHaveBeenCalledWith("Пример заметки", "here");
     expect(view.state.selection.main.head).toBe(0);
     view.destroy();
   });

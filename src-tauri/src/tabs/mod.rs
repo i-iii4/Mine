@@ -6,6 +6,7 @@
 //! and pages in line, tells the tab bars and schedules a save.
 
 pub mod drag;
+pub mod file_drag;
 pub mod live_resize;
 pub mod native;
 
@@ -26,7 +27,7 @@ use tauri::{
 use crate::commands::space_events;
 use crate::commands::state::AppState;
 use crate::domain::windows::{
-    cascaded_frame, centered_frame, normalize, route_sidebar_intent, sidebar_shown, RestoreStep, ScreenArea,
+    cascaded_frame, centered_frame, normalize, route_sidebar_intent, NewTab, sidebar_shown, RestoreStep, ScreenArea,
     SavedTab, SavedWindow, SavedWindows, SidebarIntent, SidebarLayout, SidebarOverlay, SidebarRoute,
     TabId, TabSide, TabSpace, TabView, WindowFrame, WindowId, TAB_BAR_HEIGHT_PX,
     WINDOW_DEFAULT_HEIGHT, WINDOW_DEFAULT_WIDTH, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
@@ -788,6 +789,12 @@ fn route_file_drags(app: &AppHandle, page: &Webview, tab: &TabId) {
         let tauri::WebviewEvent::DragDrop(drag) = event else {
             return;
         };
+        // A medium of Mine dragged out as its file and brought back: the
+        // file is already in the space, and no window takes it
+        // (SPEC_MEDIA_ASSET_ACTIONS.md, «Медиа наружу»).
+        if file_drag::carrying() {
+            return;
+        }
         let Some(message) = file_drag_message(drag) else {
             return;
         };
@@ -1419,6 +1426,47 @@ pub fn open_place(app: &AppHandle, label: &str, view: TabView, new_window: bool)
     }
 }
 
+/// Open the places `views` of the space of the tab page `label`, a tab each,
+/// the first visible: at the end of its window, or in one new window
+/// (`Open in New Tab` and `Open in New Window` of a selection's menu; В82,
+/// decision of the user 02.12.2026).
+pub fn open_places(app: &AppHandle, label: &str, views: Vec<TabView>, new_window: bool) {
+    let Some(tab) = TabId::from_label(label) else {
+        return;
+    };
+    let snapshot = shell(app).snapshot();
+    let (Some(space), Some(window)) = (
+        snapshot.tab(&tab).map(|saved| saved.space.clone()),
+        snapshot.window_of(&tab).cloned(),
+    ) else {
+        return;
+    };
+    if views.is_empty() {
+        return;
+    }
+    if new_window {
+        // It steps from the window the menu was in, as a new window does
+        // (В54); from a full screen window it stands in the middle.
+        let screens = screens(app);
+        let frame = if window.fullscreen {
+            centered_frame(window.frame.width, window.frame.height, &screens)
+        } else {
+            cascaded_frame(&window.frame, BAR_HEIGHT, &screens)
+        };
+        new_window_with_tabs(app, &window.id, &space, views, frame, window.active_sidebar());
+        return;
+    }
+    let tabs: Vec<NewTab> = views
+        .into_iter()
+        .map(|view| NewTab { id: TabId(new_id()), space: space.clone(), view })
+        .collect();
+    let first = tabs[0].id.clone();
+    let end = window.tabs.len();
+    if shell(app).change(|model| model.insert_tabs(&window.id, end, tabs, Some(0))) {
+        activate(app, &first);
+    }
+}
+
 /// Open a new window with one tab showing `space` at the place `view` (В82).
 pub fn new_window_at(app: &AppHandle, space: TabSpace, view: TabView) {
     let shell = shell(app);
@@ -1455,6 +1503,48 @@ pub fn new_window_at(app: &AppHandle, space: TabSpace, view: TabView) {
                 log::warn!("{error}");
             }
         }
+    }
+}
+
+/// Open a new window of `space` at `frame` with a tab for each of `views`,
+/// the first visible, each with `sidebar`: elements let go outside every
+/// window of Mine (SPEC_OUTSIDE_WINDOW.md, ПК4). The window comes forward and
+/// takes the keyboard, as a torn off tab's (В61). Only the first tab gets a
+/// page; the rest are records, a page each on selection (В36, В38). A window
+/// that cannot be made hands its tabs to `from`, the window the drag began
+/// in (Е2.9).
+pub(crate) fn new_window_with_tabs(
+    app: &AppHandle,
+    from: &WindowId,
+    space: &TabSpace,
+    views: Vec<TabView>,
+    frame: WindowFrame,
+    sidebar: SidebarLayout,
+) {
+    let tabs: Vec<SavedTab> = views
+        .into_iter()
+        .map(|view| SavedTab {
+            id: TabId(new_id()),
+            space: space.clone(),
+            view,
+            sidebar: Some(sidebar),
+        })
+        .collect();
+    let Some(first) = tabs.first().map(|tab| tab.id.clone()) else {
+        return;
+    };
+    let window = SavedWindow {
+        id: WindowId(new_id()),
+        frame,
+        fullscreen: false,
+        tabs,
+        active_tab: first,
+        sidebar,
+    };
+    let shell = shell(app);
+    shell.change(|model| model.add_window(window.clone()));
+    if let Err(error) = create_window(app, &window, true) {
+        hand_tabs_to(app, &window, from, error);
     }
 }
 

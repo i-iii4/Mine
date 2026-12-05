@@ -29,6 +29,7 @@
     "test:editing-perf": "node scripts/editing-perf-audit.mjs",
     "test:focus-ring": "node scripts/focus-ring-audit.mjs",
     "test:paste-feed": "node scripts/paste-feed-audit.mjs",
+    "test:feed-arrow-hold": "node scripts/feed-arrow-hold-audit.mjs",
     "test:element-drag-scroll": "node scripts/element-drag-scroll-audit.mjs",
     "test:image-preview": "node scripts/image-preview-motion-audit.mjs",
     "test:element-peek-motion": "node scripts/element-peek-motion-audit.mjs",

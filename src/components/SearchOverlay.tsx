@@ -7,6 +7,7 @@
 // (`search_grid_elements` + `search_match`) and the standalone element
 // renderer; owns no IPC beyond the debounced search request.
 
+import { openPlaceOf, type OpenPlace } from "@/lib/openPlace";
 import {
   useCallback,
   useEffect,
@@ -100,7 +101,9 @@ interface SearchOverlayProps {
   thumbsRootPath?: string;
   onQueryChange: (query: string) => void;
   onClose: () => void;
-  onOpenElement: (element: LightElement) => void;
+  /** Open a row's element: here, or with ⌘ in a new tab and with ⇧⌘ in a new
+   *  window (SPEC_TABS.md, В82). */
+  onOpenElement: (element: LightElement, place?: OpenPlace) => void;
   /** Lazy collections for the metadata panel (existing batched tags command). */
   loadElementTags?: (slugs: string[]) => Promise<Map<string, string[]>>;
   /** A result row's commands (Connect, Source, More) are the feed element's. */
@@ -468,7 +471,15 @@ export function SearchOverlay({
         setMoreMenuRequestSequence((current) => current + 1);
         return;
       }
-      // Modified arrows/Enter stay global-shortcut candidates (system rule).
+      // ⌘↵ opens the active row in a new tab, ⇧⌘↵ in a new window, as ⌘-click
+      // and ⇧⌘-click do (SPEC_KEYBOARD.md; decision of the user 02.12.2026).
+      if (event.key === "Enter" && event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (!currentQuerySettled || !activeElement) return;
+        event.preventDefault();
+        onOpenElement(activeElement, openPlaceOf(event));
+        return;
+      }
+      // Other modified arrows/Enter stay global-shortcut candidates (system rule).
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -601,7 +612,7 @@ export function SearchOverlay({
           props: {
             id: searchOverlayOptionDomId(element.id),
             "aria-selected": isActive,
-            onClick: () => onOpenElement(element),
+            onClick: (event) => onOpenElement(element, openPlaceOf(event)),
           },
         }}
         actions={(isActive || holdsMenu) && (
@@ -772,7 +783,7 @@ export function SearchOverlay({
                     // A press target only: the search field keeps the
                     // overlay's focus look, so a press here draws no ring.
                     className="outline-none"
-                    onClick={() => onOpenElement(activeElement)}
+                    onClick={(event) => onOpenElement(activeElement, openPlaceOf(event))}
                     data-search-overlay-preview
                   >
                     <ReadOnlyElementPreview

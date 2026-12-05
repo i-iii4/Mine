@@ -142,6 +142,7 @@ import { DENSITY_STORAGE_KEY, applyDensity, getStoredDensity } from "@/lib/densi
 import {
   FEED_SHOW_STORAGE_KEY,
   FEED_SORT_STORAGE_KEY,
+  FEED_TEXT_STORAGE_KEY,
   getFeedDisplay,
   reloadFeedDisplay,
   useFeedDisplay,
@@ -171,6 +172,12 @@ import { MainSecondaryTopBar } from "@/components/MainSecondaryChrome";
 import { ElementPeek, ElementPeekArea, ElementPeekPlate, type ElementPeekOpening } from "@/components/ElementPeek";
 import { DetailView, useDetailPreload } from "@/components/DetailView";
 import type { RelatedKeys } from "@/hooks/useDetailPanelRowKeys";
+
+/** The backend's word that the picture dragged in this page left its window
+ *  as its file: AppKit's session carries it now (`MEDIA_FILE_DRAG_OUT_EVENT`
+ *  in `src-tauri/src/tabs/file_drag.rs`; SPEC_MEDIA_ASSET_ACTIONS.md,
+ *  «Медиа наружу»). */
+const MEDIA_FILE_DRAG_OUT_EVENT = "media-file-drag-out";
 
 function baseRelatedNoteSlug(target: string): string {
   return target.split("#", 1)[0] ?? target;
@@ -324,6 +331,7 @@ import {
   getTabBootstrap,
   activateAdjacentTab,
   openPlace,
+  openPlaces,
   reportTabHistory,
   reportTabView,
   tabPainted,
@@ -444,6 +452,8 @@ import { DeleteElementDialog } from "@/components/DeleteElementDialog";
 import { OpenElementTabsDialog } from "@/components/OpenElementTabsDialog";
 import { SidebarSearchDropTarget } from "@/components/SidebarSearchDropTarget";
 import { useElementDragAcrossWindows, type ElementDragAcrossInput } from "@/hooks/useElementDragAcrossWindows";
+import { OpenElementElsewhereContext, OpenElementsElsewhereContext, type OpenPlace } from "@/lib/openPlace";
+import { copyHere, refreshOtherSpaces } from "@/lib/spaceCopy";
 import { ELEMENT_DRAG_DROP_EVENT, ELEMENT_DRAG_OVER_EVENT, ELEMENT_TABS_CONFIRM_EVENT, collectionRowAt, openCollectionAt, sidebarSearchAt } from "@/lib/remoteElementDrop";
 import { SIDEBAR_SEARCH_DROP_ID } from "@/lib/sidebarDndCollision";
 import { outsideLook } from "@/lib/outsidePreviewSource";
@@ -1003,6 +1013,22 @@ export function AppWithVault({
   // collection, if the place is one; reads, caches and history go by place.
   const currentLocation = useMemo(() => tabLocationFromPath(location.pathname), [location.pathname]);
   const currentPlaceKey = placeKey(currentLocation);
+  // The restored place reached the route. The router hears the navigation
+  // above in a transition, which can land after the space is open: in a new
+  // tab of an open window (⌘-click) it did, the first reads went to
+  // Everything, and the element restored over it closed when the place
+  // landed (SPEC_TABS.md, В40; user's report of 02.12.2026). The first reads,
+  // and so the open element and the scroll after them, wait for the place.
+  // Any move of the route counts: the first one is this navigation.
+  const [placeLanded, setPlaceLanded] = useState(() => (
+    restoreView === null
+    || restoreView.location.kind === "everything"
+    || placeKey(restoreView.location) === currentPlaceKey
+  ));
+  const placeAtMountRef = useRef(currentPlaceKey);
+  useEffect(() => {
+    if (!placeLanded && currentPlaceKey !== placeAtMountRef.current) setPlaceLanded(true);
+  }, [currentPlaceKey, placeLanded]);
   const currentTag = locationCollection(currentLocation);
   // An author's feed is a grid: no graph is drawn for it, and the tab keeps
   // its own mode for the places that have one.
@@ -1315,7 +1341,6 @@ export function AppWithVault({
   /// backend follows each past the window (SPEC_OUTSIDE_WINDOW.md, ПК8).
   const [elementDragSlugs, setElementDragSlugs] = useState<string[]>([]);
   const [elementDragNumber, setElementDragNumber] = useState(0);
-  const [elementDragFromThumbnail, setElementDragFromThumbnail] = useState(false);
   /// Counts element drags, so an element read that lands after its drag ended draws
   /// nothing.
   const elementDragSequenceRef = useRef(0);
@@ -1327,6 +1352,11 @@ export function AppWithVault({
   /// Collection order produced by a drop, shown until the reload confirms it.
   const [pendingTagOrder, setPendingTagOrder] = useState<string[] | null>(null);
   const [activeDragMediaAsset, setActiveDragMediaAsset] = useState<MediaAssetDragPreview | null>(null);
+  /// The dragged picture left the window as its file: AppKit's session draws
+  /// it now, and this page's drag takes nothing (SPEC_MEDIA_ASSET_ACTIONS.md,
+  /// «Медиа наружу»).
+  const [mediaFileOut, setMediaFileOut] = useState(false);
+  const mediaFileOutRef = useRef(false);
   const [activeDragTextSelection, setActiveDragTextSelection] = useState<TextSelectionDragPreview | null>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const sidebarSearchInputRef = useRef<HTMLInputElement>(null);
@@ -2670,7 +2700,7 @@ export function AppWithVault({
   }, [cancelGridRetry, cancelPageRetry, invalidateRouteSnapshots, vaultPath]);
 
   useEffect(() => {
-    if (!vaultReady) {
+    if (!vaultReady || !placeLanded) {
       return;
     }
     let cancelled = false;
@@ -2737,7 +2767,7 @@ export function AppWithVault({
       cancelled = true;
       cancelPostPaint?.();
     };
-  }, [routeKeyFor, vaultPath, vaultReady]);
+  }, [placeLanded, routeKeyFor, vaultPath, vaultReady]);
 
   // Filesystem catch-up plus passive thumb sweep when the person comes back to
   // Mine. The route refresh joins VaultReconciler before querying, so missed
@@ -3404,11 +3434,6 @@ export function AppWithVault({
     setSearchOverlayOpen((open) => !open);
   }, []);
 
-  const handleSearchOverlayOpenElement = useCallback((element: LightElement) => {
-    setSearchOverlayOpen(false);
-    openDetailElement(element);
-  }, [openDetailElement]);
-
   // ⇧⌘F shows the sidebar first: beside the feed it opens a collapsed one,
   // over the feed it brings the sidebar over (SPEC_NARROW_WINDOW.md, У11).
   const openSidebarOverlay = sidebarOverlay.openOverlay;
@@ -3509,7 +3534,7 @@ export function AppWithVault({
   /// space, in this tab's mode (SPEC_TABS.md, В82).
   const openPlaceElsewhere = useCallback((
     place: TabLocation,
-    element: LightElement | null,
+    element: LightElement | IndexedElement | null,
     newWindow: boolean,
   ) => {
     const view: TabView = {
@@ -3524,12 +3549,23 @@ export function AppWithVault({
     });
   }, [mainViewMode]);
   const handleOpenElementElsewhere = useCallback(
-    (element: LightElement, newWindow: boolean) => openPlaceElsewhere(currentLocation, element, newWindow),
+    (element: LightElement | IndexedElement, newWindow: boolean) => openPlaceElsewhere(currentLocation, element, newWindow),
     [currentLocation, openPlaceElsewhere],
   );
   const handleOpenRouteElsewhere = useCallback((to: string, newWindow: boolean) => {
     openPlaceElsewhere(tabLocationFromPath(to), null, newWindow);
   }, [openPlaceElsewhere]);
+  /// A row of Find: the window closes as at any choice, and the element opens
+  /// here, or with ⌘ in a new tab and with ⇧⌘ in a new window (В82, user's
+  /// decision of 02.12.2026).
+  const handleSearchOverlayOpenElement = useCallback((element: LightElement, place: OpenPlace = "here") => {
+    setSearchOverlayOpen(false);
+    if (place !== "here" && tabPage) {
+      openPlaceElsewhere(currentLocation, element, place === "window");
+      return;
+    }
+    openDetailElement(element);
+  }, [currentLocation, openDetailElement, openPlaceElsewhere, tabPage]);
 
   // ── Elements dragged onto the tab bar (SPEC_TABS.md, В86) ─────────────────
   // A tab each, as `openPlaceElsewhere` makes one: this space, the element open
@@ -3550,6 +3586,30 @@ export function AppWithVault({
       collection_filter: "",
     }))
   ), [elements, elementTitleOf, currentLocation, mainViewMode]);
+  // A selection's `Open in New Tab` and `Open in New Window`: a tab each in
+  // the feed's order, in this window or in one new window; from 15 tabs the
+  // tab asks first, as a drop on the bar does (SPEC_TABS.md, В86, п. 6).
+  const [placesAsked, setPlacesAsked] = useState<{ views: TabView[]; newWindow: boolean } | null>(null);
+  const openElementsElsewhere = useCallback((slugs: readonly string[], newWindow: boolean) => {
+    const [first] = elementTabsOrder(slugs, elements.map((element) => element.slug), slugs[0] ?? "");
+    if (first === undefined) return;
+    const views = elementTabViews(slugs, first);
+    if (asksBeforeOpening(views.length)) {
+      setPlacesAsked({ views, newWindow });
+      return;
+    }
+    void openPlaces(views, newWindow).catch((error: unknown) => {
+      logTabBarFailure(newWindow ? "open a new window" : "open a new tab", error);
+    });
+  }, [elementTabViews, elements]);
+  const answerPlacesAsked = useCallback((open: boolean) => {
+    const asked = placesAsked;
+    setPlacesAsked(null);
+    if (!open || asked === null) return;
+    void openPlaces(asked.views, asked.newWindow).catch((error: unknown) => {
+      logTabBarFailure(asked.newWindow ? "open a new window" : "open a new tab", error);
+    });
+  }, [placesAsked]);
   const elementDragInput = useMemo((): ElementDragAcrossInput | null => {
     if (!elementDragActive || elementDragSlug === null) return null;
     const slugs = elementDragSlugs.length > 0 ? elementDragSlugs : [elementDragSlug];
@@ -3560,7 +3620,6 @@ export function AppWithVault({
       title: elementTitleOf(elementDragSlug),
       views,
       slugs,
-      thumbnail: elementDragFromThumbnail,
       confirm: asksBeforeOpening(views.length),
       stack: vaultPath && stacked.length > 0
         ? {
@@ -3572,7 +3631,6 @@ export function AppWithVault({
     };
   }, [
     elementDragActive,
-    elementDragFromThumbnail,
     elementDragNumber,
     elementDragSlug,
     elementDragSlugs,
@@ -3594,6 +3652,15 @@ export function AppWithVault({
   /// The sidebar's filter under elements dragged in another window: they found
   /// an untitled collection there (decision of 16.11.2026).
   const [remoteSearchOver, setRemoteSearchOver] = useState(false);
+  // The other spaces `Copy to Space` offers: read for this space, and again
+  // as the window comes forward, after a space was added or removed.
+  useEffect(() => {
+    if (!tabPage) return;
+    refreshOtherSpaces(vaultPath);
+    const refresh = () => refreshOtherSpaces(vaultPath);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [tabPage, vaultPath]);
   const foundRemoteRef = useRef<(slugs: string[]) => void>(() => undefined);
   const attachRemoteRef = useRef<(slugs: string[], tag: string) => void>(() => undefined);
   const attachRemoteToOpenRef = useRef<(slugs: string[], tag: string) => void>(() => undefined);
@@ -3601,20 +3668,29 @@ export function AppWithVault({
     if (!tabPage) return;
     const subscriptions = [
       listenPage<ElementDragOver>(ELEMENT_DRAG_OVER_EVENT, (event) => {
-        const { point, thumbnail } = event.payload;
+        const { point, copy } = event.payload;
         const row = point ? collectionRowAt(point.x, point.y) : null;
         setRemoteDropRowKey(row);
-        setRemoteSearchOver(row === null && point !== null && sidebarSearchAt(point.x, point.y));
+        // Elements of another space are copied, not found a collection of.
+        setRemoteSearchOver(!copy && row === null && point !== null && sidebarSearchAt(point.x, point.y));
         // The rows answer first, as under this page's own drag; the feed of
-        // the open collection takes a thumbnail's element, as its own does.
-        setRemoteFeedOver(row === null && point !== null && thumbnail && openCollectionAt(point.x, point.y) !== null);
+        // the open collection takes any element dragged from another window
+        // of the space (SPEC_OUTSIDE_WINDOW.md, ПК4, decision of 02.12.2026).
+        setRemoteFeedOver(row === null && point !== null && openCollectionAt(point.x, point.y) !== null);
       }),
       listenPage<ElementDragDrop>(ELEMENT_DRAG_DROP_EVENT, (event) => {
         setRemoteDropRowKey(null);
         setRemoteFeedOver(false);
         setRemoteSearchOver(false);
-        const { point, slugs, thumbnail } = event.payload;
+        const { point, slugs, from_vault: fromVault } = event.payload;
         const row = collectionRowAt(point.x, point.y);
+        if (fromVault !== null) {
+          // Elements of another space: copies of them here, in the collection
+          // of the row or of the open feed under the point, else in the space
+          // (SPEC_OUTSIDE_WINDOW.md, «Копия в другое пространство»).
+          void copyHere(fromVault, slugs, row?.slice(4) ?? openCollectionAt(point.x, point.y));
+          return;
+        }
         if (row !== null) {
           attachRemoteRef.current(slugs, row.slice(4));
           return;
@@ -3623,10 +3699,14 @@ export function AppWithVault({
           foundRemoteRef.current(slugs);
           return;
         }
-        const open = thumbnail ? openCollectionAt(point.x, point.y) : null;
+        const open = openCollectionAt(point.x, point.y);
         if (open !== null) attachRemoteToOpenRef.current(slugs, open);
       }),
       listenPage<ElementTabsConfirm>(ELEMENT_TABS_CONFIRM_EVENT, (event) => setElementTabsAsked(event.payload.count)),
+      listenPage<null>(MEDIA_FILE_DRAG_OUT_EVENT, () => {
+        mediaFileOutRef.current = true;
+        setMediaFileOut(true);
+      }),
     ];
     return () => {
       for (const subscription of subscriptions) void subscription.then((unlisten) => unlisten(), () => undefined);
@@ -3692,8 +3772,9 @@ export function AppWithVault({
         applyElementRadius(getStoredElementRadius());
       } else if (key === DENSITY_STORAGE_KEY) {
         applyDensity(getStoredDensity());
-      } else if (key === FEED_SORT_STORAGE_KEY || key === FEED_SHOW_STORAGE_KEY) {
-        // Sort and Show chosen in another tab (SPEC_DEEP_AUDIT.md, Е6.7).
+      } else if (key === FEED_SORT_STORAGE_KEY || key === FEED_SHOW_STORAGE_KEY || key === FEED_TEXT_STORAGE_KEY) {
+        // Sort, Show and the text parts chosen in another tab
+        // (SPEC_DEEP_AUDIT.md, Е6.7; SPEC_FEED_DISPLAY.md, Д32).
         reloadFeedDisplay();
       } else if (key === ELEMENT_VIEW_STORAGE_KEY) {
         // SPEC_ELEMENT_PEEK.md, О1: the open element's view chosen in another tab.
@@ -3998,29 +4079,39 @@ export function AppWithVault({
     [selectedElement, activeElements, openDetailElement],
   );
 
-  const handleOpenRelatedNote = useCallback((slug: string) => {
+  /// A note of the open element: a row of its panel, a link or an embed of its
+  /// text. ⌘ opens it in a new tab, ⇧⌘ in a new window (В82).
+  const handleOpenRelatedNote = useCallback((slug: string, place: OpenPlace = "here") => {
     const anchor = relatedNoteSubpath(slug);
     void getElement(baseRelatedNoteSlug(slug))
       .then((element) => {
-        if (element) {
-          openDetailElement(element, anchor);
+        if (!element) return;
+        if (place !== "here" && tabPage) {
+          openPlaceElsewhere(currentLocation, element, place === "window");
+          return;
         }
+        openDetailElement(element, anchor);
       })
       .catch((error) => {
         console.error("Failed to open related note:", error);
       });
-  }, [openDetailElement]);
+  }, [currentLocation, openDetailElement, openPlaceElsewhere, tabPage]);
 
   // The open element's author heading: the feed of that author's elements. Opened
   // from that feed already, it only closes the element (SPEC_ELEMENT_ASSOCIATIONS.md).
-  const handleOpenAuthorFeed = useCallback((author: string) => {
+  const handleOpenAuthorFeed = useCallback((author: string, place: OpenPlace = "here") => {
     const target: TabLocation = { kind: "author", author };
+    // ⌘ opens the feed in a new tab, ⇧⌘ in a new window (В82).
+    if (place !== "here" && tabPage) {
+      openPlaceElsewhere(target, null, place === "window");
+      return;
+    }
     if (placeKey(target) === currentPlaceKeyRef.current) {
       handleDetailCloseRef.current();
       return;
     }
     navigate(tabLocationPath(target));
-  }, [navigate]);
+  }, [navigate, openPlaceElsewhere, tabPage]);
 
   // ── Tag management ──────────────────────────────────────────────────────
 
@@ -4924,6 +5015,8 @@ export function AppWithVault({
         element?: LightElement;
       } & Partial<ElementDragData> & Partial<MediaAssetDragPayload> & Partial<MineTextSelectionDragPayload>) | undefined;
       if (data?.type === "media_asset") {
+        mediaFileOutRef.current = false;
+        setMediaFileOut(false);
         setActiveDragMediaAsset({
           src: data.imageSrc ?? "",
         });
@@ -4963,7 +5056,6 @@ export function AppWithVault({
         setElementDragSlug(data?.type === "element" && data.slug ? data.slug : id);
         setElementDragSlugs(resolveElementDragSlugs(id, data));
         setElementDragNumber(sequence);
-        setElementDragFromThumbnail(isSidebarThumbnailDragId(id));
         const dragElements = resolveElementDragElements(id, data, elements);
         setActiveDragElements(dragElements);
         setElementDragActive(true);
@@ -4997,12 +5089,16 @@ export function AppWithVault({
       // backend took the drop, whatever the element is over in this page
       // (В86; SPEC_OUTSIDE_WINDOW.md, ПК4).
       const releasedOutside = elementDrag.releasedOutside();
+      // The picture went out as its file: AppKit's session took the drop.
+      const mediaOut = mediaFileOutRef.current;
+      mediaFileOutRef.current = false;
+      setMediaFileOut(false);
       clearElementDrag();
       setActiveDragTag(null);
       setActiveDragMediaAsset(null);
       setActiveDragTextSelection(null);
       const { active, over } = event;
-      if (releasedOutside) return;
+      if (releasedOutside || mediaOut) return;
       if (!over) {
         clearActiveMineTextSelectionDragPayload();
         return;
@@ -5110,6 +5206,8 @@ export function AppWithVault({
   );
 
   const handleDndCancel = useCallback(() => {
+    mediaFileOutRef.current = false;
+    setMediaFileOut(false);
     clearElementDrag();
     setActiveDragTag(null);
     setActiveDragMediaAsset(null);
@@ -5540,6 +5638,7 @@ export function AppWithVault({
       onCreateChannel={handleSidebarCreateCollection}
       onCheckCollectionName={checkCollectionName}
       onOpenElement={handleSidebarOpenElement}
+      onOpenElementElsewhere={tabPage ? handleOpenElementElsewhere : undefined}
       onOpenElementMenu={openElementActionsMenu}
       hoverPreviewFrozen={elementPointMenuOpen}
       remoteDropRowKey={remoteDropRowKey}
@@ -5833,6 +5932,8 @@ export function AppWithVault({
     {/* Every collection picker of the tab checks a new name by the one rule
         (SPEC_DEEP_AUDIT.md, Е6.2). */}
     <CollectionNameCheckContext.Provider value={checkNewCollectionName}>
+    <OpenElementElsewhereContext.Provider value={tabPage ? handleOpenElementElsewhere : null}>
+    <OpenElementsElsewhereContext.Provider value={tabPage ? openElementsElsewhere : null}>
     <DndContext
       sensors={sensors}
       collisionDetection={sidebarPointerWithin}
@@ -6024,6 +6125,7 @@ export function AppWithVault({
                 restoreFocusSequence={gridFocusRestore?.sequence ?? 0}
                 onElementClick={handleElementClick}
                 onOpenElementElsewhere={tabPage ? handleOpenElementElsewhere : undefined}
+                onOpenRouteElsewhere={tabPage ? handleOpenRouteElsewhere : undefined}
                 onToggleTag={handleToggleTag}
                 onCreateAndAssign={handleCreateTagFromMenu}
                 onLoadElementTags={handleLoadElementTags}
@@ -6098,6 +6200,11 @@ export function AppWithVault({
           count={elementTabsAsked}
           onCancel={() => answerElementTabsAsked(false)}
           onConfirm={() => answerElementTabsAsked(true)}
+        />
+        <OpenElementTabsDialog
+          count={placesAsked?.views.length ?? null}
+          onCancel={() => answerPlacesAsked(false)}
+          onConfirm={() => answerPlacesAsked(true)}
         />
       </main>
 
@@ -6380,7 +6487,7 @@ export function AppWithVault({
           />
         </div>
       )}
-      {activeDragMediaAsset && activeDragMediaAsset.src && (
+      {activeDragMediaAsset && activeDragMediaAsset.src && !mediaFileOut && (
         // Single sizing owner: the img box. A max-h/max-w pair on an <img>
         // always yields an aspect-true box, so no object-fit is needed. The
         // frame is decoration only — it shrink-wraps the image (inline-flex)
@@ -6420,6 +6527,8 @@ export function AppWithVault({
       )}
     </DragOverlay>
     </DndContext>
+    </OpenElementsElsewhereContext.Provider>
+    </OpenElementElsewhereContext.Provider>
     </CollectionNameCheckContext.Provider>
     </PreviewsPendingContext.Provider>
   );
@@ -6448,7 +6557,10 @@ interface RouteContext {
   restoreFocusSlug: string | null;
   restoreFocusSequence: number;
   onElementClick: (element: LightElement) => void;
-  onOpenElementElsewhere?: (element: LightElement, newWindow: boolean) => void;
+  onOpenElementElsewhere?: (element: LightElement | IndexedElement, newWindow: boolean) => void;
+  /** ⌘-click on a collection of the graph: its route in a new tab, with ⇧ in a
+   *  new window (В82). */
+  onOpenRouteElsewhere?: (to: string, newWindow: boolean) => void;
   onToggleTag: (slug: string, tag: string, hasTag: boolean) => void;
   onCreateAndAssign: (tag: string, elementSlug: string) => void;
   onLoadElementTags: (slugs: string[]) => Promise<Map<string, string[]>>;
@@ -6548,6 +6660,8 @@ function AllElementsPage() {
         selectedSlug={ctx.selectedElementSlug}
         detailOpen={ctx.detailOpen}
         onOpenElement={ctx.onOpenElement}
+        onOpenElementElsewhere={ctx.onOpenElementElsewhere}
+        onOpenRouteElsewhere={ctx.onOpenRouteElsewhere}
         onOpenElementMenu={ctx.onOpenElementMenu}
         onNavigateCollection={ctx.onNavigateCollection}
         onRenameCollection={ctx.onRenameCollection}
@@ -6583,6 +6697,8 @@ function ChannelPage() {
         selectedSlug={ctx.selectedElementSlug}
         detailOpen={ctx.detailOpen}
         onOpenElement={ctx.onOpenElement}
+        onOpenElementElsewhere={ctx.onOpenElementElsewhere}
+        onOpenRouteElsewhere={ctx.onOpenRouteElsewhere}
         onOpenElementMenu={ctx.onOpenElementMenu}
         onNavigateCollection={ctx.onNavigateCollection}
         onRenameCollection={ctx.onRenameCollection}

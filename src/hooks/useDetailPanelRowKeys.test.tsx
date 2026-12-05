@@ -399,7 +399,12 @@ describe.each(["window", "frame"] as const)("the open element sized by its %s: t
     key({ key: "Enter" });
     key({ key: "Enter", repeat: true });
     expect(onOpenRelatedNote).toHaveBeenCalledTimes(1);
-    expect(onOpenRelatedNote).toHaveBeenCalledWith(RELATED[1]);
+    expect(onOpenRelatedNote).toHaveBeenCalledWith(RELATED[1], "here");
+    // ⌘↵ and ⇧⌘↵ do as ⌘-click and ⇧⌘-click do (SPEC_KEYBOARD.md).
+    key({ key: "Enter", metaKey: true });
+    expect(onOpenRelatedNote).toHaveBeenLastCalledWith(RELATED[1], "tab");
+    key({ key: "Enter", metaKey: true, shiftKey: true });
+    expect(onOpenRelatedNote).toHaveBeenLastCalledWith(RELATED[1], "window");
   });
 
   it("⌘K opens the row's own menu, not the element's, and Escape gives the focus back to the row (СК5)", async () => {
@@ -465,7 +470,7 @@ describe.each(["window", "frame"] as const)("the open element sized by its %s: t
     expect(reported.keys).toMatchObject({ focus: "row", buttonName: null });
     press("ArrowDown");
     act(() => reported.keys?.open());
-    expect(onOpenRelatedNote).toHaveBeenCalledWith(RELATED[1]);
+    expect(onOpenRelatedNote).toHaveBeenCalledWith(RELATED[1], "here");
     act(() => reported.keys?.back());
     expect(document.activeElement).toBe(root());
     expect(reported.keys?.focus).toBe("root");

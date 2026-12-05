@@ -1113,7 +1113,7 @@ export function ImagePreviewOverlay({
     setCopyError(null);
     // Copies what is on screen, which after an arrow press is no longer the
     // image the viewer was opened with.
-    void copyMediaAssetToClipboard(shownMediaAsset)
+    void copyMediaAssetToClipboard([shownMediaAsset])
       .catch((error) => setCopyError(error instanceof Error ? error.message : String(error)));
   }, [shownMediaAsset]);
 

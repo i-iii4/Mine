@@ -1,6 +1,6 @@
 # Feed Video Specification
 
-**Состояние:** реализовано, приёмка на настоящем пространстве открыта. Источник: PLAN.md, строка C5 (MANUAL QA). **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано, приёмка на настоящем пространстве открыта. Источник: PLAN.md, строка C5 (MANUAL QA), 51.89. **Сверка с кодом:** 05.12.2026, раздел «3. Detail surface» по `Detail.tsx` (`DetailVideo`); остальное 15.11.2026, существование названных файлов.
 
 Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md)
 
@@ -27,7 +27,14 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 ### 3. Detail surface
 
 - full-fidelity playback
-- original media, controls, existing `VideoFromBlob` path
+- original media, controls; видео играет только по адресу файла (`asset:`):
+  без таймера на первый кадр и без чтения файла в память, ошибка остаётся
+  состоянием самого проигрывателя (как `heavy` в ленте). Чтение в память
+  в приложении не играет никогда: CSP не пускает `fetch` к `asset:`
+  (`connect-src` не задан и берёт `default-src 'self'`), а в `media-src` нет
+  `blob:`. Прежний `VideoFromBlob` через 2,5 с без первого кадра уходил на
+  этот путь, и десятиминутное видео 1080p показывало пустой проигрыватель
+  (05.12.2026, PLAN 51.89)
 - embedded article videos autoplay muted + loop with controls; this is Detail-only behavior and does not affect feed autoplay eligibility
 - не зависит от feed autoplay contract
 

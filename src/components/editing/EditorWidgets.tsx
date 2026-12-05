@@ -6,6 +6,7 @@
 // whole article would, so a table, code, Mermaid, a formula, a callout, HTML,
 // a picture and a note embed look as they do when reading (решение 062, Ч13).
 
+import type { OpenPlace } from "@/lib/openPlace";
 import {
   createContext,
   memo,
@@ -90,7 +91,7 @@ export interface EditorArticleHost {
   noteEmbeds: NoteEmbedLookups;
   /** The host's picture and video of the body (Р5, Р6, Л11.3). */
   image: ComponentType<ComponentProps<"img"> & ExtraProps>;
-  onOpenNote: (slug: string) => void;
+  onOpenNote: (slug: string, place?: OpenPlace) => void;
 }
 
 const ArticleHostContext = createContext<EditorArticleHost | null>(null);

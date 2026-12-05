@@ -1,6 +1,6 @@
 # SPEC: Frontend
 
-**Состояние:** реализовано; разделы несут свои даты и статусы. Источник: PLAN.md, Phase 5. **Сверка с кодом:** 15.11.2026, существование названных файлов; раздел «Медиа элемента из текста заметки» написан вместе с кодом и тестами 01.12.2026.
+**Состояние:** реализовано; разделы несут свои даты и статусы. Источник: PLAN.md, Phase 5. **Сверка с кодом:** 15.11.2026, существование названных файлов; раздел «Медиа элемента из текста заметки» написан вместе с кодом и тестами 01.12.2026; ⌘-щелчок в «Grid Group Selection» вместе с кодом и тестами 02.12.2026.
 
 ## Видеопрезентация источника элемента
 
@@ -2635,8 +2635,11 @@ Image media expansion:
 Полный контракт группового выделения и batch actions живёт в
 [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md). Кратко:
 
-- `Cmd+click` and `Shift+click` both toggle only the clicked committed element
-  without opening Detail.
+- `Shift+click` toggles only the clicked committed element without opening
+  Detail. `Cmd+click` opens the element in a new tab and `Cmd+Shift+click` in a
+  new window, the selection left as it is (решение пользователя 02.12.2026,
+  отменяет решение 06.11.2026: вкладки Mine устроены как в браузере, а для
+  выделения есть `Shift+click`; SPEC_TABS.md, В82).
 - While group selection is active, plain element click also toggles the clicked
   element and does not open Detail.
 - Empty-area pointer drag renders a marquee rectangle and selects every

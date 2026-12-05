@@ -27,7 +27,7 @@ const STACK: ElementStack = {
 };
 
 function input(fields: Partial<ElementDragAcrossInput> = {}): ElementDragAcrossInput {
-  return { drag: 1, title: "Jacket", views: [], slugs: ["jacket"], thumbnail: false, confirm: false, stack: STACK, ...fields };
+  return { drag: 1, title: "Jacket", views: [], slugs: ["jacket"], confirm: false, stack: STACK, ...fields };
 }
 
 function setup(initial: ElementDragAcrossInput | null) {
@@ -51,7 +51,7 @@ describe("elements dragged past the window", () => {
   it("tells the backend what is dragged as it begins, and that it ended, each report numbered above the last", () => {
     const hook = setup(input());
     expect(commands.beginElementDrag).toHaveBeenCalledTimes(1);
-    expect(commands.beginElementDrag.mock.calls[0]).toEqual([1, { title: "Jacket", views: [], slugs: ["jacket"], thumbnail: false, confirm: false, stack: STACK }]);
+    expect(commands.beginElementDrag.mock.calls[0]).toEqual([1, { title: "Jacket", views: [], slugs: ["jacket"], confirm: false, stack: STACK }]);
     expect(commands.updateElementDrag).not.toHaveBeenCalled();
     hook.rerender({ drag: null });
     expect(seqs(commands.endElementDrag)).toEqual([2]);

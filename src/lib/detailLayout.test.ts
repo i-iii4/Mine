@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -95,5 +96,21 @@ describe("detail media frame", () => {
     expect(sameMediaProportion({ width: 1080, height: 1920 }, { width: 1080, height: 1918 })).toBe(true);
     expect(sameMediaProportion({ width: 1920, height: 1080 }, { width: 1080, height: 1920 })).toBe(false);
     expect(sameMediaProportion({ width: 1000, height: 1000 }, { width: 1000, height: 1030 })).toBe(false);
+  });
+});
+
+// A window that opens elements let go outside every window is as wide as the
+// reading column with its insets (SPEC_OUTSIDE_WINDOW.md, ПК4, decision of
+// 02.12.2026): the backend's number follows the column and the inset.
+describe("the width of a window for dropped elements", () => {
+  it("is the reading column with the content's inset on either side", () => {
+    const rust = readFileSync("src-tauri/src/domain/windows.rs", "utf8");
+    const width = /pub const ELEMENT_WINDOW_WIDTH_PX: u32 = (\d+) \+ 2 \* (\d+);/.exec(rust);
+    const css = readFileSync("src/styles/global.css", "utf8");
+    expect(css).toContain("--element-content-pad: var(--shell-rhythm);");
+    expect(css).toContain("--shell-rhythm: var(--spacing-s3);");
+    const pad = /--spacing-s3: (\d+)px;/.exec(css)?.[1];
+    expect(width?.[1]).toBe(String(DETAIL_CONTENT_MAX_WIDTH_PX));
+    expect(width?.[2]).toBe(pad);
   });
 });

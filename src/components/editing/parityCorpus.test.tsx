@@ -33,6 +33,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
 }));
 
 vi.mock("@/lib/commands", () => ({
+  armMediaFileDrag: vi.fn(async () => undefined),
   reportSourceVideoPointer: vi.fn(async () => undefined),
   getElement: vi.fn(),
   resolveNoteLink: vi.fn(),
@@ -349,12 +350,12 @@ describe("the parity corpus of the open element (SPEC_EDITING.md, Л11.1)", () =
     await click(must(FIND.picture?.reading(reading.container), "picture"));
     expect(reading.onOpenImagePreview).toHaveBeenCalledTimes(1);
     await click(must(FIND.embed?.reading(reading.container), "embed"));
-    expect(reading.onOpenRelatedNote).toHaveBeenCalledWith(EMBED_SLUG);
+    expect(reading.onOpenRelatedNote).toHaveBeenCalledWith(EMBED_SLUG, "here");
     stopObserving?.();
     cleanup();
     const readingFirst = await open("reading", FIRST_PART);
     await click(must(FIND["note link"]?.reading(readingFirst.container), "note link"));
-    await waitFor(() => expect(readingFirst.onOpenRelatedNote).toHaveBeenCalledWith(EMBED_SLUG));
+    await waitFor(() => expect(readingFirst.onOpenRelatedNote).toHaveBeenCalledWith(EMBED_SLUG, "here"));
     await click(must(FIND.task?.reading(readingFirst.container), "task"));
     await waitFor(() => expect(toggleTaskItem).toHaveBeenCalled());
     stopObserving?.();
@@ -364,7 +365,7 @@ describe("the parity corpus of the open element (SPEC_EDITING.md, Л11.1)", () =
     const view = editing.view;
     if (!view) throw new Error("no editor");
     await click(must(FIND["note link"]?.editing(editing.container), "note link"));
-    await waitFor(() => expect(editing.onOpenRelatedNote).toHaveBeenCalledWith(EMBED_SLUG));
+    await waitFor(() => expect(editing.onOpenRelatedNote).toHaveBeenCalledWith(EMBED_SLUG, "here"));
     await click(must(FIND["external link"]?.editing(editing.container), "external link"));
     expect(openUrl).toHaveBeenCalledWith("https://example.com");
     // A task's box changes its one sign in the document, as an edit.
@@ -389,7 +390,7 @@ describe("the parity corpus of the open element (SPEC_EDITING.md, Л11.1)", () =
     expect(secondView.state.selection.main.head).toBe(caret);
     expect(secondView.state.field(revealField).pictures).toEqual([]);
     await click(must(FIND.embed?.editing(editingSecond.container), "embed"));
-    expect(editingSecond.onOpenRelatedNote).toHaveBeenLastCalledWith(EMBED_SLUG);
+    expect(editingSecond.onOpenRelatedNote).toHaveBeenLastCalledWith(EMBED_SLUG, "here");
     await click(must(FIND.picture?.editing(editingSecond.container), "picture"), { metaKey: true });
     expect(editingSecond.onOpenImagePreview).toHaveBeenCalledTimes(2);
     await click(must(FIND.embed?.editing(editingSecond.container), "embed"), { metaKey: true });

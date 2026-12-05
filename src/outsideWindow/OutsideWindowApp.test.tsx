@@ -63,7 +63,8 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
       step: { kind: "offer", key: "row", trigger: { x: -300, y: 380, width: 280, height: 40 }, content: { kind: "element", element: ELEMENT, thumb_version: null } },
     });
     await waitFor(() => expect(told.some((report) => report.kind === "preview" && report.report.event?.kind === "settled")).toBe(true));
-    expect(screen.getByText("A note kept for later")).toBeInTheDocument();
+    // The element's name, then its heading after it (SPEC_ELEMENT_UNIFIED.md, Е17).
+    expect(screen.getByText("a-note")).toBeInTheDocument();
     expect(document.querySelector("[data-outside-preview]")).not.toBeNull();
 
     send({ kind: "end", session: 1, reason: "window" });
@@ -84,7 +85,8 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
     expect(node).not.toBeNull();
     expect(node!.style.left).toBe("34px");
     expect(node!.style.top).toBe("44px");
-    expect(screen.getByText("A note kept for later")).toBeInTheDocument();
+    // The element's name, then its heading after it (SPEC_ELEMENT_UNIFIED.md, Е17).
+    expect(screen.getByText("a-note")).toBeInTheDocument();
     await waitFor(() => expect(told).toContainEqual({ kind: "drag_shown", session: 7 }));
     send({ kind: "drag_end", session: 6 });
     expect(document.querySelector("[data-outside-drag]")).not.toBeNull();

@@ -5,6 +5,8 @@ import { logFailure } from "./appLog";
 export const COPY_PATH_FAILED_TITLE = "Could not copy the path";
 /** The log line of a Copy Link that failed. */
 export const COPY_LINK_FAILED_TITLE = "Could not copy the link";
+/** The log line of a Copy as Markdown that failed. */
+export const COPY_MARKDOWN_FAILED_TITLE = "Could not copy the Markdown";
 
 /// Copies text to the system clipboard through the native host.
 ///

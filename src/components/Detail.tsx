@@ -105,7 +105,9 @@ import { usePreviewFileRetry } from "@/hooks/usePreviewFileRetry";
 import { mediaAssetErrorMessage, SPACE_IDENTITY_IN_CLOUD_TEXT } from "@/lib/mediaAssetErrors";
 import { MissingAwareImage } from "./MissingAwareImage";
 import { getDisplayTitle, getFallbackLabel, getNavigationLabel } from "@/lib/displayTitle";
-import { copyMediaAssetToClipboard, getElement, icloudDownloadProgress, prepareDeleteMediaAsset } from "@/lib/commands";
+import { armMediaFileDrag, getElement, icloudDownloadProgress, prepareDeleteMediaAsset } from "@/lib/commands";
+import { logFailure } from "@/lib/appLog";
+import { openPlaceOf, type OpenPlace } from "@/lib/openPlace";
 import { menuPlateOf } from "@/lib/floatingLayer";
 import { useHoverIntent, type HoverIntentHandle } from "@/hooks/useHoverIntent";
 import { useHoverPreviewOpener } from "@/hooks/useHoverPreviewOpener";
@@ -141,7 +143,6 @@ import {
   type TextSelectionAnchorRect,
   type TextSelectionSafeBounds,
 } from "@/lib/textSelectionActionBarPlacement";
-import { VideoFromBlob } from "./VideoFromBlob";
 import { ArticleAudioControls } from "./ArticleAudioControls";
 import { ARTICLE_AUDIO_ENABLED } from "@/lib/featureFlags";
 import { ElementConnectMenu, ElementMoreMenu } from "./ElementHoverMenu";
@@ -177,7 +178,8 @@ import { useElementAssociations } from "@/hooks/useElementAssociations";
 import { useDetailPanelRowKeys, type PanelRowMenuRequest, type RelatedKeys } from "@/hooks/useDetailPanelRowKeys";
 import type { ImagePreviewRequest, ImagePreviewSibling } from "./ImagePreviewOverlay";
 import { COPY_PATH_FAILED_TITLE, copyTextToClipboard } from "@/lib/clipboard";
-import { mediaAssetSpec, mediaMenuItemId, newElementSpec, type MediaCopyNote } from "@/lib/openElementMenus";
+import { mediaAssetSpec, mediaMenuItemId, newElementSpec } from "@/lib/openElementMenus";
+import { COPY_LARGEST_NOTE, useMediaFilesCopy } from "@/hooks/useMediaFilesCopy";
 import { useSpecMenu } from "@/hooks/useSpecMenu";
 import {
   READ_ELEMENT_FAILED_TITLE,
@@ -250,9 +252,9 @@ interface DetailProps {
   onDeleteSourceVideo?: (slug: string, videoId: string) => Promise<void>;
   onSourceVideoDownloaded?: () => Promise<void>;
   onOpenImagePreview?: (preview: ImagePreviewRequest) => void;
-  onOpenRelatedNote: (slug: string) => void;
+  onOpenRelatedNote: (slug: string, place?: OpenPlace) => void;
   /** Opens the feed of one author's elements (SPEC_ELEMENT_ASSOCIATIONS.md). */
-  onOpenAuthorFeed?: (author: string) => void;
+  onOpenAuthorFeed?: (author: string, place?: OpenPlace) => void;
   onTextSelectionDrop?: (payload: MineTextSelectionDragPayload, tag: string) => void;
   onCreateChannelAndTextSelectionElement?: (
     payload: MineTextSelectionDragPayload,
@@ -943,8 +945,8 @@ interface MetadataPanelProps {
   onCreateAndAssign: (tag: string, elementSlug: string) => void;
   onRequestRename: (element: LightElement | IndexedElement) => void;
   onRequestDelete: (slug: string) => void;
-  onOpenRelatedNote: (slug: string) => void;
-  onOpenAuthorFeed?: (author: string) => void;
+  onOpenRelatedNote: (slug: string, place?: OpenPlace) => void;
+  onOpenAuthorFeed?: (author: string, place?: OpenPlace) => void;
   onRelatedKeys?: (keys: RelatedKeys | null) => void;
 }
 
@@ -1362,7 +1364,7 @@ interface PanelRowsProps {
   onRequestRename: (element: LightElement | IndexedElement) => void;
   onRequestDelete: (slug: string) => void;
   /** Opens the element of a row. */
-  onOpenRow: (slug: string) => void;
+  onOpenRow: (slug: string, place: OpenPlace) => void;
   /** The row the pointer is on, across all the panel's lists. */
   pointerRowKey: string | null;
   /** The pointer moved on a row it is not yet on. */
@@ -1482,7 +1484,9 @@ function PanelElementRows({
                 onClick: (event) => {
                   event.preventDefault();
                   event.stopPropagation();
-                  onOpenRow(slug);
+                  // ⌘ opens the row's element in a new tab, ⇧⌘ in a new
+                  // window (В82).
+                  onOpenRow(slug, openPlaceOf(event));
                 },
               },
             }}
@@ -1565,11 +1569,12 @@ function ElementAssociationSection({
   ...rowProps
 }: PanelRowsProps & {
   group: ElementAssociationGroup;
-  onOpenAuthorFeed?: (author: string) => void;
+  onOpenAuthorFeed?: (author: string, place?: OpenPlace) => void;
 }) {
   const heading = associationHeading(group);
+  // ⌘ opens the author's feed in a new tab, ⇧⌘ in a new window (В82).
   const openFeed = group.kind === "author" && onOpenAuthorFeed
-    ? () => onOpenAuthorFeed(group.label)
+    ? (event: { metaKey: boolean; shiftKey: boolean }) => onOpenAuthorFeed(group.label, openPlaceOf(event))
     : null;
   return (
     <DetailPanelSection aria-label={heading} data-element-association-section={group.kind}>
@@ -2081,7 +2086,7 @@ function DetailElementContent({
   onDeleteSourceVideo: (slug: string, videoId: string) => Promise<void>;
   onSourceVideoDownloaded: () => Promise<void>;
   onOpenImagePreview: (preview: ImagePreviewRequest) => void;
-  onOpenRelatedNote: (slug: string) => void;
+  onOpenRelatedNote: (slug: string, place?: OpenPlace) => void;
   onTextSelectionDrop?: (payload: MineTextSelectionDragPayload, tag: string) => void;
   onCreateChannelAndTextSelectionElement: (
     payload: MineTextSelectionDragPayload,
@@ -2616,7 +2621,7 @@ function MediaAssetActionFrame({
   onRenameMediaAsset: (asset: MediaAssetRef, newStem: string) => Promise<void>;
   onRemoveMediaAssetFromElement: (asset: MediaAssetRef) => Promise<void>;
   onDeleteMediaAsset: (asset: MediaAssetRef) => Promise<void>;
-  onOpenRelatedNote: (slug: string) => void;
+  onOpenRelatedNote: (slug: string, place?: OpenPlace) => void;
   className?: string;
   children: ReactNode;
 }) {
@@ -2701,7 +2706,14 @@ function MediaAssetActionFrame({
         data-detail-inline-media-drag={canDrag ? "true" : undefined}
         data-media-asset-ref={asset.media_ref}
         onPointerDown={(event) => {
-          if (!canDrag || event.button !== 0 || pressesControlInFrame(event)) return;
+          if (event.button !== 0 || pressesControlInFrame(event)) return;
+          // A picture or a video: past the window's edge, with the button
+          // still down, it leaves Mine as its file; inside the window the
+          // press is the page's (SPEC_MEDIA_ASSET_ACTIONS.md, «Медиа наружу»).
+          armMediaFileDrag(asset.media_ref).catch((error: unknown) => {
+            logFailure("drag the medium out as its file", error);
+          });
+          if (!canDrag) return;
           dragPointerListener?.(event);
           // Suppressing the default here would also suppress the click that
           // follows, and a click is now how the image opens. The drag sensor
@@ -2891,15 +2903,6 @@ type MediaAssetDialog = "rename" | "remove" | "delete";
 /** What marks a media file's right click menu on the page. */
 const MEDIA_CONTEXT_MENU_SURFACE = { "data-detail-media-context-menu": "" } as const;
 
-/** The note that says the file could not be copied, at the size of the
- *  menu's largest state: the frame of the menu panel is counted with it. A
- *  note of the wait is one line too. */
-const COPY_LARGEST_NOTE: MediaCopyNote = { text: "Media file was not found.", tone: "error" };
-
-/** The note under Copy Media while the copy waits for the file to come down
- *  from iCloud: the words of the strip on the picture. */
-const COPY_WAITING_NOTE: MediaCopyNote = { text: CLOUD_DOWNLOADING_LABEL, tone: "waiting" };
-
 interface MediaAssetMenuInput {
   /** The file, or null where the frame holds none: the menu then does
    *  nothing, and nothing opens it. */
@@ -2929,15 +2932,6 @@ interface MediaAssetMenu {
   copyWaiting: boolean;
 }
 
-/** A copy of a file on its way: the opening of the menu it was last chosen
- *  in, and whether it has outlived the badge delay. */
-interface MediaCopy {
-  mediaRef: string;
-  opening: number;
-  waited: boolean;
-  timer: number;
-}
-
 /**
  * A media file's menu (SPEC_MEDIA_ASSET_ACTIONS.md): its description as it
  * stands now (src/lib/openElementMenus.ts) and the way its choices are carried
@@ -2960,8 +2954,13 @@ interface MediaCopy {
  */
 function useMediaAssetMenu(input: MediaAssetMenuInput): MediaAssetMenu {
   const { tags, currentTag } = input;
-  const [copyNote, setCopyNote] = useState<MediaCopyNote | null>(null);
-  const [copyWaiting, setCopyWaiting] = useState(false);
+  // What a choice acts on when it comes: the props as they stand.
+  const now = useRef(input);
+  now.current = input;
+  // Copy Media copies this one file, the same way the element menu copies
+  // every media file of an element (useMediaFilesCopy).
+  const mediaCopy = useMediaFilesCopy(() => now.current.onDone());
+  const { note: copyNote, waiting: copyWaiting, copy: copyFiles, turn } = mediaCopy;
   const spec = useMemo(
     () => mediaAssetSpec({ tags, currentTag: currentTag ?? null, copyNote }),
     [tags, currentTag, copyNote],
@@ -2970,66 +2969,10 @@ function useMediaAssetMenu(input: MediaAssetMenuInput): MediaAssetMenu {
     () => (copyNote !== null ? spec : mediaAssetSpec({ tags, currentTag: currentTag ?? null, copyNote: COPY_LARGEST_NOTE })),
     [copyNote, spec, tags, currentTag],
   );
-  // What a choice acts on when it comes: the props as they stand.
-  const now = useRef(input);
-  now.current = input;
-  // Each opening and each closing of the menu, counted: a copy speaks only
-  // to the opening it was chosen in, while that opening lasts.
+  // Each opening and each closing of the menu, counted: a new element
+  // closes only the opening it was chosen in.
   const openingRef = useRef(0);
-  const copyRef = useRef<MediaCopy | null>(null);
-
-  useEffect(() => () => {
-    const copy = copyRef.current;
-    if (copy !== null) window.clearTimeout(copy.timer);
-    copyRef.current = null;
-  }, []);
-
-  const copyMedia = useCallback((mediaRef: string) => {
-    const opening = openingRef.current;
-    const running = copyRef.current;
-    if (running !== null && running.mediaRef === mediaRef) {
-      // The file is on its way already: this menu waits for that copy.
-      running.opening = opening;
-      if (running.waited) setCopyNote(COPY_WAITING_NOTE);
-      return;
-    }
-    if (running !== null) window.clearTimeout(running.timer);
-    const copy: MediaCopy = {
-      mediaRef,
-      opening,
-      waited: false,
-      timer: window.setTimeout(() => {
-        if (copyRef.current !== copy) return;
-        copy.waited = true;
-        setCopyWaiting(true);
-        if (copy.opening === openingRef.current) setCopyNote(COPY_WAITING_NOTE);
-      }, CLOUD_BADGE_DELAY_MS),
-    };
-    copyRef.current = copy;
-    setCopyNote(null);
-    // Whether this copy is still the file's, and the menu it was chosen in
-    // still the one open; the copy is over either way.
-    const settle = (): { current: boolean; shown: boolean } => {
-      if (copyRef.current !== copy) return { current: false, shown: false };
-      window.clearTimeout(copy.timer);
-      copyRef.current = null;
-      setCopyWaiting(false);
-      return { current: true, shown: copy.opening === openingRef.current };
-    };
-    void copyMediaAssetToClipboard(mediaRef).then(
-      () => {
-        const { current, shown } = settle();
-        if (!current) return;
-        setCopyNote((note) => (note?.tone === "waiting" ? null : note));
-        if (shown) now.current.onDone();
-      },
-      (error: unknown) => {
-        const { current, shown } = settle();
-        if (!current) return;
-        setCopyNote(shown ? { text: mediaAssetErrorMessage(error), tone: "error" } : null);
-      },
-    );
-  }, []);
+  const copyMedia = useCallback((mediaRef: string) => copyFiles([mediaRef]), [copyFiles]);
 
   const act = useCallback(async (action: MenuAction): Promise<MenuAnswer> => {
     const current = now.current;
@@ -3079,14 +3022,11 @@ function useMediaAssetMenu(input: MediaAssetMenuInput): MediaAssetMenu {
   }, [copyMedia]);
 
   const setOpen = useCallback(() => {
-    // An opening ends as the menu closes: its note goes with it, and a copy
-    // chosen in it says nothing more and closes nothing. The menu that opens
-    // next is sent from a description that holds no note: in the menu panel
-    // the opening's description goes before the owner hears the opening, so
-    // a note cleared only then would stay in the panel.
+    // An opening ends as the menu closes: its note and its copy's word go
+    // with it (useMediaFilesCopy).
     openingRef.current += 1;
-    setCopyNote(null);
-  }, []);
+    turn();
+  }, [turn]);
 
   return useMemo(() => ({ spec, largest, act, setOpen, copyWaiting }), [spec, largest, act, setOpen, copyWaiting]);
 }
@@ -3350,7 +3290,7 @@ export function DeleteMediaAssetDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDelete: (asset: MediaAssetRef) => Promise<void>;
-  onOpenRelatedNote: (slug: string) => void;
+  onOpenRelatedNote: (slug: string, place?: OpenPlace) => void;
 }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -3499,7 +3439,7 @@ function MediaAssetReferenceElements({
   references: DeleteMediaAssetPlan["referenced_by"];
   vaultPath: string | null;
   thumbsRootPath: string;
-  onOpenRelatedNote: (slug: string) => void;
+  onOpenRelatedNote: (slug: string, place?: OpenPlace) => void;
 }) {
   const relatedNoteRowRefs = useRef(new Map<string, HTMLElement>());
   const hoverPreviewRef = useRef<HTMLDivElement | null>(null);
@@ -3720,7 +3660,7 @@ function ArticleBody({
   onRemoveMediaAssetFromElement: (asset: MediaAssetRef) => Promise<void>;
   onDeleteMediaAsset: (asset: MediaAssetRef) => Promise<void>;
   onOpenImagePreview: (preview: ImagePreviewRequest) => void;
-  onOpenRelatedNote: (slug: string) => void;
+  onOpenRelatedNote: (slug: string, place?: OpenPlace) => void;
   onTextSelectionDrop?: (payload: MineTextSelectionDragPayload, tag: string) => void;
   onCreateChannelAndTextSelectionElement: (
     payload: MineTextSelectionDragPayload,
@@ -4120,7 +4060,7 @@ interface ArticleMediaState {
   onRemoveMediaAssetFromElement: (asset: MediaAssetRef) => Promise<void>;
   onDeleteMediaAsset: (asset: MediaAssetRef) => Promise<void>;
   onOpenImagePreview: (preview: ImagePreviewRequest) => void;
-  onOpenRelatedNote: (slug: string) => void;
+  onOpenRelatedNote: (slug: string, place?: OpenPlace) => void;
 }
 
 const ArticleMediaContext = createContext<ArticleMediaState | null>(null);
@@ -4884,6 +4824,12 @@ function DetailMediaFrame({
  * differs from the record's (a phone video turned by its rotation), the frame
  * takes the size the video reports with its metadata (Р6). A new source is a
  * new `<video>`: callers key it by `src`.
+ *
+ * The video plays from its file's own address only, however long its first
+ * frame takes, and an error stays the player's own state: a read of the file
+ * into memory can never play in the app, whose CSP refuses `fetch` of
+ * `asset:` and has no `blob:` in `media-src` (SPEC_FEED_VIDEO.md, «Detail
+ * surface»; a ten-minute video on 05.12.2026).
  */
 function DetailVideo({
   src,
@@ -4907,17 +4853,21 @@ function DetailVideo({
   const motionGate = useDetailMotionGate();
   return (
     <DetailMediaFrame size={size} data-detail-video="" data-detail-media-source={mediaSource ?? undefined}>
-      <VideoFromBlob
+      <video
         src={src}
         controls={controls}
         autoPlay={autoPlay}
         muted={muted}
         loop={loop}
+        draggable={false}
+        playsInline
+        preload={autoPlay ? "auto" : "metadata"}
         className={cn(
           "block max-w-full rounded-0",
           size ? DETAIL_MEDIA_FILL_CLASSES : "h-auto max-h-[var(--detail-media-max-height)]",
         )}
-        onLoadedMetadata={(video) => {
+        onLoadedMetadata={(event) => {
+          const video = event.currentTarget;
           const own = detailMediaSize(video.videoWidth, video.videoHeight);
           if (!own) return;
           motionGate.defer(() => {

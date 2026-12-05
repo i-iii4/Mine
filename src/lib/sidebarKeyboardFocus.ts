@@ -3,6 +3,7 @@
 // act on the very row a click or a right click would, so there is one way to open
 // it and one menu.
 
+import type { OpenPlace } from "./openPlace";
 import { sidebarRowDomId } from "./sidebarSearch";
 
 /** The row the focus stands on, and its place when it was set. */
@@ -134,8 +135,16 @@ export function focusOpenElementRoot(): void {
 }
 
 /** Opens a row by the same path as a click on it (М3). */
-export function openFocusedSidebarRow(rowKey: string): void {
-  rowNode(rowKey)?.querySelector<HTMLElement>("[data-sidebar-row-body]")?.click();
+export function openFocusedSidebarRow(rowKey: string, place: OpenPlace = "here"): void {
+  const body = rowNode(rowKey)?.querySelector<HTMLElement>("[data-sidebar-row-body]");
+  if (!body) return;
+  if (place === "here") {
+    body.click();
+    return;
+  }
+  // ⌘↵ and ⇧⌘↵ press the row as ⌘-click and ⇧⌘-click do: in a new tab, in a
+  // new window (SPEC_TABS.md, В82; SPEC_KEYBOARD.md).
+  body.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true, shiftKey: place === "window" }));
 }
 
 /** Presses the row's `Connect` or `Disconnect`, the button the pointer presses (М3).

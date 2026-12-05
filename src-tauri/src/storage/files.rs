@@ -1893,6 +1893,52 @@ pub fn persist_new_element(
 /// Persist a new element whose `frontmatter.file` already points to a media file
 /// in the vault. This intentionally does not copy or take ownership of the
 /// referenced media; only the `.md`, derived thumbnail, and index row are new.
+/// A free slug for a new element named `raw_name` in `vault`: the saving
+/// rule's name (`select_unique_file_stem`) among the files on disk and the
+/// rows of the index, in the folder of new elements.
+///
+/// # Errors
+///
+/// The vault cannot be listed, the index cannot be read, or no free name is
+/// left.
+pub fn unique_new_element_slug(conn: &Connection, vault: &VaultLayout, raw_name: &str) -> Result<String> {
+    let mut existing = scan_vault_file_paths(vault)?;
+    let mut statement = conn.prepare("SELECT slug FROM elements")?;
+    for row in statement.query_map([], |row| row.get::<_, String>(0))? {
+        existing.push(format!("{}.md", row?));
+    }
+    let name = mine_core::save::select_unique_file_stem(raw_name, "md", &existing)?;
+    let slug = vault.new_element_slug(&name);
+    crate::domain::vault::validate_slug(&slug)?;
+    Ok(slug)
+}
+
+/// Write the copy of an element into `vault` in one source mutation: its note
+/// `text` at `element`'s slug and each file of `media` (destination, source),
+/// none over an existing file; the index takes the note with the files, and
+/// its preview is made after (SPEC_OUTSIDE_WINDOW.md, «Копия в другое
+/// пространство»).
+///
+/// # Errors
+///
+/// A file is already where the copy goes, a source file cannot be read, or
+/// the index refuses the note: nothing is left half written.
+pub fn persist_copied_element(
+    conn: &Connection,
+    vault: &VaultLayout,
+    element: &ElementFile,
+    text: String,
+    media: Vec<(PathBuf, PathBuf)>,
+) -> Result<index::IndexedElement> {
+    let mut writes = vec![SourceFileWrite::create(vault.element_path(&element.slug), text.into_bytes())];
+    writes.extend(media.into_iter().map(|(destination, source)| SourceFileWrite::create_from_file(destination, source)));
+    commit_new_element_source(conn, vault, element, writes)?;
+    let _ = thumbnails::generate_for_element(element, vault);
+    let _ = index::sync_thumb_metadata(conn, &element.slug, &vault.thumb_path(&element.slug), Some(vault.root()));
+    index::get_element(conn, &element.slug)?
+        .ok_or_else(|| anyhow::anyhow!("element not found after copying"))
+}
+
 pub fn persist_new_reference_element(
     conn: &Connection,
     vault: &VaultLayout,

@@ -127,8 +127,16 @@ describe("ArticleMarkdown components", () => {
     vi.mocked(resolveNoteLink).mockResolvedValue("Notes/Peer");
     const { onOpenNote } = renderArticle("See [[Peer|my peer]]");
     fireEvent.click(screen.getByRole("link", { name: "my peer" }));
-    await waitFor(() => expect(onOpenNote).toHaveBeenCalledWith("Notes/Peer"));
+    await waitFor(() => expect(onOpenNote).toHaveBeenCalledWith("Notes/Peer", "here"));
     expect(resolveNoteLink).toHaveBeenCalledWith(SOURCE, "Peer");
+  });
+
+  // ⌘ opens the note in a new tab (SPEC_TABS.md, В82).
+  it("opens a wikilink's note in a new tab with Command-click", async () => {
+    vi.mocked(resolveNoteLink).mockResolvedValue("Notes/Peer");
+    const { onOpenNote } = renderArticle("See [[Peer|my peer]]");
+    fireEvent.click(screen.getByRole("link", { name: "my peer" }), { metaKey: true });
+    await waitFor(() => expect(onOpenNote).toHaveBeenCalledWith("Notes/Peer", "tab"));
   });
 
   it("draws code blocks, diagrams, formulas, tables and callouts by their own components", () => {

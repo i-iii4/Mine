@@ -54,6 +54,7 @@ import { MermaidDiagram } from "./MermaidDiagram";
 import { NoteEmbed, type NoteEmbedLookups } from "./NoteEmbed";
 import { InertCheckbox, TaskCheckbox, useTaskState, type TaskBoxes } from "./TaskCheckbox";
 import { actOnReadingPart, clickEvent } from "./readingIntents";
+import { openPlaceOf, type OpenPlace } from "@/lib/openPlace";
 import type { NoteLinkTarget } from "@/lib/reading/intents";
 
 /** The log line of a wikilink whose note could not be looked up. */
@@ -79,7 +80,7 @@ interface ArticleState {
   noteEmbeds: NoteEmbedLookups;
   tasks: TaskBoxes | null;
   Image: ComponentType<ComponentProps<"img"> & ExtraProps>;
-  onOpenNote: (slug: string) => void;
+  onOpenNote: (slug: string, place?: OpenPlace) => void;
 }
 
 const ArticleContext = createContext<ArticleState | null>(null);
@@ -338,12 +339,14 @@ function Link({ node: _node, href, children, ...props }: TagProps<"a">) {
   // kept (Ч10); an address outside the note is followed by the link itself.
   const click = (event: MouseEvent<HTMLAnchorElement>) => {
     const root = event.currentTarget.closest<HTMLElement>(".mine-article");
+    // ⌘ opens the note in a new tab, ⇧⌘ in a new window (В82).
+    const place = openPlaceOf(event);
     const handled = actOnReadingPart({ kind: "link", to }, clickEvent(event), {
       openNote: (target) => {
         const sourceSlug = article.sourceSlug;
         if (!sourceSlug) return;
         void resolveNoteLink(sourceSlug, target)
-          .then((slug) => { if (slug) article.onOpenNote(slug); })
+          .then((slug) => { if (slug) article.onOpenNote(slug, place); })
           .catch((error: unknown) => logFailure(NOTE_LINK_LOOKUP_FAILED_TITLE, error));
       },
       jumpToAnchor: (fragment) => {
@@ -479,7 +482,7 @@ export interface ArticleMarkdownProps extends Omit<HTMLAttributes<HTMLDivElement
   image: ComponentType<ComponentProps<"img"> & ExtraProps>;
   /** Opens a note a wikilink resolved to, or an embed's note with the place
    *  after its `#` (`slug#Heading`, `slug#^id`). */
-  onOpenNote: (slug: string) => void;
+  onOpenNote: (slug: string, place?: OpenPlace) => void;
   rootRef?: Ref<HTMLDivElement>;
   /** Components a host draws in place of the article's own: the note's
    *  editor draws its tables (SPEC_EDITING.md, Л9). One object for the

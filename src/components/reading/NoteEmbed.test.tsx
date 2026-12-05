@@ -117,7 +117,7 @@ describe("NoteEmbed", () => {
     expect(open).toHaveAttribute("data-note-embed-open");
     expect(open).toHaveClass("cursor-default");
     fireEvent.click(open);
-    expect(openNote).toHaveBeenCalledWith("Elements/Peer");
+    expect(openNote).toHaveBeenCalledWith("Elements/Peer", "here");
   });
 
   it("is in the Tab order and opens by Enter and Space", async () => {
@@ -139,7 +139,7 @@ describe("NoteEmbed", () => {
     const [heading, markdownBlockNode] = await screen.findAllByRole("button");
     fireEvent.click(heading!);
     fireEvent.click(markdownBlockNode!);
-    expect(openNote.mock.calls).toEqual([["Elements/Peer#Plan#Steps"], ["Elements/Ring#^c0ffee"]]);
+    expect(openNote.mock.calls).toEqual([["Elements/Peer#Plan#Steps", "here"], ["Elements/Ring#^c0ffee", "here"]]);
     expect(resolveNoteLink).toHaveBeenCalledWith(SOURCE, "Peer");
   });
 

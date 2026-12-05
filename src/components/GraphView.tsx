@@ -8,6 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { tabLocationPath } from "@/lib/tabPage";
+import { openPlaceOf } from "@/lib/openPlace";
 import { forceCollide } from "d3-force";
 import ForceGraph2D, {
   type ForceGraphMethods,
@@ -120,6 +122,11 @@ export interface GraphViewProps {
   loadSnapshot?: (scope: GraphScope, options: GraphOptions) => Promise<GraphSnapshot>;
   acceptSnapshotRevision?: (revision: ProjectionRevision) => boolean;
   onOpenElement: (element: LightElement | IndexedElement) => void;
+  /** ⌘-click on an element's node: a new tab, with ⇧ a new window (В82). */
+  onOpenElementElsewhere?: (element: LightElement | IndexedElement, newWindow: boolean) => void;
+  /** ⌘-click on a collection's node: its route in a new tab, with ⇧ in a new
+   *  window (В82). */
+  onOpenRouteElsewhere?: (to: string, newWindow: boolean) => void;
   onOpenElementMenu: (element: LightElement | IndexedElement, point: GraphElementMenuPoint) => void;
   onNavigateCollection: (collectionRef?: string) => void;
   /// Renames the collection `tag` to the typed name by the sidebar's and the
@@ -195,6 +202,8 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   loadSnapshot = listGraphSnapshot,
   acceptSnapshotRevision,
   onOpenElement,
+  onOpenElementElsewhere,
+  onOpenRouteElsewhere,
   onOpenElementMenu,
   onNavigateCollection,
   onRenameCollection,
@@ -1118,8 +1127,11 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   }, [closePreview, hoverPreviewFrozen, pointerIsInsidePreviewNode]);
 
   const handleNodeClick = useCallback(
-    async (node: GraphCanvasNode) => {
-      setSelectedNodeId(node.id);
+    async (node: GraphCanvasNode, event?: MouseEvent) => {
+      // ⌘ opens the node in a new tab, ⇧⌘ in a new window (В82): the graph
+      // here stays as it is.
+      const place = event ? openPlaceOf(event) : "here";
+      if (place === "here") setSelectedNodeId(node.id);
       closePreview();
       if (node.kind === "collection") {
         const suppression = collectionDragClickSuppressionRef.current;
@@ -1130,23 +1142,32 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
         ) {
           return;
         }
-        onNavigateCollection(node.collection_ref ?? undefined);
+        const ref = node.collection_ref ?? undefined;
+        if (place !== "here" && onOpenRouteElsewhere) {
+          onOpenRouteElsewhere(tabLocationPath(ref ? { kind: "collection", tag: ref } : { kind: "everything" }), place === "window");
+          return;
+        }
+        onNavigateCollection(ref);
         return;
       }
       if (!node.slug) return;
 
+      const open = (element: LightElement | IndexedElement) => {
+        if (place !== "here" && onOpenElementElsewhere) onOpenElementElsewhere(element, place === "window");
+        else onOpenElement(element);
+      };
       const loaded = loadedElementsBySlug.get(node.slug);
       if (loaded) {
-        onOpenElement(loaded);
+        open(loaded);
         return;
       }
 
       const full = await getElement(node.slug);
       if (full) {
-        onOpenElement(full);
+        open(full);
       }
     },
-    [closePreview, loadedElementsBySlug, onNavigateCollection, onOpenElement],
+    [closePreview, loadedElementsBySlug, onNavigateCollection, onOpenElement, onOpenElementElsewhere, onOpenRouteElsewhere],
   );
 
   const handleNodeRightClick = useCallback(
@@ -1647,6 +1668,9 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
         handleRef={collectionMenuRef}
         onRename={startCollectionRename}
         onDelete={onDeleteCollection}
+        onOpenElsewhere={onOpenRouteElsewhere
+          ? (tag, newWindow) => onOpenRouteElsewhere(tabLocationPath({ kind: "collection", tag }), newWindow)
+          : undefined}
       />
     </div>
   );

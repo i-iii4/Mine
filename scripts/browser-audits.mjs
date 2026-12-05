@@ -232,6 +232,8 @@ async function main() {
     await runAudit("scripts/style-policy-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/focus-ring-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/paste-feed-audit.mjs", {}, onAuditChildChange);
+    // WebKit: a held arrow over a feed of 855 elements, every frame read.
+    await runAudit("scripts/feed-arrow-hold-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/image-preview-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
     await runAudit("scripts/element-peek-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
     await runAudit("scripts/element-open-audit.mjs", {}, onAuditChildChange, [], SPEED);

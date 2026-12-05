@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { LightElement } from "@/types";
 import { computeMasonryLayout, type MasonryPosition } from "@/lib/masonryLayout";
 import {
+  arrowWalkScroll,
+  arrowWalkViewportTop,
   findFirstElementAtOrBelowTop,
   findLayoutNeighborSlug,
   type GridArrowKey,
   horizontalStepBackSlug,
   marqueeAutoScrollVelocity,
+  scrollTopRevealing,
 } from "./interaction";
 
 const VIEWPORT_TOP = 100;
@@ -301,5 +304,48 @@ describe("horizontalStepBackSlug (SPEC_KEYBOARD.md, «Feed»)", () => {
 
   it("has nothing when the element it came from is no longer live", () => {
     expect(horizontalStepBackSlug(step, positions, elements, "c0", "ArrowRight", new Set([0]))).toBeNull();
+  });
+});
+
+describe("the scroll of an arrow's step (SPEC_KEYBOARD.md, «Feed»)", () => {
+  const place = (top: number, bottom: number, left = 0): MasonryPosition => ({
+    index: 0, top, bottom, left, width: 200, height: bottom - top, column: 0,
+  });
+  const VIEWPORT = 600;
+
+  it("keeps the viewport for an element it shows, and shows one it does not with 32 px of room", () => {
+    expect(scrollTopRevealing(place(100, 300), 0, VIEWPORT, 0)).toBe(0);
+    expect(scrollTopRevealing(place(700, 900), 0, VIEWPORT, 0)).toBe(900 - VIEWPORT + 32);
+    expect(scrollTopRevealing(place(100, 300), 500, VIEWPORT, 0)).toBe(100 - 32);
+    expect(scrollTopRevealing(place(10, 300), 500, VIEWPORT, 0)).toBe(0);
+  });
+
+  it("judges the focus where the last step's scroll lands while that scroll is on its way", () => {
+    const element = place(700, 900);
+    const walk = arrowWalkScroll("a", element, 0, 0, VIEWPORT, 0, false);
+    expect(walk.to).toBe(332);
+    expect(walk.moves).toBe(true);
+    expect(arrowWalkViewportTop(walk, "a", element, 0)).toBe(332);
+    expect(arrowWalkViewportTop(walk, "a", element, 150)).toBe(332);
+    expect(arrowWalkViewportTop(walk, "a", element, 332)).toBe(332);
+  });
+
+  it("judges by where the feed stands once it left the walk's way, or for another element or place", () => {
+    const element = place(700, 900);
+    const walk = arrowWalkScroll("a", element, 0, 0, VIEWPORT, 0, false);
+    expect(arrowWalkViewportTop(walk, "a", element, 1200)).toBe(1200);
+    expect(arrowWalkViewportTop(walk, "b", element, 150)).toBe(150);
+    expect(arrowWalkViewportTop(walk, "a", place(720, 920), 150)).toBe(150);
+    expect(arrowWalkViewportTop(null, "a", element, 150)).toBe(150);
+  });
+
+  it("takes a step's viewport from where the last step lands, and needs no scroll when that shows it", () => {
+    const next = place(400, 500);
+    const walk = arrowWalkScroll("b", next, 332, 120, VIEWPORT, 0, true);
+    expect(walk.from).toBe(120);
+    expect(walk.to).toBe(332);
+    expect(walk.moves).toBe(false);
+    expect(walk.held).toBe(true);
+    expect(arrowWalkViewportTop(walk, "b", next, 200)).toBe(332);
   });
 });

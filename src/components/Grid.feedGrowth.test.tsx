@@ -9,6 +9,8 @@
 // counter of its renders, as in Grid.gridItemMemo.test.tsx.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { reloadFeedDisplay, setFeedTextPart } from "@/lib/feedDisplay";
+import { WITHOUT_NAME } from "@/test/textParts";
 import { render, act } from "@testing-library/react";
 import type { LightElement } from "@/types";
 
@@ -64,7 +66,7 @@ function picture(id: number, shape = id % SHAPES.length): LightElement {
 
 /** The height of a row no cache has seen. */
 function freshHeight(element: LightElement): number {
-  return computeElementHeight({ ...element }, getMasonryColumnWidth(FEED_WIDTH, FEED_COLUMN_MIN_WIDTH_PX, GAP), null, "elements");
+  return computeElementHeight({ ...element }, getMasonryColumnWidth(FEED_WIDTH, FEED_COLUMN_MIN_WIDTH_PX, GAP), null, "elements", WITHOUT_NAME);
 }
 
 interface Shown {
@@ -146,7 +148,10 @@ async function show(elements: LightElement[]) {
   };
 }
 
+// The layout's own rules on pictures without words: their names, a line to
+// measure each, stay out (SPEC_FEED_DISPLAY.md, Д32).
 beforeEach(() => {
+  setFeedTextPart("name", false);
   elementRenderCounts.clear();
   globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
   Element.prototype.scrollTo = vi.fn();
@@ -156,6 +161,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
+  window.localStorage.removeItem("mine.feed.text");
+  reloadFeedDisplay();
 });
 
 describe("the feed on a list that grows and changes", () => {

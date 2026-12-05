@@ -137,7 +137,9 @@ const STORE_NAME = "wordWidths";
 // v3: CJK text is measured per character with no spaces between them.
 // v4: a word breaks after an inner hyphen as well (lineUnits.ts).
 // v5: elements are set in the system font, not Geist (06.10.2026).
-const CACHE_KEY_VERSION = "v5";
+// v6: the name and the heading and text after it are measured too
+// (SPEC_FEED_DISPLAY.md, Д32, 05.12.2026).
+const CACHE_KEY_VERSION = "v6";
 
 // ─── Worker lifecycle ───────────────────────────────────────────────────────
 
@@ -345,14 +347,16 @@ async function ensureFontLoaded(): Promise<void> {
 export function createFontMetricsCacheIdentity(
   element: LightElement,
 ): FontMetricsCacheIdentity {
-  // The element's own title and text, the same in every presentation: one
-  // measurement serves both (SPEC_FEED_DISPLAY.md, Д15).
+  // The element's own name, title and text, and the title and text cut after
+  // the name, the same in every presentation and choice of text parts: one
+  // measurement serves them all (SPEC_FEED_DISPLAY.md, Д15, Д32).
   const { text } = deriveElementContent(element);
   const title = text.title;
-  const preview = text.text.length > FONT_METRICS_PREVIEW_MAX_CHARS
-    ? text.text.slice(0, FONT_METRICS_PREVIEW_MAX_CHARS)
-    : text.text;
-  const textHash = hashString(`${title}\u0000${preview}`);
+  const preview = slicePreview(text.text);
+  const name = text.name;
+  const headingAfterName = text.titleAfterName;
+  const previewAfterName = slicePreview(text.textAfterName);
+  const textHash = hashString(`${title}\u0000${preview}\u0000${name}\u0000${headingAfterName}\u0000${previewAfterName}`);
   const fontHash = currentFontHash();
   return {
     elementId: element.id,
@@ -361,7 +365,16 @@ export function createFontMetricsCacheIdentity(
     cacheKey: `${CACHE_KEY_VERSION}:${fontHash}:${element.id}:${textHash}`,
     title,
     preview,
+    name,
+    headingAfterName,
+    previewAfterName,
   };
+}
+
+function slicePreview(text: string): string {
+  return text.length > FONT_METRICS_PREVIEW_MAX_CHARS
+    ? text.slice(0, FONT_METRICS_PREVIEW_MAX_CHARS)
+    : text;
 }
 
 function isWordWidths(value: unknown): value is WordWidths {
@@ -374,7 +387,13 @@ function isWordWidths(value: unknown): value is WordWidths {
     typeof candidate.titleSpace === "number" &&
     typeof candidate.previewSpace === "number" &&
     Array.isArray(candidate.titleNoSpaceBefore) &&
-    Array.isArray(candidate.previewNoSpaceBefore)
+    Array.isArray(candidate.previewNoSpaceBefore) &&
+    Array.isArray(candidate.name) &&
+    Array.isArray(candidate.nameNoSpaceBefore) &&
+    Array.isArray(candidate.headingAfterName) &&
+    Array.isArray(candidate.headingAfterNameNoSpaceBefore) &&
+    Array.isArray(candidate.previewAfterName) &&
+    Array.isArray(candidate.previewAfterNameNoSpaceBefore)
   );
 }
 
@@ -541,6 +560,9 @@ export async function fetchWordWidths(
       id: b.id,
       title: identity?.title ?? "",
       body: identity?.preview ?? "",
+      name: identity?.name ?? "",
+      headingAfterName: identity?.headingAfterName ?? "",
+      previewAfterName: identity?.previewAfterName ?? "",
     };
   });
 

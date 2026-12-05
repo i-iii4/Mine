@@ -28,6 +28,7 @@ import { computeElementHeight } from "@/lib/elementHeight";
 import { reloadFeedDisplay, setFeedShow } from "@/lib/feedDisplay";
 import { getMasonryColumnWidth } from "@/lib/masonryLayout";
 import { lightElement } from "@/test/elements";
+import { NAME_NOT_MEASURED } from "@/test/wordWidths";
 
 // Grid's column geometry for the firing observer's 400px feed; these match the
 // constants in Grid.tsx and the default spacing.
@@ -60,6 +61,7 @@ function makeElement(id: number, overrides: Partial<LightElement> = {}): LightEl
 }
 
 const EMPTY_WIDTHS: WordWidths = {
+  ...NAME_NOT_MEASURED,
   title: [],
   preview: [],
   titleSpace: 0,
@@ -349,6 +351,7 @@ describe("Grid incremental word metrics", () => {
         }),
       });
       const oneLineName: WordWidths = {
+        ...NAME_NOT_MEASURED,
         title: [48],
         preview: [],
         titleSpace: 4,
@@ -437,6 +440,7 @@ describe("Grid incremental word metrics", () => {
       });
       // Ten 120px words: one per line at any column here.
       const tenLines: WordWidths = {
+        ...NAME_NOT_MEASURED,
         title: [],
         preview: Array.from({ length: 10 }, () => 120),
         titleSpace: 4,

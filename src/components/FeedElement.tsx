@@ -15,9 +15,10 @@ import {
   type ElementLayoutDescriptor,
   type ElementLayoutMedia,
   type ElementLayoutMediaItem,
-  type ElementLayoutText,
+  type ElementShownText,
 } from "@/lib/elementLayout";
-import { ElementColumnWidthContext, FeedShowContext, useFeedDisplay } from "@/lib/feedDisplay";
+import { ElementColumnWidthContext, FeedShowContext, FeedTextPartsContext, useFeedDisplay } from "@/lib/feedDisplay";
+import { withoutRepeatedName } from "@/lib/repeatedName";
 import { provisionalMediaAspect } from "@/lib/elementAspect";
 import {
   PreviewsPendingContext,
@@ -396,9 +397,10 @@ export const FeedElement = memo(function FeedElement({ element, vaultPath, thumb
     } satisfies ElementDragData,
   });
   const show = useContext(FeedShowContext);
+  const textParts = useContext(FeedTextPartsContext);
   const descriptor = useMemo(
-    () => deriveElementLayoutDescriptor(element, show),
-    [element, show],
+    () => deriveElementLayoutDescriptor(element, show, textParts),
+    [element, show, textParts],
   );
   // An element with hover actions shows its top buttons on hover (С8.8).
   const hasHoverActions = Boolean(tags && onToggleTag && onCreateAndAssign && onRequestRename && onRequestDelete);
@@ -563,9 +565,10 @@ const LIFT_CAPTION_TEXT_CLAMP_CLASS: Record<number, string> = {
   2: "line-clamp-2",
 };
 
-/// What a lift caption shows: its title, how many lines of its text and its
-/// author.
+/// What a lift caption shows: its name, its title, how many lines of its text
+/// and its author.
 interface LiftCaptionLines {
+  name: boolean;
   title: boolean;
   textLines: number;
   author: boolean;
@@ -574,6 +577,7 @@ interface LiftCaptionLines {
 /// The caption's line boxes, top to bottom, as its text stack paints them.
 function liftCaptionStack(lines: LiftCaptionLines): Array<{ line: ElementTextLine; height: number }> {
   const stack: Array<{ line: ElementTextLine; height: number }> = [];
+  if (lines.name) stack.push({ line: "title", height: CONTENT_ELEMENT_SINGLE_LINE_HEIGHT_PX });
   if (lines.title) stack.push({ line: "title", height: CONTENT_ELEMENT_SINGLE_LINE_HEIGHT_PX });
   if (lines.textLines > 0) stack.push({ line: "preview", height: lines.textLines * CONTENT_ELEMENT_PREVIEW_LINE_HEIGHT_PX });
   if (lines.author) stack.push({ line: "author", height: CONTENT_ELEMENT_SINGLE_LINE_HEIGHT_PX });
@@ -590,18 +594,19 @@ function liftCaptionHeight(lines: LiftCaptionLines): number {
 }
 
 /// The lines of a lift caption that fit under its cap, whole lines from the
-/// top: the title, the text a line at a time up to two, the author, until
+/// top: the name, the title, the text a line at a time up to two, the author, until
 /// the next one would pass the cap (С8.7). No line is ever cut through: text
 /// cut short ends in an ellipsis. The first line stays even when it alone
 /// passes the cap, which only a column narrower than the feed's own can
 /// make. An element not laid out yet has no cap and shows all.
-function fitLiftCaption(text: ElementLayoutText, capPx: number | null): LiftCaptionLines {
+function fitLiftCaption(text: ElementShownText, capPx: number | null): LiftCaptionLines {
   const growth: LiftCaptionLines[] = [];
-  let lines: LiftCaptionLines = { title: false, textLines: 0, author: false };
+  let lines: LiftCaptionLines = { name: false, title: false, textLines: 0, author: false };
   const grow = (next: LiftCaptionLines) => {
     lines = next;
     growth.push(next);
   };
+  if (text.name) grow({ ...lines, name: true });
   if (text.title) grow({ ...lines, title: true });
   if (text.text) {
     for (let count = 1; count <= LIFT_CAPTION_TEXT_MAX_LINES; count += 1) grow({ ...lines, textLines: count });
@@ -617,8 +622,9 @@ function fitLiftCaption(text: ElementLayoutText, capPx: number | null): LiftCapt
 }
 
 /// `media` shows an element's media alone. A lift reveals the element's own text
-/// under it, rising with the action row: its title, text and author, clamped
-/// shorter than in `elements` (title and author one line, text two) so the media
+/// under it, rising with the action row: its name, title, text and author in the
+/// feed's choice of parts (Д32), clamped shorter than in `elements` (name, title
+/// and author one line, text two) so the media
 /// keeps the element (SPEC_ELEMENT_STATES.md, С8.7). Nothing is put in place of a
 /// text the element does not have (SPEC_ELEMENT_UNIFIED.md, Е12). The lift is as
 /// tall as this caption, so its height is handed to the frame as
@@ -630,7 +636,7 @@ function MediaLiftCaption({
   text,
   inFlow = false,
 }: {
-  text: ElementLayoutText;
+  text: ElementShownText;
   /** A preview's caption (С10): it stands under the media in the element's
    *  flow, the element taller by it, instead of rising over the media. */
   inFlow?: boolean;
@@ -666,7 +672,11 @@ function MediaLiftCaption({
   const lines = liftCaptionStack(fitted).map(({ line }) => line);
   const first = lines[0];
   const last = lines[lines.length - 1];
-  const gapBefore = textGapsFor(lines);
+  // The gap above each line by its place in the stack: the name and the
+  // title are both title lines.
+  const gaps = textGapsByIndex(lines);
+  let shownLine = 0;
+  const gapAbove = () => gaps[shownLine++] ?? 0;
 
   return (
     <div
@@ -679,15 +689,27 @@ function MediaLiftCaption({
         <div
           style={{ paddingInline: EDGE_TEXT_SIDE_PX, paddingTop: edgeTextTop(first), paddingBottom: edgeTextBottom(last) }}
         >
+          {fitted.name && (
+            <p
+              data-element-name=""
+              className={cn("truncate", CONTENT_ELEMENT_TITLE_CLASSES)}
+              style={{ ...contentElementSingleLineTextStyle, marginTop: gapAbove() }}
+            >
+              {text.name}
+            </p>
+          )}
           {fitted.title && (
-            <p className={cn("truncate", CONTENT_ELEMENT_TITLE_CLASSES)} style={contentElementSingleLineTextStyle}>
+            <p
+              className={cn("truncate", CONTENT_ELEMENT_TITLE_CLASSES)}
+              style={{ ...contentElementSingleLineTextStyle, marginTop: gapAbove() }}
+            >
               {text.title}
             </p>
           )}
           {fitted.textLines > 0 && (
             <p
               className={cn(LIFT_CAPTION_TEXT_CLAMP_CLASS[fitted.textLines], "text-sm text-muted-foreground")}
-              style={{ ...contentElementPreviewTextStyle, marginTop: gapBefore("preview") }}
+              style={{ ...contentElementPreviewTextStyle, marginTop: gapAbove() }}
             >
               {text.text}
             </p>
@@ -695,7 +717,7 @@ function MediaLiftCaption({
           {fitted.author && (
             <p
               className="truncate text-sm text-muted-foreground"
-              style={{ ...contentElementSingleLineTextStyle, marginTop: gapBefore("author") }}
+              style={{ ...contentElementSingleLineTextStyle, marginTop: gapAbove() }}
             >
               {text.author}
             </p>
@@ -744,15 +766,15 @@ function StaticElement({
   thumbVersion?: number;
   unfolded: boolean;
 }) {
-  const { show } = useFeedDisplay();
-  const descriptor = useMemo(() => deriveElementLayoutDescriptor(element, show), [element, show]);
+  const { show, text: textParts } = useFeedDisplay();
+  const descriptor = useMemo(() => deriveElementLayoutDescriptor(element, show, textParts), [element, show, textParts]);
   // What the feed element's lift brings up, shown without the lift (С10.2).
   const unfolds = unfolded && descriptor.lifts;
   // Media that fills its element takes the box the feed reserves for it at this
   // width; any other element takes its content's own height, the one the feed
   // reserves for it (SPEC_FEED_DISPLAY.md, Д15).
   const reservedHeight = descriptor.media !== null && !descriptor.textUnderMedia
-    ? computeElementHeight(element, width, null, show)
+    ? computeElementHeight(element, width, null, show, textParts)
     : undefined;
   const content = (
     <ElementContentParts
@@ -767,6 +789,7 @@ function StaticElement({
 
   return (
     <FeedShowContext.Provider value={show}>
+      <FeedTextPartsContext.Provider value={textParts}>
       <ElementColumnWidthContext.Provider value={width}>
       <ElementFrame
         data-element-preview=""
@@ -792,6 +815,7 @@ function StaticElement({
         ) : content}
       </ElementFrame>
       </ElementColumnWidthContext.Provider>
+      </FeedTextPartsContext.Provider>
     </FeedShowContext.Provider>
   );
 }
@@ -1032,7 +1056,8 @@ export const ElementSkeleton = memo(function ElementSkeleton({
   element: LightElement;
 }) {
   const show = useContext(FeedShowContext);
-  const descriptor = useMemo(() => deriveElementLayoutDescriptor(element, show), [element, show]);
+  const textParts = useContext(FeedTextPartsContext);
+  const descriptor = useMemo(() => deriveElementLayoutDescriptor(element, show, textParts), [element, show, textParts]);
   const textShown = descriptor.textShown === "always";
 
   return (
@@ -1078,9 +1103,10 @@ export function ElementContentParts({
 }) {
   const resolvedThumbsRoot = thumbsRootPath ?? fallbackThumbsRoot(vaultPath);
   const show = useContext(FeedShowContext);
+  const textParts = useContext(FeedTextPartsContext);
   const descriptor = useMemo(
-    () => deriveElementLayoutDescriptor(element, show),
-    [element, show],
+    () => deriveElementLayoutDescriptor(element, show, textParts),
+    [element, show, textParts],
   );
   const previewManifest = useMemo(
     () => parsePreviewManifest(element),
@@ -1160,22 +1186,23 @@ const ElementBody = memo(function ElementBody({
   const { media } = descriptor;
   const textMaxLines = elementTextMaxLines(media !== null, columnWidth ?? Number.POSITIVE_INFINITY);
   const text = descriptor.textShown === "always" ? descriptor.text : null;
-  const titleSearchMatch = element.search_match?.field === "title" ? element.search_match : null;
-  const textSearchMatch =
-    element.search_match?.field === "description" || element.search_match?.field === "body" || element.search_match?.field === "semantic"
-      ? element.search_match
-      : null;
+  const name = text?.name ?? "";
   const title = text?.title ?? "";
-  const shownText = text ? searchExcerptText(textSearchMatch, text.text) : "";
   const author = text?.author ?? "";
+  const shown = shownSearchText(element, text);
 
   // The lines this element paints, in order: an absent part takes no line and no
   // gap with it, exactly as the reserved height counts it (elementHeight.ts).
   const lines: ElementTextLine[] = [];
+  if (name) lines.push("title");
   if (title) lines.push("title");
-  if (shownText) lines.push("preview");
+  if (shown.text) lines.push("preview");
   if (author) lines.push("author");
-  const gapBefore = textGapsFor(lines);
+  // The gap above each line by its place: the name and the title are both
+  // title lines (Д25, Д32).
+  const gaps = textGapsByIndex(lines);
+  let shownLine = 0;
+  const gapAbove = () => gaps[shownLine++] ?? 0;
 
   const mediaSlot = media ? (
     <ElementMediaSlot media={media} fills={!descriptor.textUnderMedia} {...mediaProps} />
@@ -1189,20 +1216,29 @@ const ElementBody = memo(function ElementBody({
       textLines={lines}
       textStack={lines.length > 0 ? (
         <>
+          {name && (
+            <p
+              data-element-name=""
+              className={cn("line-clamp-2", CONTENT_ELEMENT_TITLE_CLASSES)}
+              style={{ ...contentElementSingleLineTextStyle, marginTop: gapAbove() }}
+            >
+              {renderSearchHighlightedText(name, shown.nameMatch)}
+            </p>
+          )}
           {title && (
             <p
               className={cn("line-clamp-2", CONTENT_ELEMENT_TITLE_CLASSES)}
-              style={contentElementSingleLineTextStyle}
+              style={{ ...contentElementSingleLineTextStyle, marginTop: gapAbove() }}
             >
-              {renderSearchHighlightedText(title, titleSearchMatch)}
+              {title}
             </p>
           )}
-          {shownText && (
+          {shown.text && (
             <p
               className={cn("text-sm text-muted-foreground", ELEMENT_TEXT_CLAMP_CLASS[textMaxLines])}
-              style={{ ...contentElementPreviewTextStyle, marginTop: gapBefore("preview") }}
+              style={{ ...contentElementPreviewTextStyle, marginTop: gapAbove() }}
             >
-              {renderSearchHighlightedText(shownText, textSearchMatch)}
+              {renderSearchHighlightedText(shown.text, shown.textMatch)}
             </p>
           )}
           {author && (
@@ -1210,7 +1246,7 @@ const ElementBody = memo(function ElementBody({
             // ellipsis instead of wrapping under the frame's edge (Г4.6).
             <p
               className="truncate text-sm text-muted-foreground"
-              style={{ ...contentElementSingleLineTextStyle, marginTop: gapBefore("author") }}
+              style={{ ...contentElementSingleLineTextStyle, marginTop: gapAbove() }}
             >
               {author}
             </p>
@@ -1585,12 +1621,46 @@ const TOP_LIFT_FADE_MASK_STYLE = createLiftFadeMaskStyle(EDGE_FADE_WIDTH);
 /// The box gap above each line of a text stack: none above the first line,
 /// the typography's gap between neighbours otherwise. `computeElementHeight`
 /// counts the same gaps (elementHeight.ts, `elementTextStackHeight`).
-function textGapsFor(lines: readonly ElementTextLine[]) {
-  return (line: ElementTextLine): number => {
-    const index = lines.indexOf(line);
+/// The box gap above each line of a text stack, by its place: none above the
+/// first, the Д25 gap between each line and the one above it.
+function textGapsByIndex(lines: readonly ElementTextLine[]): number[] {
+  return lines.map((line, index) => {
     const above = index > 0 ? lines[index - 1] : undefined;
     return above ? elementTextGap(above, line) : 0;
-  };
+  });
+}
+
+/// A search result's match is in its text: the description, the body or a
+/// passage the meaning matched (SPEC_SEARCH.md, Match Metadata).
+const TEXT_MATCH_FIELDS = new Set(["description", "body", "semantic"]);
+/// Excerpts cut from the body flattened to plain text, which may begin with
+/// the note's heading (SPEC_SEARCH_OVERLAY.md, «Повтор имени в тексте»).
+const HEADING_LEADS_FIELDS = new Set(["body", "semantic"]);
+
+/// The text an element shows and its marks: the search excerpt where the
+/// element is a search result's preview, else its text; under the name, without
+/// the start that repeats it, by the search row's rule (Е17). The name carries
+/// the title match, whose ranges are over the file name, and the marks the cut
+/// moved onto it.
+function shownSearchText(
+  element: LightElement,
+  text: ElementShownText | null,
+): { text: string; textMatch: LightElement["search_match"]; nameMatch: LightElement["search_match"] } {
+  const match = element.search_match ?? null;
+  const titleMatch = match?.field === "title" ? match : null;
+  const textMatch = match && TEXT_MATCH_FIELDS.has(match.field) ? match : null;
+  if (text === null) return { text: "", textMatch: null, nameMatch: titleMatch };
+  const excerpt = searchExcerptText(textMatch, "");
+  // The excerpt is shown only with the part it stands for.
+  if (!excerpt || !text.headingAndText) {
+    return { text: text.text, textMatch: null, nameMatch: titleMatch };
+  }
+  if (!text.afterName) return { text: excerpt, textMatch, nameMatch: titleMatch };
+  const cut = withoutRepeatedName(text.name, excerpt, {
+    match: textMatch,
+    heading: textMatch && HEADING_LEADS_FIELDS.has(textMatch.field) ? element.content_heading?.trim() || null : null,
+  });
+  return { text: cut.text ?? "", textMatch: cut.textMatch, nameMatch: titleMatch ?? cut.nameMatch };
 }
 
 /// The body of every framed element that may stack text under media: posts,

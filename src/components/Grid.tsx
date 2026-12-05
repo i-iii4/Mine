@@ -1,4 +1,6 @@
 import { reportElementsRendered, scheduleAfterNextPaint } from "@/lib/startup";
+import { tabLocationPath } from "@/lib/tabPage";
+import { openPlaceOf, type OpenPlace } from "@/lib/openPlace";
 import {
   useRef,
   useState,
@@ -25,7 +27,14 @@ import { ELEMENT_FOLDER_MOVED_EVENT, followElementFolder, followElementFolderSet
 import { onPointerOffMenus } from "@/lib/openMenus";
 import { useTabVisible } from "@/lib/tabVisibility";
 import { useDensity } from "@/lib/density";
-import { ElementColumnWidthContext, FeedShowContext, useFeedDisplay, type FeedShow } from "@/lib/feedDisplay";
+import {
+  ElementColumnWidthContext,
+  FeedShowContext,
+  FeedTextPartsContext,
+  useFeedDisplay,
+  type FeedShow,
+  type FeedTextParts,
+} from "@/lib/feedDisplay";
 import { FeedElement, ElementSkeleton } from "./FeedElement";
 import { EmptySpaceOnboarding } from "./EmptySpaceOnboarding";
 import { MeasureFeedElement } from "./MeasureFeedElement";
@@ -106,6 +115,9 @@ import { HoverIntentDragWatch, useHoverIntent } from "@/hooks/useHoverIntent";
 import { createElementLiftStore, useElementRaised, type ElementLiftStore } from "@/lib/elementLift";
 import { ElementCollectionsContext, type ElementCollectionsNavigation } from "@/lib/elementCollections";
 import {
+  arrowWalkScroll,
+  arrowWalkViewportTop,
+  type ArrowWalkScroll,
   elementCanRenderFromDeterministicHeight,
   elementSlugFromKeyboardTarget,
   clampedScrollTopForAnchor,
@@ -131,6 +143,7 @@ import {
   marqueeIsActive,
   rectFromPoints,
   scrollPositionIntoView,
+  scrollToArrowWalk,
   type FeedInteractionMode,
   type FeedPointerPosition,
   type LayoutRect,
@@ -304,6 +317,9 @@ interface GridProps {
   /** Opens a collection, as its sidebar row does; an element's collection pill
    *  calls it (SPEC_ELEMENT_STATES.md, С9). */
   onNavigateCollection?: (collectionRef?: string) => void;
+  /** ⌘-click on a collection's name in an element's row: its route in a new
+   *  tab, with ⇧ in a new window (SPEC_TABS.md, В82). */
+  onOpenRouteElsewhere?: (to: string, newWindow: boolean) => void;
   routeSnapshotReady?: boolean;
   scrollToTop: number;
   elementDragActive?: boolean;
@@ -365,6 +381,8 @@ interface GridContext {
   /** Design-variant top inset between the chrome and the first element row. */
   gridTopInset: number;
   focusedSlug: string | null;
+  /** An arrow key is held: the focus walks without lifting (С8.5). */
+  arrowHeld: boolean;
   pinnedActionMenuSlug: string | null;
   /** The element a right click's menu holds in its hover look (С7.8). */
   menuHeldSlug: string | null;
@@ -554,6 +572,7 @@ export function Grid({
   currentTag,
   location,
   onNavigateCollection,
+  onOpenRouteElsewhere,
   routeSnapshotReady = true,
   scrollToTop,
   elementDragActive = false,
@@ -595,7 +614,7 @@ export function Grid({
   const layoutGap = spacing;
   // Presentation of the elements (SPEC_FEED_DISPLAY.md, Д10 to Д16): read by the
   // layout, the heights and every element below.
-  const { show } = useFeedDisplay();
+  const { show, text: textParts } = useFeedDisplay();
   const gridXInset = spacing;
   const gridTopInset = spacing;
   const parentRef = useRef<HTMLDivElement>(null);
@@ -675,6 +694,10 @@ export function Grid({
   // The element the focus left for the sidebar, until the collection changes (М4).
   const sidebarReturnSlugRef = useRef<string | null>(null);
   const horizontalStepRef = useRef<HorizontalStep | null>(null);
+  // The scroll the last arrow's step set going, and whether an arrow is held:
+  // the key repeats (SPEC_KEYBOARD.md, «Feed»; SPEC_ELEMENT_STATES.md, С8.5).
+  const arrowWalkScrollRef = useRef<ArrowWalkScroll | null>(null);
+  const [arrowHeld, setArrowHeld] = useState(false);
   // Which element the pointer attends to reaches the sidebar through the
   // hover-intent engine, which ignores a pointer passing through, a scroll and
   // elements sliding under a still pointer (SPEC_ELEMENT_STATES.md, С4, С7). Under
@@ -933,12 +956,13 @@ export function Grid({
       // a different gap (design variants change it) or presentation.
       layoutGap,
       show,
+      textParts: textParts.key,
     }),
-    [elements, columnCount, columnWidth, feedSignature, routeKey, layoutGap, show],
+    [elements, columnCount, columnWidth, feedSignature, routeKey, layoutGap, show, textParts],
   );
   const layoutViewKey = useMemo(
-    () => buildLayoutViewKey({ routeKey, columnWidth, columnCount, layoutGap, show }),
-    [columnCount, columnWidth, routeKey, layoutGap, show],
+    () => buildLayoutViewKey({ routeKey, columnWidth, columnCount, layoutGap, show, textParts: textParts.key }),
+    [columnCount, columnWidth, routeKey, layoutGap, show, textParts],
   );
   const heightDriftContextRef = useRef<{
     elements: readonly LightElement[];
@@ -946,12 +970,14 @@ export function Grid({
     parentWidth: number;
     wordWidthsMap: Map<number, WordWidths>;
     show: FeedShow;
+    textParts: FeedTextParts;
   }>({
     elements,
     generationKey,
     parentWidth,
     wordWidthsMap,
     show,
+    textParts,
   });
   heightDriftContextRef.current = {
     elements,
@@ -959,6 +985,7 @@ export function Grid({
     parentWidth,
     wordWidthsMap,
     show,
+    textParts,
   };
   useEffect(() => {
     return () => {
@@ -979,8 +1006,8 @@ export function Grid({
   // text fallback — otherwise the oversized fallback layout gets pinned in the
   // module-level cache and survives the later arrival of exact word widths.
   const allElementsHaveExactHeights = useMemo(
-    () => everyHeightIsExact(elements, wordWidthsMap, show),
-    [elements, show, wordWidthsMap],
+    () => everyHeightIsExact(elements, wordWidthsMap, show, textParts),
+    [elements, show, textParts, wordWidthsMap],
   );
 
   // The feed's elements by id and by slug, grown out of the index of the list
@@ -999,12 +1026,12 @@ export function Grid({
     if (wordMetricsSettled || allElementsHaveExactHeights) return allElementIds;
     const ids = new Set<number>();
     for (const element of elements) {
-      if (elementCanRenderFromDeterministicHeight(element, wordWidthsMap, wordMetricsSettled, show)) {
+      if (elementCanRenderFromDeterministicHeight(element, wordWidthsMap, wordMetricsSettled, show, textParts)) {
         ids.add(element.id);
       }
     }
     return ids;
-  }, [allElementIds, allElementsHaveExactHeights, elements, parentWidth, show, wordMetricsSettled, wordWidthsMap]);
+  }, [allElementIds, allElementsHaveExactHeights, elements, parentWidth, show, textParts, wordMetricsSettled, wordWidthsMap]);
 
   const committedEndIndex = useMemo(
     () => (parentWidth > 0 && renderReadyElementIds === allElementIds
@@ -1059,12 +1086,12 @@ export function Grid({
             const element = elementsById.get(result.id);
             if (!element) continue;
             const wordWidths = driftContext.wordWidthsMap.get(result.id) ?? null;
-            const wordMetricsRequired = !elementHasExactDeterministicHeight(element, EMPTY_WORD_WIDTHS, driftContext.show);
+            const wordMetricsRequired = !elementHasExactDeterministicHeight(element, EMPTY_WORD_WIDTHS, driftContext.show, driftContext.textParts);
             observations.push({
               element,
               measuredHeight: result.height,
               deterministicHeight: Math.ceil(
-                computeElementHeight(element, columnWidth, wordWidths, driftContext.show),
+                computeElementHeight(element, columnWidth, wordWidths, driftContext.show, driftContext.textParts),
               ),
               wordMetricsReady: !wordMetricsRequired || wordWidths !== null,
             });
@@ -1088,8 +1115,8 @@ export function Grid({
   // view is the same, so a height change moves only its own column (К1).
   const columnMemoryRef = useRef<ColumnMemory | null>(null);
   const columns = useMemo(
-    () => rememberedColumns(columnMemoryRef.current, elements, routeKey, parentWidth, show),
-    [elements, parentWidth, routeKey, show],
+    () => rememberedColumns(columnMemoryRef.current, elements, routeKey, parentWidth, show, textParts),
+    [elements, parentWidth, routeKey, show, textParts],
   );
   // The layout made last: an element that comes out where it stands in it keeps
   // its position object, so it is not drawn again.
@@ -1116,6 +1143,7 @@ export function Grid({
       parentWidth,
       layoutGap,
       show,
+      parts: textParts,
       wordWidths: wordWidthsMap,
       columns,
       last: lastLayoutRef.current,
@@ -1130,7 +1158,7 @@ export function Grid({
     const fresh = layFeed();
     layoutCache.set(generationKey, fresh);
     return fresh;
-  }, [allCurrentGenerationDeterministic, elements, columnCount, columns, columnWidth, generationKey, layoutGap, parentWidth, show, wordWidthsMap]);
+  }, [allCurrentGenerationDeterministic, elements, columnCount, columns, columnWidth, generationKey, layoutGap, parentWidth, show, textParts, wordWidthsMap]);
   lastLayoutRef.current = layout;
   // A layout of the same view moves the mounted elements that shifted over
   // 200ms, each from where it stood; a new view stands at once (К3). Only
@@ -1200,12 +1228,13 @@ export function Grid({
       parentWidth,
       layoutGap,
       show,
+      parts: textParts,
       elements,
       layout,
       wordWidths: wordWidthsMap,
       exact: allCurrentGenerationDeterministic,
     };
-  }, [allCurrentGenerationDeterministic, elements, columns, layout, layoutGap, layoutMovesSmoothly, parentWidth, routeKey, routeSnapshotReady, show, wordWidthsMap]);
+  }, [allCurrentGenerationDeterministic, elements, columns, layout, layoutGap, layoutMovesSmoothly, parentWidth, routeKey, routeSnapshotReady, show, textParts, wordWidthsMap]);
 
   useEffect(() => {
     onColumnCountChange?.(layout.columnCount);
@@ -1708,6 +1737,7 @@ export function Grid({
   useEffect(() => {
     suppressedFocusedScrollSlugRef.current = null;
     sidebarReturnSlugRef.current = null;
+    arrowWalkScrollRef.current = null;
     setFocusedSlug(null);
     setFeedInteractionMode("pointer");
     setPinnedActionMenuSlug(null);
@@ -1763,6 +1793,19 @@ export function Grid({
     if (!scrollNode) return;
     const position = findPositionForSlug(layout.positions, elements, focusedSlug);
     if (!position) return;
+    // An arrow's step scrolls to the viewport it chose, also while the last
+    // step's scroll is still on its way: the newer one takes over from where
+    // the feed stands. A held arrow's step lands at once: the key repeats
+    // faster than a smooth scroll ends (SPEC_KEYBOARD.md, «Feed»).
+    const walk = arrowWalkScrollRef.current;
+    if (walk && arrowWalkViewportTop(walk, focusedSlug, position, scrollNode.scrollTop) === walk.to) {
+      const walkFrame = requestAnimationFrame(() => {
+        if (pendingScrollAnchorRef.current) return;
+        if (arrowWalkScrollRef.current !== walk) return;
+        scrollToArrowWalk(scrollNode, walk);
+      });
+      return () => cancelAnimationFrame(walkFrame);
+    }
     const scheduledScrollTop = scrollNode.scrollTop;
     const rafId = requestAnimationFrame(() => {
       if (pendingScrollAnchorRef.current) return;
@@ -1930,12 +1973,13 @@ export function Grid({
     element: LightElement,
     event: ReactMouseEvent<HTMLDivElement>,
   ): boolean => {
-    // In a tab ⇧⌘ opens the element in a new window (В82); ⌘ alone selects it
-    // (user's decision of 06.11.2026).
-    if (event.metaKey && event.shiftKey && onOpenElementElsewhere) {
+    // In a tab ⌘ opens the element in a new tab, ⇧⌘ in a new window, and the
+    // selection stays as it is; ⇧ selects (В82, user's decision of 02.12.2026,
+    // which replaced ⌘ selecting of 06.11.2026).
+    if (event.metaKey && onOpenElementElsewhere) {
       event.preventDefault();
       event.stopPropagation();
-      onOpenElementElsewhere(element, true);
+      onOpenElementElsewhere(element, event.shiftKey);
       return true;
     }
     if (event.metaKey || event.shiftKey || selectedSlugs.size > 0) {
@@ -2204,6 +2248,39 @@ export function Grid({
     }
   }, [focusedSlug]);
 
+  // A hold ends with its key, with the window it was held in, or when the feed
+  // stops taking keys (SPEC_ELEMENT_STATES.md, С8.5).
+  useEffect(() => {
+    if (keyboardNavigationDisabled) return;
+    const release = () => setArrowHeld(false);
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (isGridArrowKey(event.key)) release();
+    };
+    window.addEventListener("keyup", handleKeyUp, { capture: true });
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keyup", handleKeyUp, { capture: true });
+      window.removeEventListener("blur", release);
+      release();
+    };
+  }, [keyboardNavigationDisabled]);
+
+  // The wheel, the trackpad or the scroll bar move the feed off the walk's
+  // way: the next step judges the focus by where the feed stands.
+  useEffect(() => {
+    const scrollNode = parentRef.current;
+    if (!scrollNode) return;
+    const leaveWalk = () => {
+      arrowWalkScrollRef.current = null;
+    };
+    scrollNode.addEventListener("wheel", leaveWalk, { passive: true });
+    scrollNode.addEventListener("pointerdown", leaveWalk);
+    return () => {
+      scrollNode.removeEventListener("wheel", leaveWalk);
+      scrollNode.removeEventListener("pointerdown", leaveWalk);
+    };
+  }, []);
+
   useEffect(() => {
     if (keyboardNavigationDisabled) return;
 
@@ -2240,6 +2317,21 @@ export function Grid({
         isEditableKeyboardTarget(event.target) ||
         isOverlayKeyboardTarget(event.target)
       ) {
+        return;
+      }
+
+      // ⌘↵ opens the keyboard's element in a new tab, ⇧⌘↵ in a new window, as
+      // ⌘-click and ⇧⌘-click do, the selection left as it is (SPEC_KEYBOARD.md;
+      // SPEC_TABS.md, В82; decision of the user 02.12.2026).
+      if (
+        event.key === "Enter" && event.metaKey && !event.altKey && !event.ctrlKey
+        && onOpenElementElsewhere && feedInteractionMode === "keyboard" && focusedSlug
+      ) {
+        const element = elementsBySlug.get(focusedSlug);
+        if (!element) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onOpenElementElsewhere(element, openPlaceOf(event) === "window");
         return;
       }
 
@@ -2317,9 +2409,13 @@ export function Grid({
       event.preventDefault();
       blockedPointerPositionRef.current = lastPointerPositionRef.current;
       setFeedInteractionMode("keyboard");
+      // A held arrow lifts nothing on its way; the element it stops on lifts
+      // when the key comes up (SPEC_ELEMENT_STATES.md, С8.5).
+      if (event.repeat) setArrowHeld(true);
       if (renderReadyElementIds.size === 0) return;
 
       if (!focusedSlug) {
+        arrowWalkScrollRef.current = null;
         const firstSlug = firstVisibleSlug(
           layout.positions,
           elements,
@@ -2340,17 +2436,23 @@ export function Grid({
         focusedSlug,
       );
       const focusedElement = focusedPosition ? elements[focusedPosition.index] : null;
+      // The focus is judged where the last step's scroll lands, not by a frame
+      // of its way (SPEC_KEYBOARD.md, «Feed»).
+      const walkViewportTop = focusedPosition
+        ? arrowWalkViewportTop(arrowWalkScrollRef.current, focusedSlug, focusedPosition, currentScrollTop)
+        : currentScrollTop;
       if (
         !focusedPosition ||
         !focusedElement ||
         !renderReadyElementIds.has(focusedElement.id) ||
         !isPositionVisibleInViewport(
           focusedPosition,
-          currentScrollTop,
+          walkViewportTop,
           currentViewportHeight,
           gridTopInset,
         )
       ) {
+        arrowWalkScrollRef.current = null;
         const firstSlug = firstVisibleSlug(
           layout.positions,
           elements,
@@ -2384,11 +2486,22 @@ export function Grid({
         stepBackSlug === null && nextSlug !== null && (event.key === "ArrowLeft" || event.key === "ArrowRight")
           ? { from: focusedSlug, to: nextSlug, direction: event.key, positions: layout.positions }
           : null;
-      if (nextSlug) {
+      const nextPosition = nextSlug ? findPositionForSlug(layout.positions, elements, nextSlug) : null;
+      if (nextSlug && nextPosition) {
+        arrowWalkScrollRef.current = arrowWalkScroll(
+          nextSlug,
+          nextPosition,
+          walkViewportTop,
+          currentScrollTop,
+          currentViewportHeight,
+          gridTopInset,
+          event.repeat,
+        );
         setFocusedSlug(nextSlug);
       } else if (event.key === "ArrowLeft" && selectedSlugs.size === 0 && onKeyboardFocusLeave?.()) {
         // No element holds the focus while the sidebar does (М1). The mode stays
         // the keyboard's, so the element under a still pointer does not rise.
+        arrowWalkScrollRef.current = null;
         sidebarReturnSlugRef.current = focusedSlug;
         setFocusedSlug(null);
       }
@@ -2406,6 +2519,7 @@ export function Grid({
     keyboardNavigationDisabled,
     layout.positions,
     onKeyboardFocusLeave,
+    onOpenElementElsewhere,
     openFocusedElementMenu,
     renderReadyElementIds,
     requestDeleteSelection,
@@ -2444,6 +2558,7 @@ export function Grid({
         element,
         item.width,
         show,
+        textParts,
       );
       if (!playbackSurface) continue;
 
@@ -2494,6 +2609,7 @@ export function Grid({
     renderReadyElementIds,
     scrollTop,
     show,
+    textParts,
     tabVisible,
     viewportHeight,
     visibleItems,
@@ -2632,6 +2748,7 @@ export function Grid({
       thumbsRootPath: resolvedThumbsRootPath,
       gridTopInset,
       focusedSlug: keyboardFocusedSlug,
+      arrowHeld,
       pinnedActionMenuSlug,
       menuHeldSlug,
       selectedSlugs,
@@ -2663,6 +2780,7 @@ export function Grid({
       resolvedThumbsRootPath,
       gridTopInset,
       keyboardFocusedSlug,
+      arrowHeld,
       pinnedActionMenuSlug,
       menuHeldSlug,
       selectedSlugs,
@@ -2695,11 +2813,18 @@ export function Grid({
   // collection (С9).
   const elementCollections = useMemo<ElementCollectionsNavigation>(() => ({
     currentTag: currentTag ?? null,
-    open: (tag: string) => onNavigateCollection?.(tag),
-  }), [currentTag, onNavigateCollection]);
+    open: (tag: string, place: OpenPlace = "here") => {
+      if (place !== "here" && onOpenRouteElsewhere) {
+        onOpenRouteElsewhere(tabLocationPath({ kind: "collection", tag }), place === "window");
+        return;
+      }
+      onNavigateCollection?.(tag);
+    },
+  }), [currentTag, onNavigateCollection, onOpenRouteElsewhere]);
 
   return (
     <FeedShowContext.Provider value={show}>
+    <FeedTextPartsContext.Provider value={textParts}>
     <ElementColumnWidthContext.Provider value={columnWidth}>
     <ElementCollectionsContext.Provider value={elementCollections}>
     <div className="relative h-full">
@@ -2843,6 +2968,7 @@ export function Grid({
     </div>
     </ElementCollectionsContext.Provider>
     </ElementColumnWidthContext.Provider>
+    </FeedTextPartsContext.Provider>
     </FeedShowContext.Provider>
   );
 }
@@ -3071,7 +3197,7 @@ const GridItem = memo(function GridItem({
             menuHeld={element.slug === context.menuHeldSlug}
             hoverArmed={hoverArmed}
             menuBadge={isFocused ? (context.selectedSlugs.size > 0 ? "batch-menu" : "element-menu") : null}
-            keyboardLift={isFocused && !isSelected}
+            keyboardLift={isFocused && !isSelected && !context.arrowHeld}
             dragElements={dragElements}
             clearSelectionOnDragStart={clearSelectionOnDragStart}
             onKeyboardMoreMenuOpenChange={handleKeyboardMoreMenuOpenChange}

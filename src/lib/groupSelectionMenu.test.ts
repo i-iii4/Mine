@@ -81,4 +81,20 @@ describe("groupSelectionSpec", () => {
     expect(groupMenuItemId("connect")).toBeNull();
     expect(groupMenuItemId("rename")).toBeNull();
   });
+
+  // Copies of the selection in another space after Merge (decision of
+  // 02.12.2026); with no other space, no item.
+  it("offers Copy to Space after Merge, only with another space", () => {
+    const picker = { elements: ["a", "b"], tags: [], lookup: new Map<string, readonly string[]>() };
+    const ids = (spaces: { vaultId: string; name: string }[]) =>
+      groupSelectionSpec({ count: 2, inCollection: false, error: null, picker, spaces }).entries.map((entry) => ("id" in entry ? entry.id : entry.kind));
+    expect(ids([{ vaultId: "v2", name: "Work" }])).toEqual(["caption", "separator", "connect", "merge", "copy-to-space", "delete"]);
+    expect(ids([])).not.toContain("copy-to-space");
+  });
+
+  it("opens the selection in new tabs or a new window first, in a tab's page", () => {
+    const picker = { elements: ["a", "b"], tags: [], lookup: new Map<string, readonly string[]>() };
+    const ids = groupSelectionSpec({ count: 2, inCollection: false, error: null, picker, opensElsewhere: true }).entries.map((entry) => ("id" in entry ? entry.id : entry.kind));
+    expect(ids.slice(0, 6)).toEqual(["caption", "separator", "open-tabs", "open-window", "separator", "connect"]);
+  });
 });

@@ -10,8 +10,6 @@ use crate::commands::effects::VaultChangedPayload;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-#[cfg(target_os = "macos")]
-use std::process::Command;
 use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
 use thiserror::Error;
@@ -1227,33 +1225,65 @@ fn attach_into_closed_space(
     attach_downloaded_source_video_inner(state, &conn, vault, slug, element, video_id, downloaded)
 }
 
-/// Copy the selected local media file as a native media/file object. This is
-/// intentionally separate from Copy Path, which copies a plain string path.
-/// Off the main thread: it waits for the space's lock, and the copy reads a
-/// file iCloud may first have to bring (SPEC_CLOUD_STORAGE.md, Х13).
+/// Copy local media files as files, one clipboard item each in their order,
+/// as Finder copies files: Copy Media of a media file's menu copies its one
+/// file, the element menu's every media file of the element
+/// (SPEC_MEDIA_ASSET_ACTIONS.md, «Copy Media»). This is intentionally
+/// separate from Copy Path, which copies a plain string path. Each file is
+/// named once. Off the main thread: it waits for the space's lock
+/// (SPEC_CLOUD_STORAGE.md, Х13).
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn copy_media_asset_to_clipboard(
+    app: AppHandle,
+    webview: tauri::Webview,
+    state: State<'_, AppState>,
+    media_refs: Vec<String>,
+) -> Result<(), MediaAssetActionError> {
+    let first = media_refs.first().cloned().ok_or_else(|| MediaAssetActionError::InvalidMediaRef {
+        reason: "no media file to copy".to_string(),
+    })?;
+    let media_paths = {
+        let space = state.space_for(webview.label()).ok_or(MediaAssetActionError::NoVault)?;
+        let vault_state = space
+            .vault_state
+            .lock()
+            .map_err(|_| MediaAssetActionError::Internal {
+                message: "vault state mutex poisoned".into(),
+            })?;
+        let vs = vault_state.as_ref().ok_or(MediaAssetActionError::NoVault)?;
+        let mut paths: Vec<PathBuf> = Vec::with_capacity(media_refs.len());
+        for media_ref in &media_refs {
+            let path = resolve_media_asset_path(&vs.vault, media_ref)?;
+            if !paths.contains(&path) {
+                paths.push(path);
+            }
+        }
+        paths
+    };
+    copy_media_paths_to_clipboard(&app, media_paths, &first)
+}
+
+/// A press on a medium of the open element: past the window's edge, with the
+/// button still down, the medium leaves Mine as its file
+/// (SPEC_MEDIA_ASSET_ACTIONS.md, «Медиа наружу»). Off the main thread: it
+/// waits for the space's lock and reads the picture under the pointer.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn arm_media_file_drag(
+    app: AppHandle,
     webview: tauri::Webview,
     state: State<'_, AppState>,
     media_ref: String,
 ) -> Result<(), MediaAssetActionError> {
-    let space = state.space_for(webview.label()).ok_or(MediaAssetActionError::NoVault)?;
-    let vault_state = space
-        .vault_state
-        .lock()
-        .map_err(|_| MediaAssetActionError::Internal {
+    let media_path = {
+        let space = state.space_for(webview.label()).ok_or(MediaAssetActionError::NoVault)?;
+        let vault_state = space.vault_state.lock().map_err(|_| MediaAssetActionError::Internal {
             message: "vault state mutex poisoned".into(),
         })?;
-    let vs = vault_state.as_ref().ok_or(MediaAssetActionError::NoVault)?;
-    let media_path = resolve_media_asset_path(&vs.vault, &media_ref)?;
-    let media_ref = vs
-        .vault
-        .root_relative_reference(&media_path)
-        .ok_or_else(|| MediaAssetActionError::InvalidMediaRef {
-            reason: "media reference must stay inside the space".to_string(),
-        })?;
-
-    copy_media_path_to_clipboard(&media_path, &media_ref)
+        let vs = vault_state.as_ref().ok_or(MediaAssetActionError::NoVault)?;
+        resolve_media_asset_path(&vs.vault, &media_ref)?
+    };
+    crate::tabs::file_drag::arm(&app, &webview, media_path);
+    Ok(())
 }
 
 async fn extract_text_selection_unannounced(
@@ -4681,38 +4711,18 @@ fn attach_downloaded_source_video_inner(
 }
 
 #[cfg(target_os = "macos")]
-fn copy_media_path_to_clipboard(
-    media_path: &Path,
+fn copy_media_paths_to_clipboard(
+    app: &AppHandle,
+    media_paths: Vec<PathBuf>,
     _media_ref: &str,
 ) -> Result<(), MediaAssetActionError> {
-    let script = r#"
-on run argv
-  set mediaPath to item 1 of argv
-  set the clipboard to (POSIX file mediaPath)
-end run
-"#;
-    let output = Command::new("osascript")
-        .arg("-e")
-        .arg(script)
-        .arg(media_path.to_string_lossy().to_string())
-        .output()
-        .map_err(internal_media_asset_error)?;
-    if output.status.success() {
-        return Ok(());
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    Err(MediaAssetActionError::Internal {
-        message: if stderr.is_empty() {
-            "failed to copy media file to clipboard".to_string()
-        } else {
-            stderr
-        },
-    })
+    super::clipboard::write_files(app, media_paths).map_err(|message| MediaAssetActionError::Internal { message })
 }
 
 #[cfg(not(target_os = "macos"))]
-fn copy_media_path_to_clipboard(
-    _media_path: &Path,
+fn copy_media_paths_to_clipboard(
+    _app: &AppHandle,
+    _media_paths: Vec<PathBuf>,
     media_ref: &str,
 ) -> Result<(), MediaAssetActionError> {
     Err(MediaAssetActionError::ClipboardUnsupported {
@@ -5943,15 +5953,7 @@ fn unique_new_element_slug(
     vault: &VaultLayout,
     raw_name: &str,
 ) -> anyhow::Result<String> {
-    let mut existing = files::scan_vault_file_paths(vault)?;
-    let mut statement = conn.prepare("SELECT slug FROM elements")?;
-    for row in statement.query_map([], |row| row.get::<_, String>(0))? {
-        existing.push(format!("{}.md", row?));
-    }
-    let name = mine_core::save::select_unique_file_stem(raw_name, "md", &existing)?;
-    let slug = vault.new_element_slug(&name);
-    validate_slug(&slug)?;
-    Ok(slug)
+    files::unique_new_element_slug(conn, vault, raw_name)
 }
 
 #[cfg(test)]

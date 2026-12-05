@@ -26,4 +26,10 @@ describe("the menu of a collection's row in the sidebar", () => {
     expect(collectionRowMenuItemId({ kind: "run", id: "merge" })).toBeNull();
     expect(collectionRowMenuItemId({ kind: "choose", id: "rename", value: "rename" })).toBeNull();
   });
+
+  it("opens the collection in a new tab or window first, in a tab's page", () => {
+    const ids = collectionRowSpec({ pageFound: true, opensElsewhere: true }).entries.map((entry) => ("id" in entry ? entry.id : entry.kind));
+    expect(ids).toEqual(["open-tab", "open-window", "separator", "rename", "reveal", "delete"]);
+    expect(collectionRowSpec({ pageFound: true }).entries.map((entry) => ("id" in entry ? entry.id : entry.kind))).toEqual(["rename", "reveal", "delete"]);
+  });
 });

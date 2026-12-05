@@ -31,6 +31,7 @@ vi.mock("@/lib/reading/mermaid", () => ({
 }));
 
 vi.mock("@/lib/commands", () => ({
+  armMediaFileDrag: vi.fn(async () => undefined),
   reportSourceVideoPointer: vi.fn(async () => undefined),
   getElement: vi.fn(),
   resolveNoteLink: vi.fn(async () => null),

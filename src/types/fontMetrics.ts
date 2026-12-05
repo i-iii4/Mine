@@ -41,6 +41,18 @@ export interface WordWidths {
   titleNoSpaceBefore: boolean[];
   /** Per preview word, as `titleNoSpaceBefore`. */
   previewNoSpaceBefore: boolean[];
+  /** The element's file name, in the title font: the first line when the
+   *  feed shows names (SPEC_FEED_DISPLAY.md, Д32). */
+  name: number[];
+  nameNoSpaceBefore: boolean[];
+  /** The heading as shown under the name, its repeat of the name cut off
+   *  (SPEC_ELEMENT_UNIFIED.md, Е17), in the title font. */
+  headingAfterName: number[];
+  headingAfterNameNoSpaceBefore: boolean[];
+  /** The text as shown under the name, its repeat of the name cut off, in
+   *  the preview font. */
+  previewAfterName: number[];
+  previewAfterNameNoSpaceBefore: boolean[];
 }
 
 /**
@@ -68,6 +80,9 @@ export interface FontMetricsCacheIdentity {
   cacheKey: string;
   title: string;
   preview: string;
+  name: string;
+  headingAfterName: string;
+  previewAfterName: string;
 }
 
 /** Input data the worker needs for each element — only text fields. */
@@ -75,6 +90,12 @@ export interface WorkerElementInput {
   id: number;
   title: string;
   body: string;
+  /** The file name, in the title font. */
+  name: string;
+  /** The heading after the name, in the title font. */
+  headingAfterName: string;
+  /** The text after the name, in the preview font, sliced as `body`. */
+  previewAfterName: string;
 }
 
 /** Output the worker produces per element. */

@@ -3,13 +3,28 @@ import {
   ELEMENT_HOVER_ACTION_MIN_HEIGHT,
   FEED_COLUMN_MIN_WIDTH_PX,
   elementTextMaxLines,
-  computeElementHeight,
+  computeElementHeight as computeHeight,
   computeFeedPlaybackSurfaceEnvelope,
 } from "./elementHeight";
 import { PROVISIONAL_MEDIA_ASPECT } from "./elementAspect";
 import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import { lightElement } from "@/test/elements";
+import { NAME_NOT_MEASURED } from "@/test/wordWidths";
+import { WITHOUT_NAME } from "@/test/textParts";
+import type { FeedShow } from "./feedDisplay";
+
+// The rules of the heading, text and author lines, and of the media: the
+// name's line stays out of them (SPEC_FEED_DISPLAY.md, Д32). The name's own
+// line is tested in elementTextParts.test.ts.
+function computeElementHeight(
+  element: LightElement,
+  columnWidth: number,
+  wordWidths: WordWidths | null,
+  show: FeedShow = "elements",
+): number {
+  return computeHeight(element, columnWidth, wordWidths, show, WITHOUT_NAME);
+}
 
 function makeElement(overrides: Partial<LightElement> & { element_kind: LightElement["element_kind"] }): LightElement {
   return lightElement({
@@ -115,6 +130,7 @@ const TITLE_TO_TEXT = 8;
 const BOTTOM_TEXT = 10;
 /// One word per line part, every one fitting a line.
 const ONE_LINE: WordWidths = {
+  ...NAME_NOT_MEASURED,
   title: [60],
   preview: [60],
   titleSpace: 4,
@@ -428,6 +444,7 @@ describe("computeFeedPlaybackSurfaceEnvelope", () => {
 
 describe("computeElementHeight — article", () => {
   const wordWidths: WordWidths = {
+    ...NAME_NOT_MEASURED,
     title: [40, 30, 50, 25, 35],
     preview: [20, 30, 25, 40, 35, 20, 45, 30, 25, 35, 50, 20, 30],
     titleSpace: 4,
@@ -487,6 +504,7 @@ describe("computeElementHeight — article", () => {
 
 describe("computeElementHeight — social", () => {
   const wordWidths: WordWidths = {
+    ...NAME_NOT_MEASURED,
     title: [],
     preview: [30, 28, 35, 20, 40, 18, 30],
     titleSpace: 4,
@@ -546,6 +564,7 @@ describe("computeElementHeight — social", () => {
 
   it("wraps an X post's text without media up to eight lines, as any text part (Е5)", () => {
     const widths: WordWidths = {
+      ...NAME_NOT_MEASURED,
       title: [],
       preview: Array.from({ length: 10 }, () => 300),
       titleSpace: 4,
@@ -587,6 +606,7 @@ describe("computeElementHeight — determinism", () => {
 
 describe("element presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
   const titleWidths: WordWidths = {
+    ...NAME_NOT_MEASURED,
     title: [60],
     preview: [],
     titleSpace: 4,
@@ -621,6 +641,7 @@ describe("element presentation heights (SPEC_FEED_DISPLAY.md, Д15)", () => {
 
   it("Elements lays out a picture's text and author like the post element it looks like (В5.3)", () => {
     const widths: WordWidths = {
+      ...NAME_NOT_MEASURED,
       title: [60],
       preview: [70, 30, 40],
       titleSpace: 4,
@@ -820,6 +841,7 @@ describe("post element geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
 
   it("gives a post's media the frame's full width and its text an 8px side padding (Д20)", () => {
     const widths: WordWidths = {
+      ...NAME_NOT_MEASURED,
       title: [60],
       preview: [70, 30, 40],
       titleSpace: 4,
@@ -843,6 +865,7 @@ describe("post element geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
   it("wraps a post's text at its 302px column (Д20)", () => {
     // 150 + 4 + 140 = 294px: one line in the 318 − 16 = 302px column.
     const widths: WordWidths = {
+      ...NAME_NOT_MEASURED,
       title: [150, 140],
       preview: [150, 140],
       titleSpace: 4,
@@ -879,6 +902,7 @@ describe("post element geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
     // Three 300px words wrap to three lines: tall enough to clear the element's
     // 90px interactive minimum.
     const widths: WordWidths = {
+      ...NAME_NOT_MEASURED,
       title: [60],
       preview: [300, 300, 300],
       titleSpace: 4,
@@ -901,6 +925,7 @@ describe("post element geometry (SPEC_FEED_DISPLAY.md, Д20, Д25)", () => {
 describe("text under media on a narrow column (SPEC_NARROW_WINDOW.md, У14)", () => {
   /// Ten words of 120px: never two on a line at these columns.
   const TEN_LINES: WordWidths = {
+    ...NAME_NOT_MEASURED,
     title: [],
     preview: Array.from({ length: 10 }, () => 120),
     titleSpace: 4,
@@ -946,6 +971,7 @@ describe("text under media on a narrow column (SPEC_NARROW_WINDOW.md, У14)", ()
 // presentation and one set of word widths.
 describe("the height kept by the element's row", () => {
   const widths = (scale: number): WordWidths => ({
+    ...NAME_NOT_MEASURED,
     title: [40 * scale, 55 * scale, 30 * scale],
     preview: Array.from({ length: 30 }, (_, index) => (20 + (index % 7) * 6) * scale),
     titleSpace: 3,

@@ -1,6 +1,6 @@
 # Display Title and Heading Model
 
-**Состояние:** реализовано. Источник: раздел «Status» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано; имя файла на месте заголовка плитки ленты 05.12.2026 (пункт 6 «Element title slot»). Источник: раздел «Status» ниже. **Сверка с кодом:** 05.12.2026, «Element title slot» и «Search».
 
 Related documents: [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md)
 
@@ -80,6 +80,19 @@ Element title slot:
    действует в `Media and Text` и в подписи, которая выезжает при подъёме
    (SPEC_ELEMENT_STATES.md, С8.7). Без H1 слота нет. Доступным именем элемента
    остаётся `getNavigationLabel`, с прежней цепочкой запасных вариантов.
+6. С 05.12.2026 первую строку плитки ленты занимает имя файла (`getFileName`),
+   когда включён флажок `Name` (решение пользователя: «я бы в карточке
+   показывал в виде заголовка название файла, сокращая его точно так же, как
+   в результатах поисковой выдачи»; SPEC_ELEMENT_UNIFIED.md, Е17;
+   SPEC_FEED_DISPLAY.md, Д32). Заголовок из пунктов 1–5 стоит тогда второй
+   строкой и не показывается, если целиком укладывается в начало имени;
+   заголовок, который начинается с имени и идёт дальше, показывается с
+   первого нового слова. Без `Name` заголовок стоит первой строкой по
+   пунктам 1–5. Имя у картинки, видео и файла показывается, как у любого
+   элемента: пункт 5 говорит о заголовке, а не об имени. Строка заголовка
+   и строка имени до двух строк, не одна, как в пункте 3: так их рисует
+   плитка с 06.10.2026 (SPEC_ELEMENT_UNIFIED.md, Е5). Имя открытого
+   элемента, вкладки и графа не меняется.
 
 Detail:
 
@@ -101,6 +114,10 @@ Search:
    тело заметки.
 2. Search may index all three names, but search indexing must not create
    source frontmatter.
+3. Текст строки результата не повторяет имя, в том числе через заголовок:
+   `excerpt` совпадения в теле начинается с заголовка, и заголовок, целиком
+   уложившийся в начало имени, срезается (решение пользователя 05.12.2026,
+   SPEC_SEARCH_OVERLAY.md, «Повтор имени в тексте»).
 
 Drag preview:
 

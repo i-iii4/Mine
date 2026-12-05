@@ -18,11 +18,15 @@
 // The list shows the name and the text on one line (user's decision of
 // 06.10.2026, SPEC_SEARCH_OVERLAY.md). A file name is often made from the
 // note's own text, so the text's start that repeats the name is cut off and
-// the line continues at the first word the name does not already say. The
-// cut never touches the user's data, only what this row shows.
+// the line continues at the first word the name does not already say; a body
+// excerpt begins with the note's heading, and a heading that lies whole in
+// the name's start is cut with it (05.12.2026). The rule is the feed
+// element's too, one function (src/lib/repeatedName.ts). The cut never
+// touches the user's data, only what this row shows.
 
 import type { LightElement, SearchMatch } from "@/types";
 import { getFileName } from "@/lib/displayTitle";
+import { codePointAt, codePointOffsets, splitWords, withoutRepeatedName } from "@/lib/repeatedName";
 
 export interface SearchResultRow {
   /** File name: the row's name and the search `title` field. */
@@ -53,7 +57,15 @@ const SNIPPET_MATCH_FIELDS: ReadonlySet<SearchMatch["field"]> = new Set([
  *  element's related note), whose row shows its preview text. */
 export type SearchResultRowSource = Pick<LightElement, "slug" | "preview_text"> & {
   search_match?: SearchMatch | null;
+  /** The note's first H1: a body excerpt begins with it. */
+  content_heading?: string | null;
 };
+
+/** The excerpts cut from the body flattened to plain text, from its start
+ *  when the match is near it: they may begin with the note's heading
+ *  (SPEC_SEARCH_OVERLAY.md, «Повтор имени в тексте»). `preview_text` has the
+ *  heading taken out, a description never had it. */
+const HEADING_LEADS_FIELDS: ReadonlySet<SearchMatch["field"]> = new Set(["body", "semantic"]);
 
 export function deriveSearchResultRow(element: SearchResultRowSource): SearchResultRow {
   const title = getFileName(element);
@@ -69,7 +81,10 @@ export function deriveSearchResultRow(element: SearchResultRowSource): SearchRes
   const snippetText = excerptMatch ? excerptMatch.excerpt : fallbackPreview;
   const snippet = snippetText.length > 0 ? snippetText : null;
 
-  const line = withoutRepeatedName(title, snippet, excerptMatch);
+  const heading = excerptMatch && HEADING_LEADS_FIELDS.has(excerptMatch.field)
+    ? element.content_heading?.trim() || null
+    : null;
+  const line = withoutRepeatedName(title, snippet, { match: excerptMatch, heading });
 
   return {
     title,
@@ -80,157 +95,6 @@ export function deriveSearchResultRow(element: SearchResultRowSource): SearchRes
     text: line.text,
     textMatch: line.textMatch,
   };
-}
-
-interface Word {
-  /** UTF-16 offsets into the source string. */
-  start: number;
-  end: number;
-  /** Comparison key: NFC, lower case. */
-  key: string;
-}
-
-/** A word is a run of letters, digits and combining marks. Everything else
- *  (spaces, punctuation, `/` that a file name turns into a space, the
- *  trailing period a file name drops, emoji) separates words and is not
- *  compared. */
-const WORD_PATTERN = /[\p{L}\p{N}\p{M}]+/gu;
-const HAS_LETTER = /\p{L}/u;
-/** Content worth showing after the cut: letters, digits and symbols (emoji). */
-const MEANINGFUL = /[\p{L}\p{N}\p{S}]/u;
-/** Skipped between the repeated fragment and the first new word: spaces and
- *  punctuation that closes or separates. Opening brackets and quotes, `#` and
- *  `@` begin the next word and stay. */
-const LEADING_SEPARATOR = /[\s\p{Pd}\p{Pe}\p{Pf}\p{Po}]/u;
-
-function splitWords(text: string): Word[] {
-  const words: Word[] = [];
-  const pattern = new RegExp(WORD_PATTERN.source, WORD_PATTERN.flags);
-  let found = pattern.exec(text);
-  while (found !== null) {
-    words.push({
-      start: found.index,
-      end: found.index + found[0].length,
-      key: found[0].normalize("NFC").toLowerCase(),
-    });
-    found = pattern.exec(text);
-  }
-  return words;
-}
-
-/**
- * How the text's start repeats the name, word by word: the pairs of words
- * that say the same, and where the repeated fragment ends in the text.
- * `null` when the text does not begin with the name, or the name does not
- * begin with the whole text.
- */
-function repeatedStart(
-  name: string,
-  text: string,
-): { pairs: Array<[Word, Word]>; end: number } | null {
-  const nameWords = splitWords(name);
-  const textWords = splitWords(text);
-  if (nameWords.length === 0 || textWords.length === 0) return null;
-
-  const pairs: Array<[Word, Word]> = [];
-  const count = Math.min(nameWords.length, textWords.length);
-  for (let index = 0; index < count; index += 1) {
-    const nameWord = nameWords[index]!;
-    const textWord = textWords[index]!;
-    if (nameWord.key === textWord.key) {
-      pairs.push([nameWord, textWord]);
-      continue;
-    }
-    // A name made from the note's text is cut at its length limit, often in
-    // the middle of a word: `… for glor` repeats `… for glory`. Only the
-    // name's last word may be cut, and only a word with a letter in a name of
-    // two words or more, so a short name (`Cat`, `Report 2`) never swallows
-    // the start of a longer word (`Category`, `2025`).
-    const nameCutHere =
-      index === nameWords.length - 1
-      && nameWords.length >= 2
-      && HAS_LETTER.test(nameWord.key)
-      && textWord.key.startsWith(nameWord.key);
-    // The same, the other way: a text shorter than the name, cut inside the
-    // name's word.
-    const textCutHere =
-      index === textWords.length - 1
-      && textWords.length >= 2
-      && HAS_LETTER.test(textWord.key)
-      && nameWord.key.startsWith(textWord.key);
-    if (nameCutHere || textCutHere) {
-      pairs.push([nameWord, textWord]);
-      break;
-    }
-    return null;
-  }
-
-  const wholeName = pairs.length === nameWords.length;
-  const wholeText = pairs.length === textWords.length;
-  if (!wholeName && !wholeText) return null;
-  return { pairs, end: pairs[pairs.length - 1]![1].end };
-}
-
-/** Code point index → UTF-16 offset, and back, for one string. */
-function codePointOffsets(text: string): number[] {
-  const offsets: number[] = [0];
-  let offset = 0;
-  for (const char of text) {
-    offset += char.length;
-    offsets.push(offset);
-  }
-  return offsets;
-}
-
-function codePointAt(offsets: number[], utf16: number): number {
-  // Offsets ascend; word bounds always fall on a code point boundary.
-  let low = 0;
-  let high = offsets.length - 1;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (offsets[middle]! < utf16) low = middle + 1;
-    else high = middle;
-  }
-  return low;
-}
-
-/**
- * Carries the ranges that fell inside the cut fragment onto the same words
- * of the name, so a match the cut removed from the text stays marked where
- * those words are still shown.
- */
-function carryRangesToName(
-  name: string,
-  text: string,
-  ranges: SearchMatch["ranges"],
-  pairs: Array<[Word, Word]>,
-): SearchMatch["ranges"] {
-  const textOffsets = codePointOffsets(text);
-  const nameOffsets = codePointOffsets(name);
-  const carried: SearchMatch["ranges"] = [];
-  for (const range of ranges) {
-    const start = textOffsets[range.start];
-    const end = textOffsets[range.end];
-    if (start === undefined || end === undefined || end <= start) continue;
-    let nameStart: number | null = null;
-    let nameEnd: number | null = null;
-    for (const [nameWord, textWord] of pairs) {
-      const overlapStart = Math.max(start, textWord.start);
-      const overlapEnd = Math.min(end, textWord.end);
-      if (overlapEnd <= overlapStart) continue;
-      const mappedStart = nameWord.start + (overlapStart - textWord.start);
-      const mappedEnd = Math.min(nameWord.end, nameWord.start + (overlapEnd - textWord.start));
-      if (mappedEnd <= mappedStart) continue;
-      nameStart ??= mappedStart;
-      nameEnd = mappedEnd;
-    }
-    if (nameStart === null || nameEnd === null) continue;
-    carried.push({
-      start: codePointAt(nameOffsets, nameStart),
-      end: codePointAt(nameOffsets, nameEnd),
-    });
-  }
-  return carried;
 }
 
 export interface MarkWindow {
@@ -379,52 +243,4 @@ export function windowTextAroundMark(
       .filter((range) => range.start >= start && range.end <= chars.length)
       .map((range) => ({ start: range.start - shift, end: range.end - shift })),
   };
-}
-
-function withoutRepeatedName(
-  name: string,
-  snippet: string | null,
-  match: SearchMatch | null,
-): Pick<SearchResultRow, "nameMatch" | "text" | "textMatch"> {
-  if (snippet === null) return { nameMatch: null, text: null, textMatch: null };
-
-  const repeated = repeatedStart(name, snippet);
-  if (repeated === null) return { nameMatch: null, text: snippet, textMatch: match };
-
-  let cut = repeated.end;
-  while (cut < snippet.length) {
-    const char = String.fromCodePoint(snippet.codePointAt(cut)!);
-    if (!LEADING_SEPARATOR.test(char) || char === "#" || char === "@") break;
-    cut += char.length;
-  }
-  const rest = snippet.slice(cut);
-  const text = MEANINGFUL.test(rest) ? rest : null;
-
-  const ranges = match?.ranges ?? [];
-  const shift = Array.from(snippet.slice(0, cut)).length;
-  const carried = carryRangesToName(
-    name,
-    snippet,
-    ranges.filter((range) => range.start < shift),
-    repeated.pairs,
-  );
-  const nameMatch = match && carried.length > 0
-    ? { ...match, excerpt: name, ranges: carried }
-    : null;
-
-  if (text === null) return { nameMatch, text: null, textMatch: null };
-
-  const textMatch = match
-    ? {
-        ...match,
-        excerpt: text,
-        ranges: ranges
-          .filter((range) => range.end > shift)
-          .map((range) => ({
-            start: Math.max(0, range.start - shift),
-            end: range.end - shift,
-          })),
-      }
-    : null;
-  return { nameMatch, text, textMatch };
 }

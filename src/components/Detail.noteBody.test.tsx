@@ -27,10 +27,6 @@ vi.mock("./ArticleAudioControls", () => ({
   ArticleAudioControls: () => <div data-testid="article-audio-controls" />,
 }));
 
-vi.mock("./VideoFromBlob", () => ({
-  VideoFromBlob: ({ src }: { src: string }) => <video data-src={src} data-testid="video-from-blob" />,
-}));
-
 // The reading surface; the editor's own test turns the editor on.
 vi.mock("./editing/noteEditingSwitch", async () => {
   const { createContext } = await import("react");
@@ -38,6 +34,7 @@ vi.mock("./editing/noteEditingSwitch", async () => {
 });
 
 vi.mock("@/lib/commands", () => ({
+  armMediaFileDrag: vi.fn(async () => undefined),
   getElement: vi.fn(),
   copyMediaAssetToClipboard: vi.fn(),
   prepareDeleteMediaAsset: vi.fn(),
@@ -170,7 +167,7 @@ describe("the main media file named by the text (МТ2.5, МТ2.6, МТ-Т10)", 
   it("draws a video named by the text's only embed once, with no text under it", () => {
     const clip = element({ element_kind: "media", media_file: "Media/clip.mp4", media_file_origin: "body", body: "![[clip.mp4]]\n", preview_manifest: clipManifest });
     const { container } = open(clip);
-    expect(screen.getAllByTestId("video-from-blob")).toHaveLength(1);
+    expect(container.querySelectorAll("[data-detail-video] video")).toHaveLength(1);
     expect(container.querySelector("[data-article-body]")).toBeNull();
     // Alone, it takes its own frame's width, not the reading column (Р1).
     expect(detailContentFullWidth(clip, 1000)).toBeLessThan(DETAIL_CONTENT_MAX_WIDTH_PX);
@@ -186,8 +183,56 @@ describe("the main media file named by the text (МТ2.5, МТ2.6, МТ-Т10)", 
   it("draws a video named by `file` and by the same embed once, and addresses the property (МТ6.3)", async () => {
     const clip = element({ element_kind: "media", media_file: "Media/clip.mp4", media_file_origin: "property", body: "![[clip.mp4]]\n", preview_manifest: clipManifest });
     const { asset, view } = await removedAsset(clip);
-    expect(view.getAllByTestId("video-from-blob")).toHaveLength(1);
+    expect(view.container.querySelectorAll("[data-detail-video] video")).toHaveLength(1);
     expect(asset).toEqual(expect.objectContaining({ media_ref: "Media/clip.mp4", reference_kind: "frontmatter_file" }));
+  });
+
+  // A ten-minute 1080p video named by the text's only embed, as the note
+  // `Онтология за десять минут.md` of 05.12.2026 has it: the open element
+  // plays the file from its own address however long it takes to start, and
+  // never swaps it for a read into memory, which the app's CSP refuses
+  // (`connect-src` falls back to `'self'`, `media-src` has no `blob:`).
+  it("plays a long video of the text from its file while it loads and after an error", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+    vi.useFakeTimers();
+    try {
+      const film = element({
+        slug: "Elements/Онтология за десять минут",
+        element_kind: "media",
+        media_file: "Media/Онтология за десять минут.mp4",
+        media_file_origin: "body",
+        width: 1920,
+        height: 1080,
+        body: "![[Онтология за десять минут.mp4]]",
+        preview_manifest: JSON.stringify({
+          kind: "video_poster",
+          tiles: [{ source_path: "Media/Онтология за десять минут.mp4", width: 1920, height: 1080, is_video: true, is_video_poster: true }],
+          overflow_count: 0,
+        }),
+        feed_playback: JSON.stringify({ kind: "single_video", source_path: "Media/Онтология за десять минут.mp4", poster_preview_path: "Elements/Онтология за десять минут.jpg", width: 1920, height: 1080, container: "mp4", profile: "heavy" }),
+      });
+      const { container } = open(film);
+      const source = "asset://localhost//vault/Media/Онтология за десять минут.mp4";
+      const video = () => container.querySelector<HTMLVideoElement>("[data-detail-video] video");
+      expect(video()).toHaveAttribute("src", source);
+
+      // No first frame for ten seconds: the file keeps loading where it is.
+      act(() => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(video()).toHaveAttribute("src", source);
+
+      // A playback error leaves the file's address for the player's own state.
+      fireEvent.error(video()!);
+      act(() => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(video()).toHaveAttribute("src", source);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      fetchSpy.mockRestore();
+    }
   });
 });
 

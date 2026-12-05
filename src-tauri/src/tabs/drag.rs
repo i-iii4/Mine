@@ -15,7 +15,12 @@
 //! same `tabbar-drop-hover`, and the slot comes back with the same
 //! `report_drop_slot`, whichever window the bar is in. The page of another
 //! window of the same space hears the point, and the drop, for its rows of
-//! collections. Let go anywhere else, the elements stay as they were.
+//! collections. Let go outside every window of Mine, they open in a new
+//! window, a tab each (decision of the user 02.12.2026). Let go anywhere
+//! else, the elements stay as they were.
+//!
+//! A press on a medium of the open element is watched by the same monitor:
+//! past the window's edge the medium leaves as its file (`file_drag.rs`).
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -23,10 +28,11 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, PhysicalPosition, Position};
 
-use super::{create_window, emit_bar_state, lock, new_id, shell, window_of, TabShell};
+use super::{create_window, emit_bar_state, file_drag, lock, new_id, shell, window_of, TabShell};
 use crate::commands::space_events::emit_to_labels;
 use crate::domain::windows::{
-    NewTab, SavedWindows, TabId, TabSpace, TabView, WindowFrame, WindowId, TAB_BAR_HEIGHT_PX,
+    frame_under_pointer, NewTab, SavedWindows, SidebarLayout, TabId, TabSpace, TabView, WindowFrame, WindowId,
+    TAB_BAR_HEIGHT_PX,
 };
 use crate::menu_panel::geometry::ScreenPoint;
 use crate::outside_window::{self, ElementStack};
@@ -64,10 +70,6 @@ pub struct ElementDragBegin {
     pub views: Vec<TabView>,
     /// The dragged elements, for a row of collections of another window.
     pub slugs: Vec<String>,
-    /// The element was taken from a thumbnail of the sidebar: the feed of an
-    /// open collection takes it, in this window and another
-    /// (SPEC_FRONTEND.md, «Бросок миниатюры в открытую коллекцию»).
-    pub thumbnail: bool,
     /// So many tabs that the bar's window asks `Open N tabs?` first (В86, п. 6).
     pub confirm: bool,
     /// The element as the outside window draws it; none keeps it in the page.
@@ -88,8 +90,9 @@ pub struct ElementDragUpdate {
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct ElementDragOver {
     pub point: Option<ScreenPoint>,
-    /// Taken from a thumbnail of the sidebar (`ElementDragBegin::thumbnail`).
-    pub thumbnail: bool,
+    /// The elements are of another space: a drop copies them into this one
+    /// («Копия в другое пространство», decision of the user 02.12.2026).
+    pub copy: bool,
 }
 
 /// `element-drag-drop`: dragged elements were let go over this page at `point`.
@@ -97,7 +100,9 @@ pub struct ElementDragOver {
 pub struct ElementDragDrop {
     pub point: ScreenPoint,
     pub slugs: Vec<String>,
-    pub thumbnail: bool,
+    /// The space of the elements when it is not this page's: the drop copies
+    /// them here (`copy_elements_here`).
+    pub from_vault: Option<String>,
 }
 
 /// `element-tabs-confirm`: a bar takes `count` elements dragged in this page once
@@ -148,18 +153,31 @@ struct ElementDrag {
     title: String,
     views: Vec<TabView>,
     slugs: Vec<String>,
-    thumbnail: bool,
     confirm: bool,
     over: Option<ElementDropTarget>,
+    /// The pointer is outside every window of Mine: let go there, the
+    /// elements open in a new window (ПК4, decision of the user 02.12.2026).
+    outside: bool,
 }
 
 static ELEMENT_DRAG: Mutex<Option<ElementDrag>> = Mutex::new(None);
 
-/// Elements let go over a bar whose window asks `Open N tabs?` first.
-struct Confirming {
-    x: f64,
-    title: String,
-    elements: PendingElements,
+/// Elements let go where `Open N tabs?` is asked first: over a bar, or
+/// outside every window.
+enum Confirming {
+    Bar { x: f64, title: String, elements: PendingElements },
+    NewWindow(NewWindowElements),
+}
+
+/// Elements let go outside every window of Mine: a new window takes them.
+struct NewWindowElements {
+    /// The window the drag began in: its size and sidebar, and its tabs'
+    /// home if the new window cannot be made.
+    from: WindowId,
+    space: TabSpace,
+    views: Vec<TabView>,
+    /// The pointer at the release, points from the main screen's top left.
+    at: ScreenPoint,
 }
 
 static CONFIRMING: Mutex<Option<Confirming>> = Mutex::new(None);
@@ -242,10 +260,11 @@ pub fn begin_element_drag(app: &AppHandle, label: &str, seq: u32, begin: Element
         title: begin.title,
         views: begin.views,
         slugs: begin.slugs,
-        thumbnail: begin.thumbnail,
         confirm: begin.confirm,
         over: None,
+        outside: false,
     });
+    file_drag::forget();
     follow_pointer(app);
     on_element_moved(app);
 }
@@ -295,9 +314,26 @@ pub fn answer_element_tabs(app: &AppHandle, open: bool) {
     if !open {
         return;
     }
-    let window = asked.elements.window.clone();
-    *pending_elements() = Some(asked.elements);
-    emit_drop_hover(app, &window, Some(asked.x), DropItem::Elements { title: asked.title, dropped: true });
+    match asked {
+        Confirming::Bar { x, title, elements } => {
+            let window = elements.window.clone();
+            *pending_elements() = Some(elements);
+            emit_drop_hover(app, &window, Some(x), DropItem::Elements { title, dropped: true });
+        }
+        Confirming::NewWindow(elements) => open_in_new_window(app, elements),
+    }
+}
+
+/// Elements let go outside every window of Mine open in a new window, a tab
+/// each in the order of В86, п. 5, the grabbed element's first and visible,
+/// that tab under the pointer (ПК4, decision of the user 02.12.2026).
+fn open_in_new_window(app: &AppHandle, elements: NewWindowElements) {
+    let Some(from) = shell(app).snapshot().window(&elements.from).cloned() else { return };
+    let frame = frame_under_pointer(&from.frame, elements.at.x, elements.at.y, &super::screens(app));
+    // Narrower than its source, the window opens with its sidebar folded,
+    // the element taking the page (decision of the user 02.12.2026).
+    let sidebar = SidebarLayout { collapsed: true, ..from.active_sidebar() };
+    super::new_window_with_tabs(app, &from.id, &elements.space, elements.views, frame, sidebar);
 }
 
 /// The topmost window of Mine under `cursor` and what of it is there: its
@@ -332,6 +368,15 @@ fn target_at(app: &AppHandle, cursor: ScreenPoint) -> Option<ElementDropTarget> 
     })
 }
 
+/// Whether a window of Mine that takes the mouse is the topmost under
+/// `cursor`: a tab window, the settings window, an open menu. The outside
+/// window and a menu window at rest let the mouse through and are looked
+/// under.
+fn over_mine(app: &AppHandle, cursor: ScreenPoint) -> bool {
+    let below = outside_window::window_number(app).unwrap_or(0);
+    outside_window::native::mine_window_at(cursor, below)
+}
+
 /// What the elements were over hears they left it.
 fn leave(app: &AppHandle, over: &ElementDropTarget, title: &str) {
     match over {
@@ -339,17 +384,32 @@ fn leave(app: &AppHandle, over: &ElementDropTarget, title: &str) {
             emit_drop_hover(app, window, None, DropItem::Elements { title: title.to_string(), dropped: false });
         }
         ElementDropTarget::Page { tab, .. } => {
-            emit_to_labels(app, [tab.label()], ELEMENT_DRAG_OVER_EVENT, ElementDragOver { point: None, thumbnail: false });
+            emit_to_labels(app, [tab.label()], ELEMENT_DRAG_OVER_EVENT, ElementDragOver { point: None, copy: false });
         }
     }
 }
 
-/// Whether a page of another window hears of the elements: only one of their
-/// own space (SPEC_OUTSIDE_WINDOW.md, question 3, decided 16.11.2026).
-fn hears_elements(target: &ElementDropTarget, from: &WindowId, space: &TabSpace) -> bool {
+/// Whether a page of another window hears of the elements: one of their own
+/// space connects them, one of another space copies them (SPEC_OUTSIDE_WINDOW.md,
+/// question 3, decided by the user 02.12.2026). A page that shows no space
+/// (the picker) takes nothing.
+fn hears_elements(target: &ElementDropTarget, from: &WindowId) -> bool {
     match target {
         ElementDropTarget::Bar { .. } => true,
-        ElementDropTarget::Page { window, space: shown, .. } => window != from && shown == space,
+        ElementDropTarget::Page { window, space: shown, .. } => {
+            window != from && matches!(shown, TabSpace::Space { .. })
+        }
+    }
+}
+
+/// The space the elements come from when the page `target` shows another
+/// one: its drop copies them.
+fn copied_from(target: &ElementDropTarget, space: &TabSpace) -> Option<String> {
+    match (target, space) {
+        (ElementDropTarget::Page { space: shown, .. }, TabSpace::Space { vault_id }) if shown != space => {
+            Some(vault_id.clone())
+        }
+        _ => None,
     }
 }
 
@@ -357,13 +417,16 @@ fn on_element_moved(app: &AppHandle) {
     let Some(cursor) = outside_window::native::cursor() else { return };
     outside_window::move_drag(app, cursor);
     let found = target_at(app, cursor);
-    let (left, now, title, thumbnail) = {
+    let outside = found.is_none() && !over_mine(app, cursor);
+    let (left, now, title, copy) = {
         let mut guard = element_drag();
         let Some(running) = guard.as_mut() else { return };
-        let now = found.filter(|target| hears_elements(target, &running.window, &running.space));
+        running.outside = outside;
+        let now = found.filter(|target| hears_elements(target, &running.window));
         let left = running.over.clone().filter(|was| now.as_ref().is_none_or(|now| !now.same_place(was)));
         running.over.clone_from(&now);
-        (left, now, running.title.clone(), running.thumbnail)
+        let copy = now.as_ref().is_some_and(|target| copied_from(target, &running.space).is_some());
+        (left, now, running.title.clone(), copy)
     };
     if let Some(left) = left {
         leave(app, &left, &title);
@@ -373,7 +436,7 @@ fn on_element_moved(app: &AppHandle) {
             emit_drop_hover(app, &window, Some(x), DropItem::Elements { title, dropped: false });
         }
         Some(ElementDropTarget::Page { tab, point, .. }) => {
-            emit_to_labels(app, [tab.label()], ELEMENT_DRAG_OVER_EVENT, ElementDragOver { point: Some(point), thumbnail });
+            emit_to_labels(app, [tab.label()], ELEMENT_DRAG_OVER_EVENT, ElementDragOver { point: Some(point), copy });
         }
         None => {}
     }
@@ -385,6 +448,19 @@ fn on_element_released(app: &AppHandle) {
     let Some(running) = element_drag().take() else { return };
     stop_following(app);
     outside_window::end_drag(app);
+    if running.over.is_none() && running.outside {
+        let count = u32::try_from(running.views.len()).unwrap_or(u32::MAX);
+        let at = outside_window::native::cursor().unwrap_or(ScreenPoint { x: 0.0, y: 0.0 });
+        let elements = NewWindowElements { from: running.window, space: running.space, views: running.views, at };
+        if running.confirm {
+            // The page the drag began in asks, as for a bar (В86, п. 6).
+            *confirming() = Some(Confirming::NewWindow(elements));
+            emit_to_labels(app, [running.source], ELEMENT_TABS_CONFIRM_EVENT, ElementTabsConfirm { count });
+        } else {
+            open_in_new_window(app, elements);
+        }
+        return;
+    }
     match running.over {
         Some(ElementDropTarget::Bar { window, x }) => {
             let elements = PendingElements { window: window.clone(), space: running.space, views: running.views };
@@ -396,20 +472,23 @@ fn on_element_released(app: &AppHandle) {
                 // reading of it).
                 emit_drop_hover(app, &window, None, DropItem::Elements { title: running.title.clone(), dropped: false });
                 let count = u32::try_from(elements.views.len()).unwrap_or(u32::MAX);
-                *confirming() = Some(Confirming { x, title: running.title, elements });
+                *confirming() = Some(Confirming::Bar { x, title: running.title, elements });
                 emit_to_labels(app, [running.source], ELEMENT_TABS_CONFIRM_EVENT, ElementTabsConfirm { count });
             } else {
                 *pending_elements() = Some(elements);
                 emit_drop_hover(app, &window, Some(x), DropItem::Elements { title: running.title, dropped: true });
             }
         }
-        Some(ElementDropTarget::Page { tab, point, .. }) => {
-            emit_to_labels(
-                app,
-                [tab.label()],
-                ELEMENT_DRAG_DROP_EVENT,
-                ElementDragDrop { point, slugs: running.slugs, thumbnail: running.thumbnail },
-            );
+        Some(target @ ElementDropTarget::Page { .. }) => {
+            let from_vault = copied_from(&target, &running.space);
+            if let ElementDropTarget::Page { tab, point, .. } = target {
+                emit_to_labels(
+                    app,
+                    [tab.label()],
+                    ELEMENT_DRAG_DROP_EVENT,
+                    ElementDragDrop { point, slugs: running.slugs, from_vault },
+                );
+            }
         }
         None => {}
     }
@@ -499,6 +578,7 @@ pub fn begin(app: &AppHandle, tab: &TabId, grab: (f64, f64)) {
     }
     // Elements let go over a bar that never answered stay where they are.
     *pending_elements() = None;
+    file_drag::forget();
     let shell = shell(app);
     let before = shell.snapshot();
     let Some(source) = before.window_of(tab).cloned() else {
@@ -733,25 +813,44 @@ mod monitor {
                 // SAFETY: AppKit hands the monitor a live event.
                 let event_ref = unsafe { event.as_ref() };
                 let kind = event_ref.r#type();
-                // A tab's drag or an element's: one mouse, one at a time.
+                // A tab's drag, a press on a medium or an element's drag:
+                // one mouse, one at a time.
                 let tab = super::drag().is_some();
+                let medium = !tab && super::file_drag::is_pressed();
                 if kind == NSEventType::LeftMouseDragged {
                     if tab {
                         super::on_drag_moved(&events);
+                    } else if medium {
+                        if super::file_drag::on_moved(&events, event_ref) {
+                            // The move began AppKit's session, or came after
+                            // it: no page hears it.
+                            return std::ptr::null_mut();
+                        }
                     } else {
                         super::on_element_moved(&events);
                     }
                 } else if kind == NSEventType::LeftMouseUp {
                     if tab {
                         super::on_drag_released(&events);
+                    } else if medium {
+                        super::file_drag::press_ended();
+                        super::stop_following(&events);
                     } else {
                         super::on_element_released(&events);
                     }
-                } else if tab && kind == NSEventType::KeyDown && event_ref.keyCode() == ESCAPE_KEY_CODE {
-                    super::on_drag_cancelled(&events);
-                    // The Escape belongs to the drag, not to a page. A
-                    // element's drag leaves it to its page, which cancels it.
-                    return std::ptr::null_mut();
+                } else if kind == NSEventType::KeyDown && event_ref.keyCode() == ESCAPE_KEY_CODE {
+                    if tab {
+                        super::on_drag_cancelled(&events);
+                        // The Escape belongs to the drag, not to a page. A
+                        // element's drag leaves it to its page, which cancels it.
+                        return std::ptr::null_mut();
+                    }
+                    if medium {
+                        // The page cancels its drag of the picture: the
+                        // medium no longer leaves the window as a file.
+                        super::file_drag::press_ended();
+                        super::stop_following(&events);
+                    }
                 }
                 event.as_ptr()
             });
@@ -786,13 +885,18 @@ mod monitor {
     pub fn stop() {}
 }
 
-fn follow_pointer(app: &AppHandle) {
+pub(super) fn follow_pointer(app: &AppHandle) {
     monitor::start(app);
+}
+
+/// A tab's or an element's drag runs: a press on a medium waits for none.
+pub(super) fn busy() -> bool {
+    drag().is_some() || element_drag().is_some()
 }
 
 /// Remove the monitor after the event that ended the drag is handled: a
 /// monitor is not removed from inside its own handler.
-fn stop_following(app: &AppHandle) {
+pub(super) fn stop_following(app: &AppHandle) {
     let _ = app.run_on_main_thread(monitor::stop);
 }
 
@@ -879,14 +983,48 @@ mod tests {
         let from = WindowId("one".to_string());
         let space = TabSpace::Space { vault_id: "mine".to_string() };
         // Every window's bar takes elements, the window's own too (ПК4).
-        assert!(hears_elements(&ElementDropTarget::Bar { window: from.clone(), x: 40.0 }, &from, &space));
-        assert!(hears_elements(&ElementDropTarget::Bar { window: WindowId("two".to_string()), x: 40.0 }, &from, &space));
-        // Another window's page of the same space hears them.
-        assert!(hears_elements(&page("two", "t2", "mine"), &from, &space));
-        // Not one of another space (question 3, decided 16.11.2026), nor the
+        assert!(hears_elements(&ElementDropTarget::Bar { window: from.clone(), x: 40.0 }, &from));
+        assert!(hears_elements(&ElementDropTarget::Bar { window: WindowId("two".to_string()), x: 40.0 }, &from));
+        // Another window's page of the same space hears them, and one of
+        // another space, which copies them (decision of 02.12.2026); not the
         // window's own page, whose drag finds its own targets.
-        assert!(!hears_elements(&page("two", "t2", "other"), &from, &space));
-        assert!(!hears_elements(&page("one", "t1", "mine"), &from, &space));
+        assert!(hears_elements(&page("two", "t2", "mine"), &from));
+        assert!(hears_elements(&page("two", "t2", "other"), &from));
+        assert!(!hears_elements(&page("one", "t1", "mine"), &from));
+        assert_eq!(super::copied_from(&page("two", "t2", "mine"), &space), None);
+        assert_eq!(super::copied_from(&page("two", "t2", "other"), &space), Some("mine".to_string()));
+    }
+
+    /// Elements let go outside every window open in a window 712 wide, the
+    /// drag's window's height, whose first tab's label begins at the pointer,
+    /// the bar's middle at its height; it lies whole on the pointer's screen
+    /// (ПК4, decisions of the user 02.12.2026; В61).
+    #[test]
+    fn a_new_window_for_elements_stands_with_its_first_tab_under_the_pointer() {
+        use crate::domain::windows::{
+            frame_under_pointer, ScreenArea, WindowFrame, ELEMENT_WINDOW_WIDTH_PX, FIRST_TAB_LABEL_X, TAB_BAR_HEIGHT_PX,
+            WINDOW_MIN_WIDTH,
+        };
+        let screen = ScreenArea { x: 0.0, y: 25.0, width: 1728.0, height: 1080.0, main: true };
+        let second = ScreenArea { x: 1728.0, y: 0.0, width: 1920.0, height: 1080.0, main: false };
+        let like = WindowFrame { x: 10.0, y: 20.0, width: 1200.0, height: 840.0 };
+        let frame = frame_under_pointer(&like, 900.0, 200.0, &[screen, second]);
+        assert!((frame.x + FIRST_TAB_LABEL_X - 900.0).abs() < f64::EPSILON);
+        assert!((frame.y + f64::from(TAB_BAR_HEIGHT_PX) / 2.0 - 200.0).abs() < f64::EPSILON);
+        assert_eq!((frame.width, frame.height), (f64::from(ELEMENT_WINDOW_WIDTH_PX), 840.0));
+        assert_eq!(ELEMENT_WINDOW_WIDTH_PX, 712);
+        // No wider than the window the drag began in, no narrower than the least.
+        let narrow = WindowFrame { width: 500.0, ..like };
+        assert!((frame_under_pointer(&narrow, 900.0, 500.0, &[screen]).width - 500.0).abs() < f64::EPSILON);
+        let least = WindowFrame { width: 300.0, ..like };
+        assert!((frame_under_pointer(&least, 900.0, 500.0, &[screen]).width - WINDOW_MIN_WIDTH).abs() < f64::EPSILON);
+        // At the right and bottom edges of the pointer's screen it moves in.
+        let edge = frame_under_pointer(&like, 1720.0, 1100.0, &[screen, second]);
+        assert!((edge.x + edge.width - 1728.0).abs() < f64::EPSILON);
+        assert!((edge.y + edge.height - 1105.0).abs() < f64::EPSILON);
+        // On the second screen it stays there.
+        let there = frame_under_pointer(&like, 1800.0, 30.0, &[screen, second]);
+        assert!(there.x >= 1728.0 && there.y >= 0.0);
     }
 
     #[test]

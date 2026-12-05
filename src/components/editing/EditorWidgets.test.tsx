@@ -164,6 +164,27 @@ describe("editor block widgets (SPEC_EDITING.md, Л8)", () => {
     expect(pictures.every((picture) => picture.getAttribute("data-offset") === "0")).toBe(true);
   });
 
+  // SPEC_OBSIDIAN_WIKILINKS.md: an embed is read whole, the signs of Markdown
+  // in its name included, by the reading mode and the editor alike. The post
+  // X saved on 25.11.2026: `` `gpui` `` in both pictures' names, the second
+  // in a quote.
+  it("draws an embed whose name holds backticks, in text and in a quote, as the reading mode does", async () => {
+    const name = "Less than 48 hours after we announced that `gpui` was getting its own repo, it b";
+    const body = `Intro.\n\n![[${name} (image 1).jpg]]\n\n> Quote\n>\n> ![[${name} (image 2).jpg]]\n\nEnd.`;
+    vi.mocked(beginNoteEdit).mockResolvedValue(indexedElement({ slug: SLUG, body, body_hash: "hash-0" }));
+    vi.mocked(noteBodyState).mockResolvedValue({ body, body_hash: "hash-0" });
+    const lookups = new NoteEmbedLookups(SLUG);
+    const props = { sourceSlug: SLUG, vaultPath: "/vault", thumbsRootPath: "/thumbs", noteEmbeds: lookups, image: TestImage, onOpenNote: vi.fn() };
+    const reading = render(<ArticleMarkdown body={body} tasks={PRESSABLE_BOXES} {...props} />).container;
+    const editing = render(
+      <NoteEditor slug={SLUG} body={body} bodyHash="hash-0" fileName="Post.md" {...props} onSaved={vi.fn()} omittedEmbed={null} fallback={null} />,
+    ).container;
+    const sources = (container: Element) => [...container.querySelectorAll("[data-test-image]")].map((image) => image.getAttribute("src"));
+    expect(sources(reading)).toHaveLength(2);
+    expect(sources(reading).every((src) => src?.includes("gpui"))).toBe(true);
+    await waitFor(() => expect(sources(editing)).toEqual(sources(reading)));
+  });
+
   it("changes a task inside a callout as an edit of the document (Л7.4)", async () => {
     const { editing } = await renderBoth(["callout"]);
     const box = editing.querySelector<HTMLButtonElement>("[data-editor-block='callout'] [data-task-checkbox]");

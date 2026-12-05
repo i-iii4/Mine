@@ -470,6 +470,29 @@ groups: ElementAssociationGroup[] }
 export type ElementCollection = { element_id: number; tag: string }
 
 /**
+ * Why elements were not copied. The elements copied before the failure stay.
+ */
+export type ElementCopyFailure =
+/**
+ * The source or the target space is not open and cannot be opened.
+ */
+{ kind: "space_unavailable" } |
+/**
+ * The identity of the target space is still in iCloud: it is open for
+ * reading only (SPEC_VAULT_LIFECYCLE.md, П22а).
+ */
+{ kind: "space_identity_in_cloud"; path: string } |
+/**
+ * The collection dropped on has no page in the target space.
+ */
+{ kind: "collection_not_found"; collection: string } |
+/**
+ * Files of an element are in iCloud and not on this Mac: Mine asked
+ * iCloud for them.
+ */
+{ kind: "in_cloud"; names: string[] } | { kind: "not_found"; slug: string } | { kind: "internal"; message: string }
+
+/**
  * What a tab page drags, said as the drag begins (`begin_element_drag`).
  */
 export type ElementDragBegin = {
@@ -487,12 +510,6 @@ views: TabView[];
  */
 slugs: string[];
 /**
- * The element was taken from a thumbnail of the sidebar: the feed of an
- * open collection takes it, in this window and another
- * (SPEC_FRONTEND.md, «Бросок миниатюры в открытую коллекцию»).
- */
-thumbnail: boolean;
-/**
  * So many tabs that the bar's window asks `Open N tabs?` first (В86, п. 6).
  */
 confirm: boolean;
@@ -504,7 +521,12 @@ stack: ElementStack | null }
 /**
  * `element-drag-drop`: dragged elements were let go over this page at `point`.
  */
-export type ElementDragDrop = { point: ScreenPoint; slugs: string[]; thumbnail: boolean }
+export type ElementDragDrop = { point: ScreenPoint; slugs: string[];
+/**
+ * The space of the elements when it is not this page's: the drop copies
+ * them here (`copy_elements_here`).
+ */
+from_vault: string | null }
 
 /**
  * `element-drag-over`: dragged elements are over this page of another window at
@@ -512,9 +534,10 @@ export type ElementDragDrop = { point: ScreenPoint; slugs: string[]; thumbnail: 
  */
 export type ElementDragOver = { point: ScreenPoint | null;
 /**
- * Taken from a thumbnail of the sidebar (`ElementDragBegin::thumbnail`).
+ * The elements are of another space: a drop copies them into this one
+ * («Копия в другое пространство», decision of the user 02.12.2026).
  */
-thumbnail: boolean }
+copy: boolean }
 
 /**
  * What came of the dragged elements after the drag began
@@ -566,6 +589,24 @@ thumb_versions: (number | null)[]; look: OutsideLook }
  * began in keeps the keyboard (В86, decision of 16.11.2026).
  */
 export type ElementTabsConfirm = { count: number }
+
+/**
+ * What came of a copy of elements into a space.
+ */
+export type ElementsCopied = {
+/**
+ * The elements written in the target space.
+ */
+copied: number;
+/**
+ * The elements the target space already held: not copied again; a drop
+ * on a collection connected them to it.
+ */
+already_there: number;
+/**
+ * The name of the target space, for the notice.
+ */
+space_name: string }
 
 export type ExtractTextSelectionParams = { source_slug: string; target_tag: string; selected_text: string; first_markdown_block_start: number; first_markdown_block_end: number; source_body_hash: string;
 /**

@@ -208,7 +208,7 @@ describe("ImagePreviewOverlay", () => {
     });
 
     fireEvent.click(screen.getByLabelText("Copy media"));
-    expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith("photo.jpg");
+    expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith(["photo.jpg"]);
 
     const collapseButton = screen.getByLabelText("Collapse image preview");
     expect(collapseButton).toHaveAttribute("data-image-preview-collapse");
@@ -379,7 +379,7 @@ describe("ImagePreviewOverlay", () => {
     fireEvent.click(screen.getByLabelText("Copy media"));
 
     await waitFor(() => {
-      expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith("c.jpg");
+      expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith(["c.jpg"]);
     });
   });
 

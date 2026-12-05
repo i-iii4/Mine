@@ -1,5 +1,5 @@
 import { deriveElementLayoutDescriptor, hasElementText } from "@/lib/elementLayout";
-import type { FeedShow } from "@/lib/feedDisplay";
+import { ALL_FEED_TEXT_PARTS, type FeedShow, type FeedTextParts } from "@/lib/feedDisplay";
 import type { LightElement } from "@/types";
 import type { MasonryPosition } from "@/lib/masonryLayout";
 
@@ -68,14 +68,15 @@ export function elementHasExactDeterministicHeight(
   element: LightElement,
   wordWidthsMap: ReadonlyMap<number, unknown>,
   show: FeedShow = "elements",
+  parts: FeedTextParts = ALL_FEED_TEXT_PARTS,
 ): boolean {
   if (wordWidthsMap.has(element.id)) return true;
   // Wrapped lines exist only where the element draws its title or text in the
   // text part: an element with media in `media` and `media-only` draws none, and
   // its caption on a lift takes no room in the layout (SPEC_FEED_DISPLAY.md,
   // Д15, Д31; SPEC_ELEMENT_UNIFIED.md, Е11, Е12). The author is one line and
-  // needs no metrics.
-  const descriptor = deriveElementLayoutDescriptor(element, show);
+  // needs no metrics; the name wraps like the title (Д32).
+  const descriptor = deriveElementLayoutDescriptor(element, show, parts);
   return descriptor.textShown !== "always"
     || !hasElementText({ ...descriptor.text, author: "" });
 }
@@ -92,9 +93,10 @@ export function generationHasExactDeterministicHeights(
   elements: readonly LightElement[],
   wordWidthsMap: ReadonlyMap<number, unknown>,
   show: FeedShow = "elements",
+  parts: FeedTextParts = ALL_FEED_TEXT_PARTS,
 ): boolean {
   for (const element of elements) {
-    if (!elementHasExactDeterministicHeight(element, wordWidthsMap, show)) {
+    if (!elementHasExactDeterministicHeight(element, wordWidthsMap, show, parts)) {
       return false;
     }
   }

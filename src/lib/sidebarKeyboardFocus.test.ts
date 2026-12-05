@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   focusedRowKey,
+  openFocusedSidebarRow,
   scrollSidebarRowIntoView,
   sidebarEnterLabel,
   walkedRow,
 } from "./sidebarKeyboardFocus";
+import { sidebarRowDomId } from "./sidebarSearch";
 
 const ROWS = ["all", "tag:alpha", "tag:beta"];
 
@@ -81,5 +83,23 @@ describe("what Enter does on a row, as the bar names it (SPEC_KEYBOARD.md, М6)"
 
   it("names nothing on a row with no such action", () => {
     expect(sidebarEnterLabel("all", true, [])).toBeNull();
+  });
+
+  // ⌘↵ and ⇧⌘↵ press the row as ⌘-click and ⇧⌘-click do (SPEC_KEYBOARD.md;
+  // SPEC_TABS.md, В82).
+  it("presses the row with ⌘, and with ⇧⌘, for a new tab and a new window", () => {
+    const row = document.createElement("div");
+    row.id = sidebarRowDomId("tag:Reading");
+    const body = document.createElement("a");
+    body.setAttribute("data-sidebar-row-body", "");
+    row.append(body);
+    document.body.append(row);
+    const clicks: Array<{ meta: boolean; shift: boolean }> = [];
+    body.addEventListener("click", (event) => clicks.push({ meta: event.metaKey, shift: event.shiftKey }));
+    openFocusedSidebarRow("tag:Reading", "tab");
+    openFocusedSidebarRow("tag:Reading", "window");
+    openFocusedSidebarRow("tag:Reading");
+    expect(clicks).toEqual([{ meta: true, shift: false }, { meta: true, shift: true }, { meta: false, shift: false }]);
+    row.remove();
   });
 });

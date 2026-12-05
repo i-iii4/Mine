@@ -41,6 +41,13 @@ pub fn open_place(app: AppHandle, webview: Webview, view: TabView, new_window: b
     tabs::open_place(&app, webview.label(), view, new_window);
 }
 
+/// Open places of the calling tab's space, a tab each, in its window or in
+/// one new window: `Open in New Tab` and `Open in New Window` of a selection.
+#[tauri::command]
+pub fn open_places(app: AppHandle, webview: Webview, views: Vec<TabView>, new_window: bool) {
+    tabs::open_places(&app, webview.label(), views, new_window);
+}
+
 /// Where the calling tab can step through its places (В81).
 #[tauri::command]
 pub fn report_tab_history(app: AppHandle, webview: Webview, back: bool, forward: bool) {

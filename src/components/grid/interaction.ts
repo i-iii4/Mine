@@ -4,7 +4,7 @@ import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import type { MasonryLayout, MasonryPosition, VisibilityIndex } from "@/lib/masonryLayout";
 import { elementHasExactDeterministicHeight } from "@/lib/gridLayoutReadiness";
-import type { FeedShow } from "@/lib/feedDisplay";
+import type { FeedShow, FeedTextParts } from "@/lib/feedDisplay";
 
 const GRID_BOTTOM_INSET_PX = 32;
 const MARQUEE_DRAG_THRESHOLD_PX = 4;
@@ -383,29 +383,126 @@ export function isPositionVisibleInViewport(
   return itemBottom >= viewportTop && itemTop <= viewportBottom;
 }
 
-/** Brings the element the keyboard focused into view. Only the arrow keys move
- *  that focus, so the scroll lands at once at every level (УД4, Л9). */
+/// The room the keyboard's element keeps from the viewport's edge.
+const KEYBOARD_REVEAL_PADDING_PX = 32;
+
+/// How far the viewport may stand off the line between where a walk's scroll
+/// started and where it lands and still be that scroll on its way: WebKit's
+/// smooth scroll ends on whole pixels and stops at the end of the feed.
+const ARROW_WALK_SCROLL_SLACK_PX = 2;
+
+/** The scroll top that shows `position` whole, with its padding, from a
+ *  viewport at `viewportTop`; that same top when it shows it already. */
+export function scrollTopRevealing(
+  position: MasonryPosition,
+  viewportTop: number,
+  viewportHeight: number,
+  topInset: number,
+): number {
+  const itemTop = topInset + position.top;
+  const itemBottom = topInset + position.bottom;
+  if (itemTop < viewportTop + KEYBOARD_REVEAL_PADDING_PX) {
+    return Math.max(0, itemTop - KEYBOARD_REVEAL_PADDING_PX);
+  }
+  if (itemBottom > viewportTop + viewportHeight - KEYBOARD_REVEAL_PADDING_PX) {
+    return Math.max(0, itemBottom - viewportHeight + KEYBOARD_REVEAL_PADDING_PX);
+  }
+  return viewportTop;
+}
+
+/** Brings the element the keyboard focused into view by a move of the focus
+ *  other than an arrow's step. It is the walk's answer, smooth at every level
+ *  (SPEC_MOTION_LEVELS.md, Р1, Л9). */
 export function scrollPositionIntoView(
   scrollNode: HTMLElement,
   position: MasonryPosition,
   topInset: number,
 ): void {
-  const padding = 32;
-  const itemTop = topInset + position.top;
-  const itemBottom = topInset + position.bottom;
   const viewportTop = scrollNode.scrollTop;
-  const viewportBottom = viewportTop + scrollNode.clientHeight;
-  let nextTop: number | null = null;
-
-  if (itemTop < viewportTop + padding) {
-    nextTop = Math.max(0, itemTop - padding);
-  } else if (itemBottom > viewportBottom - padding) {
-    nextTop = Math.max(0, itemBottom - scrollNode.clientHeight + padding);
-  }
-
-  if (nextTop !== null) {
+  const nextTop = scrollTopRevealing(position, viewportTop, scrollNode.clientHeight, topInset);
+  if (nextTop !== viewportTop) {
     scrollNode.scrollTo({ top: nextTop, behavior: scrollBehavior({ answers: true }) });
   }
+}
+
+/** The scroll an arrow's step set going (SPEC_KEYBOARD.md, «Feed»): the
+ *  element it stepped onto and the viewport the feed heads to for it. */
+export type ArrowWalkScroll = {
+  slug: string;
+  /** Where the element stood when the step was made. */
+  top: number;
+  bottom: number;
+  left: number;
+  /** The scroll top the step found and the one that shows its element. */
+  from: number;
+  to: number;
+  /** Whether the step needs a scroll of its own: its element is off the
+   *  viewport the walk heads to. Otherwise the last step's scroll goes on. */
+  moves: boolean;
+  /** A step of a held arrow (`KeyboardEvent.repeat`). */
+  held: boolean;
+};
+
+/** Sends the feed to an arrow step's viewport, from wherever the feed stands,
+ *  a smooth scroll of the last step included. A single step's scroll is the
+ *  walk's answer, smooth at every level (SPEC_MOTION_LEVELS.md, Р1, Л9). A
+ *  held arrow's step lands at once: the key repeats every 30 ms and more
+ *  (macOS's fastest repeat), while WebKit's smooth scroll takes some 150 to
+ *  250 ms, so a smooth scroll per step would start again at every repeat and
+ *  stay behind the focus (SPEC_KEYBOARD.md, «Feed»). */
+export function scrollToArrowWalk(scrollNode: HTMLElement, walk: ArrowWalkScroll): void {
+  if (!walk.moves || Math.abs(scrollNode.scrollTop - walk.to) <= 0.5) return;
+  scrollNode.scrollTo({ top: walk.to, behavior: walk.held ? "auto" : scrollBehavior({ answers: true }) });
+}
+
+export function arrowWalkScroll(
+  slug: string,
+  position: MasonryPosition,
+  viewportTop: number,
+  scrollTop: number,
+  viewportHeight: number,
+  topInset: number,
+  held: boolean,
+): ArrowWalkScroll {
+  const to = scrollTopRevealing(position, viewportTop, viewportHeight, topInset);
+  return {
+    slug,
+    top: position.top,
+    bottom: position.bottom,
+    left: position.left,
+    from: scrollTop,
+    to,
+    moves: to !== viewportTop,
+    held,
+  };
+}
+
+/**
+ * The viewport the next arrow's step judges the focus by. While the scroll of
+ * the last step is on its way to the focused element, that is where the scroll
+ * lands: one frame of the way leaves the element off screen, and a step judged
+ * by it went back to the first visible element. Any other move of the
+ * viewport (the wheel, an anchor, the end of the feed) leaves it off that way
+ * and the step judges by where the viewport stands.
+ */
+export function arrowWalkViewportTop(
+  walk: ArrowWalkScroll | null,
+  focusedSlug: string,
+  position: MasonryPosition,
+  scrollTop: number,
+): number {
+  if (
+    !walk
+    || walk.slug !== focusedSlug
+    || walk.top !== position.top
+    || walk.bottom !== position.bottom
+    || walk.left !== position.left
+  ) {
+    return scrollTop;
+  }
+  const low = Math.min(walk.from, walk.to) - ARROW_WALK_SCROLL_SLACK_PX;
+  const high = Math.max(walk.from, walk.to) + ARROW_WALK_SCROLL_SLACK_PX;
+  return scrollTop >= low && scrollTop <= high ? walk.to : scrollTop;
 }
 
 /// Whether an element may leave the skeleton: its height is exact in the feed's
@@ -419,8 +516,9 @@ export function elementCanRenderFromDeterministicHeight(
   wordWidthsMap: ReadonlyMap<number, WordWidths>,
   wordMetricsSettled: boolean,
   show: FeedShow,
+  parts?: FeedTextParts,
 ): boolean {
-  return elementHasExactDeterministicHeight(element, wordWidthsMap, show) || wordMetricsSettled;
+  return elementHasExactDeterministicHeight(element, wordWidthsMap, show, parts) || wordMetricsSettled;
 }
 
 export function rectFromPoints(first: LayoutPoint, second: LayoutPoint): LayoutRect {

@@ -1,6 +1,6 @@
 # Architecture: Mine
 
-Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md) | [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>) | [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_CODE_QUALITY.md>) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>) | [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_NAMING.md>) | [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>) (решения приняты 30.11.2026, не реализовано)
+Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md) | [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>) | [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_CODE_QUALITY.md>) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>) | [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_NAMING.md>) | [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>) (решения 30.11.2026, реализовано в коде 01.12.2026, PLAN 51.82) | [SPEC_PRODUCT_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_PRODUCT_EXTRACTION.md>)
 
 ## Context
 
@@ -1428,9 +1428,10 @@ into O(vault size).
 
 Rationale: group selection is a feed-level interaction, not a element-level
 property. `Shift+click` toggles only the clicked element. `Cmd+click` toggles it
-only on a page that is not a tab: с 03.10.2026 в странице вкладки `Cmd+click`
-открывает элемент в новой вкладке, а `Cmd+Shift+click` в новом окне
-(`onOpenElementElsewhere`, SPEC_TABS.md, В82), и выделение там остаётся за
+only on a page that is not a tab: в странице вкладки `Cmd+click` открывает
+элемент в новой вкладке, а `Cmd+Shift+click` в новом окне (решение
+пользователя 02.12.2026, отменяет решение 06.11.2026, по которому `Cmd+click`
+выделял; `openPlaceOf` в `src/lib/openPlace.ts`, SPEC_TABS.md, В82), и выделение там остаётся за
 `Shift+click` и рамкой. Broader selection uses empty-area marquee drag, and
 Grid computes selected slugs from `layout.positions` rectangle intersection.
 Выделение рисуется по собственному краю элемента, без рамки снаружи (с
@@ -3601,3 +3602,53 @@ WebKit. Страница получает `style-src` приложения с no
 **Граница.** Правило задано одной парой «поколение, версия схемы»
 (`SEED_GENERATION`). Следующая схема решает заново; если её изменения не
 выводятся из строк, пара убирается, и поколение строится из заметок.
+
+### 081: Копия элемента в другое пространство
+
+Решено пользователем 02.12.2026 ([SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OUTSIDE_WINDOW.md>), ПК9; PLAN 51.87).
+Элемент, брошенный в окно другого пространства или скопированный пунктом
+`Copy to Space`, получает там копию: заметку и все файлы, которые она
+показывает. Это первый путь записи из одного пространства в другое.
+
+- **Логика** в `storage/element_copy.rs`: план файлов, свободные имена по
+  правилу сохранения, правка ссылок заметки через `apply_element_changes`,
+  проверка повторной копии по индексу цели. Запись идёт одной
+  `StagedSourceMutation` (`files::persist_copied_element`), тем же путём, что у
+  новых элементов.
+- **Замки.** Раскладка источника читается под его замком, и замок
+  отпускается; копия пишется под замком цели. Два замка пространств
+  одновременно не держатся, поэтому встречные копии не ждут друг друга.
+- **Неоткрытое пространство** открывается тем же путём, каким приложение
+  открывает знакомое (`vault::lease_known_space`: папка из списка
+  пространств, `initialize_vault` с `SpaceOpening::Restored`, сверка
+  идентичности), и закрывается после обычной задержки аренды. Отдельного
+  пути записи в закрытую папку нет: все гарантии сессии пространства
+  (идентичность, индекс, П22а) действуют.
+- **iCloud.** Источник не читается, пока его содержимого нет на этом Маке:
+  Mine просит загрузку и отказывает этой копии.
+
+Новой зависимости нет.
+
+### 082: Медиа наружу системным сеансом перетаскивания AppKit
+
+Решено пользователем 02.12.2026 ([SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>), «Медиа наружу»; PLAN 51.83).
+Картинка или видео открытого элемента, вытянутые за край окна, уходят в
+другую программу самим файлом пространства.
+
+- **Почему системный сеанс.** Другая программа принимает файл только из
+  сеанса перетаскивания AppKit с адресом файла (`public.file-url`), как у
+  Finder. Перетаскивание страницы (dnd-kit) из окна не выходит, а
+  перетаскивание HTML5 из WebKit отдаёт картинку, а не файл, и у видео его нет.
+- **Когда начинается.** Сеанс начинает бэкенд (`tabs/file_drag.rs`,
+  `-[NSView beginDraggingSessionWithItems:event:source:]`) первым движением
+  указателя за край окна. Движение видит тот же монитор мыши, что ведёт отрыв
+  вкладки и перетаскивание элемента (`tabs/drag.rs`). Внутри окна цели
+  страницы, боковое меню, работают как прежде; начать сеанс при нажатии
+  значило бы отдать мышь системе и потерять их.
+- **Что знает бэкенд.** Нажатие на медиа страница сообщает командой
+  `arm_media_file_drag`. Файл находится тем же путём, что у `Copy Media`, а
+  картинка для вида готовится заранее, вне главного потока.
+- **Окна Mine файл не принимают**: источник сеанса разрешает копию только
+  другим программам.
+
+Новой зависимости нет.

@@ -4,6 +4,7 @@ import { getElement, resolveNoteLink } from "@/lib/commands";
 import { logFailure } from "@/lib/appLog";
 import type { IndexedElement } from "@/types";
 import { actOnReadingPart, clickEvent } from "./readingIntents";
+import { openPlaceOf, type OpenPlace } from "@/lib/openPlace";
 
 /** A note embed's element: as wide as the previews of related notes, the graph
  *  and the sidebar (SPEC_ELEMENT_STATES.md, С10.4), narrower only in a narrower
@@ -197,7 +198,7 @@ export function NoteEmbed({
   vaultPath: string;
   thumbsRootPath?: string;
   /** Opens a note, `slug` or `slug#place`. */
-  onOpenNote: (slug: string) => void;
+  onOpenNote: (slug: string, place?: OpenPlace) => void;
 }) {
   const lookup = useSyncExternalStore(lookups.subscribe, () => lookups.lookup(target), () => LOADING);
   const { ref, width } = useEmbedWidth(lookup.state);
@@ -242,7 +243,7 @@ export function NoteEmbed({
             // A click, Enter or Space opens the note, decided with the
             // editor's (SPEC_EDITING.md, Л11.1).
             actOnReadingPart({ kind: "embed" }, clickEvent(event), {
-              openEmbed: () => onOpenNote(fragment === null ? slug : `${slug}#${fragment}`),
+              openEmbed: () => onOpenNote(fragment === null ? slug : `${slug}#${fragment}`, openPlaceOf(event)),
             });
           }}
         >

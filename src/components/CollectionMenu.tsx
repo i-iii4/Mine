@@ -50,8 +50,12 @@ export function CollectionMenu({
   handleRef,
   onRename,
   onDelete,
+  onOpenElsewhere,
 }: {
   handleRef: Ref<CollectionMenuHandle>;
+  /** Open the collection in a new tab, or with `newWindow` in a new window;
+   *  none where there is no tab to open (SPEC_TABS.md, В82). */
+  onOpenElsewhere?: (tag: string, newWindow: boolean) => void;
   /** Rename was chosen: the owner turns the name into its field. */
   onRename: (target: CollectionMenuTarget) => void;
   /** `Delete collection?` was confirmed for the collection `tag`. */
@@ -85,7 +89,8 @@ export function CollectionMenu({
       },
     );
   }, []);
-  const spec = useMemo(() => collectionRowSpec({ pageFound: Boolean(pagePath) }), [pagePath]);
+  const opensElsewhere = onOpenElsewhere !== undefined;
+  const spec = useMemo(() => collectionRowSpec({ pageFound: Boolean(pagePath), opensElsewhere }), [pagePath, opensElsewhere]);
   // The collection `Delete collection?` asks about; kept after the window
   // closes, so its words stay while it fades.
   const [deleting, setDeleting] = useState<CollectionMenuTarget | null>(null);
@@ -95,6 +100,12 @@ export function CollectionMenu({
     const target = targetRef.current;
     if (!target) return { kind: "done" };
     switch (collectionRowMenuItemId(action)) {
+      case "open-tab":
+        onOpenElsewhere?.(target.tag, false);
+        break;
+      case "open-window":
+        onOpenElsewhere?.(target.tag, true);
+        break;
       case "rename":
         onRename(target);
         break;

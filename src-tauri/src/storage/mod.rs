@@ -1,6 +1,7 @@
 /// Persistence layer: SQLite index, file operations, thumbnails.
 /// Depends on domain/ for types. Does not depend on commands/ or watcher/.
 pub mod article_audio;
+pub mod element_copy;
 pub mod element_queries;
 pub mod element_associations;
 pub mod element_folder;

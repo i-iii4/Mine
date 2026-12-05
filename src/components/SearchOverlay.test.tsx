@@ -632,10 +632,21 @@ describe("SearchOverlay", () => {
     expect(onOpenElement).toHaveBeenLastCalledWith(elements[0]);
 
     fireEvent.click(screen.getAllByRole("option")[1]!);
-    expect(onOpenElement).toHaveBeenLastCalledWith(elements[1]);
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[1], "here");
 
     fireEvent.click(screen.getByTestId("overlay-preview"));
-    expect(onOpenElement).toHaveBeenLastCalledWith(elements[0]);
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[0], "here");
+
+    // ⌘ opens the row in a new tab, ⇧⌘ in a new window (SPEC_TABS.md, В82).
+    fireEvent.click(screen.getAllByRole("option")[1]!, { metaKey: true });
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[1], "tab");
+    fireEvent.click(screen.getByTestId("overlay-preview"), { metaKey: true, shiftKey: true });
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[0], "window");
+    // ⌘↵ and ⇧⌘↵ do as the clicks do (SPEC_KEYBOARD.md).
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter", metaKey: true });
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[0], "tab");
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter", metaKey: true, shiftKey: true });
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[0], "window");
   });
 
   it("ignores a stale response after the query changed", async () => {
@@ -1154,7 +1165,7 @@ describe("SearchOverlay result row commands", () => {
     });
 
     fireEvent.click(option(0));
-    expect(onOpenElement).toHaveBeenCalledWith(withUrl);
+    expect(onOpenElement).toHaveBeenCalledWith(withUrl, "here");
   });
 
   it("Connect toggles a collection optimistically and holds the commands while its picker is open", async () => {
@@ -1353,7 +1364,7 @@ describe("SearchOverlay preview column", () => {
     expect(onOpenElement).toHaveBeenLastCalledWith(elements[1]);
 
     fireEvent.click(screen.getAllByRole("option")[0]!);
-    expect(onOpenElement).toHaveBeenLastCalledWith(elements[0]);
+    expect(onOpenElement).toHaveBeenLastCalledWith(elements[0], "here");
   });
 
   it("shows the recent sections and No results without the preview", async () => {

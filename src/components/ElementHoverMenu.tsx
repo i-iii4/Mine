@@ -33,17 +33,24 @@ import { openLinkInBrowser } from "@/lib/systemActions";
 import { useElementMembership } from "@/hooks/useElementMembership";
 import { useCollectionNameCheck, type CollectionNameCheck } from "@/hooks/useCollectionNameRefusal";
 import { ElementCollectionsContext } from "@/lib/elementCollections";
+import { openPlaceOf } from "@/lib/openPlace";
 import { EDGE_FADE_WIDTH, createRightFadeMaskStyle } from "@/lib/edgeFade";
 import { noFocusBackAfterPress, onPointerOffMenus, pointerIsOnMenu, useContextMenuPresence, useMenuGuard } from "@/lib/openMenus";
 import { editorTableMenu, subscribeEditorTableMenu } from "@/lib/editorTableMenu";
 import {
   elementConnectSpec,
+  elementHasText,
+  elementMediaFiles,
   elementMenuItemId,
   elementMenuSpec,
   elementMenuTableCommand,
   runElementMenuItem,
   type ElementMenuTableCommand,
 } from "@/lib/elementMenuEntries";
+import type { MediaCopyNote } from "@/lib/openElementMenus";
+import { COPY_LARGEST_NOTE, useMediaFilesCopy, type MediaFilesCopy } from "@/hooks/useMediaFilesCopy";
+import { copyToSpace, copyToSpaceId, otherSpaces, useOtherSpaces, type SpaceTarget } from "@/lib/spaceCopy";
+import { OpenElementElsewhereContext, type OpenElementElsewhere } from "@/lib/openPlace";
 import { menuPlateOf } from "@/lib/floatingLayer";
 import { lastInputIsKey } from "@/lib/motionInput";
 import { currentInputAt, type MenuPanelSession } from "@/lib/menuPanelSource";
@@ -83,8 +90,14 @@ interface ElementPointMenuProps<TElement extends LightElement | IndexedElement> 
   onOpenChange?: (open: boolean) => void;
 }
 
+/** Copy Media of the open menu: what it says under its row, and the copy. */
+interface ElementMenuCopy {
+  copyNote: MediaCopyNote | null;
+  onCopyMedia: (mediaRefs: readonly string[]) => void;
+}
+
 interface ElementMenuDropdownContentProps<TElement extends LightElement | IndexedElement>
-  extends ElementMenuActionsProps<TElement> {
+  extends ElementMenuActionsProps<TElement>, ElementMenuCopy {
   menuOpen: boolean;
   /** The menu stands at a point, its corner on it, not off a button's plate. */
   anchor?: ComponentProps<typeof DropdownMenuContent>["anchor"];
@@ -196,7 +209,8 @@ export function ElementCollectionsRow({
             "bg-transparent p-0 outline-0 hover:text-foreground focus-visible:text-foreground",
           )}
           data-element-collection-pill={tag}
-          onClick={() => navigation?.open(tag)}
+          // ⌘ opens the collection in a new tab, ⇧⌘ in a new window (В82).
+          onClick={(event) => navigation?.open(tag, openPlaceOf(event))}
         >
           {collectionRefLabel(tag)}
         </button>
@@ -229,6 +243,9 @@ const POINT_OPENER: MenuOpener = { kind: "point" };
  *  of a new collection's name. */
 type ElementPanelOptions<TElement extends LightElement | IndexedElement> = ElementMenuActionsProps<TElement> & {
   checkName: CollectionNameCheck | undefined;
+  onCopyMedia: (mediaRefs: readonly string[]) => void;
+  /** The tab's opening elsewhere, or none outside a tab's page. */
+  onOpenElsewhere?: OpenElementElsewhere | null;
 };
 
 /** What Connect's picker acts on: the element and its collections' handlers. */
@@ -258,11 +275,43 @@ function elementSpec(
   { element, tags, currentTag }: Pick<ElementMenuActionsProps<LightElement | IndexedElement>, "element" | "tags" | "currentTag">,
   selectedTags: readonly string[],
   tableCommands: readonly ElementMenuTableCommand[],
+  copyNote: MediaCopyNote | null,
+  spaces: readonly SpaceTarget[] = otherSpaces(),
+  opensElsewhere = false,
 ): MenuSpec {
   const picker = { element: element.slug, selected: selectedTags, tags, currentTag: currentTag ?? null };
   if (kind === "connect") return elementConnectSpec(picker);
   const disconnectFrom = currentTag && selectedTags.includes(currentTag) ? currentTag : null;
-  return elementMenuSpec({ hasUrl: element.url != null && isSafeUrl(element.url), disconnectFrom, tableCommands, picker });
+  return elementMenuSpec({
+    hasUrl: element.url != null && isSafeUrl(element.url),
+    hasText: elementHasText(element),
+    hasMedia: elementMediaFiles(element).length > 0,
+    copyNote,
+    spaces,
+    opensElsewhere,
+    disconnectFrom,
+    tableCommands,
+    picker,
+  });
+}
+
+/** The element menu as the menu panel opens it, with no note, and at its
+ *  largest, with the note of a failed copy: the panel's frame is counted
+ *  with it (SPEC_MENU_WINDOW.md, МО30). */
+function elementPanelMenu(element: Pick<ElementMenuActionsProps<LightElement | IndexedElement>, "element" | "tags" | "currentTag">, byKey: boolean, opensElsewhere: boolean) {
+  const selected = knownMembership(element.element);
+  const table = activeTableCommands(element.element.slug);
+  return {
+    spec: elementSpec("menu", element, selected, table, null, otherSpaces(), opensElsewhere),
+    largest: elementSpec("menu", element, selected, table, COPY_LARGEST_NOTE, otherSpaces(), opensElsewhere),
+    byKey,
+  };
+}
+
+/** Copy Media of an element menu: the copy closes `close`'s menu once done
+ *  (useMediaFilesCopy, the same copy a media file's menu makes). */
+function useElementMenuCopy(close: () => void): MediaFilesCopy {
+  return useMediaFilesCopy(close);
 }
 
 /** Carry out what Connect's picker asks with the element's own handlers. */
@@ -290,6 +339,12 @@ async function actOnPicker({ element, onToggleTag, onCreateAndAssign, checkName 
 async function actOnElement<TElement extends LightElement | IndexedElement>(options: ElementPanelOptions<TElement>, action: MenuAction): Promise<MenuAnswer> {
   const { element } = options;
   if (action.kind === "run") {
+    // A copy of the element in another space (decision of 02.12.2026).
+    const space = copyToSpaceId(action.id);
+    if (space !== null) {
+      void copyToSpace(space, [element.slug]);
+      return { kind: "done" };
+    }
     const tableCommand = elementMenuTableCommand(action.id);
     if (tableCommand !== null) {
       const table = editorTableMenu();
@@ -302,6 +357,8 @@ async function actOnElement<TElement extends LightElement | IndexedElement>(opti
         element,
         url: element.url != null && isSafeUrl(element.url) ? element.url : null,
         filePath: `${options.vaultPath}/${element.slug}.md`,
+        onCopyMedia: options.onCopyMedia,
+        onOpenElsewhere: options.onOpenElsewhere ?? undefined,
         currentTag: options.currentTag,
         onToggleTag: options.onToggleTag,
         onRequestRename: options.onRequestRename,
@@ -321,6 +378,7 @@ function useElementSpec(
   kind: ElementMenuKind,
   { element, tags, currentTag }: Pick<ElementMenuActionsProps<LightElement | IndexedElement>, "element" | "tags" | "currentTag">,
   open: boolean,
+  copyNote: MediaCopyNote | null,
 ): MenuSpec {
   // The collections the feed knows, then what the file says (Е6.12).
   const selectedTags = useElementMembership(element, open);
@@ -328,9 +386,11 @@ function useElementSpec(
   // Л9.8, Л16).
   const tableMenu = useSyncExternalStore(subscribeEditorTableMenu, editorTableMenu, () => null);
   const tableCommands = tableMenu?.slug === element.slug ? tableMenu.commands : NO_TABLE_COMMANDS;
+  const spaces = useOtherSpaces();
+  const opensElsewhere = useContext(OpenElementElsewhereContext) !== null;
   return useMemo(
-    () => elementSpec(kind, { element, tags, currentTag }, selectedTags, tableCommands),
-    [kind, element, tags, currentTag, selectedTags, tableCommands],
+    () => elementSpec(kind, { element, tags, currentTag }, selectedTags, tableCommands, copyNote, spaces, opensElsewhere),
+    [kind, element, tags, currentTag, selectedTags, tableCommands, copyNote, spaces, opensElsewhere],
   );
 }
 
@@ -346,8 +406,9 @@ function ElementMenuPanelUpdates({
   element,
   tags,
   currentTag,
-}: { session: MenuPanelSession; kind: ElementMenuKind } & Pick<ElementMenuActionsProps<LightElement | IndexedElement>, "element" | "tags" | "currentTag">) {
-  const spec = useElementSpec(kind, { element, tags, currentTag }, true);
+  copyNote,
+}: { session: MenuPanelSession; kind: ElementMenuKind; copyNote: MediaCopyNote | null } & Pick<ElementMenuActionsProps<LightElement | IndexedElement>, "element" | "tags" | "currentTag">) {
+  const spec = useElementSpec(kind, { element, tags, currentTag }, true, copyNote);
   const first = useRef(true);
   useEffect(() => {
     // The opening carried the first state already.
@@ -369,18 +430,20 @@ function ElementMenuRows<TElement extends LightElement | IndexedElement>({
   menuOpen,
   onKeyDownCapture,
   onTableCommand,
+  copyNote,
   ...element
-}: ElementMenuActionsProps<TElement> & {
+}: ElementMenuActionsProps<TElement> & ElementMenuCopy & {
   menuOpen: boolean;
   onKeyDownCapture?: (event: ReactKeyboardEvent) => void;
   /** A command of the editor's table was chosen. */
   onTableCommand?: () => void;
 }) {
-  const spec = useElementSpec("menu", element, menuOpen);
+  const spec = useElementSpec("menu", element, menuOpen, copyNote);
   const checkName = useCollectionNameCheck(undefined);
+  const onOpenElsewhere = useContext(OpenElementElsewhereContext);
   // What a choice acts on when it comes: the props as they stand.
-  const elementRef = useRef<ElementPanelOptions<TElement>>({ ...element, checkName });
-  elementRef.current = { ...element, checkName };
+  const elementRef = useRef<ElementPanelOptions<TElement>>({ ...element, checkName, onOpenElsewhere });
+  elementRef.current = { ...element, checkName, onOpenElsewhere };
   const onTableCommandRef = useRef(onTableCommand);
   onTableCommandRef.current = onTableCommand;
   const dispatch = useCallback<MenuDispatch>((action) => {
@@ -452,17 +515,23 @@ export function ElementMoreMenu<TElement extends LightElement | IndexedElement>(
   const panel = usePanelMenu();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const checkName = useCollectionNameCheck(undefined);
+  const closeRef = useRef<() => void>(() => undefined);
+  // Copy Media closes the menu it was chosen in once the files are copied.
+  const mediaCopy = useElementMenuCopy(() => closeRef.current());
+  const { copy: onCopyMedia, turn: turnCopy } = mediaCopy;
   // What the panel's choices act on when they come: the props as they stand.
-  const elementRef = useRef<ElementPanelOptions<TElement>>({ element, vaultPath, tags, currentTag, onToggleTag, onCreateAndAssign, onRequestRename, onRequestDelete, checkName });
-  elementRef.current = { element, vaultPath, tags, currentTag, onToggleTag, onCreateAndAssign, onRequestRename, onRequestDelete, checkName };
+  const onOpenElsewhere = useContext(OpenElementElsewhereContext);
+  const elementRef = useRef<ElementPanelOptions<TElement>>({ element, vaultPath, tags, currentTag, onToggleTag, onCreateAndAssign, onRequestRename, onRequestDelete, checkName, onCopyMedia, onOpenElsewhere });
+  elementRef.current = { element, vaultPath, tags, currentTag, onToggleTag, onCreateAndAssign, onRequestRename, onRequestDelete, checkName, onCopyMedia, onOpenElsewhere };
   const plateOfRef = useRef(plateOf);
   plateOfRef.current = plateOf;
-  const closeRef = useRef<() => void>(() => undefined);
   // The button, whichever ref holds it: the chrome's trigger keeps its own.
   const triggerOfRef = useRef<() => HTMLButtonElement | null>(() => triggerRef.current);
 
   const updateMenuOpen = useCallback((open: boolean) => {
     const trigger = triggerOfRef.current();
+    // Each opening and closing ends what a copy chosen before says.
+    if (open !== menuOpenRef.current) turnCopy();
     if (open && !menuOpenRef.current && trigger !== null) {
       // The request leaves now, in the input's handler, before React draws
       // (SPEC_MENU_WINDOW.md, МО19). When the panel takes no menu now, the
@@ -471,7 +540,7 @@ export function ElementMoreMenu<TElement extends LightElement | IndexedElement>(
       panel.open({
         anchor: (plateOfRef.current?.(trigger) ?? menuPlateOf(trigger)).getBoundingClientRect(),
         opener: PLATE_OPENER,
-        menu: { spec: elementSpec("menu", element, knownMembership(element.element), activeTableCommands(element.element.slug)), byKey: lastInputIsKey() },
+        menu: elementPanelMenu(element, lastInputIsKey(), Boolean(element.onOpenElsewhere)),
         onAction: (action) => actOnElement(elementRef.current, action),
         onClosed: () => closeRef.current(),
         contextMenu: false,
@@ -483,7 +552,7 @@ export function ElementMoreMenu<TElement extends LightElement | IndexedElement>(
     menuOpenRef.current = open;
     setMenuOpen(open);
     onOpenChange?.(open);
-  }, [onOpenChange, panel]);
+  }, [onOpenChange, panel, turnCopy]);
   closeRef.current = () => updateMenuOpen(false);
 
   const topChromeTrigger = useTopChromeTriggerInteraction({
@@ -539,12 +608,14 @@ export function ElementMoreMenu<TElement extends LightElement | IndexedElement>(
         onCreateAndAssign={onCreateAndAssign}
         onRequestRename={onRequestRename}
         onRequestDelete={onRequestDelete}
+        copyNote={mediaCopy.note}
+        onCopyMedia={onCopyMedia}
         onCloseAutoFocus={topChromeInteraction ? topChromeTrigger.handleCloseAutoFocus : onCloseAutoFocus}
         onKeyDownCapture={handleMenuKeyDownCapture}
         plateOf={plateOf}
       />
       {inPanel && panel.session !== null && (
-        <ElementMenuPanelUpdates session={panel.session} kind="menu" element={element} tags={tags} currentTag={currentTag} />
+        <ElementMenuPanelUpdates session={panel.session} kind="menu" element={element} tags={tags} currentTag={currentTag} copyNote={mediaCopy.note} />
       )}
     </DropdownMenu>
   );
@@ -565,15 +636,22 @@ export function ElementPointMenu<TElement extends LightElement | IndexedElement>
   onRequestDelete,
 }: ElementPointMenuProps<TElement>) {
   const [menuOpen, setMenuOpen] = useState(true);
+  const closeRef = useRef<() => void>(() => undefined);
+  // Copy Media closes the menu it was chosen in once the files are copied.
+  const mediaCopy = useElementMenuCopy(() => closeRef.current());
+  const { turn: turnCopy } = mediaCopy;
 
   const updateMenuOpen = useCallback((open: boolean) => {
+    turnCopy();
     setMenuOpen(open);
     onOpenChange?.(open);
-  }, [onOpenChange]);
+  }, [onOpenChange, turnCopy]);
+  closeRef.current = () => updateMenuOpen(false);
 
   useEffect(() => {
+    turnCopy();
     setMenuOpen(true);
-  }, [openRequestSequence]);
+  }, [openRequestSequence, turnCopy]);
 
   // A right click opened it: a context menu in all but its anchor. The first
   // press outside only closes it, as every menu's (src/lib/openMenus.ts).
@@ -609,6 +687,8 @@ export function ElementPointMenu<TElement extends LightElement | IndexedElement>
           onCreateAndAssign={onCreateAndAssign}
           onRequestRename={onRequestRename}
           onRequestDelete={onRequestDelete}
+          copyNote={mediaCopy.note}
+          onCopyMedia={mediaCopy.copy}
           onCloseAutoFocus={(event) => event.preventDefault()}
         />
       </DropdownMenu>
@@ -652,9 +732,15 @@ export function ElementPointMenuHost<TElement extends LightElement | IndexedElem
   const sequenceRef = useRef(0);
   const panel = usePanelMenu();
   const checkName = useCollectionNameCheck(undefined);
+  const closeRef = useRef<() => void>(() => undefined);
+  // Copy Media of the menu in the panel closes it once the files are copied;
+  // the page's menu has its own (ElementPointMenu).
+  const mediaCopy = useElementMenuCopy(() => closeRef.current());
+  const { copy: onCopyMedia, turn: turnCopy } = mediaCopy;
   // What a choice acts on when it comes: the props as they stand.
-  const elementRef = useRef({ ...element, checkName });
-  elementRef.current = { ...element, checkName };
+  const onOpenElsewhere = useContext(OpenElementElsewhereContext);
+  const elementRef = useRef({ ...element, checkName, onCopyMedia, onOpenElsewhere });
+  elementRef.current = { ...element, checkName, onCopyMedia, onOpenElsewhere };
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
   // The page's menu goes with its surface the moment it closes: the press
@@ -667,9 +753,10 @@ export function ElementPointMenuHost<TElement extends LightElement | IndexedElem
     const current = targetRef.current;
     if (current === null || (sequence !== null && current.sequence !== sequence)) return;
     targetRef.current = null;
+    turnCopy();
     setTarget(null);
     onOpenChangeRef.current?.(false);
-  }, []);
+  }, [turnCopy]);
 
   const { open: openInPanel, close: closeInPanel } = panel;
   useImperativeHandle(handleRef, () => ({
@@ -677,12 +764,13 @@ export function ElementPointMenuHost<TElement extends LightElement | IndexedElem
       sequenceRef.current += 1;
       const sequence = sequenceRef.current;
       const now = { ...elementRef.current, element };
+      turnCopy();
       // The page's menu opens below when the panel takes none, now or after
       // it refused: with no session the menu is drawn on the page.
       openInPanel({
         anchor: { x: point.x, y: point.y, width: 0, height: 0 },
         opener: POINT_OPENER,
-        menu: { spec: elementSpec("menu", now, knownMembership(element), activeTableCommands(element.slug)), byKey: false },
+        menu: elementPanelMenu(now, false, Boolean(now.onOpenElsewhere)),
         onAction: (action) => actOnElement({ ...elementRef.current, element }, action),
         onClosed: () => shut(sequence),
         contextMenu: true,
@@ -697,11 +785,15 @@ export function ElementPointMenuHost<TElement extends LightElement | IndexedElem
       closeInPanel();
       shut(null);
     },
-  }), [closeInPanel, openInPanel, shut]);
+  }), [closeInPanel, openInPanel, shut, turnCopy]);
+  closeRef.current = () => {
+    closeInPanel();
+    shut(null);
+  };
 
   if (target === null) return null;
   if (panel.session !== null) {
-    return <ElementMenuPanelUpdates session={panel.session} kind="menu" element={target.element} tags={element.tags} currentTag={element.currentTag} />;
+    return <ElementMenuPanelUpdates session={panel.session} kind="menu" element={target.element} tags={element.tags} currentTag={element.currentTag} copyNote={mediaCopy.note} />;
   }
   return (
     <ElementPointMenu
@@ -1007,7 +1099,7 @@ export function ElementConnectMenu({
   const onPage = open && panel.session === null;
   // The picker shows the element's collections ticked: the feed's, then what
   // the file says when it opens (Е6.12).
-  const spec = useElementSpec("connect", { element, tags, currentTag }, onPage);
+  const spec = useElementSpec("connect", { element, tags, currentTag }, onPage, null);
   // The picker is the whole menu: its widget's asks are its only choices.
   const act = useCallback(
     (action: MenuAction): Promise<MenuAnswer> =>
@@ -1023,7 +1115,7 @@ export function ElementConnectMenu({
       panel.open({
         anchor: menuPlateOf(triggerRef.current).getBoundingClientRect(),
         opener: PLATE_OPENER,
-        menu: { spec: elementSpec("connect", target, knownMembership(target.element), NO_TABLE_COMMANDS), byKey: lastInputIsKey() },
+        menu: { spec: elementSpec("connect", target, knownMembership(target.element), NO_TABLE_COMMANDS, null), byKey: lastInputIsKey() },
         onAction: act,
         onClosed: () => closeRef.current(),
         contextMenu: false,
@@ -1068,7 +1160,7 @@ export function ElementConnectMenu({
         <MenuSpecView spec={spec} dispatch={act} open={onPage} />
       </DropdownMenuContent>
       {inPanel && panel.session !== null && (
-        <ElementMenuPanelUpdates session={panel.session} kind="connect" element={element} tags={tags} currentTag={currentTag} />
+        <ElementMenuPanelUpdates session={panel.session} kind="connect" element={element} tags={tags} currentTag={currentTag} copyNote={null} />
       )}
     </DropdownMenu>
   );

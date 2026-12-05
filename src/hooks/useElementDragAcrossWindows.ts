@@ -14,9 +14,6 @@ export interface ElementDragAcrossInput {
   title: string;
   views: TabView[];
   slugs: string[];
-  /// Taken from a thumbnail of the sidebar: the feed of an open collection
-  /// takes it, in this window and another.
-  thumbnail: boolean;
   confirm: boolean;
   /** The element as the outside window draws it; `null` until the page has it. */
   stack: ElementStack | null;
@@ -80,7 +77,6 @@ export function useElementDragAcrossWindows({
       title: input.title,
       views: input.views,
       slugs: input.slugs,
-      thumbnail: input.thumbnail,
       confirm: input.confirm,
       stack: input.stack,
     }).catch(logFailure);

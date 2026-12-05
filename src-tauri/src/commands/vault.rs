@@ -972,6 +972,36 @@ fn reuse_open_space(
     Ok(None)
 }
 
+/// A lease on the known space `vault_id`, opened if no window shows it: the
+/// way the app reopens a space it knows (`SpaceOpening::Restored`), at the
+/// folder the list of spaces names, its identity read and checked. A space
+/// whose folder holds another identity is not this one and is refused. The
+/// space closes after its grace period once the lease goes (SPEC_TABS.md,
+/// В8; `Copy to Space`, SPEC_OUTSIDE_WINDOW.md).
+///
+/// # Errors
+///
+/// The space is not known, its folder is not there, or it cannot be opened.
+pub(crate) fn lease_known_space(app: &AppHandle, vault_id: &str) -> Result<SpaceLease, CommandError> {
+    let state = app.state::<AppState>();
+    if state.spaces.get(vault_id).is_some_and(|space| space.root().is_some()) {
+        return Ok(state.spaces.lease(vault_id));
+    }
+    let serde_json::Value::Object(cfg) = load_config(app) else {
+        return Err(CommandError::NoVault);
+    };
+    let record = crate::space_registry::records(&cfg)
+        .into_iter()
+        .find(|record| record.vault_id.as_deref() == Some(vault_id))
+        .ok_or(CommandError::NoVault)?;
+    let path = canonical_space_path(&record.path)?;
+    let (lease, _) = initialize_vault(app, &state, &path, SpaceOpening::Restored)?;
+    if lease.space().vault_id() != vault_id {
+        return Err(CommandError::NoVault);
+    }
+    Ok(lease)
+}
+
 /// Open the space at `path`: expand the asset scope, create its folders,
 /// open its index and publish the session into the space's owner
 /// (SPEC_TABS.md, В7). A space already open, in this tab or another, is

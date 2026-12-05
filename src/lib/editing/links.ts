@@ -5,6 +5,7 @@
 // with ⌘-click; the decision is `noteInteractionIntent`'s, the editor only
 // carries it out through its host.
 
+import { openPlaceOf, type OpenPlace } from "@/lib/openPlace";
 import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { Facet, type EditorState } from "@codemirror/state";
@@ -28,7 +29,7 @@ export interface EditorLink {
 export interface EditorLinkHost {
   /** A wikilink's target, as written (`Note`, `Folder/Note#Heading`): the
    *  host writes the session's edits, resolves it and opens the note. */
-  openNote(target: string): void;
+  openNote(target: string, place: OpenPlace): void;
   /** An address outside the note: the browser. */
   openExternal(href: string): void;
 }
@@ -139,11 +140,11 @@ export function anchorPosition(state: EditorState, fragment: string): number | n
 
 /** The editor carries out what an event on a link means (Л10.1, Л11.1). The
  *  intents it has no part in say why. Whether it handled the event. */
-export function carryOutLinkIntent(view: EditorView, intent: NoteInteractionIntent): boolean {
+export function carryOutLinkIntent(view: EditorView, intent: NoteInteractionIntent, place: OpenPlace = "here"): boolean {
   const host = view.state.facet(editorLinkHost);
   switch (intent.kind) {
     case "OpenNote":
-      host?.openNote(intent.target);
+      host?.openNote(intent.target, place);
       return true;
     case "OpenExternal":
       host?.openExternal(intent.href);
@@ -219,7 +220,8 @@ export const linkClicks = EditorView.domEventHandlers({
   click(event, view) {
     const hit = linkEventIntent(view, event);
     if (!hit) return false;
-    if (!carryOutLinkIntent(view, hit.intent)) return false;
+    // ⌘ opens a note in a new tab, ⇧⌘ in a new window (В82).
+    if (!carryOutLinkIntent(view, hit.intent, openPlaceOf(event))) return false;
     event.preventDefault();
     return true;
   },

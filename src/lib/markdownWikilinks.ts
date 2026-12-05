@@ -40,9 +40,12 @@ export function decodeWikilinkHref(href: string | undefined): string | null {
 function encodeMarkdownUrl(name: string): string {
   // Mirror the backend encoder (Phase 18.F.1): space, parens, percent.
   // encodeURI would also percent-encode Cyrillic, which we avoid to
-  // keep the rendered URL human-readable for debug/dev-tools.
+  // keep the rendered URL human-readable for debug/dev-tools. A backslash is
+  // encoded too: in a destination it escapes the sign after it, and a name
+  // inside `[[…]]` holds no escapes.
   return name
     .replace(/%/g, "%25")
+    .replace(/\\/g, "%5C")
     .replace(/ /g, "%20")
     .replace(/\(/g, "%28")
     .replace(/\)/g, "%29");
@@ -89,8 +92,47 @@ function verbatimRanges(tree: Root): Array<[number, number]> {
   return ranges.sort((left, right) => left[0] - right[0]);
 }
 
-function overlapsAny(ranges: ReadonlyArray<readonly [number, number]>, start: number, end: number): boolean {
-  return ranges.some(([rangeStart, rangeEnd]) => start < rangeEnd && rangeStart < end);
+/**
+ * The wikilinks of `body` in text, in document order, as the core finds them
+ * (`markdown_link::scan_inline`): read from left to right, a wikilink is
+ * whole up to its `]]`, and the signs of Markdown inside it are part of its
+ * name. A wikilink is left as written only when it starts inside code, math
+ * or HTML (Ч0.2); code, math or HTML that starts inside a wikilink taken
+ * already is its name and protects nothing after it (SPEC_OBSIDIAN_WIKILINKS.md).
+ */
+function wikilinksInText(body: string, verbatim: ReadonlyArray<readonly [number, number]>) {
+  const candidates: Array<{ start: number; end: number; embed: boolean; inner: string }> = [];
+  for (const match of body.matchAll(WIKILINK_EMBED)) {
+    candidates.push({ start: match.index, end: match.index + match[0].length, embed: true, inner: match[1] ?? "" });
+  }
+  for (const match of body.matchAll(WIKILINK_LINK)) {
+    candidates.push({ start: match.index, end: match.index + match[0].length, embed: false, inner: match[1] ?? "" });
+  }
+  candidates.sort((left, right) => left.start - right.start);
+  const found: typeof candidates = [];
+  // One walk in document order: `verbatim` is ascending, the wikilinks taken
+  // never overlap, and the code, math and HTML started before a candidate
+  // are judged before it.
+  let takenStart = 0;
+  let takenEnd = 0;
+  let protectedUntil = 0;
+  let next = 0;
+  for (const candidate of candidates) {
+    for (; next < verbatim.length && verbatim[next]![0] <= candidate.start; next += 1) {
+      const [rangeStart, rangeEnd] = verbatim[next]!;
+      // One that started inside the last wikilink taken is part of its name:
+      // no later wikilink was taken before this range was judged.
+      const inName = takenStart <= rangeStart && rangeStart < takenEnd;
+      if (!inName) protectedUntil = Math.max(protectedUntil, rangeEnd);
+    }
+    // Inside the wikilink taken before it, as `[[` inside an embed's name.
+    if (candidate.start < takenEnd) continue;
+    if (candidate.start < protectedUntil) continue;
+    takenStart = candidate.start;
+    takenEnd = candidate.end;
+    found.push(candidate);
+  }
+  return found;
 }
 
 function embedReplacement(inner: string): string {
@@ -137,23 +179,11 @@ function computePreprocessedBody(body: string): KeptPreprocessing {
   // One parse with the pipeline's own syntax: it tells where code, math and
   // HTML stand, and the rendered text's tree is made of it (Ч0.5).
   const sourceTree = parseReadingSyntax(body);
-  const verbatim = verbatimRanges(sourceTree);
-  const found: Array<{ start: number; end: number; replacement: string }> = [];
-  for (const match of body.matchAll(WIKILINK_EMBED)) {
-    const end = match.index + match[0].length;
-    if (overlapsAny(verbatim, match.index, end)) continue;
-    found.push({ start: match.index, end, replacement: embedReplacement(match[1] ?? "") });
-  }
-  // Links are found in the body as written, outside the embeds: an embed's
-  // replacement holds no `]]`, so this finds what a second pass over the
-  // rewritten text would.
-  const embeds = found.map(({ start, end }) => [start, end] as const);
-  for (const match of body.matchAll(WIKILINK_LINK)) {
-    const end = match.index + match[0].length;
-    if (overlapsAny(verbatim, match.index, end) || overlapsAny(embeds, match.index, end)) continue;
-    found.push({ start: match.index, end, replacement: linkReplacement(match[1] ?? "") });
-  }
-  found.sort((left, right) => left.start - right.start);
+  const found = wikilinksInText(body, verbatimRanges(sourceTree)).map(({ start, end, embed, inner }) => ({
+    start,
+    end,
+    replacement: embed ? embedReplacement(inner) : linkReplacement(inner),
+  }));
 
   let text = "";
   let sourceCursor = 0;

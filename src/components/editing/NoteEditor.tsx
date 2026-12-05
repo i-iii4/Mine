@@ -14,6 +14,7 @@
 // This module is its own part of the bundle, loaded when the editor is first
 // shown (Л0.6): `Detail` reaches it only through a dynamic import.
 
+import type { OpenPlace } from "@/lib/openPlace";
 import "@/styles/editor.css";
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { useDetailMotionGate } from "../detailMotionGate";
@@ -181,7 +182,7 @@ export interface NoteEditorProps {
   noteEmbeds: NoteEmbedLookups;
   /** The host's picture and video of the body (Р5, Р6). */
   image: ComponentType<ComponentProps<"img"> & ExtraProps>;
-  onOpenNote: (slug: string) => void;
+  onOpenNote: (slug: string, place?: OpenPlace) => void;
   /** A write went through: the element read anew, for the panel and the
    *  chrome (Л3.7). */
   onSaved: (element: IndexedElement) => void;
@@ -673,12 +674,12 @@ function EditorSession({
           motionKeymap,
           linkClicks,
           editorLinkHost.of({
-            openNote: (target) => {
+            openNote: (target, place) => {
               // The session writes first, then the note opens (Л10.1).
               void queue.flush()
                 .then(() => resolveNoteLink(slugRef.current, target))
                 .then((found) => {
-                  if (found) latest.current.onOpenNote(found);
+                  if (found) latest.current.onOpenNote(found, place);
                 })
                 .catch((error: unknown) => logFailure(NOTE_LINK_LOOKUP_FAILED_TITLE, error));
             },

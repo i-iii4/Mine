@@ -26,7 +26,8 @@ import {
   type MasonryLayout,
 } from "@/lib/masonryLayout";
 import { computeElementHeight } from "@/lib/elementHeight";
-import { setFeedShow } from "@/lib/feedDisplay";
+import { reloadFeedDisplay, setFeedShow, setFeedTextPart } from "@/lib/feedDisplay";
+import { WITHOUT_NAME } from "@/test/textParts";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import { menuBadgeNodeOf } from "./ElementHoverMenu";
 import { commandById, setCommandOverrides } from "@/lib/commandRegistry";
@@ -244,7 +245,7 @@ function testColumnWidth(parentWidth: number): number {
 /** The layout a fresh computation gives the elements at this feed width. */
 function freshLayout(elements: LightElement[], parentWidth: number): MasonryLayout {
   const columnWidth = testColumnWidth(parentWidth);
-  const heights = elements.map((element) => computeElementHeight(element, columnWidth, null));
+  const heights = elements.map((element) => computeElementHeight(element, columnWidth, null, "elements", WITHOUT_NAME));
   return computeMasonryLayout(heights, parentWidth, TEST_COLUMN_MIN_WIDTH, TEST_GAP);
 }
 
@@ -354,7 +355,10 @@ function mockGetBoundingClientRect(): void {
 
 // ─── Setup / teardown ──────────────────────────────────────────────────────
 
+// The layout's own rules: the elements' names, a line to measure each, stay
+// out (SPEC_FEED_DISPLAY.md, Д32).
 beforeEach(() => {
+  setFeedTextPart("name", false);
   ELEMENT_HEIGHTS.clear();
   ELEMENT_HEIGHTS_BY_COLUMN_WIDTH.clear();
   mockViewport = { width: 1200, height: 800 };
@@ -368,6 +372,8 @@ beforeEach(() => {
 afterEach(() => {
   Element.prototype.getBoundingClientRect = originalGetBCR;
   vi.useRealTimers();
+  window.localStorage.removeItem("mine.feed.text");
+  reloadFeedDisplay();
 });
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
@@ -775,7 +781,7 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(focused).not.toHaveAttribute("data-feed-element-focused");
     expect(focused).not.toHaveClass("ring-2");
     expect(focusedWrapper?.style.height).toBe(
-      `${computeElementHeight(elements[1]!, testColumnWidth(1200), null)}px`,
+      `${computeElementHeight(elements[1]!, testColumnWidth(1200), null, "elements", WITHOUT_NAME)}px`,
     );
     expect(scroll).toHaveAttribute("data-feed-grid-focus-mode", "true");
     expect(focusedWrapper).toHaveAttribute("data-feed-grid-item-focused", "true");
@@ -1894,14 +1900,18 @@ describe("Grid — no collapse after add / revisit", () => {
     resetCollectionHover();
   });
 
-  it("selects with Command-click in a tab and opens a new window only with Shift-Command-click", async () => {
+  // ⌘ opens a new tab and ⇧⌘ a new window, as a browser's tabs do; ⇧ selects
+  // (SPEC_TABS.md, В82, user's decision of 02.12.2026). With a selection
+  // made, ⌘ still opens a tab and leaves the selection as it is.
+  it("opens a new tab with Command-click in a tab and a new window with Shift-Command-click", async () => {
     vi.useFakeTimers();
 
     const onElementClick = vi.fn();
     const onOpenElementElsewhere = vi.fn();
-    const elements = [makeElement(9511), makeElement(9512)];
+    const elements = [makeElement(9511), makeElement(9512), makeElement(9513)];
     setElementHeight(9511, 200);
     setElementHeight(9512, 220);
+    setElementHeight(9513, 240);
 
     render(
       <Grid
@@ -1918,18 +1928,33 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
 
-    expect(onOpenElementElsewhere).not.toHaveBeenCalled();
+    expect(onOpenElementElsewhere).toHaveBeenCalledWith(expect.objectContaining({ slug: "element-9511" }), false);
     expect(onElementClick).not.toHaveBeenCalled();
-    expect(gridItemForSlug("element-9511")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9511")).not.toHaveAttribute("data-feed-grid-item-selected", "true");
 
     fireEvent.click(document.querySelector('[data-element-slug="element-9512"]') as HTMLElement, { metaKey: true, shiftKey: true });
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(onOpenElementElsewhere).toHaveBeenCalledTimes(1);
-    expect(onOpenElementElsewhere).toHaveBeenCalledWith(expect.objectContaining({ slug: "element-9512" }), true);
+    expect(onOpenElementElsewhere).toHaveBeenCalledTimes(2);
+    expect(onOpenElementElsewhere).toHaveBeenLastCalledWith(expect.objectContaining({ slug: "element-9512" }), true);
     expect(gridItemForSlug("element-9512")).not.toHaveAttribute("data-feed-grid-item-selected", "true");
+
+    // ⇧ selects; ⌘ then opens a tab and leaves the selection alone.
+    fireEvent.click(document.querySelector('[data-element-slug="element-9513"]') as HTMLElement, { shiftKey: true });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(gridItemForSlug("element-9513")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    fireEvent.click(document.querySelector('[data-element-slug="element-9511"]') as HTMLElement, { metaKey: true });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(onOpenElementElsewhere).toHaveBeenCalledTimes(3);
+    expect(gridItemForSlug("element-9511")).not.toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(gridItemForSlug("element-9513")).toHaveAttribute("data-feed-grid-item-selected", "true");
+    expect(onElementClick).not.toHaveBeenCalled();
   });
 
   it("toggles group selection with Command-click without opening Detail", async () => {
@@ -4409,7 +4434,7 @@ function assertPositionsMatchFreshLayout(
   parentWidth: number,
 ): void {
   const columnWidth = testColumnWidth(parentWidth);
-  const heights = elements.map((element) => computeElementHeight(element, columnWidth, null));
+  const heights = elements.map((element) => computeElementHeight(element, columnWidth, null, "elements", WITHOUT_NAME));
   assertPositionsMatchExplicitLayout(elements, rendered, parentWidth, heights);
 }
 

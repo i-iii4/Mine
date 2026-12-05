@@ -12,6 +12,7 @@ import {
 import { SYSTEM_SANS_STACK } from "./fontChoice";
 import type { WordWidths, WorkerInMessage, WorkerOutMessage } from "@/types/fontMetrics";
 import { lightElement } from "@/test/elements";
+import { NAME_NOT_MEASURED } from "@/test/wordWidths";
 
 function makeElement(overrides: Partial<LightElement> = {}): LightElement {
   return lightElement({
@@ -219,6 +220,7 @@ describe("element titles are measured with the weight they are painted with (01.
 
   const weightOf = (fontSpec: string) => Number(fontSpec.split(" ")[0]);
   const emptyWidths: WordWidths = {
+    ...NAME_NOT_MEASURED,
     title: [],
     preview: [],
     titleSpace: 0,
@@ -413,7 +415,7 @@ describe("elements are measured in the system font (06.10.2026)", () => {
     expect(measureFontFingerprint(null, ["400 12px a"])).toBe("unmeasured");
   });
 
-  it("names the system font version in the cache key", () => {
-    expect(createFontMetricsCacheIdentity(makeElement({ id: 5 })).cacheKey.startsWith("v5:")).toBe(true);
+  it("names the version that measures the name in the cache key (Д32)", () => {
+    expect(createFontMetricsCacheIdentity(makeElement({ id: 5 })).cacheKey.startsWith("v6:")).toBe(true);
   });
 });

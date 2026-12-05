@@ -1213,9 +1213,7 @@
         "src/lib/shortcutOverrides.ts",
         "src/lib/shortcutOverrides.test.ts",
         "src/components/ImagePreviewOverlay.tsx",
-        "src/components/ImagePreviewOverlay.test.tsx",
-        "src/components/VideoFromBlob.tsx",
-        "src/components/VideoFromBlob.test.tsx"
+        "src/components/ImagePreviewOverlay.test.tsx"
       ],
       "requirement": "SPEC_AUDIT_FIXES.md#### Б5. Приложение",
       "tests": [
@@ -1225,8 +1223,7 @@
         "src/components/Grid.firstElements.test.tsx",
         "src/App.test.tsx",
         "src/lib/shortcutOverrides.test.ts",
-        "src/components/ImagePreviewOverlay.test.tsx",
-        "src/components/VideoFromBlob.test.tsx"
+        "src/components/ImagePreviewOverlay.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -4030,6 +4027,16 @@
     },
     {
       "paths": [
+        "scripts/feed-arrow-hold-audit.mjs"
+      ],
+      "requirement": "SPEC_KEYBOARD.md### Feed (лента)",
+      "tests": [
+        "scripts/feed-arrow-hold-audit.mjs"
+      ],
+      "command": "test:feed-arrow-hold"
+    },
+    {
+      "paths": [
         "scripts/sidebar-strip-audit.mjs",
         "src/components/Sidebar.tsx",
         "src/hooks/useChannelPreviewsEvents.ts"
@@ -6184,6 +6191,64 @@
     },
     {
       "paths": [
+        "src-tauri/src/storage/element_copy.rs",
+        "src-tauri/src/commands/element_copy.rs"
+      ],
+      "requirement": "SPEC_OUTSIDE_WINDOW.md### 5. Правила",
+      "tests": [
+        "src-tauri/src/storage/element_copy.rs",
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/commands/effects.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src/lib/spaceCopy.ts",
+        "src/lib/spaceCopy.test.ts"
+      ],
+      "requirement": "SPEC_OUTSIDE_WINDOW.md### 5. Правила",
+      "tests": [
+        "src/lib/spaceCopy.test.ts",
+        "src/lib/elementMenuEntries.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src/lib/openPlace.ts",
+        "src/lib/openPlace.test.ts"
+      ],
+      "requirement": "SPEC_TABS.md### Результаты пробы Э0",
+      "tests": [
+        "src/lib/openPlace.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src/hooks/useMediaFilesCopy.ts",
+        "src/hooks/useMediaFilesCopy.test.ts"
+      ],
+      "requirement": "SPEC_MEDIA_ASSET_ACTIONS.md#### Copy Media",
+      "tests": [
+        "src/hooks/useMediaFilesCopy.test.ts",
+        "src/components/Detail.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src-tauri/src/tabs/file_drag.rs"
+      ],
+      "requirement": "SPEC_MEDIA_ASSET_ACTIONS.md#### Медиа наружу",
+      "tests": [
+        "src-tauri/src/tabs/file_drag.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
         "src/components/SidebarSearchDropTarget.tsx",
         "src/lib/sidebarDndCollision.ts",
         "src/lib/sidebarDndCollision.test.ts",
@@ -7052,6 +7117,24 @@
       "tests": [
         "extension/lib/standaloneVault.pageFiles.test.ts",
         "extension/lib/pageFiles.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src/lib/repeatedName.ts",
+        "src/lib/repeatedName.test.ts",
+        "src/lib/elementTextParts.test.ts",
+        "src/test/namedElements.ts",
+        "src/test/textParts.ts",
+        "src/test/wordWidths.ts"
+      ],
+      "requirement": "SPEC_ELEMENT_UNIFIED.md### Части текста и имя",
+      "tests": [
+        "src/lib/repeatedName.test.ts",
+        "src/lib/elementTextParts.test.ts",
+        "src/lib/searchResultRow.test.ts",
+        "src/components/FeedElement.test.tsx"
       ],
       "command": "test:frontend"
     }

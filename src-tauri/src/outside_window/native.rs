@@ -263,6 +263,32 @@ mod imp {
         }
     }
 
+    pub fn mine_window_at(point: ScreenPoint, below: isize) -> bool {
+        let mut below = below;
+        // A few windows of Mine let the mouse through (the outside window,
+        // a menu window at rest); more than that lie under nothing.
+        for _ in 0..8 {
+            let number = window_at(point, below);
+            if number == 0 {
+                return false;
+            }
+            // SAFETY: class and instance messages of AppKit on the main
+            // thread; the app knows only its own windows by number.
+            unsafe {
+                let app: *mut AnyObject = msg_send![objc2::class!(NSApplication), sharedApplication];
+                let Some(app) = app.as_ref() else { return false };
+                let window: *mut AnyObject = msg_send![app, windowWithWindowNumber: number];
+                let Some(window) = window.as_ref() else { return false };
+                let through: bool = msg_send![window, ignoresMouseEvents];
+                if !through {
+                    return true;
+                }
+            }
+            below = number;
+        }
+        false
+    }
+
     pub fn number_and_frame(window: &AnyObject) -> Option<(isize, ScreenRect)> {
         let primary = primary_height()?;
         // SAFETY: a live NSWindow read on the main thread.
@@ -432,6 +458,21 @@ pub fn window_at(point: ScreenPoint, below: isize) -> isize {
     {
         let _ = (point, below);
         0
+    }
+}
+
+/// Whether the topmost window at `point` that takes the mouse, under the
+/// window numbered `below`, is a window of Mine: the windows that let the
+/// mouse through are looked under. Another app's window or none: `false`.
+pub fn mine_window_at(point: ScreenPoint, below: isize) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        imp::mine_window_at(point, below)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (point, below);
+        false
     }
 }
 

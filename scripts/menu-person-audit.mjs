@@ -522,7 +522,7 @@ try {
     console.log(`page, picture: Copy Media's ${blink.trace}; copies asked ${JSON.stringify(copies)}`);
     check(watched && blink.blinked, "page, picture: Copy Media blinks as it is chosen, its highlight out and back", blink.trace);
     check(await pageMenu(page) === null, "page, picture: a copy of a file on the disk closes the menu");
-    check(copies.length === 1 && copies[0]?.media_ref === PICTURE_FILE, "page, picture: the system is asked to copy the file once", JSON.stringify(copies));
+    check(copies.length === 1 && copies[0]?.media_refs?.length === 1 && copies[0].media_refs[0] === PICTURE_FILE, "page, picture: the system is asked to copy the file once", JSON.stringify(copies));
     check(errors.length === 0, "page, picture: no page errors", errors.join("; "));
     await page.close();
   }
@@ -551,7 +551,7 @@ try {
     console.log(`page, picture in iCloud: after the failure under Copy Media ${JSON.stringify(failed)}; copies asked ${JSON.stringify(copies)}`);
     check(await pageMenu(page) !== null, "page, picture in iCloud: the menu stays open once the copy failed");
     check(failed?.tone === "error" && /Media file was not found\./.test(failed.text), "page, picture in iCloud: under Copy Media the menu says why the copy failed", JSON.stringify(failed));
-    check(copies.length === 1 && copies[0]?.media_ref === PICTURE_FILE, "page, picture in iCloud: the system is asked to copy the file once", JSON.stringify(copies));
+    check(copies.length === 1 && copies[0]?.media_refs?.length === 1 && copies[0].media_refs[0] === PICTURE_FILE, "page, picture in iCloud: the system is asked to copy the file once", JSON.stringify(copies));
     check(errors.length === 0, "page, picture in iCloud: no page errors", errors.join("; "));
     await page.close();
   }
@@ -855,7 +855,7 @@ try {
         console.log(`window, picture: Copy Media's ${blink.trace}; closed ${open?.closed}; copies asked ${JSON.stringify(copies)}`);
         check(watched && blink.blinked, "window, picture: Copy Media blinks in the menu window as it is chosen", blink.trace);
         check(open?.closed === "source" && await panelMenu() === null, "window, picture: the tab closes the menu once the file on the disk is copied", String(open?.closed));
-        check(copies.length === 1 && copies[0]?.media_ref === PICTURE_FILE, "window, picture: the tab asks the system to copy the file once", JSON.stringify(copies));
+        check(copies.length === 1 && copies[0]?.media_refs?.length === 1 && copies[0].media_refs[0] === PICTURE_FILE, "window, picture: the tab asks the system to copy the file once", JSON.stringify(copies));
       } else check(false, "window, picture: the picture's menu in the window has Copy Media", JSON.stringify(rows));
     }
 

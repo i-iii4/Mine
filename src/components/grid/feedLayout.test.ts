@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
-import type { FeedShow } from "@/lib/feedDisplay";
+import { ALL_FEED_TEXT_PARTS, type FeedShow } from "@/lib/feedDisplay";
 import { FEED_COLUMN_MIN_WIDTH_PX, computeElementHeight } from "@/lib/elementHeight";
 import { generationHasExactDeterministicHeights } from "@/lib/gridLayoutReadiness";
 import {
@@ -21,6 +21,7 @@ import {
   type ColumnMemory,
   type RememberedColumns,
 } from "./feedLayout";
+import { NAME_NOT_MEASURED } from "@/test/wordWidths";
 
 // The feed's layout keeps what it read of an element by the element's row and goes
 // on from the layout it remembers (SPEC_GRID.md, «Кэш при элементе и
@@ -149,6 +150,7 @@ function widthsOf(element: LightElement, variant = 0): WordWidths {
   const title = words(element.title);
   const preview = words(element.preview_text);
   return {
+    ...NAME_NOT_MEASURED,
     title,
     preview,
     titleSpace: 3,
@@ -205,7 +207,7 @@ function feedDriver(initial: Feed) {
     const expected = referenceLayout(feed.elements, feed.parentWidth, feed.wordWidths, feed.gap, feed.show, referenceColumnOf);
     const previous = last;
     const exact = feed.elements.length > 0 && generationHasExactDeterministicHeights(feed.elements, feed.wordWidths, feed.show);
-    memory = { routeKey: ROUTE, parentWidth: feed.parentWidth, layoutGap: feed.gap, show: feed.show, elements: feed.elements, layout, wordWidths: feed.wordWidths, exact };
+    memory = { routeKey: ROUTE, parentWidth: feed.parentWidth, layoutGap: feed.gap, show: feed.show, parts: ALL_FEED_TEXT_PARTS, elements: feed.elements, layout, wordWidths: feed.wordWidths, exact };
     reference = referenceMemory(feed.elements, expected, feed.parentWidth, feed.show, exact);
     last = layout;
     return { layout, expected, previous, columns: columns !== null };
@@ -291,7 +293,8 @@ describe("the feed's layout against the feed laid out from the first element", (
     const after = driver.change({ elements: next });
 
     const columnWidth = getMasonryColumnWidth(1180, FEED_COLUMN_MIN_WIDTH_PX, 32);
-    const newHeight = computeElementHeight({ ...changed }, columnWidth, null, "elements");
+    // The picture's name is a line of its text, measured as the feed's (Д32).
+    const newHeight = computeElementHeight({ ...changed }, columnWidth, driver.feed().wordWidths.get(changed.id) ?? null, "elements");
     expect(newHeight).not.toBe(before.positions[index]!.height);
     expect(after.layout.positions[index]!.height).toBe(newHeight);
     expectSameLayout(after.layout, after.expected);
@@ -390,7 +393,7 @@ describe("the columns a layout remembers", () => {
   const elements = Array.from({ length: 12 }, (_, index) => element(index + 1));
   const wordWidths = measured(elements);
   const layout = layFeedOut({ elements, parentWidth: 1180, layoutGap: 32, show: "elements", wordWidths, columns: null, last: null });
-  const memory: ColumnMemory = { routeKey: ROUTE, parentWidth: 1180, layoutGap: 32, show: "elements", elements, layout, wordWidths, exact: true };
+  const memory: ColumnMemory = { routeKey: ROUTE, parentWidth: 1180, layoutGap: 32, show: "elements", parts: ALL_FEED_TEXT_PARTS, elements, layout, wordWidths, exact: true };
 
   it("are those of the layout for a list that grew at its end", () => {
     const grown = [...elements, element(13), element(14)];

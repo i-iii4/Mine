@@ -20,6 +20,7 @@ import {
   preprocessWikilinksWithMap,
   markdownSourceByteOffset,
   markdownSourceOffset,
+  renderedTextTree,
 } from "./markdownWikilinks";
 
 /** Where react-markdown's image nodes start in the rendered body, in order. */
@@ -256,6 +257,39 @@ describe("wikilinks only in text", () => {
     const body = "```\n[[x]]\n```\n\n[[y]] after";
     const text = preprocessWikilinks(body);
     expect(markdownSourceByteOffset(body, text.indexOf("after"))).toBe(new TextEncoder().encode(body.slice(0, body.indexOf("after"))).length);
+  });
+
+  // SPEC_OBSIDIAN_WIKILINKS.md: a wikilink is read whole, up to its `]]`; the
+  // signs of Markdown inside it are part of the name. Code, math or HTML that
+  // starts inside a wikilink does not keep it as written. The post X saved on
+  // 25.11.2026 has `` `gpui` `` in its pictures' names, one of them in a quote.
+  const GPUI = "Less than 48 hours after we announced that `gpui` was getting its own repo, it b";
+  it.each([
+    ["backticks", `${GPUI} (image 1).jpg`],
+    ["one backtick", "a ` b.jpg"],
+    ["dollars", "costs $5 and $6.jpg"],
+    ["a formula", "a $x$ b.jpg"],
+    ["an HTML tag", "a <b> c.jpg"],
+    ["asterisks", "a *b* c.jpg"],
+    ["underscores", "a _b_ c.jpg"],
+    ["tildes", "a ~~b~~ c.jpg"],
+    ["brackets", "a [b] c.jpg"],
+    ["a backslash", "a \\* b.jpg"],
+  ])("reads an embed whose name holds %s whole, in text and in a quote", (_signs, name) => {
+    const body = `Before \`code\` ![[${name}]] after \`more\`\n\n> Quote\n>\n> ![[${name}]]\n`;
+    const images: string[] = [];
+    function visit(node: Nodes) {
+      if (node.type === "image") images.push(decodeLocalMarkdownUrl(node.url));
+      if ("children" in node) node.children.forEach(visit);
+    }
+    visit(renderedTextTree(body).tree);
+    expect(images).toEqual([name, name]);
+    expect(preprocessWikilinksWithMap(body).rewrites).toHaveLength(2);
+  });
+
+  it("keeps the wikilink after one whose name opens a code span", () => {
+    const body = "![[a `b.jpg]] text ![[c` d.jpg]]";
+    expect(preprocessWikilinksWithMap(body).rewrites).toHaveLength(2);
   });
 
   it("maps an empty embed, which renders as nothing, to where it was", () => {

@@ -1007,11 +1007,13 @@ describe("GraphView", () => {
       expect(window.style.left).toBe(`${node.x - size / 2}px`);
     });
 
+    // The preview names the element by its file name, the heading that repeats
+    // it not shown again (SPEC_ELEMENT_UNIFIED.md, Е17).
     it("changes the element in one window on a new node", async () => {
       const view = await renderElements();
       await openOnAlpha(view);
       const window = preview();
-      expect(window).toHaveTextContent("Alpha element");
+      expect(window).toHaveTextContent("alpha-element");
       fireEvent.mouseLeave(view.alphaNode, { relatedTarget: view.canvas });
       await stepOn(view.betaNode);
       fireEvent.mouseEnter(view.betaNode);
@@ -1019,8 +1021,8 @@ describe("GraphView", () => {
       expect(preview()).toBe(window);
       await settle(HOVER_PREVIEW_WINDOW_SETTLE_MS + 32);
       expect(preview()).toBe(window);
-      expect(preview()).toHaveTextContent("Beta element");
-      expect(preview()).not.toHaveTextContent("Alpha element");
+      expect(preview()).toHaveTextContent("beta-element");
+      expect(preview()).not.toHaveTextContent("alpha-element");
     });
 
     it("on a fast pass keeps its element, and takes the node the pointer stops on", async () => {
@@ -1031,10 +1033,10 @@ describe("GraphView", () => {
       await stepOn(view.betaNode, 40);
       fireEvent.mouseEnter(view.betaNode);
       await stepOn(view.betaNode, 40);
-      expect(preview()).toHaveTextContent("Alpha element");
-      expect(preview()).not.toHaveTextContent("Beta element");
+      expect(preview()).toHaveTextContent("alpha-element");
+      expect(preview()).not.toHaveTextContent("beta-element");
       await settle(HOVER_INTENT.velocityWindowMs + HOVER_PREVIEW_WINDOW_SETTLE_MS);
-      expect(preview()).toHaveTextContent("Beta element");
+      expect(preview()).toHaveTextContent("beta-element");
     });
 
     it("goes after the grace and the fade over the empty canvas, and comes back warm with no delay", async () => {
@@ -1052,7 +1054,7 @@ describe("GraphView", () => {
       await stepOn(view.betaNode);
       fireEvent.mouseEnter(view.betaNode);
       await settle(HOVER_INTENT.velocityWindowMs);
-      expect(preview()).toHaveTextContent("Beta element");
+      expect(preview()).toHaveTextContent("beta-element");
 
       // Past it, the delay is back.
       fireEvent.pointerLeave(view.betaNode);
@@ -1104,14 +1106,14 @@ describe("GraphView", () => {
       fireEvent.pointerMove(view.betaNode, { clientX: pointerX, clientY: 10 });
       fireEvent.mouseEnter(view.betaNode);
       await settle(HOVER_PREVIEW_WINDOW_SETTLE_MS);
-      expect(preview()).toHaveTextContent("Alpha element");
-      expect(preview()).not.toHaveTextContent("Beta element");
+      expect(preview()).toHaveTextContent("alpha-element");
+      expect(preview()).not.toHaveTextContent("beta-element");
 
       // Its own step answers once the camera's quiet is over.
       await stepOn(view.betaNode);
       await settle(HOVER_INTENT.scrollSettleMs + HOVER_INTENT.velocityWindowMs);
       await settle(HOVER_PREVIEW_WINDOW_SETTLE_MS);
-      expect(preview()).toHaveTextContent("Beta element");
+      expect(preview()).toHaveTextContent("beta-element");
     });
 
     it("follows its node every frame, by coordinates, with no layout read", async () => {

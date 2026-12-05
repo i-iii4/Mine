@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DisplayMenu } from "./DisplayMenu";
 import { FeedDisplayMenu } from "./FeedDisplayMenu";
-import { getFeedDisplay, reloadFeedDisplay } from "@/lib/feedDisplay";
+import { ALL_FEED_TEXT_PARTS, feedTextParts, getFeedDisplay, reloadFeedDisplay } from "@/lib/feedDisplay";
 import { applyDensity } from "@/lib/density";
 import { emit } from "@tauri-apps/api/event";
 
@@ -49,13 +49,14 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
   it("offers Sort, Show and Spacing as radio groups, each marking the current choice", async () => {
     await openMenu();
     // Each group is named by the caption above it, in this order (Д2); media
-    // placement is no longer a choice (Д19). The open element's view follows
-    // the feed's groups and ends the panel (SPEC_ELEMENT_PEEK.md, О1).
+    // placement is no longer a choice (Д19). The text parts' switches follow
+    // Show (Д32). The open element's view follows the feed's groups and ends
+    // the panel (SPEC_ELEMENT_PEEK.md, О1).
     const all = screen.getAllByRole("group");
     expect(all.map((group) =>
       document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,
-    )).toEqual(["Sort", "Show", "Spacing", "Element view"]);
-    const groups = all.slice(0, 3);
+    )).toEqual(["Sort", "Show", "Text", "Spacing", "Element view"]);
+    const groups = [all[0]!, all[1]!, all[3]!];
     expect(groups.map((group) => group.textContent)).toEqual([
       "Newest firstOldest first",
       "Media and TextText on HoverMedia Only",
@@ -65,10 +66,33 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
     expect(checkedIn("Sort")).toEqual(["Newest first"]);
     expect(checkedIn("Show")).toEqual(["Media and Text"]);
     expect(checkedIn("Spacing")).toEqual(["32"]);
-    // Two between the feed's groups and one before the open element's view,
+    // Three between the feed's groups and one before the open element's view,
     // which ends the panel.
-    expect(screen.getAllByRole("separator")).toHaveLength(3);
-    expect(screen.getByRole("menu").lastElementChild).toBe(all[3]);
+    expect(screen.getAllByRole("separator")).toHaveLength(4);
+    expect(screen.getByRole("menu").lastElementChild).toBe(all[4]);
+  });
+
+  it("switches the parts of an element's text with the graph panel's checkboxes, all on by default (Д32)", async () => {
+    const user = await openMenu();
+    const text = within(screen.getByRole("group", { name: "Text" }));
+    const boxes = text.getAllByRole("menuitemcheckbox");
+    expect(boxes.map((box) => box.textContent)).toEqual(["Name", "Heading and Text", "Author"]);
+    expect(boxes.map((box) => box.getAttribute("aria-checked"))).toEqual(["true", "true", "true"]);
+    for (const box of boxes) {
+      expect(box).toHaveClass("min-h-row", "px-plate", "text-base");
+      expect(box).not.toHaveClass("pl-8");
+      expect(box.querySelector("[data-menu-icon-slot] svg")).toHaveClass("size-[13px]");
+    }
+
+    await user.click(text.getByRole("menuitemcheckbox", { name: "Name" }));
+    expect(getFeedDisplay().text).toBe(feedTextParts({ name: false, headingAndText: true, author: true }));
+    expect(JSON.parse(window.localStorage.getItem("mine.feed.text") ?? "null"))
+      .toEqual({ name: false, heading_and_text: true, author: true });
+    // The panel stays open, the switch off and its slot empty (Д3).
+    const name = within(screen.getByRole("group", { name: "Text" })).getByRole("menuitemcheckbox", { name: "Name" });
+    expect(name).toHaveAttribute("aria-checked", "false");
+    expect(name.querySelector("[data-menu-icon-slot] svg")).toBeNull();
+    expect(vi.mocked(emit)).toHaveBeenCalledWith("settings-changed", expect.objectContaining({ key: "mine.feed.text" }));
   });
 
   it.each(["feed", "graph"] as const)(
@@ -144,7 +168,7 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
     await user.click(screen.getByRole("menuitemradio", { name: "Text on Hover" }));
     await user.click(screen.getByRole("menuitemradio", { name: "24" }));
 
-    expect(getFeedDisplay()).toEqual({ sort: "oldest", show: "media" });
+    expect(getFeedDisplay()).toEqual({ sort: "oldest", show: "media", text: ALL_FEED_TEXT_PARTS });
     expect(window.localStorage.getItem("mine.feed.sort")).toBe("oldest");
     expect(window.localStorage.getItem("mine.feed.show")).toBe("media");
     expect(window.localStorage.getItem("mine.spacing")).toBe("24");

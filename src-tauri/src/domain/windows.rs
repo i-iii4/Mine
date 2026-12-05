@@ -33,6 +33,19 @@ pub const TAB_DETACH_THRESHOLD_PX: u32 = 24;
 /// How much of the tab bar must stay on some screen, across, for a saved
 /// window to come back where it was.
 pub const WINDOW_GRAB_MIN_VISIBLE_PX: f64 = 100.0;
+/// Where the first tab's label begins in a bar with the traffic lights,
+/// from the bar's left edge, in points: the traffic lights' room (84.5,
+/// `TRAFFIC_LIGHT_RESERVE_PX` in tabbar/constants.ts), the sidebar, back and
+/// forward buttons, 24 each and 4 apart, 8 more to the first tab's line
+/// (`TabBar.tsx`), and the label 12 past the line (В87).
+pub const FIRST_TAB_LABEL_X: f64 = 84.5 + 3.0 * 24.0 + 2.0 * 4.0 + 8.0 + 12.0;
+/// The width of a window that opens elements let go outside every window,
+/// its sidebar folded: the narrowest at which the open element shows its
+/// reading column at full width with its insets, the column 680
+/// (`DETAIL_CONTENT_MAX_WIDTH_PX`) and the inset 16 (`--element-content-pad`,
+/// `--spacing-s3`) on either side (SPEC_FRONTEND.md, «Раскладка открытого
+/// элемента», Р4; SPEC_OUTSIDE_WINDOW.md, ПК4, decision of 02.12.2026).
+pub const ELEMENT_WINDOW_WIDTH_PX: u32 = 680 + 2 * 16;
 /// The strip the sidebar leaves at the right when it lies over the feed in a
 /// narrow window (`STRIP`, SPEC_NARROW_WINDOW.md, У4).
 pub const SIDEBAR_OVERLAY_STRIP_PX: u32 = 40;
@@ -919,6 +932,42 @@ pub fn centered_frame(width: f64, height: f64, screens: &[ScreenArea]) -> Window
 /// one tab bar `step` lower and to the right, so the tab bar of the window
 /// behind stays in sight. A window that would cross the right or the bottom
 /// edge of its screen starts again at the screen's top left corner.
+/// The frame of a new window for elements let go at `pointer` (points from
+/// the main screen's top left) outside every window of Mine
+/// (SPEC_OUTSIDE_WINDOW.md, ПК4, decisions of the user 02.12.2026): as wide
+/// as [`ELEMENT_WINDOW_WIDTH_PX`], no wider than `like`, the window the drag
+/// began in, and no narrower than [`WINDOW_MIN_WIDTH`]; as tall as `like`.
+/// It stands as a torn off tab's does (SPEC_TABS.md, В61), its first tab
+/// under the pointer: the label's start at the pointer, the bar's middle at
+/// its height; then it is moved, and cut down if need be, to lie whole on
+/// the screen of the pointer among `screens`.
+pub fn frame_under_pointer(like: &WindowFrame, pointer_x: f64, pointer_y: f64, screens: &[ScreenArea]) -> WindowFrame {
+    let width = f64::from(ELEMENT_WINDOW_WIDTH_PX).min(like.width).max(WINDOW_MIN_WIDTH);
+    let mut frame = WindowFrame {
+        x: pointer_x - FIRST_TAB_LABEL_X,
+        y: pointer_y - f64::from(TAB_BAR_HEIGHT_PX) / 2.0,
+        width,
+        height: like.height,
+    };
+    let screen = screens
+        .iter()
+        .find(|screen| {
+            pointer_x >= screen.x
+                && pointer_x < screen.x + screen.width
+                && pointer_y >= screen.y
+                && pointer_y < screen.y + screen.height
+        })
+        .or_else(|| screens.iter().find(|screen| screen.main))
+        .or_else(|| screens.first());
+    if let Some(screen) = screen {
+        frame.width = frame.width.min(screen.width);
+        frame.height = frame.height.min(screen.height);
+        frame.x = frame.x.clamp(screen.x, screen.x + screen.width - frame.width);
+        frame.y = frame.y.clamp(screen.y, screen.y + screen.height - frame.height);
+    }
+    frame
+}
+
 pub fn cascaded_frame(from: &WindowFrame, step: f64, screens: &[ScreenArea]) -> WindowFrame {
     let contains = |screen: &&ScreenArea| {
         from.x >= screen.x

@@ -1,13 +1,22 @@
 import { CLOUD_BADGE_DELAY_MS, CLOUD_STATE_LABEL } from "@/lib/cloudContent";
 import { readFileSync } from "node:fs";
-import { afterEach, describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, act, within, cleanup } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { render as renderUi, screen, fireEvent, waitFor, act, within, cleanup } from "@testing-library/react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FeedElement, DragElementStackPreview, ReadOnlyElementPreview } from "./FeedElement";
-import { ElementColumnWidthContext, FeedShowContext, setFeedShow, type FeedShow } from "@/lib/feedDisplay";
+import {
+  ElementColumnWidthContext,
+  FeedShowContext,
+  FeedTextPartsContext,
+  reloadFeedDisplay,
+  setFeedShow,
+  setFeedTextPart,
+  type FeedShow,
+  type FeedTextParts,
+} from "@/lib/feedDisplay";
 import { publishCollectionOrder } from "@/lib/elementCollections";
-import { ELEMENT_HOVER_ACTION_MIN_HEIGHT, FEED_COLUMN_MIN_WIDTH_PX, computeElementHeight } from "@/lib/elementHeight";
+import { ELEMENT_HOVER_ACTION_MIN_HEIGHT, FEED_COLUMN_MIN_WIDTH_PX, computeElementHeight as computeHeight } from "@/lib/elementHeight";
 import { PROVISIONAL_MEDIA_ASPECT, clampElementAspect } from "@/lib/elementAspect";
 import { PreviewsPendingContext } from "@/lib/elementPreviewState";
 import {
@@ -25,6 +34,41 @@ import { MOTION_ENTER_MS, MOTION_EXIT_MS, MOTION_LEVELS, type MotionLevel } from
 import { setMotionLevel } from "@/test/motionLevel";
 import { installPictureDecode } from "@/test/pictureDecode";
 import { MAX_PREVIEW_MISSES } from "@/lib/previewMisses";
+import { NAME_NOT_MEASURED } from "@/test/wordWidths";
+import { WITHOUT_NAME } from "@/test/textParts";
+import { COUNTED_FONT, EVERY_TEXT_PARTS, NAMED_ELEMENTS, countedWordWidths } from "@/test/namedElements";
+
+// These tests hold the rules of the heading, text and author lines and of the
+// media: the element shows them without its name, as the feed did before
+// 05.12.2026 (SPEC_FEED_DISPLAY.md, Д32). The name's line has its own tests at
+// the end of the file.
+function WithoutName({ children }: { children: ReactNode }) {
+  return <FeedTextPartsContext.Provider value={WITHOUT_NAME}>{children}</FeedTextPartsContext.Provider>;
+}
+
+function render(ui: ReactElement) {
+  return renderUi(ui, { wrapper: WithoutName });
+}
+
+function computeElementHeight(
+  element: LightElement,
+  columnWidth: number,
+  wordWidths: WordWidths | null,
+  show: FeedShow = "elements",
+  parts: FeedTextParts = WITHOUT_NAME,
+): number {
+  return computeHeight(element, columnWidth, wordWidths, show, parts);
+}
+
+// An element drawn outside the feed reads the feed's parts from storage.
+beforeEach(() => {
+  setFeedTextPart("name", false);
+});
+
+afterEach(() => {
+  window.localStorage.removeItem("mine.feed.text");
+  reloadFeedDisplay();
+});
 
 vi.mock("@/lib/commands", () => ({
   getElement: vi.fn(async () => ({ tags: [] })),
@@ -426,8 +470,17 @@ describe("Element", () => {
       />,
     );
 
-    // The heading is the file name itself: the match marks it.
+    // Without the name the ranges of the file name mark nothing: they do not
+    // index the heading (SPEC_SEARCH.md, Match Metadata).
+    expect(screen.getByText("Radio tower")).toBeInTheDocument();
+    expect(document.querySelector("mark")).toBeNull();
+
+    // The name shown, the match marks it, and the heading that repeats it is
+    // not shown again (Д32, Е17).
+    act(() => setFeedTextPart("name", true));
     expect(screen.getByText("Radio").tagName).toBe("MARK");
+    expect(document.querySelector("[data-element-name]")?.textContent).toBe("Radio tower");
+    expect(screen.getAllByText((_, node) => node?.textContent === "Radio tower" && node.tagName === "P")).toHaveLength(1);
   });
 
   it("uses search match excerpt and mark for article body matches", () => {
@@ -2110,12 +2163,15 @@ function paintElement(
   show: FeedShow,
   column: number,
   measure?: TextMeasure,
+  parts: FeedTextParts = WITHOUT_NAME,
 ) {
   const markup = renderToStaticMarkup(
     <FeedShowContext.Provider value={show}>
-      <ElementColumnWidthContext.Provider value={column}>
-        <FeedElement element={value} vaultPath={VAULT} onClick={vi.fn()} />
-      </ElementColumnWidthContext.Provider>
+      <FeedTextPartsContext.Provider value={parts}>
+        <ElementColumnWidthContext.Provider value={column}>
+          <FeedElement element={value} vaultPath={VAULT} onClick={vi.fn()} />
+        </ElementColumnWidthContext.Provider>
+      </FeedTextPartsContext.Provider>
     </FeedShowContext.Provider>,
   );
   const frame = new DOMParser().parseFromString(markup, "text/html")
@@ -2156,6 +2212,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
   const EDGE_VISUAL_GAP = EDGE_VISUAL_GAP_PX;
   /// Every fixture's title and text fit on one line at this column.
   const ONE_LINE: WordWidths = {
+    ...NAME_NOT_MEASURED,
     title: [60],
     preview: [60],
     titleSpace: 4,
@@ -2363,6 +2420,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
     const widthsOf = (title: string, preview: string): WordWidths => {
       const words = (text: string) => text.split(" ").filter((word) => word.length > 0);
       return {
+        ...NAME_NOT_MEASURED,
         title: words(title).map(MEASURE.wordWidth),
         preview: words(preview).map(MEASURE.wordWidth),
         titleSpace: MEASURE.spaceWidth,
@@ -2405,6 +2463,7 @@ describe("Media edge to edge (SPEC_FEED_DISPLAY.md, Д20 to Д25)", () => {
     const WORDS = Array.from({ length: 10 }, () => "W".repeat(20));
     const LONG = WORDS.join(" ");
     const LONG_WIDTHS: WordWidths = {
+      ...NAME_NOT_MEASURED,
       title: [],
       preview: WORDS.map(MEASURE.wordWidth),
       titleSpace: MEASURE.spaceWidth,
@@ -2651,7 +2710,9 @@ describe("Element lift on hover (SPEC_ELEMENT_STATES.md, С8)", () => {
     /// The --element-lift an element sets on its frame, as React writes it.
     const liftOf = (value: LightElement) => {
       const markup = renderToStaticMarkup(
-        <FeedElement element={value} vaultPath={VAULT} onClick={vi.fn()} {...menuProps} />,
+        <WithoutName>
+          <FeedElement element={value} vaultPath={VAULT} onClick={vi.fn()} {...menuProps} />
+        </WithoutName>,
       );
       const frame = new DOMParser().parseFromString(markup, "text/html")
         .querySelector("[data-feed-element-frame]");
@@ -3080,7 +3141,9 @@ describe("Element previews show the feed element in its final hover state (SPEC_
   };
   const feedMarkup = (value: LightElement, show: FeedShow) => renderToStaticMarkup(
     <FeedShowContext.Provider value={show}>
-      <FeedElement element={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} {...menuProps} />
+      <WithoutName>
+        <FeedElement element={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} {...menuProps} />
+      </WithoutName>
     </FeedShowContext.Provider>,
   );
   const previewMarkup = (value: LightElement) => renderToStaticMarkup(
@@ -3431,9 +3494,11 @@ describe("Media Only: no lift, the buttons alone answer the pointer (SPEC_FEED_D
     ));
     const feed = loaded(renderToStaticMarkup(
       <FeedShowContext.Provider value="media-only">
-        <ElementColumnWidthContext.Provider value={288}>
-          <FeedElement element={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} />
-        </ElementColumnWidthContext.Provider>
+        <WithoutName>
+          <ElementColumnWidthContext.Provider value={288}>
+            <FeedElement element={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} />
+          </ElementColumnWidthContext.Provider>
+        </WithoutName>
       </FeedShowContext.Provider>,
     ));
     expect(preview.innerHTML).toBe(feed.innerHTML);
@@ -3739,3 +3804,54 @@ describe("Element without a preview: pending, missing, unreadable (SPEC_ELEMENT_
     });
   });
 });
+
+describe("the name's line and the switches of the text parts (SPEC_FEED_DISPLAY.md, Д32; SPEC_ELEMENT_UNIFIED.md, Е17)", () => {
+  const COLUMN = 320;
+  const ALL_PARTS = EVERY_TEXT_PARTS.find((parts) => parts.name && parts.headingAndText && parts.author)!;
+  const menuProps = {
+    tags: [],
+    onToggleTag: vi.fn(),
+    onCreateAndAssign: vi.fn(),
+    onRequestRename: vi.fn(),
+    onRequestDelete: vi.fn(),
+  };
+
+  it.each(NAMED_ELEMENTS)("reserves exactly what %s paints in every choice of parts", (_kind, make) => {
+    for (const parts of EVERY_TEXT_PARTS) {
+      expect(paintElement(make(), "elements", COLUMN, COUNTED_FONT, parts).height)
+        .toBe(computeElementHeight(make(), COLUMN, countedWordWidths(make()), "elements", parts));
+    }
+  });
+
+  it.each(NAMED_ELEMENTS)("paints of %s the name first, then the heading, the text and the author", (_kind, make) => {
+    const name = make().slug.slice(make().slug.lastIndexOf("/") + 1);
+    for (const parts of EVERY_TEXT_PARTS) {
+      const first = paintElement(make(), "elements", COLUMN, COUNTED_FONT, parts).text[0];
+      expect(first?.node.hasAttribute("data-element-name") ?? false).toBe(parts.name);
+      if (parts.name) expect(first?.node.textContent).toBe(name);
+    }
+  });
+
+  it("stands the name 10px over the heading under it, letter to letter 14 (Д25)", () => {
+    const note = NAMED_ELEMENTS[3][1]();
+    const { text } = paintElement(note, "elements", COLUMN, COUNTED_FONT, ALL_PARTS);
+    expect(text.map((box) => box.node.textContent)).toEqual(["Notes 2026-12-05", "Sunset in Tokyo", "Evening light over the bay."]);
+    const [name, heading] = text;
+    expect(heading!.top - (name!.top + name!.height)).toBe(10);
+    expect(name!.node.hasAttribute("data-element-name")).toBe(true);
+  });
+
+  it("says the name in the lift's caption of Text on Hover, first", () => {
+    const picture = NAMED_ELEMENTS[2][1]();
+    const markup = renderToStaticMarkup(
+      <FeedShowContext.Provider value="media">
+        <FeedTextPartsContext.Provider value={ALL_PARTS}>
+          <FeedElement element={picture} vaultPath={VAULT} onClick={vi.fn()} {...menuProps} />
+        </FeedTextPartsContext.Provider>
+      </FeedShowContext.Provider>,
+    );
+    const caption = new DOMParser().parseFromString(markup, "text/html").querySelector("[data-element-caption]");
+    expect(caption?.querySelector("[data-element-name]")?.textContent).toBe("IMG_0042");
+  });
+});
+

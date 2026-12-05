@@ -36,6 +36,7 @@ vi.mock("@/lib/startup", async (importOriginal) => {
 import { Grid } from "./Grid";
 import { whenElementsRendered } from "@/lib/startup";
 import { lightElement } from "@/test/elements";
+import { NAME_NOT_MEASURED } from "@/test/wordWidths";
 
 function makeElement(id: number): LightElement {
   return lightElement({
@@ -61,6 +62,7 @@ function makeElement(id: number): LightElement {
 }
 
 const EMPTY_WIDTHS: WordWidths = {
+  ...NAME_NOT_MEASURED,
   title: [],
   preview: [],
   titleSpace: 0,

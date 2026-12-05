@@ -253,6 +253,15 @@ export function useDetailPanelRowKeys(
         if (!event.repeat && rowKey !== null) requestMenu(rowKey);
         return;
       }
+      // ⌘↵ opens the row's element in a new tab, ⇧⌘↵ in a new window: the
+      // row's own click with those keys (SPEC_KEYBOARD.md; SPEC_TABS.md, В82).
+      if (event.key === "Enter" && event.metaKey && !event.altKey && !event.ctrlKey) {
+        take(event);
+        if (!event.repeat) {
+          item.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true, shiftKey: event.shiftKey }));
+        }
+        return;
+      }
       if (hasModifier(event)) return;
       switch (event.key) {
         case "ArrowDown": {

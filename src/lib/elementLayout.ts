@@ -4,8 +4,9 @@ import {
   type NormalizedFeedPreviewManifest,
   type NormalizedFeedPreviewTile,
 } from "@/lib/feedPreview";
-import { getDisplayTitle, getMediaOwnTitle } from "@/lib/displayTitle";
-import type { FeedShow } from "@/lib/feedDisplay";
+import { getDisplayTitle, getFileName, getMediaOwnTitle } from "@/lib/displayTitle";
+import { ALL_FEED_TEXT_PARTS, type FeedShow, type FeedTextParts } from "@/lib/feedDisplay";
+import { plainTextAfterName } from "@/lib/repeatedName";
 import { clampElementAspect } from "@/lib/elementAspect";
 import { parseYoutubeSource } from "@/lib/youtubeSource";
 
@@ -57,9 +58,32 @@ export interface ElementLayoutMedia {
 
 /// An element's text (Е3); an empty string where the part is absent.
 export interface ElementLayoutText {
+  /// The file name (Е3, Е17): the element's name in search, tabs and the sidebar.
+  name: string;
+  /// The heading (first H1, SPEC_DISPLAY_TITLE.md).
   title: string;
   text: string;
   author: string;
+  /// The heading and the text as shown under the name: their start that
+  /// repeats the name cut off (Е17, `withoutRepeatedName`), empty when it
+  /// is all they say.
+  titleAfterName: string;
+  textAfterName: string;
+}
+
+/// The text an element shows in the feed's choice of parts (Е17;
+/// SPEC_FEED_DISPLAY.md, Д32), top to bottom: the name, the heading, the text,
+/// the author; an empty string where a part is not shown.
+export interface ElementShownText {
+  name: string;
+  title: string;
+  text: string;
+  author: string;
+  /// `Heading and Text` is on: a search excerpt stands for the text.
+  headingAndText: boolean;
+  /// The heading and the text are the ones cut after the name: their words
+  /// are measured as `headingAfterName` and `previewAfterName`.
+  afterName: boolean;
 }
 
 /// An element's content, read from its record (Е3).
@@ -76,8 +100,9 @@ export interface ElementLayoutDescriptor {
   mode: "content" | "empty";
   /// The media the element shows, or null.
   media: ElementLayoutMedia | null;
-  /// The element's text, whether the text part or the lift caption shows it.
-  text: ElementLayoutText;
+  /// The element's text in the feed's choice of parts, whether the text part
+  /// or the lift caption shows it.
+  text: ElementShownText;
   /// `always`: in the text part under the media (`elements`, and every element
   /// without media). `on-lift`: only as the caption a lift brings up (`media`
   /// with media, Е12). `never`: nowhere (`media-only` with media,
@@ -303,7 +328,8 @@ interface ElementRowMemo {
   /// The parsed preview manifest; undefined until it is read.
   manifest?: NormalizedFeedPreviewManifest | null;
   content?: ElementContentParts;
-  descriptors?: Partial<Record<FeedShow, ElementLayoutDescriptor>>;
+  /// By presentation and choice of text parts, `show:parts.key`.
+  descriptors?: Map<string, ElementLayoutDescriptor>;
 }
 
 const rowMemos = new WeakMap<object, ElementRowMemo>();
@@ -454,8 +480,8 @@ function mediaRecordContent(
   element: LayoutElement,
   previewManifest: ReturnType<typeof parsePreviewManifest>,
   indexedPreviewText: string,
-): ElementContentParts {
-  const text: ElementLayoutText = {
+): RecordContent {
+  const text: RecordText = {
     title: getMediaOwnTitle(element) ?? "",
     text: contentPreviewText(element, indexedPreviewText),
     author: element.author ?? "",
@@ -520,7 +546,7 @@ function linkContent(
   element: LayoutElement,
   previewManifest: ReturnType<typeof parsePreviewManifest>,
   indexedPreviewText: string,
-): ElementContentParts {
+): RecordContent {
   const hasPagePicture = previewManifest !== null
     && previewManifest.kind !== "text"
     && previewManifest.primaryPreviewPath !== null;
@@ -541,8 +567,8 @@ function socialContent(
   element: LayoutElement,
   previewManifest: ReturnType<typeof parsePreviewManifest>,
   indexedPreviewText: string,
-): ElementContentParts {
-  const text: ElementLayoutText = {
+): RecordContent {
+  const text: RecordText = {
     title: "",
     text: indexedPreviewText || stripMarkdown((element.body.split(/^---+$/m)[0] ?? element.body).trim()),
     author: element.author ?? "",
@@ -589,8 +615,8 @@ function articleContent(
   element: LayoutElement,
   previewManifest: ReturnType<typeof parsePreviewManifest>,
   indexedPreviewText: string,
-): ElementContentParts {
-  const text: ElementLayoutText = {
+): RecordContent {
+  const text: RecordText = {
     title: getDisplayTitle(element) ?? "",
     text: contentPreviewText(element, indexedPreviewText),
     author: element.author ?? "",
@@ -631,7 +657,29 @@ export function deriveElementContent(element: LayoutElement): ElementContentPart
   return memo.content;
 }
 
+/// The record's own text as each reader below writes it, with the file name
+/// and the parts cut after it (Е17).
+type RecordText = Pick<ElementLayoutText, "title" | "text" | "author">;
+
+function namedText(element: LayoutElement, text: RecordText): ElementLayoutText {
+  const name = getFileName(element);
+  return {
+    name,
+    ...text,
+    titleAfterName: plainTextAfterName(name, text.title),
+    textAfterName: plainTextAfterName(name, text.text),
+  };
+}
+
 function readElementContent(element: LayoutElement): ElementContentParts {
+  const content = readRecordContent(element);
+  return { ...content, text: namedText(element, content.text) };
+}
+
+/// What `readRecordContent` reads: the content with the record's own text.
+type RecordContent = Omit<ElementContentParts, "text"> & { text: RecordText };
+
+function readRecordContent(element: LayoutElement): RecordContent {
   const previewManifest = parsePreviewManifest(element);
   const indexedPreviewText = element.preview_text?.trim() ?? "";
   const elementKind = getRuntimeElementKind(element);
@@ -659,9 +707,23 @@ function readElementContent(element: LayoutElement): ElementContentParts {
   return _never;
 }
 
-/// Whether an element has any text of its own (Е3).
-export function hasElementText(text: ElementLayoutText): boolean {
-  return Boolean(text.title || text.text || text.author);
+/// Whether an element shows any text (Е3, Е17).
+export function hasElementText(text: Pick<ElementShownText, "name" | "title" | "text" | "author">): boolean {
+  return Boolean(text.name || text.title || text.text || text.author);
+}
+
+/// The element's text in a choice of parts (Е17): the name first, the heading
+/// and the text cut after it when the name is shown with them.
+function shownText(text: ElementLayoutText, parts: FeedTextParts): ElementShownText {
+  const afterName = parts.name && parts.headingAndText;
+  return {
+    name: parts.name ? text.name : "",
+    title: !parts.headingAndText ? "" : afterName ? text.titleAfterName : text.title,
+    text: !parts.headingAndText ? "" : afterName ? text.textAfterName : text.text,
+    author: parts.author ? text.author : "",
+    headingAndText: parts.headingAndText,
+    afterName,
+  };
 }
 
 /// Where an element with media shows its text in each presentation; an element without
@@ -679,22 +741,32 @@ function textShownWithMedia(show: FeedShow): ElementTextShown {
   return _never;
 }
 
-/// The element in the feed's presentation (Е2, Е11). Every element follows the same
-/// rules: what it has, it shows. `media` shows an element's media alone and keeps
-/// its text for the lift's caption; `media-only` shows the same at rest, keeps
-/// the text for nothing and lifts no element (SPEC_FEED_DISPLAY.md, Д31); an element
-/// without media shows its text as in `elements`.
+/// The element in the feed's presentation (Е2, Е11) and choice of text parts (Е17).
+/// Every element follows the same rules: what it has, it shows. `media` shows an
+/// element's media alone and keeps its text for the lift's caption; `media-only`
+/// shows the same at rest, keeps the text for nothing and lifts no element
+/// (SPEC_FEED_DISPLAY.md, Д31); an element without media shows its text as in
+/// `elements`.
 export function deriveElementLayoutDescriptor(
   element: LayoutElement,
   show: FeedShow = "elements",
+  parts: FeedTextParts = ALL_FEED_TEXT_PARTS,
 ): ElementLayoutDescriptor {
   const memo = rowMemo(element);
-  const descriptors = (memo.descriptors ??= {});
-  return (descriptors[show] ??= describeElementLayout(element, show));
+  const descriptors = (memo.descriptors ??= new Map());
+  const key = `${show}:${parts.key}`;
+  let descriptor = descriptors.get(key);
+  if (descriptor === undefined) {
+    descriptor = describeElementLayout(element, show, parts);
+    descriptors.set(key, descriptor);
+  }
+  return descriptor;
 }
 
-function describeElementLayout(element: LayoutElement, show: FeedShow): ElementLayoutDescriptor {
-  const { media, text } = deriveElementContent(element);
+function describeElementLayout(element: LayoutElement, show: FeedShow, parts: FeedTextParts): ElementLayoutDescriptor {
+  const content = deriveElementContent(element);
+  const { media } = content;
+  const text = shownText(content.text, parts);
   const textShown = media !== null ? textShownWithMedia(show) : "always";
   const textPartShown = textShown === "always" && hasElementText(text);
   return {

@@ -26,7 +26,7 @@ import {
   type ElementTextLine,
 } from "./elementTypography";
 import { provisionalMediaAspect } from "./elementAspect";
-import type { FeedShow } from "./feedDisplay";
+import { ALL_FEED_TEXT_PARTS, type FeedShow, type FeedTextParts } from "./feedDisplay";
 
 export interface FeedPlaybackSurfaceEnvelope {
   topOffsetPx: number;
@@ -60,13 +60,14 @@ function innerWidth(columnWidth: number): number {
  */
 export const ELEMENT_HOVER_ACTION_MIN_HEIGHT = 90;
 
-/** The text part's lines (Д25): the title and the author on 16px lines, the
- *  text on 20px lines. */
+/** The text part's lines (Д25): the name, the title and the author on 16px
+ *  lines, the text on 20px lines. */
 const TITLE_LINE_HEIGHT = CONTENT_ELEMENT_SINGLE_LINE_HEIGHT_PX;
 const TEXT_LINE_HEIGHT = CONTENT_ELEMENT_PREVIEW_LINE_HEIGHT_PX;
 const AUTHOR_LINE_HEIGHT = CONTENT_ELEMENT_SINGLE_LINE_HEIGHT_PX;
 
-/** Title up to two lines (`line-clamp-2`). */
+/** Name and title up to two lines each (`line-clamp-2`; SPEC_ELEMENT_UNIFIED.md,
+ *  Е5, Е17). */
 const TITLE_MAX_LINES = 2;
 /** Text up to three lines under media (`line-clamp-3`), up to eight without
  *  (`line-clamp-8`), SPEC_ELEMENT_UNIFIED.md, Е5. */
@@ -125,27 +126,33 @@ function textPartLines(
   wordWidths: WordWidths | null,
 ): Array<{ line: ElementTextLine; height: number }> {
   if (descriptor.textShown !== "always") return [];
-  const { title, text, author } = descriptor.text;
+  const { name, title, text, author, afterName } = descriptor.text;
   const width = textWidth(innerWidth(columnWidth));
   const textMax = elementTextMaxLines(descriptor.media !== null, columnWidth);
-  const titleLines = !title
-    ? 0
-    : wordWidths
-      ? Math.min(
-          TITLE_MAX_LINES,
-          Math.max(1, countLines(wordWidths.title, wordWidths.titleSpace, width, wordWidths.titleNoSpaceBefore)),
-        )
-      : TITLE_MAX_LINES;
+  // A line in the title font: the name, or the title (Е17).
+  const titleFontLines = (shown: string, words: number[] | undefined, noSpaceBefore: boolean[] | undefined) =>
+    !shown
+      ? 0
+      : wordWidths && words && noSpaceBefore
+        ? Math.min(TITLE_MAX_LINES, Math.max(1, countLines(words, wordWidths.titleSpace, width, noSpaceBefore)))
+        : TITLE_MAX_LINES;
+  const nameLines = titleFontLines(name, wordWidths?.name, wordWidths?.nameNoSpaceBefore);
+  const titleLines = afterName
+    ? titleFontLines(title, wordWidths?.headingAfterName, wordWidths?.headingAfterNameNoSpaceBefore)
+    : titleFontLines(title, wordWidths?.title, wordWidths?.titleNoSpaceBefore);
+  const previewWords = afterName ? wordWidths?.previewAfterName : wordWidths?.preview;
+  const previewNoSpaceBefore = afterName ? wordWidths?.previewAfterNameNoSpaceBefore : wordWidths?.previewNoSpaceBefore;
   const textLines = !text
     ? 0
-    : wordWidths
+    : wordWidths && previewWords && previewNoSpaceBefore
       ? Math.min(
           textMax,
-          Math.max(0, countLines(wordWidths.preview, wordWidths.previewSpace, width, wordWidths.previewNoSpaceBefore)),
+          Math.max(0, countLines(previewWords, wordWidths.previewSpace, width, previewNoSpaceBefore)),
         )
       : textMax;
 
   const lines: Array<{ line: ElementTextLine; height: number }> = [];
+  if (nameLines > 0) lines.push({ line: "title", height: nameLines * TITLE_LINE_HEIGHT });
   if (titleLines > 0) lines.push({ line: "title", height: titleLines * TITLE_LINE_HEIGHT });
   if (textLines > 0) lines.push({ line: "preview", height: textLines * TEXT_LINE_HEIGHT });
   if (author) lines.push({ line: "author", height: AUTHOR_LINE_HEIGHT });
@@ -162,8 +169,9 @@ export function computeFeedPlaybackSurfaceEnvelope(
   element: LightElement,
   columnWidth: number,
   show: FeedShow = "elements",
+  parts: FeedTextParts = ALL_FEED_TEXT_PARTS,
 ): FeedPlaybackSurfaceEnvelope | null {
-  const descriptor = deriveElementLayoutDescriptor(element, show);
+  const descriptor = deriveElementLayoutDescriptor(element, show, parts);
   const media = descriptor.media;
   if (!media || media.paint.kind !== "video") return null;
   const iw = innerWidth(columnWidth);
@@ -196,6 +204,7 @@ export function computeFeedPlaybackSurfaceEnvelope(
  *                    geometry so the element envelope remains overlap-safe while
  *                    exact metrics are still loading.
  * @param show        The feed's presentation (SPEC_FEED_DISPLAY.md, Д10).
+ * @param parts       The parts of the text the feed shows (Д32).
  * @returns Integer pixel height, always positive.
  */
 export function computeElementHeight(
@@ -203,6 +212,7 @@ export function computeElementHeight(
   columnWidth: number,
   wordWidths: WordWidths | null,
   show: FeedShow = "elements",
+  parts: FeedTextParts = ALL_FEED_TEXT_PARTS,
 ): number {
   const held = heightMemos.get(element);
   if (
@@ -210,16 +220,18 @@ export function computeElementHeight(
     && held.columnWidth === columnWidth
     && held.wordWidths === wordWidths
     && held.show === show
+    && held.parts === parts
   ) {
     return held.height;
   }
-  const height = elementHeight(element, columnWidth, wordWidths, show);
+  const height = elementHeight(element, columnWidth, wordWidths, show, parts);
   if (held === undefined) {
-    heightMemos.set(element, { columnWidth, wordWidths, show, height });
+    heightMemos.set(element, { columnWidth, wordWidths, show, parts, height });
   } else {
     held.columnWidth = columnWidth;
     held.wordWidths = wordWidths;
     held.show = show;
+    held.parts = parts;
     held.height = height;
   }
   return height;
@@ -228,12 +240,13 @@ export function computeElementHeight(
 /// The last height computed for an element's row, kept by the row (SPEC_GRID.md,
 /// «Кэш при элементе и продолжение раскладки»): a row is a value, and a set
 /// of word widths is one too, a new measure being a new object. Another
-/// column width, presentation or set of widths computes the height anew and
+/// column width, presentation, choice of text parts or set of widths computes the height anew and
 /// takes the place of the one held.
 interface ElementHeightMemo {
   columnWidth: number;
   wordWidths: WordWidths | null;
   show: FeedShow;
+  parts: FeedTextParts;
   height: number;
 }
 
@@ -244,8 +257,9 @@ function elementHeight(
   columnWidth: number,
   wordWidths: WordWidths | null,
   show: FeedShow,
+  parts: FeedTextParts,
 ): number {
-  const descriptor = deriveElementLayoutDescriptor(element, show);
+  const descriptor = deriveElementLayoutDescriptor(element, show, parts);
   const iw = innerWidth(columnWidth);
   const media = descriptor.media ? mediaHeight(iw, descriptor.media) : 0;
   const lines = textPartLines(descriptor, columnWidth, wordWidths);

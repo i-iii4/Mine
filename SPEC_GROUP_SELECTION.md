@@ -1,6 +1,6 @@
 # SPEC_GROUP_SELECTION
 
-**Состояние:** реализовано, живая приёмка группового удаления за пользователем. Источник: строка «Status» ниже; PLAN.md, Phase 26 и Phase 45. **Сверка с кодом:** 15.11.2026, существование названных файлов.
+**Состояние:** реализовано, живая приёмка группового удаления за пользователем. Источник: строка «Status» ниже; PLAN.md, Phase 26 и Phase 45. **Сверка с кодом:** 15.11.2026, существование названных файлов; ⌘-щелчок и ⇧⌘-щелчок («Scope», «Modified Click», «Testing Requirements») вместе с кодом и тестами 02.12.2026.
 
 Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md)
 
@@ -23,9 +23,12 @@ commands row.
 In scope:
 
 - `Shift+click` toggles individual elements in the current Grid.
-- `Cmd+click` toggles an element on every page (решение пользователя 06.11.2026). В
-  странице вкладки `Cmd+Shift+click` открывает элемент в новом окне
-  (SPEC_TABS.md, В82).
+- `Cmd+click` opens the element in a new tab and `Cmd+Shift+click` in a new
+  window, in a tab's page (решение пользователя 02.12.2026, отменяет решение
+  06.11.2026, по которому `Cmd+click` выделял: вкладки Mine устроены как в
+  браузере, а для выделения есть `Shift+click`; SPEC_TABS.md, В82). With a
+  selection made, `Cmd+click` opens the tab and leaves the selection as it is.
+  A page without tabs (a dev route) keeps `Cmd+click` as a toggle.
 - Empty-area pointer drag draws a marquee rectangle and selects every committed
   element that intersects it.
 - Selected elements get a strong monochrome selected frame.
@@ -78,7 +81,8 @@ cleared before Detail becomes interactive.
 
 ### Modified Click
 
-`Shift+click` and `Cmd+click` on a committed element toggle only that element:
+`Shift+click` on a committed element toggles only that element (and
+`Cmd+click` where the page has no tabs to open):
 
 - not selected -> add to `selectedSlugs`;
 - selected -> remove from `selectedSlugs`.
@@ -88,8 +92,8 @@ Modified click prevents the normal Detail open action.
 If toggling removes the last selected element, `selectedSlugs` becomes empty and
 the selection commands row disappears.
 
-`Cmd+Shift+click` is not a separate range mode; it follows the same single-element
-toggle behavior.
+`Cmd+Shift+click` is no selection gesture: in a tab's page it opens a new
+window (SPEC_TABS.md, В82).
 
 ### Marquee Drag
 
@@ -729,8 +733,9 @@ a stale UI snapshot, the operation skips it without failing the whole batch.
 
 Frontend tests must cover:
 
-- `Cmd+click` adds and removes individual selected elements without opening Detail;
-- `Shift+click` follows the same single-element toggle behavior as `Cmd+click`;
+- `Shift+click` adds and removes individual selected elements without opening Detail;
+- in a tab's page `Cmd+click` opens a new tab and `Cmd+Shift+click` a new window,
+  with and without a selection, and the selection stays as it is;
 - `Shift+Enter` toggles the keyboard-focused element;
 - plain `Enter` toggles the keyboard-focused element while `selectedSlugs.size > 0`;
 - while `selectedSlugs.size > 0`, plain `Enter` ignores stale DOM element focus in

@@ -24,7 +24,8 @@ export type ActionFailureKind =
   | "task-toggle"
   | "note-edit"
   | "note-save"
-  | "move-collection";
+  | "move-collection"
+  | "copy-to-space";
 
 export interface ActionFailure {
   kind: ActionFailureKind;

@@ -7,6 +7,7 @@ import {
   type InvokeOptions,
 } from "@tauri-apps/api/core";
 import type {
+  ElementsCopied,
   ElementDragBegin,
   ElementDragUpdate,
   SidebarLayout,
@@ -432,9 +433,36 @@ export const removeMediaAssetFromElement = async (params: RemoveMediaAssetFromEl
   }
 };
 
-export const copyMediaAssetToClipboard = async (media_ref: string) => {
+/** Copy the media files `media_refs` (paths from the space root) to the
+ *  clipboard, one item each, as Finder copies files: Copy Media of a media
+ *  file's menu copies its one file, the element menu's every media file of
+ *  the element (SPEC_MEDIA_ASSET_ACTIONS.md, «Copy Media»). */
+export const copyMediaAssetToClipboard = async (media_refs: readonly string[]) => {
   try {
-    await tauriInvoke<void>("copy_media_asset_to_clipboard", { media_ref });
+    await tauriInvoke<void>("copy_media_asset_to_clipboard", { media_refs });
+  } catch (error) {
+    throw normalizeMediaAssetActionError(error);
+  }
+};
+
+/** Elements dragged from a window of the space `from_vault_id` were let go
+ *  over this page, of another space: copies of them here, in `collection`
+ *  or in none (SPEC_OUTSIDE_WINDOW.md, «Копия в другое пространство»).
+ *  Rejects with an `ElementCopyFailure`. */
+export const copyElementsHere = (from_vault_id: string, slugs: string[], collection: string | null) =>
+  changed(tauriInvoke<Changed<ElementsCopied>>("copy_elements_here", { from_vault_id, slugs, collection }));
+
+/** `Copy to Space`: copies of `slugs` of this tab's space in the space
+ *  `to_vault_id`, open or not. Rejects with an `ElementCopyFailure`. */
+export const copyElementsToSpace = (to_vault_id: string, slugs: string[]) =>
+  tauriInvoke<ElementsCopied>("copy_elements_to_space", { to_vault_id, slugs });
+
+/** A press on a medium of the open element: past the window's edge, with
+ *  the button still down, it leaves Mine as its file
+ *  (SPEC_MEDIA_ASSET_ACTIONS.md, «Медиа наружу»). */
+export const armMediaFileDrag = async (media_ref: string) => {
+  try {
+    await tauriInvoke<void>("arm_media_file_drag", { media_ref });
   } catch (error) {
     throw normalizeMediaAssetActionError(error);
   }
@@ -1085,6 +1113,11 @@ export const updateElementDrag = (seq: number, update: ElementDragUpdate) =>
 /** This tab's drag of elements ended: let go or cancelled. */
 export const endElementDrag = (seq: number) =>
   invoke<void>("end_element_drag", { seq });
+
+/** Open places of this tab's space, a tab each, in its window or in one
+ *  new window (a selection's `Open in New Tab` and `Open in New Window`). */
+export const openPlaces = (views: TabView[], newWindow: boolean) =>
+  invoke<void>("open_places", { views, newWindow });
 
 /** `Open N tabs?` of elements let go over this window's bar was answered. */
 export const answerElementTabs = (open: boolean) =>

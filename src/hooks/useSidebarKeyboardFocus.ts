@@ -15,6 +15,7 @@
 // the row: it stands on a row, in the field with a remembered row, or nowhere here. A
 // row and the field never hold it together (SPEC_KEYBOARD.md, «Ввод текста в меню»).
 
+import { openPlaceOf } from "@/lib/openPlace";
 import {
   useCallback,
   useEffect,
@@ -592,6 +593,12 @@ export function useSidebarKeyboardFocus({
       if (bare && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
         claim();
         walk(event.key === "ArrowDown" ? 1 : -1);
+      } else if (event.key === "Enter" && event.metaKey && !event.altKey && !event.ctrlKey) {
+        // ⌘↵ opens the row in a new tab, ⇧⌘↵ in a new window, over an open
+        // element too (SPEC_KEYBOARD.md; decision of the user 02.12.2026).
+        claim();
+        const { rowKey: current } = latestRef.current;
+        if (current !== null && !event.repeat) openFocusedSidebarRow(current, openPlaceOf(event));
       } else if (bare && commandById("sidebar-open").matches?.(event)) {
         claim();
         // One press is one action: a held key must not toggle the connection on and off.

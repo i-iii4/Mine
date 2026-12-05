@@ -1,6 +1,6 @@
 import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
-import type { FeedShow } from "@/lib/feedDisplay";
+import { ALL_FEED_TEXT_PARTS, type FeedShow, type FeedTextParts } from "@/lib/feedDisplay";
 import { FEED_COLUMN_MIN_WIDTH_PX, computeElementHeight } from "@/lib/elementHeight";
 import { elementHasExactDeterministicHeight } from "@/lib/gridLayoutReadiness";
 import {
@@ -24,6 +24,8 @@ export interface ColumnMemory {
   parentWidth: number;
   layoutGap: number;
   show: FeedShow;
+  /** The parts of the text the heights were computed with (Д32). */
+  parts: FeedTextParts;
   /** The elements in the order they were laid out, and where each stood. */
   elements: readonly LightElement[];
   layout: MasonryLayout;
@@ -93,6 +95,7 @@ export function rememberedColumns(
   routeKey: string,
   parentWidth: number,
   show: FeedShow,
+  parts: FeedTextParts = ALL_FEED_TEXT_PARTS,
 ): RememberedColumns | null {
   if (
     memory === null
@@ -100,6 +103,7 @@ export function rememberedColumns(
     || memory.routeKey !== routeKey
     || Math.abs(memory.parentWidth - parentWidth) > 0.5
     || memory.show !== show
+    || memory.parts !== parts
   ) {
     return null;
   }
@@ -181,9 +185,10 @@ export function everyHeightIsExact(
   elements: readonly LightElement[],
   wordWidths: ReadonlyMap<number, unknown>,
   show: FeedShow,
+  parts: FeedTextParts = ALL_FEED_TEXT_PARTS,
 ): boolean {
   for (let index = elements.length - 1; index >= 0; index -= 1) {
-    if (!elementHasExactDeterministicHeight(elements[index]!, wordWidths, show)) return false;
+    if (!elementHasExactDeterministicHeight(elements[index]!, wordWidths, show, parts)) return false;
   }
   return true;
 }
@@ -202,6 +207,7 @@ export function layFeedOut({
   parentWidth,
   layoutGap,
   show,
+  parts = ALL_FEED_TEXT_PARTS,
   wordWidths,
   columns,
   last,
@@ -210,6 +216,8 @@ export function layFeedOut({
   parentWidth: number;
   layoutGap: number;
   show: FeedShow;
+  /** The parts of the text the feed shows (Д32); all of them by default. */
+  parts?: FeedTextParts;
   wordWidths: ReadonlyMap<number, WordWidths>;
   columns: RememberedColumns | null;
   last: MasonryLayout | null;
@@ -229,7 +237,7 @@ export function layFeedOut({
     const element = elements[index]!;
     heights[index] = held !== null && index < heldCount && held.elements[index] === element
       ? held.layout.positions[index]!.height
-      : computeElementHeight(element, columnWidth, wordWidths.get(element.id) ?? null, show);
+      : computeElementHeight(element, columnWidth, wordWidths.get(element.id) ?? null, show, parts);
   }
 
   let continued: MasonryContinuation | undefined = last === null ? undefined : { layout: last, keep: 0 };

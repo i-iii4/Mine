@@ -9,6 +9,7 @@ import {
   generationHasExactDeterministicHeights,
 } from "./gridLayoutReadiness";
 import { lightElement } from "@/test/elements";
+import { WITHOUT_NAME } from "@/test/textParts";
 
 function element(id: number): LightElement {
   return lightElement({
@@ -113,8 +114,10 @@ describe("exact deterministic heights", () => {
     ...element(id), element_kind: "media" as const, media_file: "a.jpg", body: "",
   });
 
-  it("an element with no title or text to wrap is exact without word metrics", () => {
-    expect(elementHasExactDeterministicHeight(picture(1), new Map())).toBe(true);
+  it("an element with no title or text to wrap is exact without word metrics, its name not shown", () => {
+    expect(elementHasExactDeterministicHeight(picture(1), new Map(), "elements", WITHOUT_NAME)).toBe(true);
+    // Its name shown, the name wraps like a title (Д32).
+    expect(elementHasExactDeterministicHeight(picture(1), new Map())).toBe(false);
   });
 
   it("an element waits for its text's metrics only where its text part is drawn", () => {
@@ -141,10 +144,11 @@ describe("exact deterministic heights", () => {
 
     // The text element still on the worst-clamped fallback must not be cached,
     // otherwise its oversized height survives the arrival of word metrics.
-    expect(generationHasExactDeterministicHeights(elements, new Map())).toBe(false);
+    expect(generationHasExactDeterministicHeights(elements, new Map(), "elements", WITHOUT_NAME)).toBe(false);
     expect(
-      generationHasExactDeterministicHeights(elements, new Map([[2, widths]])),
+      generationHasExactDeterministicHeights(elements, new Map([[2, widths]]), "elements", WITHOUT_NAME),
     ).toBe(true);
+    expect(generationHasExactDeterministicHeights(elements, new Map([[2, widths]]))).toBe(false);
     expect(generationHasExactDeterministicHeights([], new Map())).toBe(true);
   });
 });

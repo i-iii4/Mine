@@ -252,7 +252,7 @@ pub(crate) fn collection_link_matcher(
 /// exists or not (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К7 and К8). The new
 /// list is built from the element's text, never from the index, so links to
 /// names without a page stay where they are (К2).
-fn set_element_membership(
+pub(crate) fn set_element_membership(
     conn: &Connection,
     vault: &VaultLayout,
     slug: &str,

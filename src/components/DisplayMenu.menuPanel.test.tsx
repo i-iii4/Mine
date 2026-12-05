@@ -86,11 +86,15 @@ describe("the feed's Display panel in the menu panel", () => {
     fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
     expect(opens()).toHaveLength(1);
     expect(opens()[0]?.opener).toEqual({ kind: "plate" });
-    expect(ids(opens()[0]!.spec)).toEqual(["caption", "sort", "separator", "caption", "show", "separator", "caption", "spacing", "separator", "caption", "element-view"]);
-    // Sort and Element view two rows, Show three, Spacing five, four captions,
-    // three separators; and the Peek width's caption and two rows more.
-    const rows = 2 + 3 + 5 + 2;
-    expect(opens()[0]?.size).toEqual({ width: 240, height: 10 + rows * 32 + 4 * 28 + 3 * 9 + (28 + 2 * 32) });
+    expect(ids(opens()[0]!.spec)).toEqual([
+      "caption", "sort", "separator", "caption", "show", "separator",
+      "caption", "text.name", "text.headingAndText", "text.author", "separator",
+      "caption", "spacing", "separator", "caption", "element-view",
+    ]);
+    // Sort and Element view two rows, Show and Text three, Spacing five, five
+    // captions, four separators; and the Peek width's caption and two rows more.
+    const rows = 2 + 3 + 3 + 5 + 2;
+    expect(opens()[0]?.size).toEqual({ width: 240, height: 10 + rows * 32 + 5 * 28 + 4 * 9 + (28 + 2 * 32) });
     await waitFor(() => expect(button.getAttribute("data-state")).toBe("open"));
     expect(screen.queryByRole("menu")).toBeNull();
   });

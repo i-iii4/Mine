@@ -6,7 +6,7 @@
 import type { MenuAction, MenuSpec } from "@/types";
 import { menuItem } from "./menuSpec";
 
-const ITEM_IDS = ["rename", "reveal", "delete"] as const;
+const ITEM_IDS = ["open-tab", "open-window", "rename", "reveal", "delete"] as const;
 
 export type CollectionRowMenuItemId = (typeof ITEM_IDS)[number];
 
@@ -21,10 +21,15 @@ export function collectionRowMenuItemId(action: MenuAction): CollectionRowMenuIt
  * menu opens, and the command cannot be chosen until the page is found
  * (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К10).
  */
-export function collectionRowSpec({ pageFound }: { pageFound: boolean }): MenuSpec {
+export function collectionRowSpec({ pageFound, opensElsewhere = false }: { pageFound: boolean; opensElsewhere?: boolean }): MenuSpec {
   return {
     role: "action",
     entries: [
+      // Opening comes first, as in an element's menu (decision of the user
+      // 02.12.2026); only where a tab's page can open tabs.
+      ...(opensElsewhere
+        ? [menuItem("open-tab", "Open in New Tab"), menuItem("open-window", "Open in New Window"), { kind: "separator" } as const]
+        : []),
       menuItem("rename", "Rename", { icon: "pencil" }),
       menuItem("reveal", "Reveal in Finder", { icon: "folder", disabled: !pageFound }),
       menuItem("delete", "Delete", { icon: "trash", variant: "destructive" }),

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { LightElement } from "@/types";
 import { deriveElementContent, deriveElementLayoutDescriptor, parsePreviewManifest } from "./elementLayout";
 import { lightElement } from "@/test/elements";
+import { WITHOUT_NAME } from "@/test/textParts";
+import { feedTextParts } from "./feedDisplay";
 
 function makeElement(
   overrides: Partial<LightElement> & { element_kind: LightElement["element_kind"] },
@@ -305,7 +307,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
         overflow_count: 0,
       }),
     }));
-    expect(post.text).toEqual({ title: "", text: "", author: "@artist" });
+    expect(post.text).toMatchObject({ title: "", text: "", author: "@artist" });
     expect(post.media?.paint).toEqual({ kind: "gallery" });
   });
 
@@ -447,7 +449,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
       body: "# Sunset",
       preview_text: "",
     }));
-    expect(picture.text).toEqual({ title: "Sunset", text: "", author: "" });
+    expect(picture.text).toMatchObject({ title: "Sunset", text: "", author: "" });
     const post = content(makeElement({
       element_kind: "article",
       title: null,
@@ -467,7 +469,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
       preview_text: "Evening over the bay",
       preview_manifest: readyImageManifest({ previewWidth: 640, previewHeight: 480 }),
     }));
-    expect(picture.text).toEqual({ title: "", text: "Evening over the bay", author: "@someone" });
+    expect(picture.text).toMatchObject({ title: "", text: "Evening over the bay", author: "@someone" });
   });
 });
 
@@ -654,13 +656,17 @@ describe("one element in both presentations (SPEC_ELEMENT_UNIFIED.md, Е2, Е8, 
     ["a link with no picture, title or description", () => makeElement({ element_kind: "link", url: "https://example.com/bare" })],
     ["a file with no preview", () => makeElement({ element_kind: "media", media_file: "archive.zip", fallback_label: "archive" })],
     ["a note with an empty body", () => makeElement({ element_kind: "article", body: "" })],
-  ])("is an element without content for %s: nothing stands in for it (Е8)", (_element, make) => {
+  ])("is an element without content for %s when the name is not shown: nothing stands in for it (Е8)", (_element, make) => {
     for (const show of ["elements", "media"] as const) {
-      const descriptor = deriveElementLayoutDescriptor(make(), show);
+      const descriptor = deriveElementLayoutDescriptor(make(), show, WITHOUT_NAME);
       expect(descriptor.mode).toBe("empty");
       expect(descriptor.media).toBeNull();
-      expect(descriptor.text).toEqual({ title: "", text: "", author: "" });
+      expect(descriptor.text).toMatchObject({ name: "", title: "", text: "", author: "" });
     }
+    // Shown, the name is the element's text (Е17).
+    const named = deriveElementLayoutDescriptor(make(), "elements");
+    expect(named.mode).toBe("content");
+    expect(named.text.name).not.toBe("");
   });
 });
 
@@ -745,8 +751,10 @@ describe("the media's outline over a text part (SPEC_FEED_DISPLAY.md, Д20)", ()
     element_kind: "media", media_file: "Media/Clip.mp4", fallback_label: "Clip",
     preview_manifest: videoManifest, ...overrides,
   });
+  // The lines of the text the element has: the name, whose line every element
+  // has, stays out (Д32).
   const lineUnder = (element: LightElement, show: "elements" | "media") =>
-    deriveElementLayoutDescriptor(element, show).textUnderMedia;
+    deriveElementLayoutDescriptor(element, show, WITHOUT_NAME).textUnderMedia;
 
   it.each([
     ["a post with media and text", () => article()],
@@ -787,6 +795,13 @@ describe("the media's outline over a text part (SPEC_FEED_DISPLAY.md, Д20)", ()
         expect(lineUnder(element, show)).toBe(false);
       }
     }
+  });
+
+  it("runs under the media of a picture without words once its name is shown (Д32)", () => {
+    expect(deriveElementLayoutDescriptor(picture(), "elements").textUnderMedia).toBe(true);
+    expect(deriveElementLayoutDescriptor(picture(), "media").textUnderMedia).toBe(false);
+    const none = feedTextParts({ name: false, headingAndText: false, author: false });
+    expect(deriveElementLayoutDescriptor(picture({ preview_text: "Over the bay" }), "elements", none).textUnderMedia).toBe(false);
   });
 
   it("never counts an element's collections as text under its media", () => {

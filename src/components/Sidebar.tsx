@@ -1,4 +1,6 @@
 import { scrollBehavior, springMotion, useMotionLevel } from "@/lib/motion";
+import { tabLocationPath } from "@/lib/tabPage";
+import { openPlaceOf, type OpenPlace } from "@/lib/openPlace";
 import { holdScrollUnderElementPress } from "@/lib/elementPressScroll";
 import { lastInputIsKey } from "@/lib/motionInput";
 import { tagRowSortTransition } from "@/lib/tagRowDragOverlay";
@@ -326,6 +328,9 @@ interface SidebarProps {
    *  created when it is null), or null; asked while the name is typed. */
   onCheckCollectionName?: (oldTag: string | null, name: string) => Promise<string | null>;
   onOpenElement?: (element: IndexedElement) => void;
+  /** ⌘-click on a thumbnail: its element in a new tab, with ⇧ in a new window
+   *  (SPEC_TABS.md, В82). */
+  onOpenElementElsewhere?: (element: IndexedElement, newWindow: boolean) => void;
   onOpenElementMenu?: (element: LightElement | IndexedElement, point: ElementMenuPoint) => void;
   hoverPreviewFrozen?: boolean;
   /// The collection row under elements dragged in another window of the same
@@ -413,6 +418,7 @@ const SidebarCore = memo(function SidebarCore({
   onCreateChannel,
   onCheckCollectionName,
   onOpenElement,
+  onOpenElementElsewhere,
   onOpenElementMenu,
   hoverPreviewFrozen = false,
   remoteDropRowKey = null,
@@ -972,19 +978,19 @@ const SidebarCore = memo(function SidebarCore({
     }
   }, [closePreview, hoveredPreview, hoverPreviewFrozen, pointerIsInsidePreviewTrigger]);
 
-  const openPreviewElement = useCallback((target: SidebarPreviewTarget) => {
+  const openPreviewElement = useCallback((target: SidebarPreviewTarget, place: OpenPlace) => {
     if (!onOpenElement) return;
     closePreview();
     void getElement(target.slug)
       .then((element) => {
-        if (element) {
-          onOpenElement(element);
-        }
+        if (!element) return;
+        if (place !== "here" && onOpenElementElsewhere) onOpenElementElsewhere(element, place === "window");
+        else onOpenElement(element);
       })
       .catch((error) => {
         void error;
       });
-  }, [closePreview, onOpenElement]);
+  }, [closePreview, onOpenElement, onOpenElementElsewhere]);
 
   const openPreviewElementMenu = useCallback((target: SidebarPreviewTarget, point: ElementMenuPoint) => {
     if (!onOpenElementMenu) return;
@@ -1448,7 +1454,7 @@ function SidebarRowBody({
   rowKey: string;
   /** The row's collection; absent on Everything. */
   sourceTag?: string;
-  onPreviewClick: (target: SidebarPreviewTarget) => void;
+  onPreviewClick: (target: SidebarPreviewTarget, place: OpenPlace) => void;
   onPreviewContextMenu?: (target: SidebarPreviewTarget, point: ElementMenuPoint) => void;
   onPreviewTriggerRef: (key: string, node: HTMLElement | null) => void;
   activePreviewKey: string | null;
@@ -1839,7 +1845,7 @@ const NavItem = memo(function NavItem({
   /** The space's previews are still being built; see `SidebarProps`. */
   previewsPending: boolean;
   previewKeyPrefix: string;
-  onPreviewClick: (target: SidebarPreviewTarget) => void;
+  onPreviewClick: (target: SidebarPreviewTarget, place: OpenPlace) => void;
   onPreviewContextMenu?: (target: SidebarPreviewTarget, point: ElementMenuPoint) => void;
   onPreviewTriggerRef: (key: string, node: HTMLElement | null) => void;
   activePreviewKey: string | null;
@@ -1917,7 +1923,7 @@ const TagNavItem = memo(function TagNavItem({
   /** The space's previews are still being built; see `SidebarProps`. */
   previewsPending: boolean;
   previewKeyPrefix: string;
-  onPreviewClick: (target: SidebarPreviewTarget) => void;
+  onPreviewClick: (target: SidebarPreviewTarget, place: OpenPlace) => void;
   onPreviewContextMenu?: (target: SidebarPreviewTarget, point: ElementMenuPoint) => void;
   onPreviewTriggerRef: (key: string, node: HTMLElement | null) => void;
   activePreviewKey: string | null;
@@ -1941,6 +1947,15 @@ const TagNavItem = memo(function TagNavItem({
   // The collection's menu, the graph's pill's too: a right click opens it at
   // the pointer, in the menu panel when the menu mode is `window`, else on
   // the page (CollectionMenu.tsx; SPEC_MENU_WINDOW.md, Г4).
+  // The row's menu opens its collection in a new tab or window, as ⌘-click
+  // and ⇧⌘-click do (SPEC_TABS.md, В82).
+  const rowOpenElsewhere = useContext(SidebarOpenElsewhereContext);
+  const openCollectionElsewhere = useMemo(
+    () => (rowOpenElsewhere
+      ? (tag: string, newWindow: boolean) => rowOpenElsewhere(tabLocationPath({ kind: "collection", tag }), newWindow)
+      : undefined),
+    [rowOpenElsewhere],
+  );
   const rowMenuRef = useRef<CollectionMenuHandle>(null);
   const isLinkEditor = !!linkEditor;
   // The parent hands out one callback for every row; each row binds its own tag.
@@ -2067,7 +2082,7 @@ const TagNavItem = memo(function TagNavItem({
           </SidebarNameNotice>
         )}
       </SidebarRowFrame>
-      <CollectionMenu handleRef={rowMenuRef} onRename={startRename} onDelete={onDelete} />
+      <CollectionMenu handleRef={rowMenuRef} onRename={startRename} onDelete={onDelete} onOpenElsewhere={openCollectionElsewhere} />
     </>
   );
 });
@@ -2214,7 +2229,7 @@ const SidebarPreviewThumbnail = memo(function SidebarPreviewThumbnail({
   /** The row's collection; absent on Everything. */
   sourceTag?: string;
   isPreviewActive: boolean;
-  onPreviewClick: (target: SidebarPreviewTarget) => void;
+  onPreviewClick: (target: SidebarPreviewTarget, place: OpenPlace) => void;
   onPreviewContextMenu?: (target: SidebarPreviewTarget, point: ElementMenuPoint) => void;
   onPreviewTriggerRef: (key: string, node: HTMLElement | null) => void;
 }) {
@@ -2250,7 +2265,9 @@ const SidebarPreviewThumbnail = memo(function SidebarPreviewThumbnail({
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        onPreviewClick(target);
+        // ⌘ opens the thumbnail's element in a new tab, ⇧⌘ in a new window
+        // (В82).
+        onPreviewClick(target, openPlaceOf(event));
       }}
       onContextMenu={(event) => {
         if (!onPreviewContextMenu) return;
@@ -2363,7 +2380,7 @@ function SidebarPreviewStrip({
   rowKey: string;
   /** The row's collection, which a thumbnail dragged back onto keeps as is. */
   sourceTag?: string;
-  onPreviewClick: (target: SidebarPreviewTarget) => void;
+  onPreviewClick: (target: SidebarPreviewTarget, place: OpenPlace) => void;
   onPreviewContextMenu?: (target: SidebarPreviewTarget, point: ElementMenuPoint) => void;
   onPreviewTriggerRef: (key: string, node: HTMLElement | null) => void;
   activePreviewKey: string | null;

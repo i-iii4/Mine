@@ -25,7 +25,7 @@ import { COLLECTION_PICKER_CONTENT_CLASS } from "./CollectionPicker";
 import { NewElementCollectionPicker } from "./NewElementCollectionPicker";
 import { ActionFailureNoticeStack } from "./ActionFailureNotices";
 import { clearActionFailures } from "@/lib/actionFailures";
-import { cancelSourceVideoDownload, copyMediaAssetToClipboard, getElement, icloudDownloadProgress, listElementAssociations, prepareDeleteMediaAsset, resolveNoteLink, sourceVideoDownloadStatus, startSourceVideoDownload, youtubePlayerUrl } from "@/lib/commands";
+import { armMediaFileDrag, cancelSourceVideoDownload, copyMediaAssetToClipboard, getElement, icloudDownloadProgress, listElementAssociations, prepareDeleteMediaAsset, resolveNoteLink, sourceVideoDownloadStatus, startSourceVideoDownload, youtubePlayerUrl } from "@/lib/commands";
 import {
   HOVER_PREVIEW_COLD_OPEN_DELAY_MS,
   HOVER_PREVIEW_WARM_WINDOW_MS,
@@ -60,36 +60,8 @@ vi.mock("./ArticleAudioControls", () => ({
   ArticleAudioControls: () => <div data-testid="article-audio-controls" />,
 }));
 
-vi.mock("./VideoFromBlob", () => ({
-  VideoFromBlob: ({
-    src,
-    className,
-    controls,
-    autoPlay,
-    muted,
-    loop,
-    onLoadedMetadata,
-  }: {
-    src: string;
-    className?: string;
-    controls?: boolean;
-    autoPlay?: boolean;
-    muted?: boolean;
-    loop?: boolean;
-    onLoadedMetadata?: (video: HTMLVideoElement) => void;
-  }) => (
-    <video
-      className={className}
-      data-src={src}
-      data-controls={controls ? "true" : "false"}
-      data-autoplay={autoPlay ? "true" : "false"}
-      data-muted={muted ? "true" : "false"}
-      data-loop={loop ? "true" : "false"}
-      data-testid="video-from-blob"
-      onLoadedMetadata={(event) => onLoadedMetadata?.(event.currentTarget)}
-    />
-  ),
-}));
+/** The open element's videos: each one `<video>` in its media frame. */
+const detailVideos = () => [...document.querySelectorAll<HTMLVideoElement>("[data-detail-video] video")];
 
 // These tests read the open element's reading surface. An element with its whole
 // body opens in the editor by default (SPEC_EDITING.md, Л1, row 50.12); the
@@ -100,6 +72,7 @@ vi.mock("./editing/noteEditingSwitch", async () => {
 });
 
 vi.mock("@/lib/commands", () => ({
+  armMediaFileDrag: vi.fn(async () => undefined),
   getElement: vi.fn(),
   copyMediaAssetToClipboard: vi.fn(),
   prepareDeleteMediaAsset: vi.fn(),
@@ -222,7 +195,7 @@ describe("Detail source video independent of element kind", () => {
 
   it("gives the main local video priority over its YouTube source", () => {
     const { container } = renderVideoDetail({ media_file: "Media/film.mp4" });
-    expect(screen.getByTestId("video-from-blob")).toHaveAttribute("data-src", expect.stringContaining("Media/film.mp4"));
+    expect(detailVideos()[0]).toHaveAttribute("src", expect.stringContaining("Media/film.mp4"));
     expect(screen.queryByRole("button", { name: "Play video" })).toBeNull();
     expect(container.querySelector("iframe")).toBeNull();
     expect(youtubePlayerUrlMock).not.toHaveBeenCalled();
@@ -233,14 +206,14 @@ describe("Detail source video independent of element kind", () => {
     const { container } = renderVideoDetail({ media_file, body: "Transcript\n\n![[film.mp4]]", preview_manifest: JSON.stringify({
       kind: "video_poster", tiles: [{ source_path: "Media/film.mp4", is_video: true, is_video_poster: true }], overflow_count: 0,
     }) });
-    expect(screen.getAllByTestId("video-from-blob")).toHaveLength(1);
+    expect(detailVideos()).toHaveLength(1);
     expect(container.querySelector("[data-youtube-source-player]")).toBeNull();
   });
 
   it("does not hide the source player for video syntax inside a code example", async () => {
     const { container } = renderVideoDetail({ body: "Example: `![](film.mp4)`" });
     await waitFor(() => expect(container.querySelector("[data-youtube-source-player] iframe")).not.toBeNull());
-    expect(screen.queryByTestId("video-from-blob")).toBeNull();
+    expect(detailVideos()).toHaveLength(0);
   });
 
   it("does not treat body links or a misleading host as a source player", () => {
@@ -932,7 +905,7 @@ describe("Detail", () => {
     );
 
     fireEvent.click(screen.getByRole("link", { name: "my peer" }));
-    await waitFor(() => expect(onOpenRelatedNote).toHaveBeenCalledWith("Notes/Peer"));
+    await waitFor(() => expect(onOpenRelatedNote).toHaveBeenCalledWith("Notes/Peer", "here"));
     expect(resolveNoteLinkMock).toHaveBeenCalledWith("Elements/Source", "Peer#Heading");
     const external = screen.getByRole("link", { name: "external" });
     expect(external).toHaveAttribute("href", "https://example.org");
@@ -1900,7 +1873,7 @@ describe("Detail", () => {
     expect(imageSrcs).toContain("asset://localhost//tmp/test-vault/Библиотека/images/images/01.jpg");
   });
 
-  it("decodes local wikilink video paths before handing them to VideoFromBlob", () => {
+  it("decodes local wikilink video paths before handing them to the video", () => {
     const b = element({
       element_kind: "article",
       body: "![[Clip (video 1).mp4]]",
@@ -1922,14 +1895,12 @@ describe("Detail", () => {
       />,
     );
 
-    expect(screen.getByTestId("video-from-blob")).toHaveAttribute(
-      "data-src",
-      "asset://localhost//tmp/test-vault/Clip (video 1).mp4",
-    );
-    expect(screen.getByTestId("video-from-blob")).toHaveAttribute("data-controls", "true");
-    expect(screen.getByTestId("video-from-blob")).toHaveAttribute("data-autoplay", "true");
-    expect(screen.getByTestId("video-from-blob")).toHaveAttribute("data-muted", "true");
-    expect(screen.getByTestId("video-from-blob")).toHaveAttribute("data-loop", "true");
+    const [video] = detailVideos();
+    expect(video).toHaveAttribute("src", "asset://localhost//tmp/test-vault/Clip (video 1).mp4");
+    expect(video).toHaveAttribute("controls");
+    expect(video).toHaveAttribute("autoplay");
+    expect(video!.muted).toBe(true);
+    expect(video).toHaveAttribute("loop");
   });
 
   it("renders media detail from element_kind, not from the body", () => {
@@ -2697,10 +2668,10 @@ describe("Detail", () => {
 
     it("shows the video once, playing on its own", () => {
       renderPost("![[Post (video 1).mp4]]", ["Media/Post (video 1).mp4"]);
-      const videos = screen.getAllByTestId("video-from-blob");
+      const videos = detailVideos();
       expect(videos).toHaveLength(1);
-      expect(videos[0]).toHaveAttribute("data-autoplay", "true");
-      expect(videos[0]).toHaveAttribute("data-muted", "true");
+      expect(videos[0]).toHaveAttribute("autoplay");
+      expect(videos[0]!.muted).toBe(true);
     });
 
     // Д1.1: an image before the lead video in the body. Remove on the player
@@ -2745,9 +2716,9 @@ describe("Detail", () => {
       );
 
       // The player leads; the body under it keeps the image, not the video again.
-      const videos = screen.getAllByTestId("video-from-blob");
+      const videos = detailVideos();
       expect(videos).toHaveLength(1);
-      expect(videos[0]!.getAttribute("data-src")).toContain("clip.mp4");
+      expect(videos[0]!.getAttribute("src")).toContain("clip.mp4");
 
       fireEvent.contextMenu(container.querySelector("video")!, { clientX: 120, clientY: 80 });
       const menu = await screen.findByRole("menu");
@@ -2767,7 +2738,7 @@ describe("Detail", () => {
 
     it("still shows the rest of the body under the lead video", () => {
       renderPost("![[Post (video 1).mp4]]\n\n![[Post (video 2).mp4]]", ["Media/Post (video 1).mp4", "Media/Post (video 2).mp4"]);
-      const sources = screen.getAllByTestId("video-from-blob").map((video) => video.getAttribute("data-src"));
+      const sources = detailVideos().map((video) => video.getAttribute("src"));
       expect(sources).toHaveLength(2);
       expect(sources[0]).toContain("video 1");
       expect(sources[1]).toContain("video 2");
@@ -2787,7 +2758,7 @@ describe("Detail", () => {
       ["an HTML comment", "<!-- nothing to show -->", false],
     ])("shows the body under the lead video when it holds %s", (_what, rest, shown) => {
       const { container } = renderPost(`![[Post (video 1).mp4]]\n\n${rest}`, ["Media/Post (video 1).mp4"]);
-      expect(screen.getAllByTestId("video-from-blob")).toHaveLength(1);
+      expect(detailVideos()).toHaveLength(1);
       expect(container.querySelector("[data-article-body]") !== null).toBe(shown);
     });
   });
@@ -3032,7 +3003,7 @@ describe("Detail", () => {
     expect(document.querySelector("[data-related-note-hover-preview]")).not.toBeNull();
 
     fireEvent.click(row);
-    expect(onOpenRelatedNote).toHaveBeenCalledWith("related-note");
+    expect(onOpenRelatedNote).toHaveBeenCalledWith("related-note", "here");
   });
 
   it("does not open related note preview on focus", async () => {
@@ -3229,7 +3200,7 @@ describe("Detail", () => {
     // The commands never open the note; the rest of the row does.
     expect(onOpenRelatedNote).not.toHaveBeenCalled();
     fireEvent.click(within(first!).getByRole("button", { name: /^related-note/ }));
-    expect(onOpenRelatedNote).toHaveBeenCalledWith("related-note");
+    expect(onOpenRelatedNote).toHaveBeenCalledWith("related-note", "here");
   });
 
   // A file whose contents iCloud is holding is a state of the file, not a
@@ -3572,7 +3543,7 @@ describe("Detail", () => {
       fireEvent.click(within(menu).getByText("Copy Media"));
       await act(async () => {});
       expect(copyMediaAssetToClipboardMock).toHaveBeenCalledTimes(1);
-      expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith("photo.jpg");
+      expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith(["photo.jpg"]);
       await act(async () => {
         vi.advanceTimersByTime(50);
       });
@@ -3791,7 +3762,7 @@ describe("Detail association sections", () => {
     const heading = await screen.findByRole("button", { name: "@kotecinho" });
     expect(heading).toHaveAttribute("title", "All elements by @kotecinho");
     fireEvent.click(heading);
-    expect(onOpenAuthorFeed).toHaveBeenCalledWith("@kotecinho");
+    expect(onOpenAuthorFeed).toHaveBeenCalledWith("@kotecinho", "here");
 
     // Every row at once, nothing after the list.
     const author = container.querySelector('[data-element-association-section="author"]') as HTMLElement;
@@ -3833,7 +3804,12 @@ describe("Detail association sections", () => {
     movePointerOnto(row);
     expect(await within(address).findByRole("button", { name: "Connect" })).toBeInTheDocument();
     fireEvent.click(within(row).getByText("piece"));
-    expect(onOpenRelatedNote).toHaveBeenCalledWith("piece");
+    expect(onOpenRelatedNote).toHaveBeenCalledWith("piece", "here");
+    // ⌘ opens it in a new tab, ⇧⌘ in a new window (SPEC_TABS.md, В82).
+    fireEvent.click(within(row).getByText("piece"), { metaKey: true });
+    expect(onOpenRelatedNote).toHaveBeenLastCalledWith("piece", "tab");
+    fireEvent.click(within(row).getByText("piece"), { metaKey: true, shiftKey: true });
+    expect(onOpenRelatedNote).toHaveBeenLastCalledWith("piece", "window");
   });
 
   it("times a row's preview by the shared element preview rule", async () => {
@@ -4027,7 +4003,7 @@ describe("the panel's rows under a resting pointer (SPEC_ELEMENT_STATES.md, С7.
     expect(preview()).toHaveTextContent("Body of before-one");
 
     fireEvent.click(within(pressed).getByRole("button", { name: /^before-one/ }));
-    expect(onOpenRelatedNote).toHaveBeenCalledWith("before-one");
+    expect(onOpenRelatedNote).toHaveBeenCalledWith("before-one", "here");
     rerender(panel(note("next", ["after-one", "after-two"]), onOpenRelatedNote));
     await settle();
     expectSilence();
@@ -4248,6 +4224,23 @@ describe("an open element's media frame", () => {
     } finally {
       height.mockRestore();
     }
+  });
+
+  // A picture or a video leaves the window as its file past the window's
+  // edge (SPEC_MEDIA_ASSET_ACTIONS.md, «Медиа наружу»): the press tells the
+  // backend which file; a press on the frame's own controls or another
+  // button does not.
+  it("tells the backend which file a press on a picture or a video holds", () => {
+    const { container } = renderElement(element({ body: "![[photo.jpg]]\n\n![[clip.mp4]]" }));
+    const frames = [...container.querySelectorAll<HTMLElement>("[data-detail-media-action-frame][data-media-asset-ref]")];
+    expect(frames).toHaveLength(2);
+    vi.mocked(armMediaFileDrag).mockClear();
+    for (const frame of frames) fireEvent.pointerDown(frame, { button: 0 });
+    expect(vi.mocked(armMediaFileDrag).mock.calls).toEqual(frames.map((frame) => [frame.getAttribute("data-media-asset-ref")]));
+    vi.mocked(armMediaFileDrag).mockClear();
+    fireEvent.pointerDown(frames[0]!, { button: 2 });
+    fireEvent.pointerDown(within(frames[0]!).getByRole("button", { name: "Media actions" }), { button: 0 });
+    expect(armMediaFileDrag).not.toHaveBeenCalled();
   });
 
   it("draws a body video in the frame of its recorded size, the video filling it", () => {
@@ -4585,7 +4578,7 @@ describe("an open element's menus in the menu panel", () => {
     toSource(1, 1, { kind: "action", request: 1, action: { kind: "run", id: "copy-media" } });
     await waitFor(() => expect(invokes("menu_panel_close")).toHaveLength(1));
     expect(copyMediaAssetToClipboardMock).toHaveBeenCalledTimes(1);
-    expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith("photo.jpg");
+    expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith(["photo.jpg"]);
   });
 
   /** The panel's last word of the menu `menu`: its latest description. */
@@ -4671,7 +4664,7 @@ describe("an open element's menus in the menu panel", () => {
     // Copy Media keeps the menu open: the panel hears the menu anew, with
     // the note under the row.
     toSource(1, 1, { kind: "action", request: 1, action: { kind: "run", id: "copy-media" } });
-    await waitFor(() => expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith("photo.jpg"));
+    await waitFor(() => expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith(["photo.jpg"]));
     await waitFor(() => expect(invokes("menu_panel_update")).not.toEqual([]));
     const update = invokes("menu_panel_update").at(-1) as { spec: MenuSpec };
     expect(update.spec.entries[5]).toEqual({ kind: "note", text: "Media file was not found.", tone: "error" });

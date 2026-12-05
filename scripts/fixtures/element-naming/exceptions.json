@@ -133,5 +133,60 @@
     "file": "SPEC_ELEMENT_STATES.md",
     "text": "назывались `Cards` и `Media`",
     "reason": "the names under which the measurements before 11.11.2026 are recorded; without them the measurements cannot be read (SPEC_ELEMENT_NAMING.md, ЭН11.5)"
+  },
+  {
+    "file": "SPEC_MEDIA_ASSET_ACTIONS.md",
+    "text": "«когда я на этой\nкарточке перетягиваю медиа",
+    "reason": "the user's words of 02.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_OUTSIDE_WINDOW.md",
+    "text": "«когда я перетягиваю карточку за пределы окна, я ожидаю, что карточка откроется в новой вкладке в новом окне, как если бы я перетаскивал вкладку»",
+    "reason": "the user's words of 02.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_OUTSIDE_WINDOW.md",
+    "text": "«когда я вытаскиваю в отдельное окно карточку — давай открывать окно не такого же размера, а уменьшенного, со свёрнутым боковым меню. А если вытягиваем вкладку, то пусть открывается того же размера»",
+    "reason": "the user's words of 02.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_DISPLAY_TITLE.md",
+    "text": "«я бы в карточке\n   показывал в виде заголовка название файла, сокращая его точно так же, как\n   в результатах поисковой выдачи»",
+    "reason": "the user's words of 05.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_ELEMENT_UNIFIED.md",
+    "text": "«я бы в карточке показывал в виде\n  заголовка название файла, сокращая его точно так же, как в результатах\n  поисковой выдачи»",
+    "reason": "the user's words of 05.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_ELEMENT_UNIFIED.md",
+    "text": "«чекбокс того, что показываем в\nкарточке: название, текст + заголовок, автор. Если включено и название, и\nтекст + заголовок, то между ними работает алгоритм, который я писал выше»",
+    "reason": "the user's words of 05.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_FEED_DISPLAY.md",
+    "text": "«чекбокс\nтого, что показываем в карточке: название, текст + заголовок, автор»",
+    "reason": "the user's words of 05.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_FEED_DISPLAY.md",
+    "text": "«я бы в карточке показывал в виде заголовка название файла, сокращая его\n    точно так же, как в результатах поисковой выдачи»",
+    "reason": "the user's words of 05.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_FEED_DISPLAY.md",
+    "text": "«чекбокс того, что\n    показываем в карточке: название, текст + заголовок, автор. Если включено\n    и название, и текст + заголовок, то между ними работает алгоритм, который\n    я писал выше»",
+    "reason": "the user's words of 05.12.2026, quoted as said"
+  },
+  {
+    "file": "DEVLOG.md",
+    "text": "«я бы в карточке показывал в виде заголовка название файла, сокращая его точно так же, как в результатах поисковой выдачи»",
+    "reason": "the user's words of 05.12.2026, quoted as said"
+  },
+  {
+    "file": "DEVLOG.md",
+    "text": "«чекбокс того, что показываем в карточке: название, текст + заголовок, автор. Если включено и название, и текст + заголовок, то между ними работает алгоритм, который я писал выше»",
+    "reason": "the user's words of 05.12.2026, quoted as said"
   }
 ]

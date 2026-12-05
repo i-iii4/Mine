@@ -10,9 +10,11 @@
 
 import type { MenuEntry, MenuSpec, MenuWidget, TagCount } from "@/types";
 import { selectedElementCountLabel } from "./groupSelection";
+import { copyToSpaceSubmenu } from "./elementMenuEntries";
 import { menuItem, menuSubmenu } from "./menuSpec";
+import type { SpaceTarget } from "./spaceCopy";
 
-const ITEM_IDS = ["disconnect", "merge", "delete"] as const;
+const ITEM_IDS = ["open-tabs", "open-window", "disconnect", "merge", "delete"] as const;
 
 export type GroupMenuItemId = (typeof ITEM_IDS)[number];
 
@@ -60,15 +62,25 @@ export interface GroupMenuSpecInput {
   /** Why the selection's collections could not be read, or null. */
   error: string | null;
   picker: GroupMenuPicker;
+  /** The other spaces: `Copy to Space` offers them; without any, no item. */
+  spaces?: readonly SpaceTarget[];
+  /** The menu stands in a tab's page: the selection opens in new tabs or a
+   *  new window, first in the menu. */
+  opensElsewhere?: boolean;
 }
 
 /** The selection's menu: ⌘K on a selected element and the right click show it. */
-export function groupSelectionSpec({ count, inCollection, error, picker }: GroupMenuSpecInput): MenuSpec {
+export function groupSelectionSpec({ count, inCollection, error, picker, spaces = [], opensElsewhere = false }: GroupMenuSpecInput): MenuSpec {
   const entries: MenuEntry[] = [
     { kind: "caption", text: selectedElementCountLabel(count) },
     { kind: "separator" },
-    menuSubmenu(GROUP_MENU_CONNECT_ID, "Connect", groupConnectSpec(picker), { icon: "plus" }),
   ];
+  // Opening comes first, as in one element's menu (decision of the user
+  // 02.12.2026): a tab each, in this window or in one new window.
+  if (opensElsewhere) {
+    entries.push(item("open-tabs", "Open in New Tabs"), item("open-window", "Open in New Window"), { kind: "separator" });
+  }
+  entries.push(menuSubmenu(GROUP_MENU_CONNECT_ID, "Connect", groupConnectSpec(picker), { icon: "plus" }));
   if (inCollection) {
     entries.push(item("disconnect", "Disconnect", { icon: "unlink", variant: "detach" }));
   }
@@ -76,6 +88,9 @@ export function groupSelectionSpec({ count, inCollection, error, picker }: Group
   if (count >= 2) {
     entries.push(item("merge", "Merge"));
   }
+  // Copies of the whole selection in another space, after the commands that
+  // make something of the selection here (decision of 02.12.2026).
+  if (spaces.length > 0) entries.push(copyToSpaceSubmenu(spaces));
   entries.push(item("delete", "Delete", { icon: "trash", variant: "destructive" }));
   if (error !== null) {
     entries.push({ kind: "separator" }, { kind: "note", text: error, tone: "error" });

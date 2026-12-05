@@ -140,6 +140,8 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<ElementDragOver>()
         .register::<ElementDragDrop>()
         .register::<ElementTabsConfirm>()
+        .register::<crate::commands::element_copy::ElementsCopied>()
+        .register::<crate::commands::element_copy::ElementCopyFailure>()
         .register::<TabSide>()
         .register::<ClipboardPayload>()
         .register::<ShortcutBinding>()

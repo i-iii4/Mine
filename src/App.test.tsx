@@ -13,7 +13,7 @@ import { isTabVisible, setTabVisible } from "@/lib/tabVisibility";
 import { TAB_VIEW_REPORT_DEBOUNCE_MS } from "@/lib/tabPage";
 import { useThumbnailUpgrade } from "@/hooks/useThumbnailUpgrade";
 import { sidebarWidthTransition } from "@/hooks/useSidebarResize";
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { act, render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { MOTION_EXIT_MS, MOTION_SURFACE_MS } from "@/lib/motion";
@@ -23,7 +23,7 @@ import { MOTION_EXIT_MS, MOTION_SURFACE_MS } from "@/lib/motion";
 const SIDEBAR_WIDTH_TRANSITION = sidebarWidthTransition({ ms: MOTION_SURFACE_MS });
 import { installMotionInput } from "@/lib/motionInput";
 import { setMotionLevel } from "@/test/motionLevel";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Router, createPath, type Navigator, type To } from "react-router";
 import { isTauri } from "@tauri-apps/api/core";
 
 import type { ChannelDto, CollectionDeleted, DeleteElementMedia, DeleteElementOutcome, DeleteElementPlan, DeleteElementsOutcome, DeleteElementsPlan, GridSnapshot, IndexedElement, LightElement, SidebarLayout, SidebarOverlay, TabBootstrap, TabLocation, TabView, TaxonomySnapshot, VaultOpenResult } from "@/types";
@@ -7435,6 +7435,57 @@ describe("AppWithVault", () => {
       // The backend already holds this view: nothing to report.
       await waitReportInterval();
       expect(commandMocks.reportTabView).not.toHaveBeenCalled();
+    });
+
+    it("keeps the restored element open when its place reaches the route after the space opened (В40, ⌘-click)", async () => {
+      // The router hears the tab's own navigation in a transition, and in a
+      // new tab of an open window it landed after the space was open: the
+      // element came back over Everything and closed when the restored place
+      // reached the route (user's report of 02.12.2026). This router holds
+      // the place's navigation until the test lets it land.
+      let held: (() => void) | null = null;
+      let holding = true;
+      function LateRouter({ children }: { children: ReactNode }) {
+        const [location, setLocation] = useState("/");
+        const navigator = useMemo<Navigator>(() => {
+          const go = (to: To) => {
+            const land = () => setLocation(typeof to === "string" ? to : createPath(to));
+            if (holding) held = land;
+            else land();
+          };
+          return {
+            createHref: (to) => (typeof to === "string" ? to : createPath(to)),
+            go: () => {},
+            push: go,
+            replace: go,
+          };
+        }, []);
+        return <Router location={location} navigator={navigator}>{children}</Router>;
+      }
+      const view = tabView({
+        location: { kind: "collection", tag: "alpha" },
+        open_element: { slug: "alpha-element", title: "alpha-element" },
+      });
+      render(
+        <LateRouter>
+          <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} tabPage restore={{ path: "/vault", view, saved: view }} />
+        </LateRouter>,
+      );
+      await waitFor(() => expect(commandMocks.openVault).toHaveBeenCalled());
+      // Long enough for the space's first reads and the element's read.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      holding = false;
+      act(() => held?.());
+
+      await waitFor(() => expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element"));
+      await waitReportInterval();
+      expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
+      // The feed read the restored place first, not Everything.
+      const feedReads = commandMocks.listGridElements.mock.calls
+        .filter(([, , limit, order]) => !isSearchOverlayQuery(limit ?? 0, order));
+      expect(feedReads[0]?.[0]).toBe("alpha");
     });
 
     it("a query kept across a reload: ArrowLeft lands on the top visible row, the query intact", async () => {

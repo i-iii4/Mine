@@ -285,6 +285,112 @@ describe("deriveSearchResultRow: the line after the name", () => {
 });
 
 // A truncated name never hides its first mark (06.10.2026).
+describe("deriveSearchResultRow: the note's heading that repeats the name (05.12.2026)", () => {
+  // A body excerpt is cut from the body flattened to plain text: near the
+  // start it begins with the heading, `#` gone (`markdown_to_plain_text`).
+  const bodyMatch = (excerpt: string, word: string): SearchMatch => {
+    const start = Array.from(excerpt).join("").indexOf(word);
+    return makeMatch({
+      field: "body",
+      excerpt,
+      ranges: [{ start: Array.from(excerpt.slice(0, start)).length, end: Array.from(excerpt.slice(0, start + word.length)).length }],
+    });
+  };
+  const named = (overrides: Partial<LightElement>) => makeElement({
+    slug: "Elements/Свободная футболка оверсайз графит",
+    content_heading: "Свободная футболка",
+    display_title: "Свободная футболка",
+    preview_text: "Хлопок плотный, цвет графит.",
+    ...overrides,
+  });
+
+  it("cuts a heading that lies whole in the name's start from a body excerpt", () => {
+    const row = deriveSearchResultRow(named({
+      search_match: bodyMatch("Свободная футболка Хлопок плотный, цвет графит.", "плотный"),
+    }));
+    expect(row.title).toBe("Свободная футболка оверсайз графит");
+    expect(row.text).toBe("Хлопок плотный, цвет графит.");
+    expect(Array.from(row.text!).slice(row.textMatch!.ranges[0]!.start, row.textMatch!.ranges[0]!.end).join("")).toBe("плотный");
+    // The excerpt stays whole for the preview.
+    expect(row.snippet).toBe("Свободная футболка Хлопок плотный, цвет графит.");
+  });
+
+  it("cuts the heading with the `#` before it, should the text still carry one", () => {
+    const row = deriveSearchResultRow(named({
+      search_match: bodyMatch("# Свободная футболка Хлопок плотный", "плотный"),
+    }));
+    expect(row.text).toBe("Хлопок плотный");
+  });
+
+  it("carries a match inside the cut heading onto the same words of the name", () => {
+    const row = deriveSearchResultRow(named({
+      search_match: bodyMatch("Свободная футболка Хлопок плотный", "футболка"),
+    }));
+    expect(row.text).toBe("Хлопок плотный");
+    expect(row.nameMatch?.ranges).toEqual([{ start: 10, end: 18 }]);
+  });
+
+  it("cuts it from a semantic excerpt, which has no marks", () => {
+    const row = deriveSearchResultRow(named({
+      search_match: makeMatch({ field: "semantic", kind: "semantic", excerpt: "Свободная футболка Хлопок плотный", ranges: [] }),
+    }));
+    expect(row.text).toBe("Хлопок плотный");
+  });
+
+  it("cuts a heading that is the name's start: name `Report — Site`, heading `Report`", () => {
+    const row = deriveSearchResultRow(makeElement({
+      slug: "Elements/Report — Site",
+      content_heading: "Report",
+      search_match: bodyMatch("Report Quarterly numbers went up.", "numbers"),
+    }));
+    expect(row.text).toBe("Quarterly numbers went up.");
+  });
+
+  it("leaves the preview text alone: the index took the heading out of it", () => {
+    // The text begins with the heading's word by chance, not with the heading.
+    const row = deriveSearchResultRow(makeElement({
+      slug: "Elements/Intro to sets",
+      content_heading: "Intro",
+      preview_text: "Intro words of the first page.",
+    }));
+    expect(row.text).toBe("Intro words of the first page.");
+  });
+
+  it("leaves a link's description alone: it never begins with the heading", () => {
+    const row = deriveSearchResultRow(named({
+      search_match: makeMatch({ field: "description", excerpt: "Свободная футболка Хлопок", ranges: [{ start: 19, end: 25 }] }),
+    }));
+    expect(row.text).toBe("Свободная футболка Хлопок");
+  });
+
+  it("keeps a heading that does not lie in the name, and an excerpt from the middle", () => {
+    expect(deriveSearchResultRow(named({
+      content_heading: "Летняя коллекция",
+      search_match: bodyMatch("Летняя коллекция Хлопок плотный", "плотный"),
+    })).text).toBe("Летняя коллекция Хлопок плотный");
+    expect(deriveSearchResultRow(named({
+      search_match: bodyMatch("...цвет графит, Свободная футболка снова", "снова"),
+    })).text).toBe("...цвет графит, Свободная футболка снова");
+  });
+
+  it("cuts the start of any text of a name with the app's suffix: ` (2)` of a name taken", () => {
+    const row = deriveSearchResultRow(makeElement({
+      slug: "Elements/Свободная футболка (2)",
+      preview_text: "Свободная футболка Хлопок плотный",
+    }));
+    expect(row.text).toBe("Хлопок плотный");
+  });
+
+  it("still cuts a heading that is the name itself, as the name's own rule does", () => {
+    const row = deriveSearchResultRow(makeElement({
+      slug: "Elements/The Man Under The City",
+      content_heading: "The Man Under The City",
+      search_match: bodyMatch("The Man Under The City 1:04 · The Man Under The City 1:53 · A wish from thee", "wish"),
+    }));
+    expect(row.text).toBe("1:04 · The Man Under The City 1:53 · A wish from thee");
+  });
+});
+
 describe("windowNameAroundMark", () => {
   // Monospace stand-in: one unit per code point.
   const measure = (text: string) => Array.from(text).length;

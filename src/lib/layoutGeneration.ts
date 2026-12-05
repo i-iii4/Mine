@@ -189,15 +189,19 @@ export interface LayoutView {
   layoutGap?: number;
   /** Element presentation (SPEC_FEED_DISPLAY.md): each has its own heights. */
   show?: string;
+  /** The text parts shown, `FeedTextParts.key` (Д32): each choice has its
+   *  own heights. */
+  textParts?: string;
 }
 
-export function buildLayoutViewKey({ routeKey, columnWidth, columnCount, layoutGap, show }: LayoutView): string {
+export function buildLayoutViewKey({ routeKey, columnWidth, columnCount, layoutGap, show, textParts }: LayoutView): string {
   return [
     routeKey ?? "__all__",
     `cw=${Math.round(columnWidth)}`,
     `cc=${columnCount}`,
     `gap=${layoutGap ?? 32}`,
     `show=${show ?? "elements"}`,
+    `text=${textParts ?? "nha"}`,
   ].join("|");
 }
 

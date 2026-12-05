@@ -7,12 +7,14 @@
 
 import { createContext, useSyncExternalStore } from "react";
 import type { TagCount } from "@/types";
+import type { OpenPlace } from "./openPlace";
 
 export interface ElementCollectionsNavigation {
   /** The collection the feed shows; null in Everything. */
   currentTag: string | null;
-  /** Open a collection, as its sidebar row does. */
-  open: (tag: string) => void;
+  /** Open a collection, as its sidebar row does: here, or with ⌘ in a new
+   *  tab and with ⇧⌘ in a new window (SPEC_TABS.md, В82). */
+  open: (tag: string, place?: OpenPlace) => void;
 }
 
 export const ElementCollectionsContext = createContext<ElementCollectionsNavigation | null>(null);

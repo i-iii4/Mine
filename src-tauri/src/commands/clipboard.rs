@@ -95,6 +95,51 @@ fn file_paths(pasteboard: &objc2_app_kit::NSPasteboard) -> Vec<String> {
         .collect()
 }
 
+/// Put the files at `paths` on the system clipboard, one file URL each in
+/// their order, as Finder copies files: a paste into Finder, a messenger or
+/// a mail gives every file (SPEC_MEDIA_ASSET_ACTIONS.md, «Copy Media»).
+/// NSPasteboard is not thread-safe: the write is done on the main thread,
+/// where the clipboard is read for a paste, and this waits for it.
+///
+/// # Errors
+///
+/// The main thread could not be reached, or the pasteboard refused the files.
+#[cfg(target_os = "macos")]
+pub(crate) fn write_files(app: &tauri::AppHandle, paths: Vec<std::path::PathBuf>) -> Result<(), String> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let pasteboard = objc2_app_kit::NSPasteboard::generalPasteboard();
+        let _ = sender.send(write_file_urls(&pasteboard, &paths));
+    })
+    .map_err(|error| format!("the main thread is not reachable: {error}"))?;
+    match receiver.recv() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err("the clipboard refused the files".to_string()),
+        Err(_) => Err("the clipboard was not written".to_string()),
+    }
+}
+
+/// Write `paths` to `pasteboard` as its only items, one file URL each.
+#[cfg(target_os = "macos")]
+fn write_file_urls(pasteboard: &objc2_app_kit::NSPasteboard, paths: &[std::path::PathBuf]) -> bool {
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2_app_kit::NSPasteboardWriting;
+    use objc2_foundation::{NSArray, NSString, NSURL};
+
+    let Some(urls) = paths
+        .iter()
+        .map(|path| path.to_str().map(|text| NSURL::fileURLWithPath(&NSString::from_str(text))))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let objects: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> =
+        urls.into_iter().map(ProtocolObject::from_retained).collect();
+    pasteboard.clearContents();
+    pasteboard.writeObjects(&NSArray::from_retained_slice(&objects))
+}
+
 #[cfg(not(target_os = "macos"))]
 fn read_payload() -> Result<ClipboardPayload, CommandError> {
     Ok(ClipboardPayload::Empty)
@@ -185,6 +230,26 @@ mod tests {
         let nfc = |path: &str| path.nfc().collect::<String>();
         let paths: Vec<String> = paths.iter().map(|path| nfc(path)).collect();
         assert_eq!(paths, [nfc(first.to_str().unwrap()), nfc(second.to_str().unwrap())]);
+    }
+
+    /// Copy Media puts every file on the clipboard as Finder does, in its
+    /// order: the paste of Mine reads them back as the files they are.
+    #[test]
+    fn copied_media_files_are_on_the_clipboard_as_files_in_their_order() {
+        let _turn = pasteboard_turn();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let dir = dir.path().canonicalize().expect("canonical temp dir");
+        let picture = dir.join("photo.jpg");
+        let video = dir.join("clip.mp4");
+        std::fs::write(&picture, b"a").expect("write picture");
+        std::fs::write(&video, b"b").expect("write video");
+        let pasteboard = NSPasteboard::pasteboardWithUniqueName();
+        let written = super::write_file_urls(&pasteboard, &[picture.clone(), video.clone()]);
+        let paths = file_paths(&pasteboard);
+        release(&pasteboard);
+
+        assert!(written);
+        assert_eq!(paths, [picture.to_str().unwrap(), video.to_str().unwrap()]);
     }
 
     #[test]
