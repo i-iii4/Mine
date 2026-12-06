@@ -219,7 +219,7 @@ try {
   {
     const page = await fresh();
     for (const modifier of ["Shift", "Meta"]) {
-      await page.getByText("Element 3", { exact: true }).first().click({ modifiers: [modifier] });
+      await page.locator('[data-feed-grid-item-slug="element-3"]').first().click({ modifiers: [modifier] });
       await settle(page);
       await page.keyboard.press("ArrowRight");
       await settle(page, 150);
@@ -227,7 +227,7 @@ try {
       await page.keyboard.press("Escape");
       await settle(page);
     }
-    await page.getByText("Element 5", { exact: true }).first().click({ button: "right" });
+    await page.locator('[data-feed-grid-item-slug="element-5"]').first().click({ button: "right" });
     await settle(page);
     await page.keyboard.press("Escape");
     await settle(page);
@@ -238,7 +238,7 @@ try {
   }
   {
     const page = await fresh();
-    await page.getByText("Element 3", { exact: true }).first().click();
+    await page.locator('[data-feed-grid-item-slug="element-3"]').first().click();
     await settle(page, 1200);
     await page.locator("[data-detail-scroll] img").first().click();
     await settle(page, 800);
@@ -292,8 +292,20 @@ try {
       else failures.push(`${label}: no hover under the still pointer`);
     };
     await pressMore();
-    const entry = await page.locator("[data-radix-menu-content] [role=menuitem]").filter({ hasText: "Copy Path" }).boundingBox();
-    const onEntry = { x: entry.x + 20, y: entry.y + entry.height / 2 };
+    // A row of the menu that stands over another element of the feed, so an
+    // element is under the pointer once the menu is gone. Which row that is
+    // depends on the menu's rows and the elements' heights. Not a submenu's
+    // row: its submenu would take the Escape.
+    const onEntry = await page.evaluate(() => {
+      for (const row of document.querySelectorAll("[data-radix-menu-content] [role=menuitem]:not([aria-haspopup])")) {
+        const rect = row.getBoundingClientRect();
+        const point = { x: rect.left + 20, y: rect.top + rect.height / 2 };
+        const under = document.elementsFromPoint(point.x, point.y).find((el) => !el.closest("[data-radix-popper-content-wrapper]"));
+        if (under?.closest('[data-feed-grid-item-live="true"]')?.querySelector("[data-element-slug]")) return point;
+      }
+      return null;
+    });
+    if (!onEntry) throw new Error("no row of More's menu stands over an element of the feed");
     await page.mouse.move(onEntry.x, onEntry.y, { steps: 3 });
     await settle(page, 100);
     await page.keyboard.press("Escape");
@@ -363,7 +375,7 @@ try {
     await expectNoRing(page, `${label}, then a key`);
   };
   const openSourceElement = async (page) => {
-    await page.getByText("Element 1", { exact: true }).first().click();
+    await page.locator('[data-feed-grid-item-slug="element-1"]').first().click();
     await page.locator("[data-youtube-source-player] iframe").waitFor();
     await settle(page, 1200);
     const frame = await page.locator("[data-source-video-surface]").boundingBox();
@@ -446,7 +458,7 @@ try {
   // Escape, by a press beside them, by Copy Media and by Create Element, on
   // the page and in the menu window.
   const openPictureElement = async (page) => {
-    await page.getByText("Element 3", { exact: true }).first().click();
+    await page.locator('[data-feed-grid-item-slug="element-3"]').first().click();
     await settle(page, 1200);
     const picture = await page.locator("[data-detail-scroll] [data-detail-media-action-frame]").first().boundingBox();
     const at = { x: picture.x + picture.width / 2, y: picture.y + picture.height / 2 };

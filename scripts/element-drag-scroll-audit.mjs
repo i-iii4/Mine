@@ -128,9 +128,12 @@ try {
     }
     if (feed) feed.scrollTop = value;
   }, top);
-  /** The middle of the `index`-th element wholly in the feed's view, and its slug. */
-  const elementAt = (index) => page.evaluate((wanted) => {
-    const tiles = [...document.querySelectorAll("[data-element-slug]")];
+  /** The middle of the `index`-th element wholly in the feed's view, and its
+   *  slug; with `notesOnly` the `index`-th note among them (`makeElement`:
+   *  element `i` is a note when `i % 3 === 1`). */
+  const elementAt = (index, notesOnly = false) => page.evaluate(({ wanted, notes }) => {
+    const isNote = (tile) => Number(tile.getAttribute("data-element-slug")?.replace("element-", "")) % 3 === 1;
+    const tiles = [...document.querySelectorAll("[data-element-slug]")].filter((tile) => !notes || isNote(tile));
     let feed = tiles[0]?.parentElement ?? null;
     while (feed && !(feed.scrollHeight > feed.clientHeight && getComputedStyle(feed).overflowY !== "visible")) {
       feed = feed.parentElement;
@@ -147,7 +150,7 @@ try {
       y: chosen.rect.top + chosen.rect.height / 2,
       slug: chosen.tile.getAttribute("data-element-slug"),
     };
-  }, index);
+  }, { wanted: index, notes: notesOnly });
   /** Press on `from`, pass the drag's threshold, hold at `to` for HOLD_MS,
    *  then cancel with Escape and release. */
   const holdAt = async (from, to) => {
@@ -206,8 +209,10 @@ try {
   check(after.feed === before.feed, `the feed stays while the element is over the sidebar (${before.feed} → ${after.feed})`);
 
   // A press still gives the element the focus, as WebKit's own press did.
+  // A note, which the click below opens in its editor: which element stands
+  // third in view depends on the elements' heights.
   await page.keyboard.press("Escape");
-  const pressed = await elementAt(2);
+  const pressed = await elementAt(0, true);
   await page.mouse.move(pressed.x, pressed.y);
   await page.mouse.down();
   const focused = await page.evaluate(() => document.activeElement?.getAttribute("data-element-slug") ?? null);

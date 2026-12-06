@@ -379,6 +379,10 @@ try {
     await page.mouse.click(edgePoint.x, edgePoint.y, { button: "right" });
     await painted(page);
     const turned = await pageMenu(page);
+    // Each element's right click menu, for its More menu to match: the rows
+    // depend on the element (`Copy Media` only where it has media,
+    // SPEC_MENU_WINDOW.md, group А).
+    const rightClickRows = new Map([[left.slug, pageRows], [right.slug, turned?.rows ?? null]]);
     if (turned) {
       const want = pointPlace(edgePoint, turned);
       check(near(turned.right, edgePoint.x) && near(turned.left, want.left) && near(turned.top, want.top), "page: at the right edge the menu turns, its right corner on the click", `click ${edgePoint.x},${edgePoint.y}; menu ${JSON.stringify(round(turned))}`);
@@ -434,7 +438,8 @@ try {
       }
       const want = platePlace(plate, opened);
       check(near(opened.left, want.left) && near(opened.top, want.top), `page, ${name}: More's menu stands under the plate, right and down unless the edge turns it`, `plate ${JSON.stringify(round(plate))}; menu ${JSON.stringify(round(opened))}; want ${JSON.stringify(round(want))}`);
-      check(JSON.stringify(opened.rows) === JSON.stringify(pageRows), `page, ${name}: More opens the same menu as the right click`, JSON.stringify(opened.rows));
+      const clicked = rightClickRows.get(element.slug) ?? null;
+      check(clicked !== null && JSON.stringify(opened.rows) === JSON.stringify(clicked), `page, ${name}: More opens the same menu as the right click`, `More ${JSON.stringify(opened.rows)}; right click ${JSON.stringify(clicked)}`);
       await page.waitForTimeout(REACTION_MS);
       // The keys: the arrows light the rows in turn. Escape closes; a menu
       // a press opened gives the focus to nothing, so the button that shows

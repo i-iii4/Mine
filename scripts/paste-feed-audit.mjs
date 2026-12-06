@@ -136,7 +136,7 @@ try {
   const feedStates = [
     ["the feed as it opens", async () => {}],
     ["an element opened with a click, closed with Escape", async (page) => {
-      await page.getByText("Element 3", { exact: true }).first().click();
+      await page.locator('[data-feed-grid-item-slug="element-3"]').first().click();
       await settle(page, 1200);
       await page.keyboard.press("Escape");
       await settle(page, 900);
@@ -179,7 +179,7 @@ try {
       await settle(page);
     }],
     ["an element's context menu closed with Escape", async (page) => {
-      await page.getByText("Element 5", { exact: true }).first().click({ button: "right" });
+      await page.locator('[data-feed-grid-item-slug="element-5"]').first().click({ button: "right" });
       await settle(page);
       await page.keyboard.press("Escape");
       await settle(page);
@@ -201,11 +201,11 @@ try {
       await settle(page);
     }],
     ["an open element", async (page) => {
-      await page.getByText("Element 3", { exact: true }).first().click();
+      await page.locator('[data-feed-grid-item-slug="element-3"]').first().click();
       await settle(page, 1200);
     }],
     ["an element's context menu open", async (page) => {
-      await page.getByText("Element 5", { exact: true }).first().click({ button: "right" });
+      await page.locator('[data-feed-grid-item-slug="element-5"]').first().click({ button: "right" });
       await settle(page);
     }],
     ["the search overlay open", async (page) => {

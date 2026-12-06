@@ -397,13 +397,21 @@ try {
         const rows = Array.from(document.querySelectorAll("[data-menu-panel-surface] > [role='menuitem']"));
         return { index: rows.indexOf(document.activeElement), text: document.activeElement?.textContent?.trim() ?? null, rows: rows.length };
       });
-      await page.keyboard.press("ArrowDown");
-      const first = await litRow();
-      await page.keyboard.press("ArrowDown");
-      const second = await litRow();
-      await page.keyboard.press("ArrowDown");
-      await page.keyboard.press("ArrowUp");
-      const back = await litRow();
+      // Radix moves the focus of an arrow in a timeout after the key
+      // (`RovingFocusGroup`): each press is read once the lit row moved off
+      // the row before it, or after a second when it did not move.
+      const press = async (key, before) => {
+        await page.keyboard.press(key);
+        await page.waitForFunction((index) => {
+          const rows = Array.from(document.querySelectorAll("[data-menu-panel-surface] > [role='menuitem']"));
+          return rows.indexOf(document.activeElement) !== index;
+        }, before.index, { timeout: 1000 }).catch(() => {});
+        return litRow();
+      };
+      const first = await press("ArrowDown", await litRow());
+      const second = await press("ArrowDown", first);
+      const third = await press("ArrowDown", second);
+      const back = await press("ArrowUp", third);
       if (first.index < 0 || second.index !== first.index + 1 || back.index !== second.index) {
         failures.push(`${label}: the arrows do not move the highlight row by row: ${JSON.stringify([first, second, back])}`);
       }
