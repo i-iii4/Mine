@@ -53,12 +53,25 @@ export function skipsSpeedAudits(env = process.env) {
   return env.MINE_BROWSER_AUDITS_SKIP_SPEED === "1";
 }
 
-export function createAuditRunner({ stdout = process.stdout, stderr = process.stderr, skipSpeed = false } = {}) {
+/** The audits a run is limited to, `MINE_BROWSER_AUDITS_ONLY`: their scripts
+ *  separated by commas, as `verify:changed` selects them
+ *  (scripts/verify-changed.mjs). Null runs every audit. */
+export function onlyAudits(env = process.env) {
+  const value = env.MINE_BROWSER_AUDITS_ONLY;
+  if (value === undefined) return null;
+  return new Set(value.split(",").map((script) => script.trim()).filter(Boolean));
+}
+
+export function createAuditRunner({ stdout = process.stdout, stderr = process.stderr, skipSpeed = false, only = null } = {}) {
   const failures = [];
+  const offered = new Set();
   let stoppedWith = null;
   /** `speed`: the audit measures time (page work, frames of a motion). */
   function runAudit(script, env = {}, onChildChange = () => {}, args = [], { speed = false } = {}) {
+    offered.add(script);
     if (stoppedWith !== null) return Promise.resolve();
+    // Not selected for this run: no line, the selection was printed before it.
+    if (only && !only.has(script)) return Promise.resolve();
     if (speed && skipSpeed) {
       stdout.write(`SKIP ${script}: a speed audit, left for the run before the push\n`);
       return Promise.resolve();
@@ -104,7 +117,10 @@ export function createAuditRunner({ stdout = process.stdout, stderr = process.st
     },
     finish() {
       if (stoppedWith !== null) return stoppedWith;
-      if (failures.length === 0) return 0;
+      // A selected audit the run does not have would pass unseen.
+      const unknown = [...(only ?? [])].filter((script) => !offered.has(script));
+      if (unknown.length) stderr.write(`\nSelected audits this run does not have: ${unknown.join(", ")}\n`);
+      if (failures.length === 0) return unknown.length ? 1 : 0;
       stderr.write(`\n${failureReport(failures)}\n`);
       return 1;
     },

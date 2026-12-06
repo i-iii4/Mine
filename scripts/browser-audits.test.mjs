@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { createAuditRunner, failureLine, failureReport, skipsSpeedAudits } from './browser-audit-runner.mjs';
+import { createAuditRunner, failureLine, failureReport, onlyAudits, skipsSpeedAudits } from './browser-audit-runner.mjs';
 
 /** A sink for the audits' output, which the runner passes on as it comes. */
 function sink() {
@@ -127,4 +127,27 @@ test('a run between parts leaves the speed audits out and says so; a run before 
 
   assert.equal(skipsSpeedAudits({ MINE_BROWSER_AUDITS_SKIP_SPEED: '1' }), true);
   assert.equal(skipsSpeedAudits({}), false);
+});
+
+test('a run of the changed places runs only the selected audits, and names a selected audit it does not have', async t => {
+  const { audit, ran } = auditFolder(t);
+  const chosen = audit('chosen', `console.log('PASS chosen');`);
+  const other = audit('other', `console.log('PASS other');`);
+  const stdout = sink(), stderr = sink();
+  const run = createAuditRunner({ stdout, stderr, only: new Set([chosen]) });
+  await run.runAudit(chosen, {});
+  await run.runAudit(other, {});
+  assert.equal(run.finish(), 0);
+  assert.deepEqual(ran(), ['chosen']);
+  assert.doesNotMatch(stdout.text, /other/);
+
+  const missing = sink();
+  const typo = createAuditRunner({ stdout: sink(), stderr: missing, only: new Set([chosen, 'scripts/typo-audit.mjs']) });
+  await typo.runAudit(chosen, {});
+  assert.equal(typo.finish(), 1);
+  assert.match(missing.text, /Selected audits this run does not have: scripts\/typo-audit\.mjs/);
+
+  assert.deepEqual([...onlyAudits({ MINE_BROWSER_AUDITS_ONLY: 'scripts/a-audit.mjs, scripts/b-audit.mjs' })],
+    ['scripts/a-audit.mjs', 'scripts/b-audit.mjs']);
+  assert.equal(onlyAudits({}), null);
 });

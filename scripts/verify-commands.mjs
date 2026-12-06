@@ -26,6 +26,7 @@ export const NOT_RUN = {
   'verify:startup-bundle': 'Needs the release bundle of the app; no combined command builds it.',
   'test:startup:real': 'Starts the built app on the screen and measures its launch: an acceptance a person runs.',
   'test:watch': 'Vitest watching the files for a person at the keyboard; test:frontend runs the same tests once.',
+  'verify:changed': 'The check before a build and a push since 06.12.2026: verify:core and the browser audits of the changed files (scripts/verify-changed.mjs). Every check it runs is run by verify itself.',
 };
 
 /** A package.json script that checks: `test`, `test:*`, `check:*`, `verify`, `verify:*`. */

@@ -2034,6 +2034,18 @@
     },
     {
       "paths": [
+        "scripts/verify-changed.mjs",
+        "scripts/browser-audit-areas.mjs",
+        "scripts/verify-changed.test.mjs"
+      ],
+      "requirement": "SPEC_GRID_LAYOUT_READINESS.md### Browser Acceptance Harness",
+      "tests": [
+        "scripts/verify-changed.test.mjs"
+      ],
+      "command": "test:scripts"
+    },
+    {
+      "paths": [
         "src/components/MenuTextTrigger.test.tsx",
         "src/components/VaultSwitcher.tsx"
       ],

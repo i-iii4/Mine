@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { createAuditRunner, skipsSpeedAudits } from "./browser-audit-runner.mjs";
+import { createAuditRunner, onlyAudits, skipsSpeedAudits } from "./browser-audit-runner.mjs";
 
 const HOST = "127.0.0.1";
 const STARTUP_TIMEOUT_MS = 20_000;
@@ -98,7 +98,13 @@ async function stopProcess(child) {
   await waitForExit(child);
 }
 
-async function main() {
+const COLD_SPACE_AUDIT = "scripts/cold-space-browser-audit.mjs";
+const SIDEBAR_REORDER_AUDIT = "scripts/sidebar-reorder-audit.mjs";
+const EDGE_STATES_AUDIT = "scripts/edge-states-audit.mjs";
+
+/** The cold space's fixture: its snapshot and previews, made by the
+ *  cold-space-audit binary. */
+async function prepareColdSpace() {
   const coldSpaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mine-cold-space-browser-"));
   const coldSource = path.join(coldSpaceRoot, "source");
   const coldDerived = path.join(coldSpaceRoot, "derived");
@@ -132,35 +138,49 @@ async function main() {
   if (inIcloud.length === 0 || inIcloud.some((element) => element.width != null || element.height != null)) {
     throw new Error(`The cold space has no element whose picture waits in iCloud: ${JSON.stringify(inIcloud)}`);
   }
+  return { coldSpaceRoot, coldDerived, coldPayload };
+}
+
+async function main() {
+  // A run of the changed places (`verify:changed`) prepares only what its
+  // audits need: the cold space's fixture builds Rust, the dev server starts Vite.
+  const only = onlyAudits();
+  const wants = (script) => !only || only.has(script);
+  const cold = wants(COLD_SPACE_AUDIT) ? await prepareColdSpace() : null;
+  const removeColdSpace = () => {
+    if (cold) fs.rmSync(cold.coldSpaceRoot, { recursive: true, force: true });
+  };
 
   const port = await reserveFreePort();
   const origin = `http://${HOST}:${port}`;
   const logs = [];
   // The dev server of the audits that check behaviour, not time: the
   // sidebar reorder and the edge states.
-  const server = spawn(
-    "bun",
-    ["run", "dev", "--", "--host", HOST, "--port", String(port), "--strictPort"],
-    {
-      cwd: process.cwd(),
-      env: process.env,
-      detached: process.platform !== "win32",
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
+  const server = wants(SIDEBAR_REORDER_AUDIT) || wants(EDGE_STATES_AUDIT)
+    ? spawn(
+      "bun",
+      ["run", "dev", "--", "--host", HOST, "--port", String(port), "--strictPort"],
+      {
+        cwd: process.cwd(),
+        env: process.env,
+        detached: process.platform !== "win32",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    )
+    : null;
   const appendLog = (chunk) => {
     logs.push(chunk.toString());
     if (logs.length > 100) logs.shift();
   };
-  server.stdout.on("data", appendLog);
-  server.stderr.on("data", appendLog);
+  server?.stdout.on("data", appendLog);
+  server?.stderr.on("data", appendLog);
 
   let activeAudit = null;
   let shuttingDown = false;
   const onAuditChildChange = (child) => {
     activeAudit = child;
   };
-  const runner = createAuditRunner({ skipSpeed: skipsSpeedAudits() });
+  const runner = createAuditRunner({ skipSpeed: skipsSpeedAudits(), only });
   // The audits that measure time, left out between parts (skipsSpeedAudits).
   const SPEED = { speed: true };
   const { runAudit } = runner;
@@ -170,7 +190,7 @@ async function main() {
     const exitCode = signal === "SIGINT" ? 130 : 143;
     runner.stop(exitCode);
     void Promise.all([stopProcess(activeAudit), stopProcess(server)]).finally(() => {
-      fs.rmSync(coldSpaceRoot, { recursive: true, force: true });
+      removeColdSpace();
       process.exit(exitCode);
     });
   };
@@ -180,7 +200,7 @@ async function main() {
   process.once("SIGTERM", terminate);
 
   try {
-    await waitForServer(`${origin}/__sidebar-reorder-audit`, server, () => logs.join(""));
+    if (server) await waitForServer(`${origin}/__sidebar-reorder-audit`, server, () => logs.join(""));
     // Builds its page for production and serves it itself: its frames are
     // the app's React, not the development build's.
     await runAudit("scripts/feed-scroll-audit.mjs", {}, onAuditChildChange);
@@ -193,12 +213,12 @@ async function main() {
     // Build their pages for production too: the graph's first paint, frames
     // and long tasks and the cold feed are the app's (AUDIT_PERFORMANCE.md, Пр3).
     await runAudit("scripts/graph-view-audit.mjs", {}, onAuditChildChange);
-    await runAudit("scripts/cold-space-browser-audit.mjs", {
-      MINE_COLD_SPACE_SNAPSHOT_PATH: coldPayload,
+    await runAudit("scripts/cold-space-browser-audit.mjs", cold ? {
+      MINE_COLD_SPACE_SNAPSHOT_PATH: cold.coldPayload,
       MINE_COLD_SPACE_ASSET_ROOT: fs.realpathSync(
-        path.join(coldDerived, "cycle-1", "cache", "thumbs"),
+        path.join(cold.coldDerived, "cycle-1", "cache", "thumbs"),
       ),
-    }, onAuditChildChange);
+    } : {}, onAuditChildChange);
     await runAudit("scripts/sidebar-reorder-audit.mjs", {
       MINE_SIDEBAR_REORDER_AUDIT_URL: `${origin}/__sidebar-reorder-audit`,
     }, onAuditChildChange);
@@ -250,7 +270,7 @@ async function main() {
     process.removeListener("SIGTERM", terminate);
     await stopProcess(activeAudit);
     await stopProcess(server);
-    fs.rmSync(coldSpaceRoot, { recursive: true, force: true });
+    removeColdSpace();
   }
   // Every failed audit with its first line, and 1 when one failed.
   process.exitCode = runner.finish();
