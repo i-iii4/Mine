@@ -254,6 +254,9 @@ async function main() {
     await runAudit("scripts/paste-feed-audit.mjs", {}, onAuditChildChange);
     // WebKit: a held arrow over a feed of 855 elements, every frame read.
     await runAudit("scripts/feed-arrow-hold-audit.mjs", {}, onAuditChildChange);
+    // WebKit: the bottom bar's entries stand exactly while their keys act,
+    // through the element's closes, Grid and Graph, its text and the search.
+    await runAudit("scripts/keyboard-hints-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/image-preview-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
     await runAudit("scripts/element-peek-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
     await runAudit("scripts/element-open-audit.mjs", {}, onAuditChildChange, [], SPEED);

@@ -345,7 +345,8 @@ const sidebarMockState = vi.hoisted(() => ({
 }));
 
 vi.mock("@/components/Grid", async () => {
-  const { useEffect } = await vi.importActual<typeof import("react")>("react");
+  const { useEffect, useState } = await vi.importActual<typeof import("react")>("react");
+  const { useBarCommands } = await vi.importActual<typeof import("@/lib/barCommands")>("@/lib/barCommands");
   function MockGrid({
     elements,
     currentTag,
@@ -358,8 +359,7 @@ vi.mock("@/components/Grid", async () => {
     thumbVersions,
     onElementClick,
     onGroupSelectionStart,
-    onSelectionCommandChange,
-    onElementMenuShortcutChange,
+    onSelectionChange,
     onKeyboardFocusLeave,
     onKeyboardFocusReturnChange,
     hasMoreElements,
@@ -402,8 +402,7 @@ vi.mock("@/components/Grid", async () => {
     thumbVersions?: ReadonlyMap<string, number>;
     onElementClick: (element: LightElement) => void;
     onGroupSelectionStart?: () => void;
-    onSelectionCommandChange?: (clear: (() => void) | null) => void;
-    onElementMenuShortcutChange?: (activate: (() => void) | null) => void;
+    onSelectionChange?: (hasSelection: boolean) => void;
     onKeyboardFocusLeave?: () => boolean;
     onKeyboardFocusReturnChange?: (feed: typeof feedKeyboardFocus | null) => void;
     hasMoreElements?: boolean;
@@ -419,6 +418,20 @@ vi.mock("@/components/Grid", async () => {
       onKeyboardFocusReturnChange?.(feedKeyboardFocus);
       return () => onKeyboardFocusReturnChange?.(null);
     }, [onKeyboardFocusReturnChange]);
+    // The feed's bottom bar entries, as the real feed offers them: while its
+    // keys act (src/lib/barCommands.ts).
+    const [selection, setSelection] = useState(false);
+    const [menuOffered, setMenuOffered] = useState(false);
+    useEffect(() => {
+      onSelectionChange?.(selection);
+    }, [onSelectionChange, selection]);
+    useEffect(() => () => onSelectionChange?.(false), [onSelectionChange]);
+    const keysAct = !keyboardNavigationDisabled;
+    useBarCommands({
+      navigate: keysAct && elements.length > 0 && {},
+      "element-menu": keysAct && menuOffered && { run: () => {}, command: selection ? "batch-menu" : "element-menu" },
+      "clear-selection": keysAct && selection && { run: () => setSelection(false) },
+    });
     return (
       <div>
         <button type="button" onClick={() => onKeyboardFocusLeave?.()}>
@@ -457,11 +470,11 @@ vi.mock("@/components/Grid", async () => {
         </button>
         <button
           type="button"
-          onClick={() => onSelectionCommandChange?.(() => onSelectionCommandChange?.(null))}
+          onClick={() => setSelection(true)}
         >
           Report selection
         </button>
-        <button type="button" onClick={() => onElementMenuShortcutChange?.(() => {})}>
+        <button type="button" onClick={() => setMenuOffered(true)}>
           Report element menu
         </button>
         {/* `Create collection` in an element's picker and in the group selection's. */}
@@ -565,7 +578,18 @@ vi.mock("@/components/GraphView", () => ({
   ),
 }));
 
-vi.mock("@/components/Detail", () => ({
+vi.mock("@/components/Detail", async () => {
+  const { useBarCommands, useKeyboardPlace } = await vi.importActual<typeof import("@/lib/barCommands")>("@/lib/barCommands");
+  // The open element's `Close` on the bottom bar, as the real one offers it: while
+  // it is the open one and no sidebar row holds the keyboard.
+  function DetailCloseOffer({ active, onClose }: { active: boolean; onClose: (options?: { byKey?: boolean }) => void }) {
+    const place = useKeyboardPlace();
+    useBarCommands({
+      "close-element": active && !place.sidebarHolds && { run: (source) => onClose({ byKey: source === "key" }) },
+    });
+    return null;
+  }
+  return {
   Detail: ({
     element,
     topChromeMode,
@@ -574,6 +598,7 @@ vi.mock("@/components/Detail", () => ({
     onRequestDelete,
     onOpenAuthorFeed,
     onOpenImagePreview,
+    commandsActive,
   }: {
     element: LightElement | IndexedElement;
     topChromeMode?: "classic" | "external";
@@ -582,6 +607,7 @@ vi.mock("@/components/Detail", () => ({
     onRequestDelete: (slug: string) => void;
     onOpenAuthorFeed?: (author: string) => void;
     onOpenImagePreview?: (preview: { src: string; mediaRef: string | null; openedBy?: "pointer" | "keyboard" }) => void;
+    commandsActive?: boolean;
   }) => (
     <div
       role="dialog"
@@ -590,6 +616,7 @@ vi.mock("@/components/Detail", () => ({
       data-detail-top-chrome-mode={topChromeMode ?? "classic"}
     >
       <div data-testid="detail-title">{element.title ?? element.slug}</div>
+      <DetailCloseOffer active={commandsActive !== false} onClose={onClose} />
       {/* The note's text in the editor: CodeMirror's contenteditable node. */}
       <div className="cm-content" contentEditable="true" role="textbox" aria-label="Text of the note" tabIndex={0} />
       {topChromeMode !== "external" && (
@@ -627,7 +654,8 @@ vi.mock("@/components/Detail", () => ({
   ),
   // Loaded ahead while Peek is the chosen view (SPEC_ELEMENT_PEEK.md, О12).
   preloadNoteEditor: () => Promise.resolve(),
-}));
+  };
+});
 
 vi.mock("@/components/DropZone", () => ({
   DropZone: () => null,
@@ -3570,7 +3598,6 @@ describe("AppWithVault", () => {
       ["switch-collection", 170],
       ["navigate", 110],
       ["find-elements", 150],
-      ["commands-overlay", 120],
       ["settings", 100],
     ]);
     const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");

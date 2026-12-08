@@ -130,6 +130,7 @@ import {
   sameMediaProportion,
   type DetailMediaSize,
 } from "@/lib/detailLayout";
+import { isPanelButton, isPanelRowItem } from "@/lib/detailPanelRows";
 import { parseYoutubeSource, youtubeCoverReference } from "@/lib/youtubeSource";
 import { YoutubeSourcePlayer } from "@/components/YoutubeSourcePlayer";
 import {
@@ -175,7 +176,16 @@ import { ElementRowActions, elementRowActionsReservePx } from "./ElementRowActio
 import { deriveSearchResultRow } from "@/lib/searchResultRow";
 import { associationHeading, authorFeedHint } from "@/lib/elementAssociations";
 import { useElementAssociations } from "@/hooks/useElementAssociations";
-import { useDetailPanelRowKeys, type PanelRowMenuRequest, type RelatedKeys } from "@/hooks/useDetailPanelRowKeys";
+import { useDetailPanelRowKeys, type PanelRowMenuRequest } from "@/hooks/useDetailPanelRowKeys";
+import {
+  OpenElementHereContext,
+  keyPlace,
+  offerOf,
+  useBarCommands,
+  useKeyboardPlace,
+  type CommandAct,
+  type KeyboardPlace,
+} from "@/lib/barCommands";
 import type { ImagePreviewRequest, ImagePreviewSibling } from "./ImagePreviewOverlay";
 import { COPY_PATH_FAILED_TITLE, copyTextToClipboard } from "@/lib/clipboard";
 import { mediaAssetSpec, mediaMenuItemId, newElementSpec } from "@/lib/openElementMenus";
@@ -265,9 +275,12 @@ interface DetailProps {
    *  app window (`window`, full page) or the open element's own frame
    *  (`frame`, the element's window over the right part, SPEC_ELEMENT_PEEK.md, О8). */
   sizedBy?: "window" | "frame";
-  /** Hears what the bottom bar shows of the keys of the related lists
-   *  (SPEC_KEYBOARD.md, СК9); `null` once the panel goes. */
-  onRelatedKeys?: (keys: RelatedKeys | null) => void;
+  /** This element is the open one: not leaving (its full page dissolving, its
+   *  window going) and not held out of sight while its window hands it over.
+   *  Only the open element's keys act and stand on the bottom bar
+   *  (SPEC_KEYBOARD.md, «Доступность команд»). The page always says; an
+   *  element shown alone is the open one. */
+  commandsActive?: boolean;
 }
 
 function isIndexedElement(element: LightElement | IndexedElement): element is IndexedElement {
@@ -485,8 +498,12 @@ export function Detail({
   onCreateChannelAndTextSelectionElement = noopTextSelectionCreate,
   onTextSelectionDelete,
   sizedBy = "window",
-  onRelatedKeys,
+  commandsActive: commandsActiveProp = true,
 }: DetailProps) {
+  // The page says whether this element is the open one; the element's window,
+  // whose content stands still while it leaves, says it too.
+  const openHere = useContext(OpenElementHereContext);
+  const commandsActive = commandsActiveProp && openHere;
   const [fullElement, setFullElement] = useState<IndexedElement | null>(
     isIndexedElement(element) ? element : null,
   );
@@ -658,18 +675,27 @@ export function Detail({
 
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // ESC closes Detail. Arrow keys remain native to the reading surface.
+  // Escape closes the open element where it does not belong to something in it
+  // or over it: the text and the fields keep it (the first Escape leaves the
+  // text, Л16), a button or a row of the panel takes it back to the root (СК5,
+  // СК10), a sidebar row holding the keyboard unfocuses (М5), a menu or the
+  // image preview closes itself. One function for the key and the bottom bar's
+  // `Close` (SPEC_KEYBOARD.md, «Доступность команд»). Arrow keys remain native
+  // to the reading surface.
+  const closeAction = useCallback((at: KeyboardPlace): CommandAct | null => {
+    if (!commandsActive || at.sidebarHolds || escapeStaysWith(at.target)) return null;
+    return (source) => onClose({ byKey: source === "key" });
+  }, [commandsActive, onClose]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (shouldIgnoreDetailEscape(e)) return;
-      if (e.metaKey || e.altKey || e.ctrlKey) return;
-      if (e.key === "Escape") {
-        onClose({ byKey: true });
-      }
+      if (e.defaultPrevented || e.metaKey || e.altKey || e.ctrlKey || e.key !== "Escape") return;
+      closeAction(keyPlace(e))?.("key");
     };
     document.addEventListener("keydown", handler, true);
     return () => document.removeEventListener("keydown", handler, true);
-  }, [onClose]);
+  }, [closeAction]);
+  const keyboardPlace = useKeyboardPlace();
+  useBarCommands({ "close-element": offerOf(closeAction(keyboardPlace)) });
 
   // Escape the editor did not take for itself leaves the text: the element's root takes
   // the focus, with no caret, and the next Escape closes the element (SPEC_EDITING.md,
@@ -860,7 +886,7 @@ export function Detail({
                   onRequestDelete={onRequestDelete}
                   onOpenRelatedNote={onOpenRelatedNote}
                   onOpenAuthorFeed={onOpenAuthorFeed}
-                  onRelatedKeys={onRelatedKeys}
+                  commandsActive={commandsActive}
                 />
                 </div>
               </div>
@@ -918,7 +944,7 @@ export function Detail({
                       onRequestDelete={onRequestDelete}
                       onOpenRelatedNote={onOpenRelatedNote}
                       onOpenAuthorFeed={onOpenAuthorFeed}
-                      onRelatedKeys={onRelatedKeys}
+                      commandsActive={commandsActive}
                     />
                   </div>
                 </div>
@@ -947,7 +973,7 @@ interface MetadataPanelProps {
   onRequestDelete: (slug: string) => void;
   onOpenRelatedNote: (slug: string, place?: OpenPlace) => void;
   onOpenAuthorFeed?: (author: string, place?: OpenPlace) => void;
-  onRelatedKeys?: (keys: RelatedKeys | null) => void;
+  commandsActive: boolean;
 }
 
 /** The open element's panel the rows' preview window stands beside: its column,
@@ -971,7 +997,7 @@ function MetadataPanel({
   onRequestDelete,
   onOpenRelatedNote,
   onOpenAuthorFeed,
-  onRelatedKeys,
+  commandsActive,
 }: MetadataPanelProps) {
   const panelSectionsRef = useRef<HTMLDivElement | null>(null);
   // The pointer's speed over the panel's rows, for their preview window.
@@ -1060,7 +1086,7 @@ function MetadataPanel({
   }, [restingPointer, rowPointer]);
 
   // The keys between the text and these rows (SPEC_KEYBOARD.md, СК1–СК9).
-  const rowKeys = useDetailPanelRowKeys(panelSectionsRef, onRelatedKeys);
+  const rowKeys = useDetailPanelRowKeys(panelSectionsRef, commandsActive);
 
   const rowMenuOpenChange = useCallback((open: boolean) => {
     rowMenuOpenRef.current = open;
@@ -5020,9 +5046,9 @@ function firstSelectionClientRect(selection: Selection): DOMRect | null {
   return null;
 }
 
-function shouldIgnoreDetailEscape(event: KeyboardEvent): boolean {
-  if (event.defaultPrevented) return true;
-  const target = event.target;
+/** Whether Escape at `target` belongs to something in the open element or over it
+ *  rather than closing the element. */
+function escapeStaysWith(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (
     target instanceof HTMLInputElement
@@ -5032,9 +5058,12 @@ function shouldIgnoreDetailEscape(event: KeyboardEvent): boolean {
   ) {
     return true;
   }
-  return !!target.closest(
+  if (target.closest(
     "[data-image-preview-overlay], [data-radix-popper-content-wrapper], [role='menu'], [role='listbox']",
-  );
+  )) {
+    return true;
+  }
+  return isPanelButton(target) || isPanelRowItem(target);
 }
 
 /** The open element's menu chord from the command registry, rebinding

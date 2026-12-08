@@ -49,6 +49,7 @@ export const AUDIT_PAGES = {
   'scripts/focus-ring-audit.mjs': ['index.html'],
   'scripts/paste-feed-audit.mjs': ['index.html'],
   'scripts/feed-arrow-hold-audit.mjs': ['index.html'],
+  'scripts/keyboard-hints-audit.mjs': ['index.html'],
   'scripts/image-preview-motion-audit.mjs': [],
   'scripts/element-peek-motion-audit.mjs': [],
   'scripts/element-open-audit.mjs': [],

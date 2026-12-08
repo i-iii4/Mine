@@ -108,7 +108,14 @@ import {
   isEditableKeyboardTarget,
   isOverlayKeyboardTarget,
 } from "@/lib/keyboardTargets";
-import { commandById } from "@/lib/commandRegistry";
+import { commandById, commandPressed } from "@/lib/commandRegistry";
+import {
+  offerOf,
+  referenceWhile,
+  useBarCommands,
+  useKeyboardPlace,
+  type CommandAct,
+} from "@/lib/barCommands";
 import { setHoveredElement, setSelectedElements, useElementLitByCollection } from "@/lib/collectionHover";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import { HoverIntentDragWatch, useHoverIntent } from "@/hooks/useHoverIntent";
@@ -268,12 +275,9 @@ function EmptyChannelPlaceholder({
 
 interface GridProps {
   elements: LightElement[];
-  /// Reports whether an element currently holds keyboard focus, and how to open
-  /// it, so the bottom bar can offer Focus only when there is something to
-  /// open — and act on it when pressed.
-  onKeyboardFocusChange?: (activate: (() => void) | null) => void;
-  onElementMenuShortcutChange?: (activate: (() => void) | null) => void;
-  onSelectionCommandChange?: (clear: (() => void) | null) => void;
+  /// Whether the feed holds a selection, told again whenever that changes and
+  /// taken back when the feed goes: the page's top row and bottom bar read it.
+  onSelectionChange?: (hasSelection: boolean) => void;
   /// ArrowLeft at the feed's left edge (SPEC_KEYBOARD.md, М1). True when the
   /// sidebar took the keyboard's focus; the feed then holds none.
   onKeyboardFocusLeave?: () => boolean;
@@ -555,11 +559,9 @@ export function selectActiveHeavyPlaybackSlugs(
 
 export function Grid({
   elements,
-  onKeyboardFocusChange,
-  onElementMenuShortcutChange,
+  onSelectionChange,
   onKeyboardFocusLeave,
   onKeyboardFocusReturnChange,
-  onSelectionCommandChange,
   selectionCommandsHost,
   vaultPath,
   thumbsRootPath,
@@ -1936,38 +1938,12 @@ export function Grid({
     onElementClick(element);
   }, [clearSelection, onElementClick]);
 
-  // Reported upward rather than lifted: the focus belongs to the grid, and the
-  // bar receives only the one thing it needs — a way to open what is focused,
-  // or nothing when there is no focus.
-  //
-  // Keyboard focus only. Moving the pointer across the feed also sets
-  // `focusedSlug` — that is how hover works here — and reporting that put an
-  // Enter entry in the bar for an element the user was merely passing over, with
-  // no keyboard focus ring to explain it.
-  useEffect(() => {
-    if (detailOpen || feedInteractionMode !== "keyboard" || !focusedSlug) {
-      onKeyboardFocusChange?.(null);
-      return;
-    }
-    const element = elements.find((candidate) => candidate.slug === focusedSlug);
-    onKeyboardFocusChange?.(element ? () => handleElementClick(element) : null);
-  }, [
-    elements,
-    detailOpen,
-    feedInteractionMode,
-    focusedSlug,
-    handleElementClick,
-    onKeyboardFocusChange,
-  ]);
-
-  // A grid that goes away takes its commands with it: without this the bar keeps
-  // offering Focus and the element menu after the feed is replaced by the graph.
+  // A grid that goes away takes its way back from the sidebar and its selection
+  // with it. Its bar entries leave with it by `useBarCommands`.
   useEffect(() => () => {
-    onKeyboardFocusChange?.(null);
-    onElementMenuShortcutChange?.(null);
-    onSelectionCommandChange?.(null);
     onKeyboardFocusReturnChange?.(null);
-  }, [onElementMenuShortcutChange, onKeyboardFocusChange, onKeyboardFocusReturnChange, onSelectionCommandChange]);
+    onSelectionChange?.(false);
+  }, [onKeyboardFocusReturnChange, onSelectionChange]);
 
   const handleModifiedElementClick = useCallback((
     element: LightElement,
@@ -2134,42 +2110,62 @@ export function Grid({
     return () => cancelAnimationFrame(frame);
   }, [marqueeAutoScrollActive]);
 
-  // Opens the menu of the focused element — the same act whether it arrives as
-  // ⌘K or as a press on the bar's Command entry. Guards match the keydown path:
-  // the menu opens at the element, so the element must be live and on screen.
-  const openFocusedElementMenu = useCallback((): boolean => {
-    if (keyboardNavigationDisabled) return false;
-    if (feedInteractionMode !== "keyboard" || !focusedSlug) return false;
-    const scrollNode = parentRef.current;
-    const currentScrollTop = scrollNode?.scrollTop ?? scrollTop;
-    const currentViewportHeight = scrollNode?.clientHeight || viewportHeight;
+  // ── The feed's commands (SPEC_KEYBOARD.md, «Доступность команд») ────────
+  // One function per command says whether its key acts where the keyboard
+  // stands and gives the act. The keydown handler below runs that act; the
+  // bottom bar shows the command's entry exactly while the act is there.
+
+  /** The feed takes keys from this target: not from a field, a dialog or a
+   *  menu over it. */
+  const feedHearsKeys = useCallback((target: EventTarget | null) => (
+    !keyboardNavigationDisabled
+    && !isEditableKeyboardTarget(target)
+    && !isOverlayKeyboardTarget(target)
+  ), [keyboardNavigationDisabled]);
+
+  /** ↕ ↔: the arrows walk the feed. */
+  const navigateAvailable = useCallback((target: EventTarget | null) => (
+    elements.length > 0 && feedHearsKeys(target)
+  ), [elements.length, feedHearsKeys]);
+
+  /** ↵ opens the element under the keyboard's focus. Keyboard focus only: the
+   *  pointer's passing over an element also sets `focusedSlug`, and the entry
+   *  would offer an element no focus ring explains. A selection makes ↵ its own. */
+  const openFocusedAction = useCallback((target: EventTarget | null): CommandAct | null => {
+    if (!feedHearsKeys(target) || selectedSlugs.size > 0) return null;
+    if (feedInteractionMode !== "keyboard" || !focusedSlug) return null;
+    const element = elementsBySlug.get(focusedSlug);
+    if (!element) return null;
+    return () => handleElementClick(element);
+  }, [elementsBySlug, feedHearsKeys, feedInteractionMode, focusedSlug, handleElementClick, selectedSlugs.size]);
+
+  /** ⌘K opens the menu of the element under the keyboard's focus, or the
+   *  selection's menu from it. The menu opens at the element, so the element
+   *  must be live and on screen in the viewport `viewportTop` starts. A text
+   *  field or a dialog keeps the chord; the element's own menu does not: ⌘K in
+   *  it closes it again (SPEC_AUDIT_FIXES.md, Г4.2). */
+  const elementMenuAction = useCallback((
+    target: EventTarget | null,
+    viewportTop: number,
+    viewportSpan: number,
+  ): CommandAct | null => {
+    if (keyboardNavigationDisabled || isEditableKeyboardTarget(target) || isDialogKeyboardTarget(target)) return null;
+    if (feedInteractionMode !== "keyboard" || !focusedSlug) return null;
     const focusedPosition = findPositionForSlug(layout.positions, elements, focusedSlug);
     const focusedElement = focusedPosition ? elements[focusedPosition.index] : null;
     if (
       !focusedPosition
       || !focusedElement
       || !renderReadyElementIds.has(focusedElement.id)
-      || !isPositionVisibleInViewport(
-        focusedPosition,
-        currentScrollTop,
-        currentViewportHeight,
-        gridTopInset,
-      )
+      || !isPositionVisibleInViewport(focusedPosition, viewportTop, viewportSpan, gridTopInset)
     ) {
-      return false;
+      return null;
     }
+    const slug = focusedSlug;
     if (selectedSlugs.size > 0) {
-      setSelectionBatchMenuRequest((current) => ({
-        slug: focusedSlug,
-        sequence: (current?.sequence ?? 0) + 1,
-      }));
-    } else {
-      setActionMenuRequest((current) => ({
-        slug: focusedSlug,
-        sequence: (current?.sequence ?? 0) + 1,
-      }));
+      return () => setSelectionBatchMenuRequest((current) => ({ slug, sequence: (current?.sequence ?? 0) + 1 }));
     }
-    return true;
+    return () => setActionMenuRequest((current) => ({ slug, sequence: (current?.sequence ?? 0) + 1 }));
   }, [
     elements,
     feedInteractionMode,
@@ -2178,23 +2174,28 @@ export function Grid({
     keyboardNavigationDisabled,
     layout.positions,
     renderReadyElementIds,
-    scrollTop,
     selectedSlugs.size,
-    viewportHeight,
   ]);
 
-  // The feed element menu answers ⌘K only under keyboard focus, so the bar is
-  // told about that exact condition — and handed the act itself, so a press on
-  // the bar's Command entry opens the same menu the keystroke would.
-  useEffect(() => {
-    const available = !detailOpen && feedInteractionMode === "keyboard" && focusedSlug !== null;
-    onElementMenuShortcutChange?.(available ? () => { openFocusedElementMenu(); } : null);
-  }, [detailOpen, feedInteractionMode, focusedSlug, onElementMenuShortcutChange, openFocusedElementMenu]);
+  /** Escape clears the selection while there is one. */
+  const clearSelectionAction = useCallback((target: EventTarget | null): CommandAct | null => (
+    feedHearsKeys(target) && selectedSlugs.size > 0 ? () => clearSelection() : null
+  ), [clearSelection, feedHearsKeys, selectedSlugs.size]);
 
-  // Selection reports its one bar command — clearing — while it exists.
   useEffect(() => {
-    onSelectionCommandChange?.(selectedSlugs.size > 0 ? clearSelection : null);
-  }, [clearSelection, onSelectionCommandChange, selectedSlugs.size]);
+    onSelectionChange?.(selectedSlugs.size > 0);
+  }, [onSelectionChange, selectedSlugs.size]);
+
+  const keyboardPlace = useKeyboardPlace();
+  useBarCommands({
+    navigate: referenceWhile(navigateAvailable(keyboardPlace.target)),
+    "open-focused": offerOf(openFocusedAction(keyboardPlace.target)),
+    "element-menu": offerOf(
+      elementMenuAction(keyboardPlace.target, scrollTop, viewportHeight),
+      { command: selectedSlugs.size > 0 ? "batch-menu" : "element-menu" },
+    ),
+    "clear-selection": offerOf(clearSelectionAction(keyboardPlace.target)),
+  });
 
   // How the focus comes back from the sidebar (SPEC_KEYBOARD.md, М4): to the element
   // it left on, or to the first visible one of a feed it has not been on. Reported
@@ -2295,36 +2296,23 @@ export function Grid({
       const currentViewportHeight = scrollNode?.clientHeight || viewportHeight;
 
       if (commandK) {
-        // A text field or a dialog above the feed owns the chord. The element's own
-        // menu does not: ⌘K pressed inside it closes it again, so popper
-        // content stays allowed here (SPEC_AUDIT_FIXES.md, Г4.2).
-        if (
-          event.defaultPrevented
-          || isEditableKeyboardTarget(event.target)
-          || isDialogKeyboardTarget(event.target)
-        ) {
-          return;
-        }
-        if (openFocusedElementMenu()) {
+        if (event.defaultPrevented) return;
+        const act = elementMenuAction(event.target, currentScrollTop, currentViewportHeight);
+        if (act) {
           event.preventDefault();
           event.stopPropagation();
+          act("key");
         }
         return;
       }
 
-      if (
-        event.defaultPrevented ||
-        isEditableKeyboardTarget(event.target) ||
-        isOverlayKeyboardTarget(event.target)
-      ) {
-        return;
-      }
+      if (event.defaultPrevented || !feedHearsKeys(event.target)) return;
 
       // ⌘↵ opens the keyboard's element in a new tab, ⇧⌘↵ in a new window, as
       // ⌘-click and ⇧⌘-click do, the selection left as it is (SPEC_KEYBOARD.md;
       // SPEC_TABS.md, В82; decision of the user 02.12.2026).
       if (
-        event.key === "Enter" && event.metaKey && !event.altKey && !event.ctrlKey
+        (commandPressed("open-in-new-tab", event) || commandPressed("open-in-new-window", event))
         && onOpenElementElsewhere && feedInteractionMode === "keyboard" && focusedSlug
       ) {
         const element = elementsBySlug.get(focusedSlug);
@@ -2340,9 +2328,10 @@ export function Grid({
       }
 
       if (event.key === "Escape") {
-        if (selectedSlugs.size > 0) {
+        const clear = clearSelectionAction(event.target);
+        if (clear) {
           event.preventDefault();
-          clearSelection();
+          clear("key");
           return;
         }
         if (feedInteractionMode === "keyboard" && focusedSlug !== null) {
@@ -2392,20 +2381,20 @@ export function Grid({
           setFocusedSlug(selectionSlug);
           return;
         }
-        if (feedInteractionMode !== "keyboard") return;
-        if (!focusedSlug) return;
-        const element = elementsBySlug.get(focusedSlug);
-        if (!element) return;
-        event.preventDefault();
-        if (event.shiftKey || selectedSlugs.size > 0) {
+        if (event.shiftKey) {
+          if (feedInteractionMode !== "keyboard" || !focusedSlug || !elementsBySlug.has(focusedSlug)) return;
+          event.preventDefault();
           toggleSelectedSlug(focusedSlug);
           return;
         }
-        handleElementClick(element);
+        const open = openFocusedAction(event.target);
+        if (!open) return;
+        event.preventDefault();
+        open("key");
         return;
       }
 
-      if (!isGridArrowKey(event.key)) return;
+      if (!isGridArrowKey(event.key) || !navigateAvailable(event.target)) return;
       event.preventDefault();
       blockedPointerPositionRef.current = lastPointerPositionRef.current;
       setFeedInteractionMode("keyboard");
@@ -2512,15 +2501,17 @@ export function Grid({
   }, [
     elements,
     elementsBySlug,
-    clearSelection,
+    clearSelectionAction,
+    elementMenuAction,
+    feedHearsKeys,
     feedInteractionMode,
     focusedSlug,
-    handleElementClick,
     keyboardNavigationDisabled,
     layout.positions,
+    navigateAvailable,
     onKeyboardFocusLeave,
     onOpenElementElsewhere,
-    openFocusedElementMenu,
+    openFocusedAction,
     renderReadyElementIds,
     requestDeleteSelection,
     selectedSlugs.size,

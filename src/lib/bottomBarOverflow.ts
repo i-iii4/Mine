@@ -15,14 +15,15 @@
 ///    the state that offers them, and their combos are specific to this app,
 ///    so the bar is the only place they are ever seen.
 ///
-/// The esc entries sit with the learned commands: `Escape` is the most
-/// universally known key in any interface, so its entry is a courtesy, not a
-/// lifeline — it leaves before anything the user could only learn here.
+/// The esc entries leave between the reference entries and the learned
+/// commands: `Escape` is the most universally known key in any interface, so
+/// its entry is a courtesy, not a lifeline — it leaves before anything the user
+/// could only learn here.
 ///
 /// Hide order: Navigate → Navigate in the sidebar → Navigate in the related
 /// lists → Navigate along the panel's buttons → Switch collection → Close → Clear selection → Unfocus → the related
 /// lists' Back → Settings → Hide Sidebar → New Collection → Find elements →
-/// Commands → Command → the sidebar's Command → the related lists' Command →
+/// Command → the sidebar's Command → the related lists' Command →
 /// the sidebar's → → Related (↓ from the buttons) → Panel (↓ or →) → Focus → the sidebar's ↵ → the related
 /// lists' ↵ (SPEC_KEYBOARD.md, СК9).
 ///
@@ -48,7 +49,6 @@ export const BAR_HIDE_PRIORITIES: Record<string, number> = {
   "toggle-sidebar": 11,
   "new-collection": 12,
   "find-elements": 13,
-  "commands-overlay": 14,
   // Situational commands — the bar is the only place they are ever shown.
   "element-menu": 15,
   "sidebar-menu": 16,

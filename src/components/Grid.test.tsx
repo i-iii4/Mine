@@ -31,6 +31,7 @@ import { WITHOUT_NAME } from "@/test/textParts";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import { menuBadgeNodeOf } from "./ElementHoverMenu";
 import { commandById, setCommandOverrides } from "@/lib/commandRegistry";
+import { useOfferedBarCommands, type OfferedEntry } from "@/lib/barCommands";
 import {
   getElementSelectionSummary,
   isRowConnectedToHoveredElement,
@@ -44,6 +45,14 @@ import type { DeleteElementMedia, DeleteElementsPlan, LightElement } from "@/typ
 import { lightElement } from "@/test/elements";
 import { MOTION_MOVE_EASE, MOTION_MOVE_MS } from "@/lib/motion";
 import { setMotionLevel } from "@/test/motionLevel";
+
+// What the bottom bar is offered by the feed (src/lib/barCommands.ts).
+const bar: { entries: ReadonlyMap<string, OfferedEntry> } = { entries: new Map() };
+function BarProbe() {
+  bar.entries = useOfferedBarCommands();
+  return null;
+}
+const barEntries = () => [...bar.entries.keys()].sort();
 
 // These constants must match the ones in Grid.tsx. If Grid.tsx changes
 // them, this test must be updated in lockstep — but since the test's
@@ -2357,26 +2366,20 @@ describe("Grid — no collapse after add / revisit", () => {
       vi.useFakeTimers();
       const returning: { current: FeedKeyboardFocus | null } = { current: null };
       const onKeyboardFocusLeave = vi.fn(() => true);
-      const onKeyboardFocusChange = vi.fn();
-      const onElementMenuShortcutChange = vi.fn();
       const props: ComponentProps<typeof Grid> = {
         ...BASE_PROPS,
         elements: [makeElement(9561), makeElement(9562)],
         onKeyboardFocusLeave,
-        onKeyboardFocusChange,
-        onElementMenuShortcutChange,
         onKeyboardFocusReturnChange: (report) => { returning.current = report; },
         ...overrides,
       };
-      const view = render(<Grid {...props} />);
+      const view = render(<><Grid {...props} /><BarProbe /></>);
       await flushAsync();
       return {
         ...view,
         returning,
         onKeyboardFocusLeave,
-        onKeyboardFocusChange,
-        onElementMenuShortcutChange,
-        update: (next: Partial<ComponentProps<typeof Grid>>) => view.rerender(<Grid {...props} {...next} />),
+        update: (next: Partial<ComponentProps<typeof Grid>>) => view.rerender(<><Grid {...props} {...next} /><BarProbe /></>),
       };
     }
 
@@ -2388,16 +2391,16 @@ describe("Grid — no collapse after add / revisit", () => {
     }
 
     it("hands the focus over from the left column, and the element loses its lift and its commands", async () => {
-      const { onKeyboardFocusLeave, onKeyboardFocusChange, onElementMenuShortcutChange } = await feed();
+      const { onKeyboardFocusLeave } = await feed();
       await press({ key: "ArrowRight" });
       expect(focused("element-9561")).toBe(true);
-      expect(onKeyboardFocusChange).toHaveBeenLastCalledWith(expect.any(Function));
+      expect(barEntries()).toContain("open-focused");
 
       await press({ key: "ArrowLeft" });
       expect(onKeyboardFocusLeave).toHaveBeenCalledTimes(1);
       expect(anyElementFocused()).toBe(false);
-      expect(onKeyboardFocusChange).toHaveBeenLastCalledWith(null);
-      expect(onElementMenuShortcutChange).toHaveBeenLastCalledWith(null);
+      expect(barEntries()).not.toContain("open-focused");
+      expect(barEntries()).not.toContain("element-menu");
     });
 
     it("keeps moving in the feed while the element has a neighbour on the left", async () => {
@@ -4602,109 +4605,91 @@ describe("selectActiveHeavyPlaybackSlugs", () => {
 });
 
 describe("bottom-bar command availability", () => {
-  it("withdraws Focus and the element menu when the feed goes away", async () => {
-    // The bar shows a command only while it can be used. Without a report on
-    // unmount the last "focus exists" stands forever, and the bar keeps
-    // offering Focus and ⌘K over a graph that has neither.
+  // The feed offers an entry exactly while the entry's key acts, by the same
+  // function the key's handler runs (src/lib/barCommands.ts).
+  async function feedOf(ids: number[], props: Partial<ComponentProps<typeof Grid>> = {}) {
     vi.useFakeTimers();
-    const onKeyboardFocusChange = vi.fn();
-    const onElementMenuShortcutChange = vi.fn();
-    const elements = [makeElement(9701), makeElement(9702)];
-    setElementHeight(9701, 200);
-    setElementHeight(9702, 220);
-
-    const view = render(
-      <Grid
-        {...BASE_PROPS}
-        elements={elements}
-        onKeyboardFocusChange={onKeyboardFocusChange}
-        onElementMenuShortcutChange={onElementMenuShortcutChange}
-      />,
-    );
+    const elements = ids.map((id) => makeElement(id));
+    ids.forEach((id, index) => setElementHeight(id, 200 + index * 20));
+    const view = render(<><Grid {...BASE_PROPS} elements={elements} {...props} /><BarProbe /></>);
     await flushAsync();
+    return {
+      ...view,
+      update: (next: Partial<ComponentProps<typeof Grid>>) => view.rerender(
+        <><Grid {...BASE_PROPS} elements={elements} {...props} {...next} /><BarProbe /></>,
+      ),
+    };
+  }
 
+  it("withdraws its entries when the feed goes away", async () => {
+    const view = await feedOf([9701, 9702]);
+    expect(barEntries()).toEqual(["navigate"]);
     fireEvent.keyDown(window, { key: "ArrowDown" });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(onKeyboardFocusChange.mock.calls.at(-1)?.[0]).toBeTypeOf("function");
-    expect(onElementMenuShortcutChange.mock.calls.at(-1)?.[0]).toBeTypeOf("function");
+    await flushAsync();
+    expect(barEntries()).toEqual(["element-menu", "navigate", "open-focused"]);
 
     view.unmount();
-
-    expect(onKeyboardFocusChange.mock.calls.at(-1)?.[0]).toBeNull();
-    expect(onElementMenuShortcutChange.mock.calls.at(-1)?.[0]).toBeNull();
+    render(<BarProbe />);
+    expect(barEntries()).toEqual([]);
   });
 
-  it("stays silent while the pointer merely passes over an element", async () => {
-    // Hover sets focusedSlug — that is how the feed tracks the pointer — but a
-    // element under the cursor is not a keyboard focus, and an Enter entry in the
-    // bar for it has nothing on screen to explain it.
-    vi.useFakeTimers();
-    const onKeyboardFocusChange = vi.fn();
-    const elements = [makeElement(9721), makeElement(9722)];
-    setElementHeight(9721, 200);
-    setElementHeight(9722, 220);
-
-    render(
-      <Grid
-        {...BASE_PROPS}
-        elements={elements}
-        onKeyboardFocusChange={onKeyboardFocusChange}
-      />,
-    );
-    await flushAsync();
-
+  it("offers no Focus while the pointer merely passes over an element", async () => {
+    // Hover sets focusedSlug — that is how the feed tracks the pointer — but an
+    // element under the cursor is not a keyboard focus: ↵ does not open it.
+    await feedOf([9721, 9722]);
     const wrapper = gridItemForSlug("element-9721");
     fireEvent.pointerMove(wrapper!, { clientX: 120, clientY: 160, pointerId: 1 });
     await flushAsync();
+    expect(barEntries()).not.toContain("open-focused");
 
-    expect(onKeyboardFocusChange.mock.calls.at(-1)?.[0]).toBeNull();
-
-    // The same element, reached with the keyboard, does report.
+    // The same element, reached with the keyboard, is offered.
     fireEvent.keyDown(window, { key: "ArrowDown" });
     await flushAsync();
-    expect(onKeyboardFocusChange.mock.calls.at(-1)?.[0]).toBeTypeOf("function");
+    expect(barEntries()).toContain("open-focused");
   });
 
-  it("withdraws them while an element is open, where neither applies", async () => {
-    vi.useFakeTimers();
-    const onKeyboardFocusChange = vi.fn();
-    const onElementMenuShortcutChange = vi.fn();
-    const elements = [makeElement(9711), makeElement(9712)];
-    setElementHeight(9711, 200);
-    setElementHeight(9712, 220);
-
-    const view = render(
-      <Grid
-        {...BASE_PROPS}
-        elements={elements}
-        onKeyboardFocusChange={onKeyboardFocusChange}
-        onElementMenuShortcutChange={onElementMenuShortcutChange}
-      />,
-    );
-    await flushAsync();
-
+  it("withdraws every entry while the page turns the feed's keys off: an open element, a dialog, the search window", async () => {
+    const view = await feedOf([9711, 9712]);
     fireEvent.keyDown(window, { key: "ArrowDown" });
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await flushAsync();
+    expect(barEntries()).toEqual(["element-menu", "navigate", "open-focused"]);
 
-    view.rerender(
-      <Grid
-        {...BASE_PROPS}
-        elements={elements}
-        detailOpen
-        onKeyboardFocusChange={onKeyboardFocusChange}
-        onElementMenuShortcutChange={onElementMenuShortcutChange}
-      />,
-    );
-    await act(async () => {
-      await Promise.resolve();
-    });
+    view.update({ detailOpen: true, keyboardNavigationDisabled: true });
+    await flushAsync();
+    expect(barEntries()).toEqual([]);
+  });
 
-    expect(onKeyboardFocusChange.mock.calls.at(-1)?.[0]).toBeNull();
-    expect(onElementMenuShortcutChange.mock.calls.at(-1)?.[0]).toBeNull();
+  it("withdraws ⌘K when the focused element has left the screen, and ⌘K then does nothing", async () => {
+    const view = await feedOf([9731, 9732, 9733]);
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    await flushAsync();
+    expect(barEntries()).toContain("element-menu");
+    const scroller = view.container.querySelector<HTMLElement>("[data-grid-scroll]");
+    expect(scroller).not.toBeNull();
+    act(() => {
+      scroller!.scrollTop = 5000;
+      fireEvent.scroll(scroller!);
+    });
+    await flushAsync();
+    expect(barEntries()).not.toContain("element-menu");
+    const commandK = new KeyboardEvent("keydown", { key: "k", code: "KeyK", metaKey: true, bubbles: true, cancelable: true });
+    act(() => { window.dispatchEvent(commandK); });
+    expect(commandK.defaultPrevented).toBe(false);
+    // Focus stays offered: ↵ opens the focused element wherever it is.
+    expect(barEntries()).toContain("open-focused");
+  });
+
+  it("names its menu entry by the selection's command while there is a selection, and offers esc to clear it", async () => {
+    await feedOf([9741, 9742]);
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    await flushAsync();
+    fireEvent.keyDown(window, { key: "Enter", shiftKey: true });
+    await flushAsync();
+    expect(barEntries()).toEqual(["clear-selection", "element-menu", "navigate"]);
+    expect(bar.entries.get("element-menu")?.command).toBe("batch-menu");
+    act(() => bar.entries.get("clear-selection")!.run("pointer"));
+    await flushAsync();
+    expect(barEntries()).toEqual(["element-menu", "navigate", "open-focused"]);
+    expect(bar.entries.get("element-menu")?.command).toBe("element-menu");
   });
 });

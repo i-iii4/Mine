@@ -15,7 +15,7 @@ describe("bottom-bar hide order", () => {
   it("drops what cannot be pressed before anything that can", () => {
     for (const pressable of [
       "close-element", "settings", "toggle-sidebar", "new-collection",
-      "find-elements", "commands-overlay", "element-menu", "open-focused",
+      "find-elements", "element-menu", "open-focused",
     ]) {
       before("navigate", pressable);
       before("switch-collection", pressable);

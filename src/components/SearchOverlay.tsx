@@ -38,7 +38,7 @@ import { normalizeSurfaceSearchQuery } from "@/lib/searchQuery";
 import { groupByRecency } from "@/lib/recencyBuckets";
 import { deriveSearchResultRow } from "@/lib/searchResultRow";
 import { SEARCH_INPUT_SUPPRESSION_PROPS } from "@/lib/searchInputSuppression";
-import { commandById } from "@/lib/commandRegistry";
+import { commandById, commandPressed } from "@/lib/commandRegistry";
 import { ElementRow } from "@/components/ElementRow";
 import type { MembershipAnswer } from "@/components/CollectionPicker";
 import { ElementRowActions, elementRowActionsReservePx } from "@/components/ElementRowActions";
@@ -473,7 +473,7 @@ export function SearchOverlay({
       }
       // ⌘↵ opens the active row in a new tab, ⇧⌘↵ in a new window, as ⌘-click
       // and ⇧⌘-click do (SPEC_KEYBOARD.md; decision of the user 02.12.2026).
-      if (event.key === "Enter" && event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (commandPressed("open-in-new-tab", event.nativeEvent) || commandPressed("open-in-new-window", event.nativeEvent)) {
         if (!currentQuerySettled || !activeElement) return;
         event.preventDefault();
         onOpenElement(activeElement, openPlaceOf(event));

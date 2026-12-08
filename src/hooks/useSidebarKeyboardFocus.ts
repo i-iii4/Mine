@@ -25,7 +25,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { commandById } from "@/lib/commandRegistry";
+import { commandById, commandPressed } from "@/lib/commandRegistry";
 import {
   isDetailShortcutBlockedTarget,
   isEditableKeyboardTarget,
@@ -593,7 +593,7 @@ export function useSidebarKeyboardFocus({
       if (bare && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
         claim();
         walk(event.key === "ArrowDown" ? 1 : -1);
-      } else if (event.key === "Enter" && event.metaKey && !event.altKey && !event.ctrlKey) {
+      } else if (commandPressed("open-in-new-tab", event) || commandPressed("open-in-new-window", event)) {
         // ⌘↵ opens the row in a new tab, ⇧⌘↵ in a new window, over an open
         // element too (SPEC_KEYBOARD.md; decision of the user 02.12.2026).
         claim();

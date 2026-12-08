@@ -43,6 +43,20 @@ export function gestureLabel(gesture: CommandGesture): string {
   return GESTURE_LABELS[gesture];
 }
 
+/// The chords of a gesture that is a fixed pair of chords rather than a family
+/// of keys a surface walks by: ⌘⌥↑ and ⌘⌥↓. Matched exactly, like a binding
+/// (SPEC_KEYBOARD.md, «Источник истины»); the label stays the gesture's.
+const GESTURE_BINDINGS: Partial<Record<CommandGesture, readonly CommandBinding[]>> = {
+  "meta-alt-arrows": [
+    { key: "ArrowUp", meta: true, alt: true },
+    { key: "ArrowDown", meta: true, alt: true },
+  ],
+};
+
+export function gestureBindings(gesture: CommandGesture): readonly CommandBinding[] {
+  return GESTURE_BINDINGS[gesture] ?? [];
+}
+
 /// macOS modifier order, as the system writes it: ⌃ ⌥ ⇧ ⌘ then the key.
 export function bindingLabel(binding: CommandBinding): string {
   const parts: string[] = [];

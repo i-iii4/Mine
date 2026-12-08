@@ -52,6 +52,7 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
+import { OpenElementHereContext } from "@/lib/barCommands";
 import { ArrowDown } from "lucide-react";
 import {
   ELEMENT_PEEK_CENTER_SCALE,
@@ -2706,7 +2707,11 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
           >
             <DetailMotionGateContext.Provider value={gate}>
               <DetailFrameContext.Provider value={detailFrame}>
-                {shownContentRef.current}
+                {/* The content stands still while the window leaves, but its
+                    element is no longer the open one: its keys go at once. */}
+                <OpenElementHereContext.Provider value={element !== null}>
+                  {shownContentRef.current}
+                </OpenElementHereContext.Provider>
               </DetailFrameContext.Provider>
             </DetailMotionGateContext.Provider>
           </div>

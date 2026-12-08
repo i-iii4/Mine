@@ -7,6 +7,7 @@ import { MENU_SHADOW_FIELD_PX, menuSpecSize } from "@/lib/menuSpec";
 import { displayChoice, displaySpec } from "@/lib/displayMenu";
 import { mediaAssetSpec } from "@/lib/openElementMenus";
 import type { MenuPanelPageRequest, MenuPanelProgress, MenuPanelToPage, MenuSpec } from "@/types";
+import { setCommandOverrides } from "@/lib/commandRegistry";
 import { MenuPanelApp } from "./MenuPanelApp";
 
 const PICKER: ElementMenuPicker = { element: "element", selected: [], tags: [{ tag: "Web", count: 1 }], currentTag: null };
@@ -191,6 +192,18 @@ describe("the menu panel's page", () => {
     toPage(3, 1, opening());
     fireEvent.keyDown(screen.getByText("Rename…"), { key: "Escape" });
     await waitFor(() => expect(requests()).toEqual([{ source: SOURCE, menu: 3, request: 1, action: null, close: "escape" }]));
+  });
+
+  it("closes as escaped on the chord of whichever menu command opened it, rebound included (AUDIT_KEYBOARD.md, 4.13)", async () => {
+    setCommandOverrides({ "sidebar-menu": { key: "j", meta: true } });
+    try {
+      render(<MenuPanelApp />);
+      toPage(3, 1, opening());
+      fireEvent.keyDown(screen.getByText("Rename…"), { key: "j", code: "KeyJ", metaKey: true });
+      await waitFor(() => expect(requests()).toEqual([{ source: SOURCE, menu: 3, request: 1, action: null, close: "escape" }]));
+    } finally {
+      setCommandOverrides({});
+    }
   });
 
   it("closes a menu the backend closed without asking again", async () => {

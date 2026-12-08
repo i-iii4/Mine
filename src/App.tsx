@@ -118,7 +118,7 @@ import { lastPeekInput, peekAreaHoldsWindow, peekOpeningFrom, type ElementPeekEx
 import { listenPeekInput } from "@/lib/elementPeekSource";
 import { nativeMenuCommandIsKey, noteNativeMenuCommand, notePointerCommand } from "@/lib/motionInput";
 import { cn } from "@/lib/utils";
-import { commandById } from "@/lib/commandRegistry";
+import { commandById, commandPressed } from "@/lib/commandRegistry";
 import { EDGE_FADE_WIDTH, createRightFadeMaskStyle } from "@/lib/edgeFade";
 import { createParamsForClipboardPayload } from "@/lib/pasteImport";
 import { BAR_HIDE_PRIORITIES } from "@/lib/bottomBarOverflow";
@@ -171,7 +171,18 @@ import { afterMenuCloses } from "@/lib/openMenus";
 import { MainSecondaryTopBar } from "@/components/MainSecondaryChrome";
 import { ElementPeek, ElementPeekArea, ElementPeekPlate, type ElementPeekOpening } from "@/components/ElementPeek";
 import { DetailView, useDetailPreload } from "@/components/DetailView";
-import type { RelatedKeys } from "@/hooks/useDetailPanelRowKeys";
+import {
+  keyPlace,
+  offerOf,
+  referenceWhile,
+  useKeyboardPlace,
+  useOfferedBarCommands,
+  type BarOffers,
+  type CommandAct,
+  type KeyboardPlace,
+  type OfferedEntry,
+} from "@/lib/barCommands";
+import { isPanelButton, isPanelRowItem } from "@/lib/detailPanelRows";
 
 /** The backend's word that the picture dragged in this page left its window
  *  as its file: AppKit's session carries it now (`MEDIA_FILE_DRAG_OUT_EVENT`
@@ -195,12 +206,6 @@ function relatedNoteSubpath(target: string): string | null {
 
 function elementMarkdownPath(vaultPath: string, slug: string): string {
   return `${vaultPath.replace(/\/+$/, "")}/${slug.replace(/^\/+/, "")}.md`;
-}
-
-/// Keys come from the command registry, the user's rebinding included: a
-/// rebound command no longer answers its old chord (SPEC_AUDIT_FIXES.md, Ф11).
-function commandPressed(id: string, e: KeyboardEvent): boolean {
-  return commandById(id).matches?.(e) ?? false;
 }
 
 function historyDirectionForShortcut(e: KeyboardEvent): -1 | 1 | null {
@@ -549,6 +554,13 @@ type SurfaceSearchShortcutTarget = "main" | "sidebar";
 /** Whether `target` lies in the image preview. Over it the page's commands
  *  still run (SPEC_MEDIA_ASSET_ACTIONS.md, «Команды при открытом просмотре»;
  *  user's decision of 15.11.2026). */
+/** The page's commands the global keydown handler runs through a ref. */
+interface PageCommands {
+  newCollectionAction(at: KeyboardPlace): CommandAct | null;
+  switchSpaceAction(at: KeyboardPlace): CommandAct | null;
+  elementMenuAction(at: KeyboardPlace): CommandAct | null;
+}
+
 function isImagePreviewTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("[data-image-preview-overlay]") !== null;
 }
@@ -1109,32 +1121,10 @@ export function AppWithVault({
   const [isCreatingChannel, setIsCreatingChannel] = useState(false);
   // The create row was opened by ⇧⌘N (SPEC_MOTION_LEVELS.md, С8).
   const [createRowByKey, setCreateRowByKey] = useState(false);
-  // Whether the active view holds a focus that Enter would open. The bottom bar
-  // shows a command only while it can be used, and Focus has nothing to act on
-  // until something is focused.
-  // The action lives in a ref and only its presence is state. Holding the
-  // function itself in state re-rendered the shell on every focus report, which
-  // handed the view a fresh callback, which triggered the next report — a loop
-  // that made stepping between collections stutter with both keys and mouse.
-  const activateFocusedRef = useRef<(() => void) | null>(null);
-  const [hasFocusedItem, setHasFocusedItem] = useState(false);
-  const reportKeyboardFocus = useCallback((activate: (() => void) | null) => {
-    activateFocusedRef.current = activate;
-    setHasFocusedItem(activate !== null);
-  }, []);
-  // Reported separately from focus: the feed answers ⌘K only under keyboard
-  // focus, while Enter also opens an element focused by pointer. The act
-  // itself lives in a ref so a press on the bar's Command entry opens the
-  // same menu the keystroke would — presence alone is state.
-  const elementMenuActivateRef = useRef<(() => void) | null>(null);
-  const [feedElementMenuAvailable, setFeedElementMenuAvailable] = useState(false);
-  const reportElementMenuCommand = useCallback((activate: (() => void) | null) => {
-    elementMenuActivateRef.current = activate;
-    setFeedElementMenuAvailable(activate !== null);
-  }, []);
-  // Selection owns one bar command — clearing itself — and reports it the
-  // same way.
-  const selectionClearRef = useRef<(() => void) | null>(null);
+  // The bottom bar's entries the page's parts offer while their keys act
+  // (src/lib/barCommands.ts), and where the keyboard stands for the page's own.
+  const offeredBarCommands = useOfferedBarCommands();
+  const keyboardPlace = useKeyboardPlace();
   // The chrome row's slot the feed portals the selection commands into.
   const [selectionCommandsHost, setSelectionCommandsHost] =
     useState<HTMLDivElement | null>(null);
@@ -1230,11 +1220,10 @@ export function AppWithVault({
   useLayoutEffect(() => {
     remeasureBottomBar();
   });
+  // Whether the feed holds a selection: the top row's selection commands and
+  // the bar's narrowing to them read it. The feed reports it and takes it back
+  // when it goes; the setter is never swapped.
   const [hasSelection, setHasSelection] = useState(false);
-  const reportSelectionCommand = useCallback((clear: (() => void) | null) => {
-    selectionClearRef.current = clear;
-    setHasSelection(clear !== null);
-  }, []);
   const [renamingElement, setRenamingElement] = useState<LightElement | IndexedElement | null>(null);
   const [selectedElement, setSelectedElement] = useState<LightElement | IndexedElement | null>(null);
   const selectedElementRef = useRef(selectedElement);
@@ -1692,14 +1681,6 @@ export function AppWithVault({
   const gridRouteSnapshotReady =
     gridSnapshotIdentity?.routeKey === routeKeyFor(currentLocation);
   const renderedDetailElement = selectedElement ?? closingDetailElement;
-  // The open element's related lists as the bottom bar shows them
-  // (SPEC_KEYBOARD.md, СК9): where they stand and where the keyboard is.
-  const [relatedKeys, setRelatedKeys] = useState<RelatedKeys | null>(null);
-  // The menu the bar's Command entry opens, and so the chord it shows: over an
-  // open element its own command, in the feed the selection's or the element's.
-  const barMenuCommand = commandById(
-    renderedDetailElement ? "element-menu-open" : hasSelection ? "batch-menu" : "element-menu",
-  );
   const renderedLinkedElementSlug = selectedElement?.slug
     ?? (detailChromeClosing ? closingDetailElement?.slug ?? null : null);
   const renderedLinkedTags = selectedElement
@@ -3797,6 +3778,16 @@ export function AppWithVault({
     };
   }, []);
 
+  // The page's own commands, one availability function each (src/lib/barCommands.ts):
+  // the keydown handler below and the bottom bar read the same functions. They
+  // close over state declared further down, so the handler reads the latest
+  // through this ref.
+  const pageCommandsRef = useRef<PageCommands>({
+    newCollectionAction: () => null,
+    switchSpaceAction: () => null,
+    elementMenuAction: () => null,
+  });
+
   // Global keyboard shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -3829,28 +3820,9 @@ export function AppWithVault({
         handleSurfaceSearchShortcut(searchSurface);
         return;
       }
-      if (isEditableKeyboardTarget(e.target)) return;
-      const historyDirection = historyDirectionForShortcut(e);
-      if (historyDirection !== null) {
-        if (isDetailShortcutBlockedTarget(e.target)) return;
-        e.preventDefault();
-        navigate(historyDirection);
-        return;
-      }
-      if (commandPressed("element-menu-open", e) && renderedDetailElement) {
-        if (isDetailShortcutBlockedTarget(e.target)) return;
-        e.preventDefault();
-        setDetailMenuOpenRequestSequence((current) => current + 1);
-        return;
-      }
-      if (commandPressed("copy-path", e) && selectedElement) {
-        if (isDetailShortcutBlockedTarget(e.target)) return;
-        e.preventDefault();
-        copyTextToClipboard(elementMarkdownPath(vaultPath, selectedElement.slug), COPY_PATH_FAILED_TITLE);
-        return;
-      }
       // Over the image preview ⇧⌘N takes the picture away and runs, ⇧⌘O asks
-      // for a folder over it (user's decision of 15.11.2026).
+      // for a folder over it (user's decision of 15.11.2026). The preview's other
+      // keys do not pass.
       if (isImagePreviewTarget(e.target)) {
         if (commandPressed("switch-space", e)) {
           e.preventDefault();
@@ -3861,13 +3833,43 @@ export function AppWithVault({
         }
         return;
       }
-      if (isOverlayKeyboardTarget(e.target)) return;
-      if (commandPressed("switch-space", e)) {
+      const spaceCommand = commandPressed("switch-space", e)
+        ? "switch-space"
+        : commandPressed("new-collection", e) ? "new-collection" : null;
+      if (spaceCommand !== null) {
+        // ⇧⌘N and ⇧⌘O type nothing and the editor leaves them (SPEC_EDITING.md,
+        // Л12): they act from a field, from the text and over an open element
+        // as ⌘F does; only a layer above the page keeps them (SPEC_KEYBOARD.md,
+        // «Global»; AUDIT_KEYBOARD.md, 4.4).
+        const commands = pageCommandsRef.current;
+        const act = spaceCommand === "switch-space"
+          ? commands.switchSpaceAction(keyPlace(e))
+          : commands.newCollectionAction(keyPlace(e));
+        if (act === null) return;
         e.preventDefault();
-        handleSwitchVault();
-      } else if (commandPressed("new-collection", e)) {
+        act("key");
+        return;
+      }
+      if (isEditableKeyboardTarget(e.target)) return;
+      const historyDirection = historyDirectionForShortcut(e);
+      if (historyDirection !== null) {
+        if (isDetailShortcutBlockedTarget(e.target)) return;
         e.preventDefault();
-        beginCreateCollection(true);
+        navigate(historyDirection);
+        return;
+      }
+      if (commandPressed("element-menu-open", e)) {
+        const act = pageCommandsRef.current.elementMenuAction(keyPlace(e));
+        if (act === null) return;
+        e.preventDefault();
+        act("key");
+        return;
+      }
+      if (commandPressed("copy-path", e) && selectedElement) {
+        if (isDetailShortcutBlockedTarget(e.target)) return;
+        e.preventDefault();
+        copyTextToClipboard(elementMarkdownPath(vaultPath, selectedElement.slug), COPY_PATH_FAILED_TITLE);
+        return;
       }
       // Cmd+, is owned by the native "Settings…" menu item (NSMenu key
       // equivalent) — it never reaches the webview keydown handler.
@@ -3878,7 +3880,6 @@ export function AppWithVault({
     handleSurfaceSearchShortcut,
     handleSwitchVault,
     navigate,
-    renderedDetailElement,
     runPastImagePreview,
     selectedElement,
     toggleSidebar,
@@ -4396,7 +4397,9 @@ export function AppWithVault({
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!commandPressed("commands-overlay", e)) return;
-      if (e.defaultPrevented || isEditableKeyboardTarget(e.target)) return;
+      // From a field and from the text too: ⌘/ types nothing and the editor
+      // names it Mine's (SPEC_EDITING.md, Л12; AUDIT_KEYBOARD.md, 4.4).
+      if (e.defaultPrevented) return;
       e.preventDefault();
       void openSettingsWindow("shortcuts");
     };
@@ -4414,18 +4417,21 @@ export function AppWithVault({
   //
   // A collapsed sidebar takes the command away: stepping through a list nobody
   // can see moves the feed with no way to tell where it landed in the order.
+  // A selection keeps the keyboard in the feed: the step would clear it with the
+  // place (SPEC_GROUP_SELECTION.md), so ⌘⌥↑↓ does nothing then, as ArrowLeft in
+  // the left column (AUDIT_KEYBOARD.md, 4.10). The chords match exactly, through
+  // the registry. One function for the key and the bar's reference entry.
+  const switchCollectionAvailable = useCallback((at: KeyboardPlace) => (
+    sidebarShown
+    && orderedTags.length > 0
+    && !hasSelection
+    && !isEditableKeyboardTarget(at.target)
+    && !isDetailShortcutBlockedTarget(at.target)
+  ), [hasSelection, orderedTags.length, sidebarShown]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (!sidebarShown) return;
-      if (!(e.metaKey && e.altKey)) return;
-      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-      if (
-        e.defaultPrevented
-        || isEditableKeyboardTarget(e.target)
-        || isDetailShortcutBlockedTarget(e.target)
-      ) {
-        return;
-      }
+      if (e.defaultPrevented || !commandPressed("switch-collection", e)) return;
+      if (!switchCollectionAvailable(keyPlace(e))) return;
       e.preventDefault();
       const idx = currentTag
         ? orderedTags.findIndex((t) => t.tag === currentTag)
@@ -4473,7 +4479,7 @@ export function AppWithVault({
     moveSidebarKeyboardFocus,
     navigate,
     selectedElement,
-    sidebarShown,
+    switchCollectionAvailable,
     handleDetailClose,
   ]);
 
@@ -4674,6 +4680,28 @@ export function AppWithVault({
     });
   }, [checkNewCollectionName, createCollectionReporting, createUntitledCollection, handleClearSidebarSearch, sidebarSearchQuery, sidebarShown]);
 
+  // ⇧⌘N and ⇧⌘O act anywhere on the page but in a layer above it: a dialog, a
+  // menu, the search window (SPEC_KEYBOARD.md, «Global»). The image preview
+  // has its own way with them (the keydown handler).
+  const newCollectionAction = useCallback((at: KeyboardPlace): CommandAct | null => (
+    isDetailShortcutBlockedTarget(at.target) ? null : () => beginCreateCollection(true)
+  ), [beginCreateCollection]);
+  const switchSpaceAction = useCallback((at: KeyboardPlace): CommandAct | null => (
+    isDetailShortcutBlockedTarget(at.target) ? null : () => { void handleSwitchVault(); }
+  ), [handleSwitchVault]);
+  // ⌘K over the open element opens its top menu, not over one that leaves. The
+  // text keeps the chord until ЛВ5 is decided (SPEC_EDITING.md, ЛВ5); a button or
+  // a row of the panel has the `related` commands, which exclude the element's
+  // (СК9); a sidebar row holding the keyboard has its own menu (М5).
+  const elementMenuAction = useCallback((at: KeyboardPlace): CommandAct | null => {
+    if (!selectedElement || at.sidebarHolds) return null;
+    const target = at.target;
+    if (isEditableKeyboardTarget(target) || isDetailShortcutBlockedTarget(target)) return null;
+    if (target instanceof Element && (isPanelButton(target) || isPanelRowItem(target))) return null;
+    return () => setDetailMenuOpenRequestSequence((current) => current + 1);
+  }, [selectedElement]);
+  pageCommandsRef.current = { newCollectionAction, switchSpaceAction, elementMenuAction };
+
   const activateSidebarSearchNavigationRow = useCallback((rowKey: string | null) => {
     if (!rowKey) return;
     const route = sidebarRowKeyToRoute(rowKey);
@@ -4751,12 +4779,23 @@ export function AppWithVault({
     // on a row.
     const name = sidebarSearchQuery.trim();
     if (!name) return;
+    // ⌘↵ opens the collection called that in a new tab, ⇧⌘↵ in a new window, as
+    // ⌘↵ on its row does; a new name has nothing to open, and making it is no
+    // opening (SPEC_KEYBOARD.md, «Открыть в новой вкладке и в новом окне»).
+    const elsewhere = commandPressed("open-in-new-tab", event.nativeEvent)
+      ? "tab"
+      : commandPressed("open-in-new-window", event.nativeEvent) ? "window" : null;
     event.preventDefault();
     event.stopPropagation();
     const lowered = name.toLowerCase();
     const existing = orderedTags.find(
       (tc) => tc.tag.toLowerCase() === lowered || collectionRefLabel(tc.tag).toLowerCase() === lowered,
     );
+    if (elsewhere !== null) {
+      const route = existing ? sidebarRowKeyToRoute(`tag:${existing.tag}`) : null;
+      if (route && tabPage && !event.repeat) handleOpenRouteElsewhere(route, elsewhere === "window");
+      return;
+    }
     if (existing) {
       activateSidebarSearchNavigationRow(`tag:${existing.tag}`);
       return;
@@ -4779,10 +4818,12 @@ export function AppWithVault({
     checkNewCollectionName,
     createCollectionReporting,
     handleClearSidebarSearch,
+    handleOpenRouteElsewhere,
     orderedTags,
     sidebarKeyboardFocus,
     sidebarSearchHasValue,
     sidebarSearchQuery,
+    tabPage,
   ]);
 
   // ── Element drag-to-tag (dnd-kit) ──────────────────────────────────────────
@@ -5523,6 +5564,7 @@ export function AppWithVault({
     >
       <VaultSwitcher
         currentPath={vaultPath}
+        hotkey={commandById("switch-space").combo}
         onVaultSelected={(path) => {
           navigate("/", { replace: true });
           onVaultSelected(path);
@@ -5664,34 +5706,69 @@ export function AppWithVault({
   const sidebarEnterName = sidebarKeyboardFocus.rowKey === null
     ? null
     : sidebarEnterLabel(sidebarKeyboardFocus.rowKey, sidebarKeyboardFocus.overElement, renderedLinkedTags);
-  // An entry of the sidebar's commands: pressable when it has an act, a reference
-  // otherwise. ↵ is named by the row's state.
-  // The related lists' entries take the same shape (СК9); their ⌘K is the
-  // open element's own chord.
-  const sidebarBarEntry = (id: string, onClick?: () => void, name = commandById(id).name, combo = commandById(id).combo) => (
-    <span
-      data-bar-entry={id}
-      className="inline-flex shrink-0 items-center"
-      style={hiddenBarEntries.has(id) ? { display: "none" } : undefined}
-    >
-      <ActionButton chrome hotkey={combo} readOnly={onClick === undefined} onClick={onClick}>
-        {name}
-      </ActionButton>
-    </span>
-  );
 
-  // The keyboard on a row of the open element's related lists, or in its text
-  // or on its root with the lists there to go to (SPEC_KEYBOARD.md, СК9). The
-  // sidebar's rows hold the bar while they hold the keyboard (М6).
-  // The open element reports nothing once it goes (`onRelatedKeys`).
-  const relatedOnScreen = sidebarKeyboardFocus.rowKey === null && relatedKeys !== null && relatedKeys.place !== null;
-  const relatedRowFocused = relatedOnScreen && (relatedKeys.focus === "row" || relatedKeys.focus === "button");
-  const relatedCrossing = relatedOnScreen && (relatedKeys.focus === "text" || relatedKeys.focus === "root")
-    ? relatedKeys
-    : null;
-  const relatedRow = relatedOnScreen && relatedKeys.focus === "row" ? relatedKeys : null;
-  // The buttons under the metadata: ↵ is named by the button in focus (СК10).
-  const relatedButton = relatedOnScreen && relatedKeys.focus === "button" ? relatedKeys : null;
+  // ── The bottom bar (SPEC_KEYBOARD.md, «Доступность команд») ─────────────
+  // An entry stands exactly while its command's key acts: each command's one
+  // availability function says so, the same function its key's handler runs.
+  // The feed, the open element and its panel offer theirs (src/lib/barCommands.ts);
+  // the page's own come from the functions above. A sidebar row holds the
+  // keyboard and its commands while it holds the focus (М6): no other part's
+  // keys act then.
+  const pageBarOffers: BarOffers = {
+    "new-collection": offerOf(newCollectionAction(keyboardPlace)),
+    "switch-collection": referenceWhile(switchCollectionAvailable(keyboardPlace)),
+    "element-menu": offerOf(elementMenuAction(keyboardPlace), { command: "element-menu-open" }),
+    ...(sidebarKeyboardFocus.rowKey === null
+      ? {}
+      : {
+        "sidebar-navigate": {},
+        "sidebar-open": sidebarEnterName !== null && { run: () => sidebarKeyboardFocus.open(), name: sidebarEnterName },
+        // Everything's row has no menu.
+        "sidebar-menu": sidebarKeyboardFocus.rowKey !== SIDEBAR_ALL_ROW_KEY && { run: () => sidebarKeyboardFocus.openMenu() },
+        "sidebar-go": { run: () => sidebarKeyboardFocus.go() },
+        "sidebar-unfocus": {
+          run: () => sidebarKeyboardFocus.unfocus(),
+          ...(sidebarSearchHasValue ? { name: "Clear" } : {}),
+        },
+      }),
+  };
+  const barOffer = (id: string): Pick<OfferedEntry, "command" | "name" | "pressable" | "run"> | null => {
+    const own = pageBarOffers[id];
+    if (own) {
+      const act = own.run;
+      return {
+        command: own.command ?? id,
+        name: own.name ?? null,
+        pressable: act !== undefined,
+        run: (source) => act?.(source),
+      };
+    }
+    return offeredBarCommands.get(id) ?? null;
+  };
+  // One entry of the bar: its name and chord from the registry, unless its state
+  // names it; pressable when its command has an act, a reference otherwise.
+  const barEntry = (id: string) => {
+    const offer = barOffer(id);
+    if (offer === null) return null;
+    const command = commandById(offer.command);
+    return (
+      <span
+        key={id}
+        data-bar-entry={id}
+        className="inline-flex shrink-0 items-center"
+        style={hiddenBarEntries.has(id) ? { display: "none" } : undefined}
+      >
+        <ActionButton
+          chrome
+          hotkey={command.combo}
+          readOnly={!offer.pressable}
+          onClick={offer.pressable ? () => offer.run("pointer") : undefined}
+        >
+          {offer.name ?? command.name}
+        </ActionButton>
+      </span>
+    );
+  };
 
   // The bottom bar's commands: in the bar itself outside a narrow window,
   // in one row that scrolls sideways inside it in a narrow one (У13).
@@ -5709,150 +5786,42 @@ export function AppWithVault({
         </ActionButton>
       </span>
       {/* The new collection is named in the sidebar list: with the sidebar
-          hidden there is nowhere to name it, so the command leaves the bar. */}
-      {sidebarShown && (
-        <span
-          data-bar-entry="new-collection"
-          className="inline-flex shrink-0 items-center"
-          style={hiddenBarEntries.has("new-collection") ? { display: "none" } : undefined}
-        >
-          <ActionButton chrome hotkey={commandById("new-collection").combo} onClick={() => beginCreateCollection()}>
-            {commandById("new-collection").name}
-          </ActionButton>
-        </span>
-      )}
-      {/* A command appears only while it can be used, and contextual
-          entries only append at the end of the group — what the user has
-          already seen never shifts. During a selection the bar narrows to
-          the selection's own commands: navigation and Focus leave, esc
-          arrives. */}
-      {orderedTags.length > 0 && sidebarShown && !hasSelection && (
-        <span
-          data-bar-entry="switch-collection"
-          className="inline-flex shrink-0 items-center"
-          style={hiddenBarEntries.has("switch-collection") ? { display: "none" } : undefined}
-        >
-          <ActionButton chrome hotkey={commandById("switch-collection").combo} readOnly>
-            {commandById("switch-collection").name}
-          </ActionButton>
-        </span>
-      )}
-      {activeElements.length > 0 && renderedDetailElement === null && !hasSelection && sidebarKeyboardFocus.rowKey === null && (
-        <span
-          data-bar-entry="navigate"
-          className="inline-flex shrink-0 items-center"
-          style={hiddenBarEntries.has("navigate") ? { display: "none" } : undefined}
-        >
-          <ActionButton chrome hotkey={commandById("navigate").combo} readOnly>
-            {commandById("navigate").name}
-          </ActionButton>
-        </span>
-      )}
-      {hasFocusedItem && !hasSelection && (
-        <span
-          data-bar-entry="open-focused"
-          className="inline-flex shrink-0 items-center"
-          style={hiddenBarEntries.has("open-focused") ? { display: "none" } : undefined}
-        >
-          <ActionButton
-            chrome
-            hotkey={commandById("open-focused").combo}
-            onClick={() => activateFocusedRef.current?.()}
-          >
-            {commandById("open-focused").name}
-          </ActionButton>
-        </span>
-      )}
+          hidden there is nowhere to name it, so the entry leaves the bar
+          though ⇧⌘N still makes an untitled one. */}
+      {sidebarShown && barEntry("new-collection")}
+      {/* Contextual entries only append at the end of the group: what the
+          user has already seen never shifts. During a selection the bar
+          narrows to the selection's own commands: the walk's reference
+          leaves though the arrows still move the focus, Focus leaves because
+          ↵ selects, esc arrives. */}
+      {barEntry("switch-collection")}
+      {!hasSelection && barEntry("navigate")}
+      {barEntry("open-focused")}
       {/* Pressable: the menu opens where the focus is — in the feed at
           its element, over an open element in its top menu. The chord shown
           is the one that opens this menu here: each surface's command
           has its own binding (Ф11). */}
-      {(renderedDetailElement !== null || feedElementMenuAvailable) && sidebarKeyboardFocus.rowKey === null && !relatedRowFocused && (
-        <span
-          data-bar-entry="element-menu"
-          className="inline-flex shrink-0 items-center"
-          style={hiddenBarEntries.has("element-menu") ? { display: "none" } : undefined}
-        >
-          <ActionButton
-            chrome
-            hotkey={barMenuCommand.combo}
-            onClick={() => {
-              if (renderedDetailElement) {
-                setDetailMenuOpenRequestSequence((current) => current + 1);
-                return;
-              }
-              elementMenuActivateRef.current?.();
-            }}
-          >
-            {barMenuCommand.name}
-          </ActionButton>
-        </span>
-      )}
-      {renderedDetailElement !== null && sidebarKeyboardFocus.rowKey === null && !relatedRowFocused && (
-        <span
-          data-bar-entry="close-element"
-          className="inline-flex shrink-0 items-center"
-          style={hiddenBarEntries.has("close-element") ? { display: "none" } : undefined}
-        >
-          <ActionButton
-            chrome
-            hotkey={commandById("close-element").combo}
-            onClick={() => handleDetailClose()}
-          >
-            {commandById("close-element").name}
-          </ActionButton>
-        </span>
-      )}
-      {hasSelection && renderedDetailElement === null && (
-        <span
-          data-bar-entry="clear-selection"
-          className="inline-flex shrink-0 items-center"
-          style={hiddenBarEntries.has("clear-selection") ? { display: "none" } : undefined}
-        >
-          <ActionButton
-            chrome
-            hotkey={commandById("clear-selection").combo}
-            onClick={() => selectionClearRef.current?.()}
-          >
-            {commandById("clear-selection").name}
-          </ActionButton>
-        </span>
-      )}
-      {/* The way into the related lists, under the text or beside it, and the
-          row's own commands while one holds the keyboard; the element's
-          Command and Close have left (SPEC_KEYBOARD.md, СК9). */}
-      {relatedCrossing !== null && sidebarBarEntry(
-        relatedCrossing.place === "below" ? "element-to-related-below" : "element-to-related-beside",
-        relatedCrossing.enter,
-      )}
-      {relatedButton !== null && (
-        <>
-          {sidebarBarEntry("related-buttons-navigate")}
-          {relatedButton.buttonName !== null && sidebarBarEntry("related-open", relatedButton.open, relatedButton.buttonName)}
-          {relatedButton.hasRows && sidebarBarEntry("related-to-list", relatedButton.toRows)}
-          {sidebarBarEntry("related-back", relatedButton.back)}
-        </>
-      )}
-      {relatedRow !== null && (
-        <>
-          {sidebarBarEntry("related-navigate")}
-          {sidebarBarEntry("related-open", relatedRow.open)}
-          {sidebarBarEntry("related-menu", relatedRow.openMenu, commandById("element-menu-open").name, commandById("element-menu-open").combo)}
-          {sidebarBarEntry("related-back", relatedRow.back)}
-        </>
-      )}
+      {barEntry("element-menu")}
+      {barEntry("close-element")}
+      {barEntry("clear-selection")}
+      {/* The way into the open element's panel, under the text or beside it,
+          and a button's or a row's commands while one holds the keyboard; the
+          element's Command and Close have left (SPEC_KEYBOARD.md, СК9). */}
+      {barEntry("element-to-related-below")}
+      {barEntry("element-to-related-beside")}
+      {barEntry("related-buttons-navigate")}
+      {barEntry("related-navigate")}
+      {barEntry("related-open")}
+      {barEntry("related-to-list")}
+      {barEntry("related-menu")}
+      {barEntry("related-back")}
       {/* The keyboard's focus on a sidebar row (SPEC_KEYBOARD.md, М6): the element's
-          commands have left with the element's focus. Everything's row has no menu. */}
-      {sidebarKeyboardFocus.rowKey !== null && (
-        <>
-          {sidebarBarEntry("sidebar-navigate")}
-          {sidebarEnterName !== null && sidebarBarEntry("sidebar-open", sidebarKeyboardFocus.open, sidebarEnterName)}
-          {sidebarKeyboardFocus.rowKey !== SIDEBAR_ALL_ROW_KEY
-            && sidebarBarEntry("sidebar-menu", sidebarKeyboardFocus.openMenu)}
-          {sidebarBarEntry("sidebar-go", sidebarKeyboardFocus.go)}
-          {sidebarBarEntry("sidebar-unfocus", sidebarKeyboardFocus.unfocus, sidebarSearchHasValue ? "Clear" : undefined)}
-        </>
-      )}
+          commands have left with the element's focus. */}
+      {barEntry("sidebar-navigate")}
+      {barEntry("sidebar-open")}
+      {barEntry("sidebar-menu")}
+      {barEntry("sidebar-go")}
+      {barEntry("sidebar-unfocus")}
       {!sidebarNarrow && <div className="flex-1" data-bar-spacer="" />}
       <span
         data-bar-entry="find-elements"
@@ -5887,6 +5856,7 @@ export function AppWithVault({
     element: LightElement | IndexedElement,
     isClosing: boolean,
     sizedBy: "window" | "frame",
+    commandsActive: boolean,
   ) => (
     <Suspense fallback={null}>
       <DetailView
@@ -5918,7 +5888,7 @@ export function AppWithVault({
         onTextSelectionDrop={handleTextSelectionDrop}
         onCreateChannelAndTextSelectionElement={handleTextSelectionCreateChannelAndElement}
         onTextSelectionDelete={handleTextSelectionDelete}
-        onRelatedKeys={isClosing ? undefined : setRelatedKeys}
+        commandsActive={commandsActive}
         onTagsChanged={() => {
           void reloadAllSnapshots();
         }}
@@ -6099,9 +6069,7 @@ export function AppWithVault({
           <Route
             element={
               <PageShell
-                onKeyboardFocusChange={reportKeyboardFocus}
-                onElementMenuShortcutChange={reportElementMenuCommand}
-                onSelectionCommandChange={reportSelectionCommand}
+                onSelectionChange={setHasSelection}
                 onKeyboardFocusLeave={sidebarKeyboardFocus.enter}
                 onKeyboardFocusReturnChange={reportFeedKeyboardFocus}
                 selectionCommandsHost={selectionCommandsHost}
@@ -6177,10 +6145,18 @@ export function AppWithVault({
           elementHandover === "toFull"
             ? (
               <div className="contents" style={FULL_PAGE_HELD_STYLE} inert data-detail-held="">
-                {renderDetail(renderedDetailElement, detailChromeClosing, "window")}
+                {renderDetail(renderedDetailElement, detailChromeClosing, "window", false)}
               </div>
             )
-            : renderDetail(renderedDetailElement, detailChromeClosing, "window")
+            // The full page's keys are the open element's once it is seen,
+            // not while it dissolves or while the window still stands in its
+            // place (О17).
+            : renderDetail(
+              renderedDetailElement,
+              detailChromeClosing,
+              "window",
+              selectedElement !== null && seenElementView === "full",
+            )
         )}
 
 
@@ -6397,7 +6373,15 @@ export function AppWithVault({
               {/* The window fades its content itself (О11): the element stays
                   drawn while it leaves. */}
               <div className="relative min-h-0 flex-1">
-                {renderDetail(element, false, "frame")}
+                {/* The window's keys are the open element's while it is
+                    seen; a window that leaves keeps its element drawn and
+                    takes its keys away (SPEC_ELEMENT_PEEK.md, О11). */}
+                {renderDetail(
+                  element,
+                  false,
+                  "frame",
+                  seenElementView === "peek" && selectedElement?.slug === element.slug,
+                )}
               </div>
             </div>
           )}
@@ -6589,9 +6573,7 @@ interface RouteContext {
   onDeleteCollection: (tag: string) => void;
   acceptGraphRevision: (revision: ProjectionRevision) => boolean;
   /// How to open what the active view has focused, or null when nothing is.
-  onKeyboardFocusChange: (activate: (() => void) | null) => void;
-  onElementMenuShortcutChange: (activate: (() => void) | null) => void;
-  onSelectionCommandChange: (clear: (() => void) | null) => void;
+  onSelectionChange: (hasSelection: boolean) => void;
   /// The keyboard's way into the sidebar and back (SPEC_KEYBOARD.md, «Sidebar»).
   onKeyboardFocusLeave: () => boolean;
   onKeyboardFocusReturnChange: (feed: FeedKeyboardFocus | null) => void;

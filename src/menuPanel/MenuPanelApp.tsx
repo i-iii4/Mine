@@ -25,7 +25,10 @@ import { flushSync } from "react-dom";
 import { MenuSpecView, menuSurfaceClass, type MenuDispatch } from "@/components/MenuSpecView";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { logFailure } from "@/lib/appLog";
-import { commandById } from "@/lib/commandRegistry";
+import { commandPressed } from "@/lib/commandRegistry";
+
+/** The commands that open a menu, each in its own place (SPEC_KEYBOARD.md). */
+const MENU_COMMANDS = ["element-menu", "element-menu-open", "batch-menu", "sidebar-menu"] as const;
 import { MENU_SHADOW_FIELD_PX, menuActionCloses } from "@/lib/menuSpec";
 import { reportMenuPanelPainted, reportMenuPanelProgress, reportMenuPanelReady, requestOfMenuPanel } from "@/lib/menuPanelCommands";
 import { MENU_PANEL_TO_PAGE_EVENT, MessageRow } from "@/lib/menuPanelProtocol";
@@ -304,8 +307,11 @@ export function MenuPanelApp() {
   }, [apply, closeHere]);
 
   const handleKeyDownCapture = useCallback((event: ReactKeyboardEvent) => {
-    // The chord that opened the menu closes it, as on the page.
-    if (!commandById("element-menu").matches?.(event.nativeEvent)) return;
+    // The chord that opened the menu closes it, as on the page (МО42, МО44):
+    // any menu command's, since the element's, the open element's, the
+    // selection's and a sidebar row's menus each have a chord of their own
+    // and any of them may have opened this one (AUDIT_KEYBOARD.md, 4.13).
+    if (!MENU_COMMANDS.some((id) => commandPressed(id, event.nativeEvent))) return;
     event.preventDefault();
     event.stopPropagation();
     closeReasonRef.current = "escape";

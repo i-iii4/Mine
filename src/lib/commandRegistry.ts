@@ -10,6 +10,7 @@
 import {
   bindingLabel,
   bindingMatches,
+  gestureBindings,
   gestureLabel,
   type CommandBinding,
   type CommandGesture,
@@ -135,6 +136,24 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     context: "global",
     binding: { key: "v", meta: true },
     fixed: "system",
+  },
+  // Where ↵ opens the element or the collection the keyboard chose, ⌘↵ opens it
+  // in a new tab and ⇧⌘↵ in a new window, as ⌘-click and ⇧⌘-click do
+  // (SPEC_KEYBOARD.md, «Открыть в новой вкладке и в новом окне»). They continue
+  // the click's rule and are not rebound.
+  {
+    id: "open-in-new-tab",
+    name: "Open in New Tab",
+    context: "global",
+    binding: { key: "Enter", meta: true },
+    fixed: "structural",
+  },
+  {
+    id: "open-in-new-window",
+    name: "Open in New Window",
+    context: "global",
+    binding: { key: "Enter", meta: true, shift: true },
+    fixed: "structural",
   },
   // Dev button styles (src/lib/buttonStyle.ts): step the window's buttons
   // through macOS, Retro and Linear. Goes with the tool.
@@ -446,7 +465,8 @@ export interface ResolvedCommand extends CommandDefinition {
   combos: readonly string[];
   /// Whether this command's binding differs from the shipped default.
   rebound: boolean;
-  /// Matches the physical keydown. Absent for gestures.
+  /// Matches the physical keydown. Absent for a gesture that names a family of
+  /// keys (arrows); a gesture of fixed chords (⌘⌥↑↓) matches them exactly.
   matches?: (e: KeyboardEvent) => boolean;
 }
 
@@ -470,14 +490,17 @@ function resolve(definition: CommandDefinition): ResolvedCommand {
   const binding = override ?? definition.binding;
   const bindings = commandBindings({ binding, alternates: definition.alternates });
   const combos = comboLabels(definition, bindings);
+  const matched = bindings.length > 0
+    ? bindings
+    : definition.gesture ? gestureBindings(definition.gesture) : [];
   return {
     ...definition,
     binding,
     combo: combos.join(" "),
     combos,
     rebound: override !== undefined,
-    matches: bindings.length > 0
-      ? (e: KeyboardEvent) => bindings.some((candidate) => bindingMatches(candidate, e))
+    matches: matched.length > 0
+      ? (e: KeyboardEvent) => matched.some((candidate) => bindingMatches(candidate, e))
       : undefined,
   };
 }
@@ -490,6 +513,12 @@ export function commandById(id: string): ResolvedCommand {
   const found = DEFAULT_COMMANDS.find((command) => command.id === id);
   if (!found) throw new Error(`Unknown command id: ${id}`);
   return resolve(found);
+}
+
+/// Whether the key is the command's, the user's rebinding included: a rebound
+/// command no longer answers its old chord (SPEC_AUDIT_FIXES.md, Ф11).
+export function commandPressed(id: string, e: KeyboardEvent): boolean {
+  return commandById(id).matches?.(e) ?? false;
 }
 
 export function commandsForContext(context: CommandContext): ResolvedCommand[] {

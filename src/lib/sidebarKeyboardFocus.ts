@@ -119,9 +119,19 @@ export function settleMovedRowMarks(rowKey: string): void {
  *  stays where it was meanwhile (М5), so the open element's own keys ask this before
  *  they take a key on its root (SPEC_KEYBOARD.md, СК8). */
 let sidebarKeyboardHeld = false;
+const sidebarHeldListeners = new Set<() => void>();
 
 export function markSidebarKeyboardHeld(held: boolean): void {
+  if (sidebarKeyboardHeld === held) return;
   sidebarKeyboardHeld = held;
+  for (const listener of sidebarHeldListeners) listener();
+}
+
+/** Hears the sidebar take the keyboard and give it back: the bottom bar's
+ *  entries follow it, the page's focus does not move (src/lib/barCommands.ts). */
+export function subscribeToSidebarKeyboardHeld(listener: () => void): () => void {
+  sidebarHeldListeners.add(listener);
+  return () => sidebarHeldListeners.delete(listener);
 }
 
 export function sidebarHoldsKeyboard(): boolean {

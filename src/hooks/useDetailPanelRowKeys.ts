@@ -6,11 +6,13 @@
 // the related lists, the arrows along the rows, Enter, ⌘K and Escape, and the
 // way back to where the focus came from. One listener in the capture phase of
 // the window, before the editor, the element's Escape and ⌘K and the page hear
-// the key. What the bottom bar shows of these keys is reported to the page
-// (СК9).
+// the key. What the bottom bar shows of these keys the hook offers to it itself
+// while the element is the open one, and the offer leaves with the panel
+// (СК9; src/lib/barCommands.ts).
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { commandById } from "@/lib/commandRegistry";
+import { useBarCommands, useKeyboardPlace } from "@/lib/barCommands";
+import { commandById, commandPressed } from "@/lib/commandRegistry";
 import {
   firstVisiblePanelRow,
   focusPanelRow,
@@ -30,7 +32,7 @@ import { sidebarHoldsKeyboard } from "@/lib/sidebarKeyboardFocus";
 type RowsOrigin = "text" | "root";
 
 /** Where the keyboard stands in the open element, for the bottom bar (СК9). */
-export type RelatedFocus = "button" | "row" | "text" | "root" | "other";
+type RelatedFocus = "button" | "row" | "text" | "root" | "other";
 
 /** ⌘K on a row asked for its menu, `sequence` times so far (СК5). */
 export interface PanelRowMenuRequest {
@@ -38,16 +40,8 @@ export interface PanelRowMenuRequest {
   sequence: number;
 }
 
-/** The open element's panel as the bottom bar shows it (СК9, СК10): where it
- *  stands, where the keyboard is, and what the bar's entries press. */
-export interface RelatedKeys {
-  /** Where the panel stands against the text; null with nothing to walk. */
-  place: PanelRowsPlace | null;
-  focus: RelatedFocus;
-  /** The name of the button in focus, which ↵ presses; null off a button. */
-  buttonName: string | null;
-  /** Whether the panel has rows to go down to. */
-  hasRows: boolean;
+/** What the bar's entries press (СК9, СК10). */
+interface PanelActions {
   /** Into the panel, as ↓ or → does. */
   enter(): void;
   /** Press the button in focus, or open the row in focus, as Enter does. */
@@ -97,10 +91,12 @@ interface PanelNow {
 }
 
 /** The keys of the panel of the open element whose panel holds
- *  `sectionsRef`; `onRelatedKeys` hears what the bottom bar shows of them. */
+ *  `sectionsRef`. `active`: the element is the open one, not one that leaves
+ *  (its full page dissolving, its window going) or one held out of sight while
+ *  the window hands it over; only the open element's keys act and are shown. */
 export function useDetailPanelRowKeys(
   sectionsRef: RefObject<HTMLElement | null>,
-  onRelatedKeys?: (keys: RelatedKeys | null) => void,
+  active: boolean,
 ): DetailPanelRowKeys {
   const [focusedRowKey, setFocusedRowKey] = useState<string | null>(null);
   const [menuRequest, setMenuRequest] = useState<PanelRowMenuRequest | null>(null);
@@ -108,11 +104,18 @@ export function useDetailPanelRowKeys(
   const [hasRows, setHasRows] = useState(false);
   const [focus, setFocus] = useState<RelatedFocus>("other");
   const [buttonName, setButtonName] = useState<string | null>(null);
+  // Whether ↓ or → crosses into the panel from where the keyboard stands: the
+  // element's root, or the caret at the very end of its text (СК3, СК4).
+  const [crossing, setCrossing] = useState(false);
   const originRef = useRef<RowsOrigin | null>(null);
   // The row whose menu ⌘K opened, which takes the keyboard back as it closes.
   const menuByKeyRef = useRef<string | null>(null);
   // What the bar's entries press, set by the listener's effect.
-  const actionsRef = useRef<Pick<RelatedKeys, "enter" | "open" | "openMenu" | "toRows" | "back"> | null>(null);
+  const actionsRef = useRef<PanelActions | null>(null);
+  const activeRef = useRef(active);
+  useLayoutEffect(() => {
+    activeRef.current = active;
+  }, [active]);
 
   const requestMenu = useCallback((rowKey: string) => {
     menuByKeyRef.current = rowKey;
@@ -144,6 +147,16 @@ export function useDetailPanelRowKeys(
     let lastItem: HTMLElement | null = null;
     // The button ↓ went down to the rows from, for ↑ back (СК10).
     let descendedFrom: number | null = null;
+
+    /** Where the way into the panel starts from `node`: the element's root, the
+     *  caret at the very end of its text, or nowhere (СК3, СК4). The key reads
+     *  it at its press, the bar's entry while the keyboard stands there. */
+    const crossingFrom = (node: Element | null): RowsOrigin | null => {
+      if (node === null) return null;
+      if (node === rootNode()) return "root";
+      const note = text();
+      return note !== null && note.node.contains(node) && note.caretAtEnd() ? "text" : null;
+    };
 
     const goBack = () => {
       const note = originRef.current === "text" ? text() : null;
@@ -255,7 +268,7 @@ export function useDetailPanelRowKeys(
       }
       // ⌘↵ opens the row's element in a new tab, ⇧⌘↵ in a new window: the
       // row's own click with those keys (SPEC_KEYBOARD.md; SPEC_TABS.md, В82).
-      if (event.key === "Enter" && event.metaKey && !event.altKey && !event.ctrlKey) {
+      if (commandPressed("open-in-new-tab", event) || commandPressed("open-in-new-window", event)) {
         take(event);
         if (!event.repeat) {
           item.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true, shiftKey: event.shiftKey }));
@@ -305,7 +318,7 @@ export function useDetailPanelRowKeys(
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "ArrowDown") pending = null;
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") endHoldFromText();
-      if (event.defaultPrevented || event.isComposing) return;
+      if (event.defaultPrevented || event.isComposing || !activeRef.current) return;
       const active = document.activeElement;
       if (!(active instanceof HTMLElement) || !detail.contains(active)) return;
       if (isMenuOpen() || document.querySelector("[data-image-preview-overlay]") !== null) return;
@@ -346,25 +359,26 @@ export function useDetailPanelRowKeys(
         }
         return;
       }
-      const down = commandById("element-to-related-below").matches?.(event) === true;
-      const right = panel.at === "beside" && commandById("element-to-related-beside").matches?.(event) === true;
+      const down = commandPressed("element-to-related-below", event);
+      const right = panel.at === "beside" && commandPressed("element-to-related-beside", event);
       if (!down && !right) return;
-      if (inText && !note.caretAtEnd()) return;
+      const from = crossingFrom(active);
+      if (from === null) return;
       if (down) {
         // On the root a ↓ waits only where the panel stands under the text;
         // beside it it scrolls as before. At the text's end it waits beside
         // it too: a hold scrolls the page, a single press does nothing.
-        if (onRoot && panel.at !== "below") return;
+        if (from === "root" && panel.at !== "below") return;
         // The repeats of a hold already told apart scroll the root as before.
         if (event.repeat) return;
         take(event);
-        pending = { from: onRoot ? "root" : "text", cross: panel.at === "below" };
-        if (inText) handTextToRoot("end");
+        pending = { from, cross: panel.at === "below" };
+        if (from === "text") handTextToRoot("end");
         return;
       }
       // → beside the text: no hold to tell apart, it crosses on its press.
       take(event);
-      if (!event.repeat) enter(panel, onRoot ? "root" : "text");
+      if (!event.repeat) enter(panel, from);
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
@@ -398,8 +412,28 @@ export function useDetailPanelRowKeys(
       if (target === rootNode()) return "root";
       return text()?.node.contains(target) ? "text" : "other";
     };
+    // The bar's entry into the panel follows the caret, which moves with no
+    // focus event; read a frame after the selection changed, once the editor
+    // has taken it in. A press on the bar acts for the place before it.
+    let crossingFrame = 0;
+    const readCrossing = () => {
+      crossingFrame = 0;
+      const node = document.activeElement;
+      if (node?.closest("[data-bottom-action-bar]")) return;
+      setCrossing(crossingFrom(node) !== null);
+    };
+    // Only the caret in the note's text moves the entry; elsewhere the focus
+    // alone says where the keyboard stands.
+    const onSelectionChange = () => {
+      if (crossingFrame !== 0) return;
+      const node = document.activeElement;
+      if (node === null || !(text()?.node.contains(node) ?? false)) return;
+      crossingFrame = window.requestAnimationFrame(readCrossing);
+    };
+
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target instanceof Element ? event.target : null;
+      readCrossing();
       const now = focusOf(target);
       setFocus(now);
       if (now !== "other") lastInside = now;
@@ -422,6 +456,8 @@ export function useDetailPanelRowKeys(
       // Out of the page or to nothing: the next focus says where it went.
       const next = event.relatedTarget instanceof Element ? event.relatedTarget : null;
       if (next !== null) setFocus(focusOf(next));
+      // To nothing: the keys then go to the page's body, where ↓ crosses nowhere.
+      else queueMicrotask(readCrossing);
       if (!isPanelRowItem(target)) return;
       const rowKey = panelRowKeyOf(target);
       setFocusedRowKey((current) => (current === rowKey ? null : current));
@@ -463,34 +499,42 @@ export function useDetailPanelRowKeys(
     window.addEventListener("blur", onWindowBlur);
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
+    document.addEventListener("selectionchange", onSelectionChange);
     setFocus(focusOf(document.activeElement));
+    readCrossing();
     return () => {
       window.removeEventListener("keydown", onKeyDown, { capture: true });
       window.removeEventListener("keyup", onKeyUp, { capture: true });
       window.removeEventListener("blur", onWindowBlur);
       document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("selectionchange", onSelectionChange);
+      if (crossingFrame !== 0) window.cancelAnimationFrame(crossingFrame);
       actionsRef.current = null;
     };
   }, [requestMenu, sectionsRef]);
 
-  // What the bar shows, each time it changes; nothing once the panel goes.
-  const reportRef = useRef(onRelatedKeys);
-  reportRef.current = onRelatedKeys;
-  useEffect(() => {
-    reportRef.current?.({
-      place,
-      focus,
-      buttonName: focus === "button" ? buttonName : null,
-      hasRows,
-      enter: () => actionsRef.current?.enter(),
-      open: () => actionsRef.current?.open(),
-      openMenu: () => actionsRef.current?.openMenu(),
-      toRows: () => actionsRef.current?.toRows(),
-      back: () => actionsRef.current?.back(),
-    });
-  }, [buttonName, focus, hasRows, place]);
-  useEffect(() => () => reportRef.current?.(null), []);
+  // The bar's entries while the keys act (СК9, СК10): the open element only, with a
+  // panel to go to, and not while a sidebar row holds the keyboard (М5). The way
+  // in stands on the root and at the very end of the text; a button's and a
+  // row's commands replace the element's own, as the `related` context excludes
+  // the `element` one. The offer leaves with the panel (src/lib/barCommands.ts).
+  const keyboard = useKeyboardPlace();
+  const live = active && !keyboard.sidebarHolds && place !== null;
+  const onButton = live && focus === "button";
+  const onRow = live && focus === "row";
+  const press = (act: keyof PanelActions) => () => actionsRef.current?.[act]();
+  useBarCommands({
+    [place === "beside" ? "element-to-related-beside" : "element-to-related-below"]:
+      live && crossing && { run: press("enter") },
+    "related-buttons-navigate": onButton && {},
+    "related-navigate": onRow && {},
+    "related-open": (onButton && buttonName !== null && { run: press("open"), name: buttonName })
+      || (onRow && { run: press("open") }),
+    "related-to-list": onButton && hasRows && { run: press("toRows") },
+    "related-menu": onRow && { run: press("openMenu"), command: "element-menu-open" },
+    "related-back": (onButton || onRow) && { run: press("back") },
+  });
 
   const rowMenuClosed = useCallback((rowKey: string) => {
     if (menuByKeyRef.current !== rowKey) return;

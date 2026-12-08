@@ -5,6 +5,7 @@ import {
   allCommands,
   commandBindings,
   commandById,
+  commandPressed,
   commandsForContext,
   setCommandOverrides,
 } from "./commandRegistry";
@@ -205,6 +206,26 @@ describe("command registry", () => {
     const navigate = commandById("navigate");
     expect(navigate.combo).toBe("↕ ↔");
     expect(navigate.matches).toBeUndefined();
+  });
+
+  it("matches the chords of ⌘⌥↑↓ exactly and keeps the gesture's label", () => {
+    const switchCollection = commandById("switch-collection");
+    expect(switchCollection.combo).toBe("⌘⌥ ↕");
+    const key = (init: KeyboardEventInit) => new KeyboardEvent("keydown", init);
+    expect(commandPressed("switch-collection", key({ key: "ArrowUp", metaKey: true, altKey: true }))).toBe(true);
+    expect(commandPressed("switch-collection", key({ key: "ArrowDown", metaKey: true, altKey: true }))).toBe(true);
+    expect(commandPressed("switch-collection", key({ key: "ArrowUp", metaKey: true, altKey: true, shiftKey: true }))).toBe(false);
+    expect(commandPressed("switch-collection", key({ key: "ArrowDown", metaKey: true, altKey: true, ctrlKey: true }))).toBe(false);
+    expect(commandPressed("switch-collection", key({ key: "ArrowLeft", metaKey: true, altKey: true }))).toBe(false);
+  });
+
+  it("tells ⌘↵ from ⇧⌘↵ and from a bare ↵", () => {
+    const key = (init: KeyboardEventInit) => new KeyboardEvent("keydown", init);
+    expect(commandPressed("open-in-new-tab", key({ key: "Enter", metaKey: true }))).toBe(true);
+    expect(commandPressed("open-in-new-tab", key({ key: "Enter", metaKey: true, shiftKey: true }))).toBe(false);
+    expect(commandPressed("open-in-new-window", key({ key: "Enter", metaKey: true, shiftKey: true }))).toBe(true);
+    expect(commandPressed("open-in-new-window", key({ key: "Enter" }))).toBe(false);
+    expect(commandById("open-in-new-tab").fixed).toBe("structural");
   });
 
   it("throws on an unknown id instead of returning undefined", () => {

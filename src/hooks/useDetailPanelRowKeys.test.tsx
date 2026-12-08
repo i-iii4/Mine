@@ -12,7 +12,8 @@ import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
 import { sidebarRowDomId } from "@/lib/sidebarSearch";
 import { indexedElement, lightElement } from "@/test/elements";
 import { installCodeMirrorLayoutStubs } from "@/test/codemirror";
-import { useDetailPanelRowKeys, type DetailPanelRowKeys, type RelatedKeys } from "./useDetailPanelRowKeys";
+import { useOfferedBarCommands, type OfferedEntry } from "@/lib/barCommands";
+import { useDetailPanelRowKeys, type DetailPanelRowKeys } from "./useDetailPanelRowKeys";
 import { useSidebarKeyboardFocus } from "./useSidebarKeyboardFocus";
 
 // The real open element, with CodeMirror, and its related lists
@@ -141,12 +142,23 @@ afterEach(() => {
 
 // ─── The element ────────────────────────────────────────────────────────────
 
-const reported: { keys: RelatedKeys | null } = { keys: null };
+// What the bottom bar is offered: the element's `Close` and its panel's entries
+// (src/lib/barCommands.ts).
+const offered: { entries: ReadonlyMap<string, OfferedEntry> } = { entries: new Map() };
+function BarProbe() {
+  offered.entries = useOfferedBarCommands();
+  return null;
+}
+const offeredIds = () => [...offered.entries.keys()].sort();
+const pressEntry = (id: string) => {
+  const entry = offered.entries.get(id);
+  if (!entry) throw new Error(`no entry ${id}: ${offeredIds().join(", ")}`);
+  act(() => entry.run("pointer"));
+};
 
 async function open(sizedBy: "window" | "frame") {
   const onClose = vi.fn();
   const onOpenRelatedNote = vi.fn();
-  reported.keys = null;
   const view = render(
     <TooltipProvider>
       <DndContext>
@@ -165,8 +177,9 @@ async function open(sizedBy: "window" | "frame") {
             onRequestRename={vi.fn()}
             onRequestDelete={vi.fn()}
             onOpenRelatedNote={onOpenRelatedNote}
-            onRelatedKeys={(keys) => { reported.keys = keys; }}
+            commandsActive
           />
+          <BarProbe />
         </NoteEditingSwitch.Provider>
       </DndContext>
     </TooltipProvider>,
@@ -456,24 +469,71 @@ describe.each(["window", "frame"] as const)("the open element sized by its %s: t
     expect(panelOwnsArrowLeft(document.activeElement)).toBe(false);
   });
 
-  it("tells the bottom bar where the panel stands and where the keyboard is, and its entries press what the keys do (СК9, СК10)", async () => {
-    const { editor, onOpenRelatedNote } = await open(sizedBy);
+  it("offers the bottom bar exactly the entries whose keys act where the keyboard stands, and they press what the keys do (СК9, СК10)", async () => {
+    const { editor, onOpenRelatedNote, onClose } = await open(sizedBy);
     act(() => root().focus());
-    expect(reported.keys).toMatchObject({ place: "below", focus: "root", hasRows: true });
+    expect(offeredIds()).toEqual(["close-element", "element-to-related-below"]);
+    // Mid-text ↓ moves the caret and Escape leaves the text: neither entry stands.
     caretAt(editor(), 3);
-    expect(reported.keys?.focus).toBe("text");
-    act(() => reported.keys?.enter());
+    await waitFor(() => expect(offeredIds()).toEqual([]));
+    // At the very end ↓ crosses: the entry stands.
+    caretAt(editor(), BODY.length);
+    await waitFor(() => expect(offeredIds()).toEqual(["element-to-related-below"]));
+    pressEntry("element-to-related-below");
     expect(focusedButton()).toBe("Source");
-    expect(reported.keys).toMatchObject({ focus: "button", buttonName: "Source" });
-    act(() => reported.keys?.toRows());
+    expect(offeredIds()).toEqual(["related-back", "related-buttons-navigate", "related-open", "related-to-list"]);
+    expect(offered.entries.get("related-open")?.name).toBe("Source");
+    pressEntry("related-to-list");
     expect(focusedRow()).toBe(0);
-    expect(reported.keys).toMatchObject({ focus: "row", buttonName: null });
+    expect(offeredIds()).toEqual(["related-back", "related-menu", "related-navigate", "related-open"]);
+    expect(offered.entries.get("related-menu")?.command).toBe("element-menu-open");
     press("ArrowDown");
-    act(() => reported.keys?.open());
+    pressEntry("related-open");
     expect(onOpenRelatedNote).toHaveBeenCalledWith(RELATED[1], "here");
-    act(() => reported.keys?.back());
+    pressEntry("related-back");
     expect(document.activeElement).toBe(root());
-    expect(reported.keys?.focus).toBe("root");
+    expect(offeredIds()).toEqual(["close-element", "element-to-related-below"]);
+    pressEntry("close-element");
+    expect(onClose).toHaveBeenCalledWith({ byKey: false });
+  });
+
+  it("takes every entry away when the element stops being the open one and when it goes, by the hook's own cleanup", async () => {
+    const view = await open(sizedBy);
+    act(() => root().focus());
+    expect(offeredIds()).toEqual(["close-element", "element-to-related-below"]);
+    view.rerender(
+      <TooltipProvider>
+        <DndContext>
+          <NoteEditingSwitch.Provider value={true}>
+            <Detail
+              element={opened}
+              vaultPath="/vault"
+              thumbsRootPath="/thumbs"
+              tags={[]}
+              sizedBy={sizedBy}
+              isClosing
+              onClose={view.onClose}
+              onNavigate={vi.fn()}
+              onToggleTag={vi.fn()}
+              onCreateAndAssign={vi.fn()}
+              onTagsChanged={vi.fn()}
+              onRequestRename={vi.fn()}
+              onRequestDelete={vi.fn()}
+              onOpenRelatedNote={view.onOpenRelatedNote}
+              commandsActive={false}
+            />
+            <BarProbe />
+          </NoteEditingSwitch.Provider>
+        </DndContext>
+      </TooltipProvider>,
+    );
+    expect(offeredIds()).toEqual([]);
+    // Its keys go with its entries.
+    expect(press("ArrowDown").defaultPrevented).toBe(false);
+    expect(key({ key: "Escape" }).defaultPrevented).toBe(false);
+    expect(view.onClose).not.toHaveBeenCalled();
+    view.unmount();
+    expect(offered.entries.size).toBe(0);
   });
 });
 
@@ -497,7 +557,7 @@ describe.each(["window", "frame"] as const)("the open element sized by its %s: t
     key({ key: "ArrowLeft" });
     expect(document.activeElement).toBe(editor().contentDOM);
     expect(editor().state.selection.main.head).toBe(BODY.length);
-    expect(reported.keys).toMatchObject({ place: "beside", focus: "text" });
+    await waitFor(() => expect(offeredIds()).toEqual(["element-to-related-beside"]));
   });
 
   it("↑ on the buttons does nothing, ← from any row goes back, ↓ on the root scrolls as before (СК2, СК4, СК10)", async () => {
@@ -612,7 +672,7 @@ const hookSeen: { keys: DetailPanelRowKeys | null } = { keys: null };
 
 function PanelOnly() {
   const sections = useRef<HTMLDivElement>(null);
-  hookSeen.keys = useDetailPanelRowKeys(sections);
+  hookSeen.keys = useDetailPanelRowKeys(sections, true);
   return (
     <div data-detail-root="">
       <div data-detail-scroll="" tabIndex={-1}>

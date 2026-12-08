@@ -4049,6 +4049,30 @@
     },
     {
       "paths": [
+        "src/lib/barCommands.ts",
+        "src/lib/barCommands.test.tsx"
+      ],
+      "requirement": "SPEC_KEYBOARD.md### Доступность команд",
+      "tests": [
+        "src/lib/barCommands.test.tsx",
+        "src/components/Grid.test.tsx",
+        "src/hooks/useDetailPanelRowKeys.test.tsx",
+        "src/App.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/keyboard-hints-audit.mjs"
+      ],
+      "requirement": "SPEC_KEYBOARD.md### Доступность команд",
+      "tests": [
+        "scripts/keyboard-hints-audit.mjs"
+      ],
+      "command": "test:keyboard-hints"
+    },
+    {
+      "paths": [
         "scripts/sidebar-strip-audit.mjs",
         "src/components/Sidebar.tsx",
         "src/hooks/useChannelPreviewsEvents.ts"
