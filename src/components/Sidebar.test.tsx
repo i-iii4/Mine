@@ -2414,7 +2414,8 @@ describe("the keyboard's focus on a row (SPEC_KEYBOARD.md, М5)", () => {
   it("lays the state layer over the focused row only: the pointer and the open collection have none", () => {
     vi.useFakeTimers(INTENT_TIMERS);
     const { container } = renderSidebar({ ...defaultProps, keyboardFocusRowKey: "tag:beta" }, ["/channel/alpha"]);
-    expect(row(container, "tag:beta")).toHaveClass("state-active", "rounded-1");
+    expect(row(container, "tag:beta")).toHaveClass("state-active");
+    expect(row(container, "tag:beta")).not.toHaveClass("rounded-1");
     // Decision of 22.10.2026: the open collection answers by its name's brightness.
     expect(row(container, "tag:alpha")).not.toHaveClass("state-active");
 

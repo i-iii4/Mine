@@ -1313,7 +1313,7 @@ const SidebarRowFrame = forwardRef<HTMLDivElement, SidebarRowFrameProps>(functio
       data-sidebar-row-editing={isEditing ? "true" : undefined}
       data-sidebar-text-drop-tag={textDropTag}
       className={cn(
-        "group relative rounded-1",
+        "group relative",
         // Lifted over the column lines on the table's own surface; its seam
         // (`::after`) paints over that surface and stays.
         spansRow && "z-10 bg-sidebar",
