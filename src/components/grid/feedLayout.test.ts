@@ -12,6 +12,7 @@ import {
 import { reconcileElements } from "@/lib/elementIdentity";
 import { lightElement } from "@/test/elements";
 import {
+  arrivedBeforeHeld,
   columnsKept,
   everyHeightIsExact,
   layFeedOut,
@@ -431,6 +432,18 @@ describe("the columns a layout remembers", () => {
     expect(rememberedColumns(null, elements, ROUTE, 1180, "elements")).toBeNull();
     // Within half a pixel the width is the same view.
     expect(rememberedColumns(memory, elements, ROUTE, 1180.4, "elements")).not.toBeNull();
+  });
+
+  it("tell elements that arrived before the held ones from a list grown at its end, renamed or shortened", () => {
+    expect(arrivedBeforeHeld(memory, [element(13), ...elements])).toBe(true);
+    expect(arrivedBeforeHeld(memory, [...elements.slice(0, 4), element(13), ...elements.slice(4)])).toBe(true);
+    // A merge: the merged element stands first, the elements it was made of leave.
+    expect(arrivedBeforeHeld(memory, [element(13), ...elements.slice(3)])).toBe(true);
+    expect(arrivedBeforeHeld(memory, [...elements, element(13), element(14)])).toBe(false);
+    expect(arrivedBeforeHeld(memory, elements.filter((_, index) => index !== 0 && index !== 5))).toBe(false);
+    // A renamed element is the same row under another slug.
+    expect(arrivedBeforeHeld(memory, [{ ...elements[0]!, slug: "renamed" }, ...elements.slice(1)])).toBe(false);
+    expect(arrivedBeforeHeld(memory, [])).toBe(false);
   });
 
   it("tell a layout that kept every element's column from one that did not", () => {

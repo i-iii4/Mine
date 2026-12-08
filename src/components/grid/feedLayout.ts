@@ -141,6 +141,29 @@ export function rememberedColumns(
   return { positionOf, columnOf: (index) => positionOf(index)?.column, memory, aligned };
 }
 
+/** The rows a memory holds, by id; made when first asked for. */
+const heldIds = new WeakMap<ColumnMemory, Set<number>>();
+
+/**
+ * Whether an element the remembered layout did not hold stands in the list
+ * before one it held: elements arrived at the head of the feed or inside it,
+ * not at its end (SPEC_GRID_LAYOUT_READINESS.md, К6). Rows are told by id, so
+ * a renamed element is not a new one.
+ */
+export function arrivedBeforeHeld(memory: ColumnMemory, elements: readonly LightElement[]): boolean {
+  let ids = heldIds.get(memory);
+  if (ids === undefined) {
+    ids = new Set(memory.elements.map((element) => element.id));
+    heldIds.set(memory, ids);
+  }
+  let heldAfter = false;
+  for (let index = elements.length - 1; index >= 0; index -= 1) {
+    if (ids.has(elements[index]!.id)) heldAfter = true;
+    else if (heldAfter) return true;
+  }
+  return false;
+}
+
 /**
  * Where the element at `index` of `elements` stood in the layout `memory` holds;
  * undefined when the layout did not hold it. `columns` are the columns

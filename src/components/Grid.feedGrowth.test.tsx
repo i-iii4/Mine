@@ -222,6 +222,28 @@ describe("the feed on a list that grows and changes", () => {
     });
   });
 
+  // Several elements saved one after another arrive one by one at the head of a
+  // feed seen from its top (SPEC_GRID_LAYOUT_READINESS.md, К6). The columns
+  // the feed remembered stacked them in the first column, each new one over
+  // the one before, while a reopened feed reads them left to right.
+  it("stands elements that arrive one by one at the head of a feed seen from its top as a reopened feed does", async () => {
+    let elements = Array.from({ length: 12 }, (_, index) => picture(index + 1));
+    const feed = await show(elements);
+
+    for (const id of [101, 102, 103, 104]) {
+      elements = [picture(id), ...elements];
+      await feed.update(elements);
+    }
+
+    const reopened = computeMasonryLayout(elements.map(freshHeight), FEED_WIDTH, FEED_COLUMN_MIN_WIDTH_PX, GAP);
+    elements.forEach((element, index) => {
+      const position = reopened.positions[index]!;
+      expect(shown(element.slug)).toEqual({ left: position.left, top: position.top, height: position.height });
+    });
+    // The newest elements read left to right across the first row.
+    expect(elements.slice(0, 3).map((element) => shown(element.slug).top)).toEqual([0, 0, 0]);
+  });
+
   it("moves the elements up when an element leaves, each in the column it stood in", async () => {
     const elements = Array.from({ length: 12 }, (_, index) => picture(index + 1));
     const feed = await show(elements);

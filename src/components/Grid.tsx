@@ -159,6 +159,7 @@ import {
   type ScrollAnchorSnapshot,
 } from "./grid/interaction";
 import {
+  arrivedBeforeHeld,
   columnsKept,
   everyHeightIsExact,
   layFeedOut,
@@ -1115,11 +1116,22 @@ export function Grid({
 
   // The columns of the layout on screen: an element keeps its column while the
   // view is the same, so a height change moves only its own column (К1).
+  // Elements that arrive before the remembered ones while the feed stands at its
+  // top are laid out with the whole feed anew, as a reopened feed lays them out:
+  // kept columns stacked them in the first column (К6). Read at the change
+  // itself, as the scroll anchor reads it.
   const columnMemoryRef = useRef<ColumnMemory | null>(null);
-  const columns = useMemo(
-    () => rememberedColumns(columnMemoryRef.current, elements, routeKey, parentWidth, show, textParts),
-    [elements, parentWidth, routeKey, show, textParts],
-  );
+  const columns = useMemo(() => {
+    const memory = columnMemoryRef.current;
+    if (
+      memory !== null
+      && latestScrollTopRef.current <= TOP_OF_FEED_SCROLL_EPSILON_PX
+      && arrivedBeforeHeld(memory, elements)
+    ) {
+      return null;
+    }
+    return rememberedColumns(memory, elements, routeKey, parentWidth, show, textParts);
+  }, [elements, parentWidth, routeKey, show, textParts]);
   // The layout made last: an element that comes out where it stands in it keeps
   // its position object, so it is not drawn again.
   const lastLayoutRef = useRef<MasonryLayout | null>(null);
