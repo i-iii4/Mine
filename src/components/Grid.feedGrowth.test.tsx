@@ -244,6 +244,36 @@ describe("the feed on a list that grows and changes", () => {
     expect(elements.slice(0, 3).map((element) => shown(element.slug).top)).toEqual([0, 0, 0]);
   });
 
+  // What the user saw while saving and merging: elements slid in from below
+  // (08.12.2026). The kept columns moved the first column down for each saved
+  // element, and up from below the feed for the merged ones that left. At the
+  // top the feed stands at once as a reopened feed does (К6, К3).
+  it("slides no element when elements are saved and merged at the head of a feed seen from its top", async () => {
+    const animate = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
+    try {
+      let elements = Array.from({ length: 12 }, (_, index) => picture(index + 1));
+      const feed = await show(elements);
+
+      for (const id of [101, 102, 103]) {
+        elements = [picture(id), ...elements];
+        await feed.update(elements);
+      }
+      // Merge: the merged element stands first, the elements it was made of leave.
+      elements = [picture(104, 0), ...elements.slice(3)];
+      await feed.update(elements);
+
+      expect(animate).not.toHaveBeenCalled();
+      const reopened = computeMasonryLayout(elements.map(freshHeight), FEED_WIDTH, FEED_COLUMN_MIN_WIDTH_PX, GAP);
+      elements.forEach((element, index) => {
+        const position = reopened.positions[index]!;
+        expect(shown(element.slug)).toEqual({ left: position.left, top: position.top, height: position.height });
+      });
+    } finally {
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    }
+  });
+
   it("moves the elements up when an element leaves, each in the column it stood in", async () => {
     const elements = Array.from({ length: 12 }, (_, index) => picture(index + 1));
     const feed = await show(elements);
