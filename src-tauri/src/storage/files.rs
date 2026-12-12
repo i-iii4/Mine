@@ -18,7 +18,7 @@ use crate::domain::element::{
 };
 use crate::domain::vault::{ThumbLevel, VaultLayout};
 use crate::storage::source_mutation::{SourceFileWrite, StagedSourceMutation};
-use crate::storage::{article_audio, cloud_files, index, media_refs, thumbnails};
+use crate::storage::{article_audio, cloud_files, index, media_refs, preview_plan, thumbnails};
 
 mod replacement_metadata;
 
@@ -1799,9 +1799,37 @@ pub fn rename_derived_artifacts(vault: &VaultLayout, old_slug: &str, new_slug: &
         }
         thumbnails::ensure_thumb_levels(vault, new_slug);
     }
+    // The pictures of the feed's tiles go too, the plan names them by the
+    // slug (`index::rename_slug`); one that cannot move is made again by the
+    // preview pass (SPEC_THUMBNAILS.md, П13). Until 12.12.2026 they stayed
+    // under the old name.
+    for tile in 0..preview_plan::PREVIEW_TILE_LIMIT {
+        move_preview_file(
+            vault,
+            &preview_plan::tile_preview_path(old_slug, tile),
+            &preview_plan::tile_preview_path(new_slug, tile),
+        );
+    }
 
     article_audio::rename_all_artifacts(vault, old_slug, new_slug)?;
     Ok(())
+}
+
+/// Move the preview file `from` to `to`, both paths from the folder of
+/// previews. A file that is not there, or cannot move, is left to the preview
+/// pass, which makes the picture `to` names again.
+pub(crate) fn move_preview_file(vault: &VaultLayout, from: &str, to: &str) {
+    let (from, to) = (vault.thumbs_dir().join(from), vault.thumbs_dir().join(to));
+    if !from.is_file() {
+        return;
+    }
+    let moved = to
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::rename(&from, &to));
+    if let Err(error) = moved {
+        log::warn!("the preview {} did not move to {}: {error}", from.display(), to.display());
+    }
 }
 
 // ─── Element creation orchestration ────────────────────────────────────────────
@@ -1902,11 +1930,33 @@ pub fn persist_new_element(
 /// The vault cannot be listed, the index cannot be read, or no free name is
 /// left.
 pub fn unique_new_element_slug(conn: &Connection, vault: &VaultLayout, raw_name: &str) -> Result<String> {
+    unique_new_element_slug_once_gone(conn, vault, raw_name, &[])
+}
+
+/// [`unique_new_element_slug`] for an operation that removes the notes
+/// `leaving` (slugs) as it writes the new element: their names are free. A
+/// merge gives its result the name of its first element this way
+/// (SPEC_ELEMENT_MERGE.md, «Filename / Slug»).
+///
+/// # Errors
+///
+/// As [`unique_new_element_slug`].
+pub fn unique_new_element_slug_once_gone(
+    conn: &Connection,
+    vault: &VaultLayout,
+    raw_name: &str,
+    leaving: &[String],
+) -> Result<String> {
+    // A slug is written in NFC; the disk may spell the same name in NFD.
+    let spelled = mine_core::domain::vault::normalize_filename_stem;
+    let leaving: std::collections::BTreeSet<String> =
+        leaving.iter().map(|slug| spelled(&format!("{slug}.md"))).collect();
     let mut existing = scan_vault_file_paths(vault)?;
     let mut statement = conn.prepare("SELECT slug FROM elements")?;
     for row in statement.query_map([], |row| row.get::<_, String>(0))? {
         existing.push(format!("{}.md", row?));
     }
+    existing.retain(|path| !leaving.contains(&spelled(path)));
     let name = mine_core::save::select_unique_file_stem(raw_name, "md", &existing)?;
     let slug = vault.new_element_slug(&name);
     crate::domain::vault::validate_slug(&slug)?;

@@ -207,14 +207,27 @@ Seed priority:
 2. first selected element fallback label;
 3. `Merged elements`.
 
-Recommended suffix: ` — merged`.
+The merged element takes the seed as its name, with nothing added (user's
+decision of 12.12.2026). Until then the name ended in ` — merged`. The suffix
+said nothing about the content, and it stood in the title of the tile:
+`XT-6 SHADOW (2) — merged`.
 
-Example:
+The merge removes its source notes, so their names are free for the merged
+element (`unique_new_element_slug_once_gone`). A first element named by its
+file gives the merged element that very name. A name held by a note outside
+the merge stays with that note, and the merged element takes the next free
+name by the rule of every save (`select_unique_file_stem`).
+
+Example, a merge of `Braun Design.md` with `Dieter Rams.md`:
 
 ```text
-Braun Design — merged.md
-Braun Design — merged (2).md
+Braun Design.md        the name of the first element, free after the merge
+Braun Design (2).md    another `Braun Design.md` stands in another folder
 ```
+
+Elements merged before 12.12.2026 keep their names. The tile still reads
+` — merged` as a suffix of the app when it looks for a name repeated in the
+text (`src/lib/repeatedName.ts`).
 
 The filename is identity. The merge path must not write a synthetic `title:`
 just to control the visible label.
@@ -518,6 +531,10 @@ type MergeElementsResult = {
 function mergeElements(orderedSlugs: string[]): Promise<MergeElementsResult>;
 ```
 
+`removed_slugs` lists the source slugs that name no element after the merge. A
+source slug the merged element took («Filename / Slug») is `merged_slug` and is
+not in the list.
+
 ### Validation
 
 The backend validates before writing:
@@ -569,7 +586,16 @@ Algorithm:
    files.
 6. Write the new merged `.md` using create-new semantics.
 7. Apply external relationship rewrites.
-8. Delete selected source `.md` files.
+8. Delete selected source `.md` files: each goes to the Trash.
+
+   When the merged note takes the name of a source («Filename / Slug»), the
+   order of that one file differs: the external rewrites come first, then the
+   source goes to the Trash, then the merged note is written under its name
+   with the same create-new semantics, then the other sources go. The source
+   mutation gives the name of a file it sends to the Trash to one new file
+   written after it (`take_freed_name` in `source_mutation.rs`). The row of
+   that source in the index becomes the row of the merged element, and its
+   pictures are removed before the pictures of the merged element are made.
 9. Delete only source-element derived artifacts such as stale thumbnails/index
    rows. Do not delete media binaries. Every derived picture of a source element
    goes: its thumbnail, the thumbnail's levels and its feed tiles, through
@@ -604,7 +630,11 @@ Rollback/repair contract:
   rewritten file bytes, restore source `.md` bytes if needed, and repair index
   rows from restored files.
 - Source files are deleted only after the new merged file and external rewrites
-  have succeeded.
+  have succeeded. The source whose name the merged note takes is deleted after
+  the external rewrites and right before the merged note is written. A failure
+  after that removes the merged note and brings the source back from the Trash
+  under its own name
+  (`a_failed_merge_gives_the_first_element_its_name_and_text_back`).
 - A later recovery pass may rebuild index/thumbnail state from files; no hidden
   sidecar is required for correctness.
 
@@ -648,6 +678,10 @@ Rollback/repair contract:
 | `source_pictures` | картинки и аудио сливаемых элементов удалены |
 | `read_merged` | новый элемент прочитан из индекса |
 | `announce` | вкладки пространства узнают о слиянии |
+
+Когда новый элемент берёт имя сливаемого элемента (раздел «Filename / Slug»),
+заметка этого элемента уходит в Корзину до записи новой заметки. В строке
+журнала `commit_trash` тогда может стоять раньше `commit_writes`.
 
 Страница добавляет: `command_ms` от нажатия до ответа команды,
 `transport_ms` как разницу между ним и суммой шагов команды (путь вызова и

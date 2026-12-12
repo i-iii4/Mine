@@ -576,15 +576,24 @@ impl StagedSourceMutation {
         })?;
         let mut staged = Vec::with_capacity(writes.len());
         let mut destinations = std::collections::BTreeSet::new();
+        // The files earlier writes of this mutation send to the Trash. One
+        // new file may take the name of each: by the time it is published,
+        // the name is free (SPEC_ELEMENT_MERGE.md, «Filename / Slug»).
+        let mut leaving: Vec<PathBuf> = Vec::new();
         for write in writes {
-            if !destinations.insert(write.path.clone()) {
+            let takes_freed_name = write.mode == SourceFileMode::Create
+                && take_freed_name(&mut leaving, &write.path);
+            if !destinations.insert(write.path.clone()) && !takes_freed_name {
                 cleanup_staged(&staged);
                 return Err(SourceMutationError::Validate {
                     path: write.path,
                     reason: "duplicate destination in source mutation".to_string(),
                 });
             }
-            let original = match stage_original(&write) {
+            if write.mode == SourceFileMode::Delete {
+                leaving.push(write.path.clone());
+            }
+            let original = match stage_original(&write, takes_freed_name) {
                 Ok(original) => original,
                 Err(error) => {
                     cleanup_staged(&staged);
@@ -769,10 +778,31 @@ fn fail_commit(
 }
 
 /// Check the destination and record what stands there before staging.
-fn stage_original(write: &SourceFileWrite) -> std::result::Result<OriginalSource, SourceMutationError> {
+/// Whether `path` is the name of a file an earlier write of the mutation
+/// sends to the Trash, spelled the same or, where the disk ignores letter
+/// case, in another case. The name is given once: it leaves `leaving`.
+fn take_freed_name(leaving: &mut Vec<PathBuf>, path: &Path) -> bool {
+    let Some(index) = leaving
+        .iter()
+        .position(|gone| gone == path || files::names_same_entry(gone, path))
+    else {
+        return false;
+    };
+    leaving.swap_remove(index);
+    true
+}
+
+/// What stands at the destination of `write` before the operation.
+/// `takes_freed_name` says the destination of a new file is the name of a
+/// file an earlier write of the same mutation sends to the Trash: that file
+/// is not in the way.
+fn stage_original(
+    write: &SourceFileWrite,
+    takes_freed_name: bool,
+) -> std::result::Result<OriginalSource, SourceMutationError> {
     match &write.content {
         SourceFileContent::Bytes(_) | SourceFileContent::Copy(_) => {
-            if write.path.exists() {
+            if write.path.exists() && !takes_freed_name {
                 return Err(SourceMutationError::Validate {
                     path: write.path.clone(),
                     reason: "create destination already exists".to_string(),
@@ -1960,6 +1990,54 @@ mod tests {
 
         assert_eq!(std::fs::read(&path).unwrap(), media);
         assert!(!trash_holds(&media));
+        assert!(hidden_leftovers(dir.path()).is_empty(), "{:?}", hidden_leftovers(dir.path()));
+    }
+
+    /// SPEC_ELEMENT_MERGE.md, «Filename / Slug»: a new file takes the name of
+    /// a file the same mutation sends to the Trash. The old file is in the
+    /// Trash, the new one stands under its name, and rollback puts the old
+    /// one back.
+    #[test]
+    fn a_new_file_takes_the_name_of_a_file_the_same_mutation_trashes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("First.md");
+        let old = unique_bytes("first source");
+        std::fs::write(&path, &old).unwrap();
+        let writes = || {
+            vec![
+                SourceFileWrite::delete_if_unchanged(path.clone(), old.clone()),
+                SourceFileWrite::create(path.clone(), b"merged".to_vec()),
+            ]
+        };
+
+        let committed = StagedSourceMutation::stage(writes()).unwrap().commit().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"merged");
+        assert!(trash_holds(&old));
+        committed.rollback("injected database failure").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), old);
+        assert!(!trash_holds(&old));
+
+        StagedSourceMutation::stage(writes()).unwrap().commit().unwrap().finalize();
+        assert_eq!(std::fs::read(&path).unwrap(), b"merged");
+        assert!(trash_holds(&old));
+        assert!(hidden_leftovers(dir.path()).is_empty(), "{:?}", hidden_leftovers(dir.path()));
+    }
+
+    /// The name of a trashed file is given once, and only to a write that
+    /// follows the delete: any other second write to one path is refused.
+    #[test]
+    fn a_freed_name_is_given_once_and_only_after_its_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("First.md");
+        std::fs::write(&path, b"first source").unwrap();
+        let delete = || SourceFileWrite::delete_if_unchanged(path.clone(), b"first source".to_vec());
+        let create = || SourceFileWrite::create(path.clone(), b"merged".to_vec());
+
+        for writes in [vec![create(), delete()], vec![delete(), create(), create()]] {
+            let error = StagedSourceMutation::stage(writes).unwrap_err();
+            assert!(matches!(error, SourceMutationError::Validate { .. }), "{error}");
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), b"first source");
         assert!(hidden_leftovers(dir.path()).is_empty(), "{:?}", hidden_leftovers(dir.path()));
     }
 

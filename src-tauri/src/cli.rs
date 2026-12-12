@@ -2389,7 +2389,10 @@ mod mutation_tests {
         assert_eq!(out.code, EXIT_OK, "{}", out.stderr);
         let parsed: serde_json::Value = serde_json::from_str(out.stdout.trim()).unwrap();
         let merged_slug = parsed["merged"].as_str().unwrap();
-        // Merge composes a new element and removes both sources.
+        // The merged element takes the name of the first element, in the
+        // folder of new elements; both sources go (SPEC_ELEMENT_MERGE.md,
+        // «Filename / Slug»).
+        assert_eq!(merged_slug, "sunset");
         assert!(!root.join("Elements/sunset.md").exists());
         assert!(!root.join("Elements/plain.md").exists());
         let merged = element_content(&root, merged_slug);

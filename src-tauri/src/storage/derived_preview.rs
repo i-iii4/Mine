@@ -558,6 +558,21 @@ fn reconcile_slug(
             .map(Some);
         }
     };
+    if !index::preview_paths_are_of(&manifest, slug) {
+        // The plan names pictures by another slug: a rename before 12.12.2026
+        // left it so. It is carried to this slug with the files it names,
+        // and the element is read again (SPEC_THUMBNAILS.md, П13).
+        let moved = index::rekey_preview_paths(conn, slug)?;
+        if moved.is_empty() {
+            return Err(inputs_changed(slug));
+        }
+        for (from, to) in &moved {
+            if !preview_belongs_to_another_element(conn, from)? {
+                files::move_preview_file(vault, from, to);
+            }
+        }
+        return reconcile_slug(conn, resolver, slug, cloud, epoch);
+    }
     // A missing preview_source_stamp is a legacy baseline, not evidence that
     // source content changed. Existing valid derived files may be adopted and
     // stamped without decoding the entire vault again. Once a stamp exists, a
@@ -848,6 +863,23 @@ fn tile_in_cloud(vault: &VaultLayout, slug: &str, source: &str) -> (PreviewError
         PreviewErrorKind::ContentInCloud,
         format!("media contents are in iCloud: {source}"),
     )
+}
+
+/// Whether the preview file `path`, as a plan names it, is the picture of an
+/// element the index holds: `<slug>.jpg` or `<slug>.preview-N.jpg`. Such a file
+/// stays where it is when another element's plan is carried off it.
+fn preview_belongs_to_another_element(conn: &Connection, path: &str) -> Result<bool> {
+    let Some(stem) = path.strip_suffix(".jpg") else {
+        return Ok(false);
+    };
+    let slug = match stem.rsplit_once(".preview-") {
+        Some((slug, ordinal)) if ordinal.parse::<usize>().is_ok() => slug,
+        _ => stem,
+    };
+    Ok(conn
+        .query_row("SELECT 1 FROM elements WHERE slug = ?1", [slug], |_| Ok(()))
+        .optional()?
+        .is_some())
 }
 
 /// Whether the feed draws this row's preview: the same rule as
@@ -2450,6 +2482,59 @@ mod tests {
 
         assert_eq!(outcome.state, DerivedPreviewState::Ready);
         assert!(outcome.regenerated);
+    }
+
+    /// SPEC_THUMBNAILS.md, П13: a rename before 12.12.2026 moved the
+    /// thumbnail and left the plan and the tiles under the old name; the
+    /// element stayed `failed / browser_decode_required` through every pass.
+    /// The pass over the space carries the plan and the files to the element's
+    /// name and makes nothing again.
+    #[test]
+    fn a_plan_left_under_the_old_name_is_carried_to_the_element_by_the_pass() {
+        let (_source, vault, conn) = setup();
+        for name in ["one.png", "two.png"] {
+            image::RgbImage::from_pixel(64, 48, image::Rgb([10, 20, 30]))
+                .save(vault.root().join(name))
+                .unwrap();
+        }
+        let mut element = image_element("New", "one.png");
+        element.frontmatter.file = None;
+        element.body = "![[one.png]]\n\n![[two.png]]\n".to_string();
+        files::write_element_file(&vault, &element).unwrap();
+        reconcile::reconcile_vault(&conn, &vault).unwrap();
+        assert_eq!(reconcile_all_previews(&conn, &vault).unwrap().ready, 1);
+        // What the rename left: the thumbnail under the new name, the tiles
+        // and the plan under the old one.
+        for tile in ["preview-1.jpg", "preview-2.jpg"] {
+            std::fs::rename(
+                vault.thumbs_dir().join(format!("New.{tile}")),
+                vault.thumbs_dir().join(format!("Old.{tile}")),
+            )
+            .unwrap();
+        }
+        conn.execute(
+            "UPDATE elements
+             SET preview_manifest = replace(preview_manifest, '\"New.', '\"Old.'),
+                 preview_state = 'failed', preview_error_kind = 'browser_decode_required'
+             WHERE slug = 'New'",
+            [],
+        )
+        .unwrap();
+        let written = |name: &str| std::fs::metadata(vault.thumbs_dir().join(name)).unwrap().modified().unwrap();
+        let before = [written("New.jpg"), written("Old.preview-1.jpg"), written("Old.preview-2.jpg")];
+
+        let report = reconcile_all_previews(&conn, &vault).unwrap();
+
+        assert_eq!((report.ready, report.regenerated), (1, 0), "{:?}", report.failed);
+        assert_eq!(stored_state(&conn, "New"), ("ready".to_string(), None));
+        let manifest = stored_manifest(&conn, "New");
+        assert_eq!(manifest.primary_preview_path.as_deref(), Some("New.jpg"));
+        assert_eq!(
+            manifest.tiles.iter().map(|tile| tile.preview_path.as_deref()).collect::<Vec<_>>(),
+            [Some("New.preview-1.jpg"), Some("New.preview-2.jpg")],
+        );
+        let after = [written("New.jpg"), written("New.preview-1.jpg"), written("New.preview-2.jpg")];
+        assert_eq!(before, after, "the files moved, none was written anew");
     }
 
     #[test]

@@ -735,6 +735,11 @@ enum CommandError {
 11. Вернуть `MergeElementsResult` с новым `IndexedElement`, `merged_slug` and
     `removed_slugs`.
 
+С 12.12.2026 новый элемент получает имя первого элемента без приписки
+` — merged`. Имя, порядок записи для источника с этим именем и состав
+`removed_slugs` описаны в SPEC_ELEMENT_MERGE.md, «Filename / Slug» и
+«Backend Algorithm».
+
 In-app rename must preserve Obsidian block-reference anchors when rewriting source
 targets:
 

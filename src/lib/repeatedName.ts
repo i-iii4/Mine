@@ -62,7 +62,8 @@ interface Repeat {
  * (`wordForWord`), and also when the name was made from the text by the
  * clipper or the app with something added (user's report of 05.12.2026):
  * - the app's own suffix after the words of the text: ` (2)` of a name taken
- *   (`resolve_slug_conflict`), ` — merged` of a merge, `-2` of an old
+ *   (`resolve_slug_conflict`), ` — merged` of a merge made before 12.12.2026
+ *   (SPEC_ELEMENT_MERGE.md, «Filename / Slug»), `-2` of an old
  *   hyphenated name (`appSuffixOf`);
  * - a few words of the text the name leaves out: a quoted post's author line
  *   (`Edo @edo_lunardi`) between the post's text and the quoted text, a word
@@ -85,7 +86,8 @@ function repeatedStart(name: string, text: string): Repeat | null {
 }
 
 /** Where the app's own suffix begins at the end of a name, or null: ` (2)`
- *  of a name already taken, ` — merged` of a merge, and `-2` of an old
+ *  of a name already taken, ` — merged` of a merge made before 12.12.2026,
+ *  and `-2` of an old
  *  hyphenated name, one with no space in it. */
 function appSuffixOf(name: string): number | null {
   const taken = / \(\d+\)$| — merged$/u.exec(name);

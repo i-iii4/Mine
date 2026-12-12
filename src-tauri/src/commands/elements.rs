@@ -3296,12 +3296,14 @@ fn apply_merge_plan(
         }
     };
     let merged_slug = indexed.slug.clone();
+    // The slug the merged element took from a source still names an element.
+    let removed_slugs = ordered_slugs.into_iter().filter(|slug| *slug != merged_slug).collect();
 
     Ok(MergeElementsMutation {
         result: MergeElementsResult {
             element: indexed,
             merged_slug,
-            removed_slugs: ordered_slugs,
+            removed_slugs,
             timing,
         },
     })
@@ -3358,12 +3360,23 @@ fn apply_merge_elements(
         reference_writes,
         cover_renames,
     } = *merge;
+    let merged_path = vault.element_path(&merged_element.slug);
+    let create_merged = || SourceFileWrite::create(merged_path.clone(), merged_text.as_bytes().to_vec());
+    let delete_source = |source: &MergeSourceElement| {
+        SourceFileWrite::delete_if_unchanged(source.path.clone(), source.source.clone().into_bytes())
+    };
+    // The merged note is written first and the sources go last. A source
+    // whose name the merged note takes is the exception: it goes to the Trash
+    // right before the merged note is written under its name, after the
+    // linking notes are rewritten (SPEC_ELEMENT_MERGE.md, «Filename / Slug»).
+    let renamed_into = sources
+        .iter()
+        .position(|source| source.path == merged_path || files::names_same_entry(&source.path, &merged_path));
     let mut writes =
         Vec::with_capacity(1 + reference_writes.len() + sources.len() + cover_renames.len());
-    writes.push(SourceFileWrite::create(
-        vault.element_path(&merged_element.slug),
-        merged_text.as_bytes().to_vec(),
-    ));
+    if renamed_into.is_none() {
+        writes.push(create_merged());
+    }
     for write in reference_writes {
         let patched = apply_element_changes(&write.source, &write.before, &write.element)
             .map_err(|error| MergeElementsError::ReferenceRewriteFailed {
@@ -3376,9 +3389,17 @@ fn apply_merge_elements(
             patched.into_bytes(),
         ));
     }
-    writes.extend(sources.iter().map(|source| {
-        SourceFileWrite::delete_if_unchanged(source.path.clone(), source.source.clone().into_bytes())
-    }));
+    if let Some(index) = renamed_into {
+        writes.push(delete_source(&sources[index]));
+        writes.push(create_merged());
+    }
+    writes.extend(
+        sources
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| Some(*index) != renamed_into)
+            .map(|(_, source)| delete_source(source)),
+    );
     writes.extend(
         cover_renames
             .iter()
@@ -3387,7 +3408,9 @@ fn apply_merge_elements(
     let staged = timing
         .time(MergeStep::Stage, || StagedSourceMutation::stage(writes))
         .map_err(merge_mutation_error)?;
-    let merged_path = vault.element_path(&merged_element.slug);
+    // The pictures of the source whose name the merged note takes are kept
+    // under that name: they go before the merged element's own are made.
+    let same_name = |source: &MergeSourceElement| source.element.slug.to_lowercase() == merged_element.slug.to_lowercase();
     staged
         .commit_with_index_observed(
             conn,
@@ -3397,7 +3420,9 @@ fn apply_merge_elements(
                 for write in reference_writes {
                     reconcile::project_source_path(index_conn, vault, &write.path)?;
                 }
-                for source in sources {
+                // The row of a source whose slug the merged element takes is
+                // now the merged element's row.
+                for source in sources.iter().filter(|source| source.element.slug != merged_element.slug) {
                     reconcile::remove_source_projection(index_conn, vault, &source.element.slug)?;
                 }
                 Ok(())
@@ -3406,7 +3431,12 @@ fn apply_merge_elements(
         )
         .map_err(merge_mutation_error)?;
 
-    timing.time(MergeStep::MergedPreview, || reconcile_committed_preview(conn, vault, &merged_element.slug));
+    timing.time(MergeStep::MergedPreview, || {
+        for source in sources.iter().filter(|source| same_name(source)) {
+            thumbnails::remove_element_pictures(vault, &source.element.slug);
+        }
+        reconcile_committed_preview(conn, vault, &merged_element.slug);
+    });
 
     timing.time(MergeStep::ReferencePreviews, || {
         for write in reference_writes {
@@ -3415,7 +3445,9 @@ fn apply_merge_elements(
     });
     timing.time(MergeStep::SourcePictures, || {
         for source in sources {
-            thumbnails::remove_element_pictures(vault, &source.element.slug);
+            if !same_name(source) {
+                thumbnails::remove_element_pictures(vault, &source.element.slug);
+            }
             if let Err(e) = article_audio::delete_all_artifacts(vault, &source.element.slug) {
                 log::warn!(
                     "failed to delete article audio for merged source {}: {e:#}",
@@ -3516,7 +3548,10 @@ fn load_merge_source_elements(
     Ok(sources)
 }
 
-/// The name of the merged element: the first element's title, marked as merged.
+/// The name of the merged element: the first element's title, with nothing
+/// added (SPEC_ELEMENT_MERGE.md, «Filename / Slug», 12.12.2026). The merge
+/// removes the notes of `sources`, so their names are free: the merged
+/// element of a first element named by its file takes that very name.
 fn merged_element_slug(
     conn: &rusqlite::Connection,
     vault: &VaultLayout,
@@ -3528,15 +3563,13 @@ fn merged_element_slug(
         first.element.frontmatter.title.as_deref(),
         &first.element.body,
     );
-    let slug_seed = format!(
-        "{} — merged",
-        title_fields
-            .display_title
-            .as_deref()
-            .unwrap_or(&title_fields.fallback_label)
-    );
-    let raw_slug = suggest_slug(Some(&slug_seed), None);
-    resolve_unique_element_slug(conn, vault, &raw_slug, None).map_err(internal_merge_error)
+    let slug_seed = title_fields
+        .display_title
+        .as_deref()
+        .unwrap_or(&title_fields.fallback_label);
+    let raw_slug = suggest_slug(Some(slug_seed), None);
+    let leaving: Vec<String> = sources.iter().map(|source| source.element.slug.clone()).collect();
+    files::unique_new_element_slug_once_gone(conn, vault, &raw_slug, &leaving).map_err(internal_merge_error)
 }
 
 /// Every merged element's links now lead to the merged element.
@@ -5974,7 +6007,7 @@ fn derived_element_names_follow_configured_layout() {
         let conn = db::open_or_create(&vault.index_db_path()).unwrap();
         let expected = vault.new_element_slug("Example");
         assert_eq!(
-            resolve_unique_element_slug(&conn, &vault, "Example", None).unwrap(),
+            files::unique_new_element_slug_once_gone(&conn, &vault, "Example", &[]).unwrap(),
             expected
         );
         assert_eq!(
@@ -5987,7 +6020,7 @@ fn derived_element_names_follow_configured_layout() {
         );
         std::fs::create_dir_all(vault.elements_dir()).unwrap();
         std::fs::write(vault.element_path(&expected), "existing").unwrap();
-        let next = resolve_unique_element_slug(&conn, &vault, "Example", None).unwrap();
+        let next = files::unique_new_element_slug_once_gone(&conn, &vault, "Example", &[]).unwrap();
         assert_ne!(next, expected);
         assert_eq!(vault.element_path(&next).parent().unwrap(), vault.elements_dir());
     }
@@ -6011,18 +6044,9 @@ fn extraction_and_merge_names_respect_other_folders() {
         "Elements/Example (2)"
     );
     assert_eq!(
-        resolve_unique_element_slug(&conn, &vault, "Example", None).unwrap(),
+        files::unique_new_element_slug_once_gone(&conn, &vault, "Example", &[]).unwrap(),
         "Elements/Example (2)"
     );
-}
-
-pub(crate) fn resolve_unique_element_slug(
-    conn: &rusqlite::Connection,
-    vault: &VaultLayout,
-    raw_slug: &str,
-    _media_ext: Option<&str>,
-) -> anyhow::Result<String> {
-    unique_new_element_slug(conn, vault, raw_slug)
 }
 
 fn extraction_slug_seed(media_ref: &str) -> String {
@@ -6958,11 +6982,10 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(mutation.result.merged_slug, "First Element — merged");
-        assert_eq!(
-            mutation.result.removed_slugs,
-            vec!["First Element".to_string(), "Second Image".to_string()]
-        );
+        // The merged element takes the name of the first element, which
+        // the merge removes (SPEC_ELEMENT_MERGE.md, «Filename / Slug»).
+        assert_eq!(mutation.result.merged_slug, "First Element");
+        assert_eq!(mutation.result.removed_slugs, vec!["Second Image".to_string()]);
         assert_eq!(mutation.result.element.element_kind, ElementKind::Article);
         assert_eq!(mutation.result.element.source.as_deref(), Some("element-merge"));
         assert_eq!(
@@ -6987,27 +7010,25 @@ mod tests {
             .body
             .contains("Source: [example.com](<https://example.com/article>)"));
 
-        assert!(!vault.element_path("First Element").exists());
         assert!(!vault.element_path("Second Image").exists());
-        assert!(vault.element_path("First Element — merged").exists());
+        assert!(vault.element_path("First Element").exists());
         assert!(
             std::fs::metadata(vault.root().join("second.png"))
                 .unwrap()
                 .len()
                 > 0
         );
-        assert!(index::get_element(&conn, "First Element").unwrap().is_none());
         assert!(index::get_element(&conn, "Second Image").unwrap().is_none());
         let removed_source_states: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM source_index_state
-                 WHERE slug IN ('First Element', 'Second Image')",
+                 WHERE slug = 'Second Image'",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
         assert_eq!(removed_source_states, 0);
-        assert!(index::get_element(&conn, "First Element — merged")
+        assert!(index::get_element(&conn, "First Element")
             .unwrap()
             .is_some());
         let (preview_state, preview_source_stamp, source_stamp): (String, Option<String>, String) =
@@ -7015,7 +7036,7 @@ mod tests {
                 "SELECT b.preview_state, b.preview_source_stamp, source.source_stamp
                  FROM elements b
                  JOIN source_index_state source ON source.slug = b.slug
-                 WHERE b.slug = 'First Element — merged'",
+                 WHERE b.slug = 'First Element'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
@@ -7044,24 +7065,85 @@ mod tests {
         let grid = index::list_grid_elements(&conn, None, 0, 20).unwrap().0;
         let merged_grid_element = grid
             .iter()
-            .find(|element| element.slug == "First Element — merged")
+            .find(|element| element.slug == "First Element")
             .unwrap();
         let manifest: index::FeedPreviewManifest =
             serde_json::from_str(merged_grid_element.preview_manifest.as_deref().unwrap()).unwrap();
         assert_eq!(manifest.kind, index::FeedPreviewKind::Image);
         assert_eq!(manifest.tiles.len(), 1);
         let merged_content =
-            std::fs::read_to_string(vault.element_path("First Element — merged")).unwrap();
+            std::fs::read_to_string(vault.element_path("First Element")).unwrap();
         assert!(merged_content.contains("Mine Collections:\n  - \"[[notes]]\"\n  - \"[[visual]]\""));
         assert!(merged_content.contains("url: https://example.com/article"));
         assert!(merged_content.contains("author: Alice"));
 
         let (_, external_content) =
             files::read_element_file(&vault, &vault.element_path("External Note")).unwrap();
-        assert!(external_content.contains("[[First Element — merged#^alpha]]"));
-        assert!(external_content.contains("[[First Element — merged|image element]]"));
-        assert!(!external_content.contains("[[First Element#^alpha]]"));
+        assert!(external_content.contains("[[First Element#^alpha]]"));
+        assert!(external_content.contains("[[First Element|image element]]"));
         assert!(!external_content.contains("[[Second Image|image element]]"));
+    }
+
+    /// SPEC_ELEMENT_MERGE.md, «Filename / Slug» (12.12.2026): the name of the
+    /// first element is free for the merged element only because the merge
+    /// removes that element. A note outside the merge that holds the name
+    /// keeps it, and the merged element takes the next free name.
+    #[test]
+    fn a_merged_element_takes_a_numbered_name_when_another_note_holds_the_name() {
+        let (_root, _derived, vault, conn) = make_vault();
+        let mut first = article("clip-1", "Alpha body");
+        first.frontmatter.title = Some("Shared Name".to_string());
+        persist_element(&conn, &vault, &first);
+        persist_element(&conn, &vault, &article("Second Element", "Beta body"));
+        persist_element(&conn, &vault, &article("Shared Name", "A note outside the merge"));
+        let outside = std::fs::read_to_string(vault.element_path("Shared Name")).unwrap();
+
+        let mutation = merge_elements_inner(
+            None,
+            &conn,
+            &vault,
+            vec!["clip-1".to_string(), "Second Element".to_string()],
+        )
+        .unwrap();
+
+        assert_eq!(mutation.result.merged_slug, "Shared Name (2)");
+        assert_eq!(
+            mutation.result.removed_slugs,
+            vec!["clip-1".to_string(), "Second Element".to_string()]
+        );
+        assert_eq!(std::fs::read_to_string(vault.element_path("Shared Name")).unwrap(), outside);
+        assert!(!vault.element_path("clip-1").exists());
+        assert!(!vault.element_path("Second Element").exists());
+    }
+
+    /// A merge that fails after its files are written puts every note back
+    /// under its own name with its own text, the first element included: its
+    /// name was already taken by the merged note.
+    #[test]
+    fn a_failed_merge_gives_the_first_element_its_name_and_text_back() {
+        let (_root, _derived, vault, conn) = make_vault();
+        persist_element(&conn, &vault, &article("First Element", "Alpha body"));
+        persist_element(&conn, &vault, &article("Second Element", "Beta body"));
+        let first = std::fs::read_to_string(vault.element_path("First Element")).unwrap();
+        let second = std::fs::read_to_string(vault.element_path("Second Element")).unwrap();
+
+        let ordered_slugs = vec!["First Element".to_string(), "Second Element".to_string()];
+        let mut plan = plan_merge_elements(&conn, &vault, ordered_slugs, &mut MergeTiming::default()).unwrap();
+        assert_eq!(plan.merged_element.slug, "First Element");
+        // The last write of the merge fails: a cover whose file is not there.
+        plan.cover_renames.push(FileRename {
+            from: vault.root().join("no-such-cover.jpg"),
+            to: vault.root().join("renamed-cover.jpg"),
+        });
+        let error = apply_merge_plan(None, &conn, &vault, plan, MergeTiming::default()).unwrap_err();
+        assert!(matches!(error, MergeElementsError::Internal { .. }), "{error:?}");
+
+        assert_eq!(std::fs::read_to_string(vault.element_path("First Element")).unwrap(), first);
+        assert_eq!(std::fs::read_to_string(vault.element_path("Second Element")).unwrap(), second);
+        let indexed = index::get_element(&conn, "First Element").unwrap().unwrap();
+        assert!(indexed.body.contains("Alpha body"));
+        assert!(!indexed.body.contains("Beta body"));
+        assert!(index::get_element(&conn, "Second Element").unwrap().is_some());
     }
 
     /// SPEC_ELEMENT_MERGE.md, «Замер слияния»: every step of the merge itself
@@ -7072,7 +7154,11 @@ mod tests {
         use crate::commands::merge_timing::MergeStep;
         let (_root, _derived, vault, conn) = make_vault();
         let state = AppState::new();
-        let first = image("First Image", "first.png");
+        // The merged element takes a name of its own here. Under the name of
+        // a source, that source goes to the Trash before the merged note is
+        // written, and `CommitTrash` comes before `CommitWrites`.
+        let mut first = image("First Image", "first.png");
+        first.frontmatter.title = Some("Board".to_string());
         let mut second = article("Second Note", "Text ![[inline.png]] and ![[clip.mp4]].");
         second.frontmatter.tags = Vec::new();
         persist_element(&conn, &vault, &first);
@@ -7239,7 +7325,10 @@ mod tests {
             assert!(tile_path.is_file(), "{} was made", tile_path.display());
         }
         assert!(vault.thumb_path(&mutation.result.merged_slug).is_file());
-        for slug in ["Playground", "Post"] {
+        // The merged element took the name `Playground`: the pictures under
+        // that name are its own, made from both parts (checked above).
+        assert_eq!(mutation.result.merged_slug, "Playground");
+        for slug in ["Post"] {
             let left: Vec<_> = source_pictures(slug).into_iter().filter(|path| path.exists()).collect();
             assert!(left.is_empty(), "pictures of merged {slug} stayed: {left:?}");
         }
@@ -7291,6 +7380,7 @@ mod tests {
         persist_element(&conn, &vault, &external);
         let external_path = vault.element_path("External Note");
         let original_external_content = std::fs::read_to_string(&external_path).unwrap();
+        let original_first_content = std::fs::read_to_string(vault.element_path("First Element")).unwrap();
 
         let ordered_slugs = vec!["First Element".to_string(), "Second Element".to_string()];
         let selected_slugs: BTreeSet<String> = ordered_slugs.iter().cloned().collect();
@@ -7331,18 +7421,15 @@ mod tests {
             .unwrap_err();
         assert!(matches!(error, MergeElementsError::Internal { .. }));
 
-        assert!(!vault.element_path("First Element — merged").exists());
-        assert!(vault.element_path("First Element").exists());
+        assert_eq!(std::fs::read_to_string(vault.element_path("First Element")).unwrap(), original_first_content);
         assert!(vault.element_path("Second Element").exists());
         assert_eq!(
             std::fs::read_to_string(external_path).unwrap(),
             original_external_content
         );
-        assert!(index::get_element(&conn, "First Element").unwrap().is_some());
+        let indexed_first = index::get_element(&conn, "First Element").unwrap().unwrap();
+        assert!(!indexed_first.body.contains("Beta body"));
         assert!(index::get_element(&conn, "Second Element").unwrap().is_some());
-        assert!(index::get_element(&conn, "First Element — merged")
-            .unwrap()
-            .is_none());
     }
 
     #[test]
@@ -7919,15 +8006,11 @@ mod tests {
             .unwrap()
             .contains("[[Second]]"));
         assert_eq!(crate::storage::cloud_files::test_seam::reads_of(&evicted), 0);
-        // The merged element is read back once written, as every written note.
-        let mut expected = vec![
-            format!("{merged}.md"),
-            "First.md".to_string(),
-            "Linker.md".to_string(),
-            "Second.md".to_string(),
-        ];
-        expected.sort();
-        assert_eq!(notes_read(), expected);
+        // The merged element is read back once written, as every written
+        // note. It took the name of the first element, so `First.md` names
+        // both the source and the note read back.
+        assert_eq!(merged, "First");
+        assert_eq!(notes_read(), ["First.md", "Linker.md", "Second.md"]);
     }
 
     /// SPEC_CLOUD_STORAGE.md, Х12: an action brings the index up to the
@@ -9775,6 +9858,62 @@ mod tests {
             Some("custom-cover.jpg")
         );
         assert!(vault.root().join("custom-cover.jpg").exists());
+    }
+
+    /// SPEC_THUMBNAILS.md, П9а: a renamed element keeps the pictures the feed
+    /// draws. Its text names pictures that are not called by its name, so the
+    /// rename changes nothing the plan is made from: until 12.12.2026 the
+    /// plan went on naming the files under the old name, the tiles stayed
+    /// there, and the element was left `failed / browser_decode_required`
+    /// with no picture in the feed.
+    #[test]
+    fn a_renamed_gallery_keeps_its_pictures_under_its_new_name() {
+        use crate::storage::derived_preview::fixtures::{drawn_tiles, picture, preview_state, Colour};
+        let (_root, _derived, vault, conn) = make_vault();
+        let state = AppState::new();
+        picture(&vault.root().join("Media/red.jpg"), Colour::Red);
+        picture(&vault.root().join("Media/green.jpg"), Colour::Green);
+        write_note(
+            &vault,
+            "Elements/Gallery — merged",
+            "---\nsaved_at: 2026-04-22T00:00:00Z\n---\nText.\n\n![[red.jpg]]\n\n![[green.jpg]]\n",
+        );
+        crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
+        derived_preview::refresh_written_element(&conn, &vault, "Elements/Gallery — merged").unwrap();
+        assert_eq!(preview_state(&conn, "Elements/Gallery — merged"), "ready");
+        let written = |name: &str| std::fs::metadata(vault.thumbs_dir().join(name)).unwrap().modified().unwrap();
+        let before = [
+            written("Elements/Gallery — merged.jpg"),
+            written("Elements/Gallery — merged.preview-1.jpg"),
+            written("Elements/Gallery — merged.preview-2.jpg"),
+        ];
+
+        rename_element_file_inner(Some(&state), &conn, &vault, "Elements/Gallery — merged", "Gallery").unwrap();
+        let moved = || {
+            [
+                written("Elements/Gallery.jpg"),
+                written("Elements/Gallery.preview-1.jpg"),
+                written("Elements/Gallery.preview-2.jpg"),
+            ]
+        };
+        assert_eq!(before, moved(), "the files moved with the element");
+        let left: Vec<_> = std::fs::read_dir(vault.thumbs_dir().join("Elements"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains("merged"))
+            .collect();
+        assert!(left.is_empty(), "nothing stays under the old name: {left:?}");
+        let drawn = [("Media/red.jpg".to_string(), Colour::Red), ("Media/green.jpg".to_string(), Colour::Green)];
+        assert_eq!(drawn_tiles(&conn, &vault, "Elements/Gallery"), drawn, "the feed draws the element as the command returns");
+
+        // The pass over the space that follows a command of Mine.
+        crate::storage::reconcile::reconcile_vault(&conn, &vault).unwrap();
+        let pass = derived_preview::reconcile_all_previews(&conn, &vault).unwrap();
+
+        assert_eq!(drawn_tiles(&conn, &vault, "Elements/Gallery"), drawn);
+        assert_eq!(preview_state(&conn, "Elements/Gallery"), "ready");
+        assert_eq!(pass.regenerated, 0, "no picture is made again");
+        assert_eq!(before, moved(), "none was written anew");
     }
 
     #[test]

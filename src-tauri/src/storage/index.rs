@@ -2865,8 +2865,85 @@ pub fn rename_slug(conn: &Connection, old_slug: &str, new_slug: &str) -> Result<
         let new_name = element_associations::write_note_name(conn, new_slug)?;
         let names: Vec<String> = old_name.into_iter().chain(new_name).collect();
         element_associations::refresh_inherited_authors(conn, &names)?;
+        // The plan names the element's pictures by its slug: it follows the
+        // slug in the same write (SPEC_THUMBNAILS.md, П13).
+        rekey_preview_paths(conn, new_slug)?;
     }
     Ok(affected > 0)
+}
+
+/// Whether `manifest` names every picture of the derived store by `slug`, as
+/// the plan of the element `slug` does (`primary_preview_path`,
+/// `tile_preview_path`).
+pub(crate) fn preview_paths_are_of(manifest: &FeedPreviewManifest, slug: &str) -> bool {
+    manifest
+        .primary_preview_path
+        .as_deref()
+        .is_none_or(|path| path == primary_preview_path(slug))
+        && manifest.tiles.iter().enumerate().all(|(index, tile)| {
+            tile.preview_path
+                .as_deref()
+                .is_none_or(|path| path == tile_preview_path(slug, index))
+        })
+}
+
+/// Make the row of the element `slug` name its pictures in the derived store
+/// by `slug`: the plan (`preview_manifest`) and the poster of the video the
+/// feed plays (`feed_playback`). Everything else of both values stays, the
+/// measured sizes too: the pictures are the same files under another name.
+///
+/// Returns each path that changed with its path now, relative to the folder
+/// of previews, so the caller can move the files. Empty when the row already
+/// names its own pictures (SPEC_THUMBNAILS.md, П13).
+pub(crate) fn rekey_preview_paths(conn: &Connection, slug: &str) -> Result<Vec<(String, String)>> {
+    let row = conn
+        .query_row(
+            "SELECT preview_manifest, feed_playback FROM elements WHERE slug = ?1",
+            [slug],
+            |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?)),
+        )
+        .optional()
+        .context("failed to read the preview plan to carry to the slug")?;
+    let Some((raw_manifest, raw_playback)) = row else {
+        return Ok(Vec::new());
+    };
+    let Some(mut manifest) = parse_feed_preview_manifest(raw_manifest.as_deref()) else {
+        return Ok(Vec::new());
+    };
+    if preview_paths_are_of(&manifest, slug) {
+        return Ok(Vec::new());
+    }
+    let mut moved = Vec::new();
+    let mut carry = |path: &mut Option<String>, now: String| {
+        if let Some(old) = path.as_mut().filter(|old| **old != now) {
+            moved.push((std::mem::replace(old, now.clone()), now));
+        }
+    };
+    let old_primary = manifest.primary_preview_path.clone();
+    carry(&mut manifest.primary_preview_path, primary_preview_path(slug));
+    for (index, tile) in manifest.tiles.iter_mut().enumerate() {
+        carry(&mut tile.preview_path, tile_preview_path(slug, index));
+    }
+    let manifest = serde_json::to_string(&manifest)
+        .context("failed to serialize the preview plan carried to the slug")?;
+    // The poster of the feed's video is the primary picture of the plan.
+    let playback = raw_playback.as_deref().and_then(|raw| {
+        let mut value = serde_json::from_str::<serde_json::Value>(raw).ok()?;
+        let poster = value.get_mut("poster_preview_path")?;
+        if poster.as_str() != old_primary.as_deref() {
+            return None;
+        }
+        *poster = serde_json::Value::String(primary_preview_path(slug));
+        Some(value.to_string())
+    });
+    conn.execute(
+        "UPDATE elements
+         SET preview_manifest = ?2, feed_playback = COALESCE(?3, feed_playback)
+         WHERE slug = ?1 AND preview_manifest IS ?4",
+        params![slug, manifest, playback, raw_manifest],
+    )
+    .context("failed to carry the preview plan to the slug")?;
+    Ok(moved)
 }
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
