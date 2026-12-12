@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ElementConnectMenu, ElementHoverMenu, ElementMoreMenu, ElementPointMenu } from "./ElementHoverMenu";
 import { ActionFailureNoticeStack } from "./ActionFailureNotices";
 import { getElement, startWindowDrag } from "@/lib/commands";
+import { useChromeDragGesture } from "@/hooks/useChromeDragGesture";
 import { clearActionFailures } from "@/lib/actionFailures";
 import { offerEditorTableMenu, withdrawEditorTableMenu } from "@/lib/editorTableMenu";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -636,19 +637,26 @@ describe("ElementHoverMenu", () => {
     });
   });
 
-  it("opts ElementMoreMenu trigger into top-chrome drag without opening the menu", async () => {
-    render(
-      <ElementMoreMenu
-        element={makeElement()}
-        vaultPath="/vault"
-        tags={[]}
-        onToggleTag={vi.fn()}
-        onCreateAndAssign={vi.fn()}
-        onRequestRename={vi.fn()}
-        onRequestDelete={vi.fn()}
-        topChromeInteraction
-      />,
-    );
+  it("opens ElementMoreMenu in a row that drags the window on the click, and not after a drag (В88)", async () => {
+    // The row owns the gesture; the trigger only waits for its click.
+    function Row() {
+      const windowDrag = useChromeDragGesture();
+      return (
+        <div {...windowDrag}>
+          <ElementMoreMenu
+            element={makeElement()}
+            vaultPath="/vault"
+            tags={[]}
+            onToggleTag={vi.fn()}
+            onCreateAndAssign={vi.fn()}
+            onRequestRename={vi.fn()}
+            onRequestDelete={vi.fn()}
+            topChromeInteraction
+          />
+        </div>
+      );
+    }
+    render(<Row />);
 
     const trigger = screen.getByRole("button");
     dragPastChromeThreshold(trigger);

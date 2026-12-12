@@ -2024,18 +2024,27 @@ Image media expansion:
   во втором ряду предела снова нет (`global.css`, У10). Вне потока ряда
   (`overlay`) слот сохраняет ширину из потока (`--top-place-flow-width`,
   её пишет `ResizeObserver`). До 15.11.2026 предел был `max-w-[50%]` всегда.
-- Top chrome controls must remain usable as window drag handles. Interactive
-  chrome controls use the shared `4px` pointer threshold: movement below the
-  threshold is handled as normal click/focus/editing, movement at or above it
-  calls `startWindowDrag()` (the backend finds the page's window, SPEC_TABS.md,
-  В23) and suppresses the click generated
-  at the end of that drag gesture. Empty chrome regions still use
-  `data-tauri-drag-region`. Plain clickable controls use
-  `useChromeDragGesture()`. Dropdown triggers use
-  `useTopChromeTriggerInteraction()` so pointer drag never opens the dropdown
-  and pointer-close does not leave a sticky focus-colored trigger. Names
-  renamed in place (`ChromeNameField`: the open element's file, the collection)
-  are not dragged.
+- Верхний ряд страницы целиком двигает окно (требование пользователя
+  12.12.2026; [SPEC_TABS.md](SPEC_TABS.md), В88). Жест `useChromeDragGesture()`
+  стоит один раз на ряду (`topRowWindowDrag` в `App.tsx`) и обслуживает всё
+  внутри него: пустые места, кнопки, названия. Движение дальше общего порога
+  `4px` зовёт `startWindowDrag()` (бэкенд находит окно страницы, В23) и
+  отбрасывает щелчок в конце жеста; движение меньше порога остаётся щелчком,
+  фокусом или правкой. Поле `Find or create…` и поле имени окно не двигают:
+  движение в них выделяет текст. Название в покое (`ChromeNameField`: файл
+  открытого элемента, коллекция) двигает окно при сдвиге и открывает поле по
+  щелчку; до 12.12.2026 названия окно не двигали. Двойной щелчок по пустому
+  месту ряда отвечает как заголовок окна (`chromeDoubleClick()`). Кнопки меню
+  берут `useTopChromeTriggerInteraction({ deferPointerOpen: true })`: меню
+  открывается по щелчку, поэтому нажатие, ставшее перетаскиванием, его не
+  открывает, а закрытие указателем не оставляет кнопку в цвете фокуса.
+  `Grid / Graph` выбирает вид по щелчку. Команды выделения лента ставит в ряд
+  порталом, и у них свой вызов того же жеста (`movesWindow` в
+  `GroupSelectionCommands`). `data-tauri-drag-region` в страницах вкладок не
+  используется. Так же двигают окно нижняя панель команд
+  (`bottomBarWindowDrag`), строка над боковым меню поверх ленты
+  (`overlayRowWindowDrag`), шапка окна элемента и полоса над ним
+  ([SPEC_ELEMENT_PEEK.md](SPEC_ELEMENT_PEEK.md), О9, О15).
 Следующее описание компактного меню сохранено как история проектирования.
 Флаг больше не применяется, а контрол удалён из настроек.
 

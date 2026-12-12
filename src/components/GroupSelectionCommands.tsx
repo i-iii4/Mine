@@ -5,7 +5,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useRef } from "react";
 import { ChromeCloseButton } from "./ChromeCloseButton";
 import { ChromeActions } from "./ChromeRow";
 import { MenuSpecView, menuSurfaceClass } from "./MenuSpecView";
@@ -15,10 +14,17 @@ import { lastInputIsKey } from "@/lib/motionInput";
 import { selectedElementCountLabel } from "@/lib/groupSelection";
 import { useGroupSelectionMenu, type GroupSelectionMenuInput } from "@/hooks/useGroupSelectionMenu";
 import { useSpecMenu } from "@/hooks/useSpecMenu";
+import { useChromeDragGesture } from "@/hooks/useChromeDragGesture";
+import { useTopChromeTriggerInteraction } from "@/hooks/useTopChromeTriggerInteraction";
 
 /** The feed's `requestDeleteSelection()` is the window's owner, not the
  *  row's (SPEC_GROUP_SELECTION.md, «Точки входа»). */
-type GroupSelectionCommandsProps = GroupSelectionMenuInput;
+type GroupSelectionCommandsProps = GroupSelectionMenuInput & {
+  /** The commands stand in the page's top row and move the window with it
+   *  (SPEC_TABS.md, В88). The feed portals them there, so the row's own
+   *  gesture, which hears only its React children, does not reach them. */
+  movesWindow?: boolean;
+};
 
 export function GroupSelectionCommands(props: GroupSelectionCommandsProps) {
   const { selectedElements, currentTag, onRequestDeleteSelection, onMergeSelectedElements, onClearSelection } = props;
@@ -27,7 +33,28 @@ export function GroupSelectionCommands(props: GroupSelectionCommandsProps) {
   // page (src/lib/groupSelectionMenu.ts; SPEC_MENU_WINDOW.md, Б3).
   const menu = useGroupSelectionMenu("connect", props);
   const connect = useSpecMenu({ spec: menu.spec, act: menu.act, onOpenChange: menu.setOpen });
-  const connectRef = useRef<HTMLButtonElement>(null);
+  const setConnectOpen = (next: boolean) => {
+    const button = connectRef.current;
+    if (!next || button === null) {
+      connect.hide();
+      return;
+    }
+    // Asked for now, in the input's handler (МО19).
+    connect.show({
+      rect: menuPlateOf(button).getBoundingClientRect(),
+      opener: { kind: "plate" },
+      byKey: lastInputIsKey(),
+      contextMenu: false,
+    });
+  };
+  // The picker opens on the click: a press that drags the window by the row
+  // opens nothing (В88).
+  const connectTrigger = useTopChromeTriggerInteraction({
+    deferPointerOpen: true,
+    onPointerOpen: () => setConnectOpen(!connect.open),
+  });
+  const connectRef = connectTrigger.triggerProps.ref;
+  const windowDrag = useChromeDragGesture({ disabled: !props.movesWindow });
 
   // The row's Disconnect is the menu's own command: the selection stays
   // until the answer, and a Disconnect that was not made keeps it, to be
@@ -42,6 +69,7 @@ export function GroupSelectionCommands(props: GroupSelectionCommandsProps) {
     <div
       className="relative h-full w-full text-foreground"
       data-feed-selection-action-bar=""
+      {...windowDrag}
     >
       {/* The count holds the left; the commands and the close control stand
           at the right in ChromeActions, which owns the right edge inset as in
@@ -68,25 +96,12 @@ export function GroupSelectionCommands(props: GroupSelectionCommandsProps) {
           <ChromeActions data-feed-selection-actions="">
             <DropdownMenu
               open={connect.onPage}
-              onOpenChange={(next) => {
-                const button = connectRef.current;
-                if (!next || button === null) {
-                  connect.hide();
-                  return;
-                }
-                // Asked for now, in the input's handler (МО19).
-                connect.show({
-                  rect: menuPlateOf(button).getBoundingClientRect(),
-                  opener: { kind: "plate" },
-                  byKey: lastInputIsKey(),
-                  contextMenu: false,
-                });
-              }}
+              onOpenChange={setConnectOpen}
               modal={false}
             >
               <DropdownMenuTrigger asChild>
                 <Button
-                  ref={connectRef}
+                  {...connectTrigger.triggerProps}
                   type="button"
                   variant="default"
                   size="xs"

@@ -106,6 +106,60 @@ describe("the selection's Disconnect", () => {
 
 /// SPEC_MENU_WINDOW.md, Б2 and Б3: the selection's menus off a button go to
 /// the menu panel when the menu mode is `window`.
+/// SPEC_TABS.md, В88: in the page's top row the commands move the window.
+describe("the selection's commands in the top row", () => {
+  const drags = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "start_window_drag");
+
+  function commands(movesWindow: boolean, onMerge: () => void) {
+    return (
+      <GroupSelectionCommands
+        selectedElements={selection}
+        tags={tags}
+        onLoadElementTags={vi.fn(async () => new Map())}
+        onBatchSetTag={vi.fn(async () => true)}
+        onCreateAndAssignBatch={vi.fn()}
+        onRequestDeleteSelection={vi.fn()}
+        onMergeSelectedElements={onMerge}
+        onClearSelection={vi.fn()}
+        movesWindow={movesWindow}
+      />
+    );
+  }
+
+  function pressAndDrag(node: Element) {
+    fireEvent.pointerDown(node, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 22, clientY: 10, buttons: 1 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 22, clientY: 10 });
+    fireEvent.click(node);
+  }
+
+  beforeEach(() => {
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockResolvedValue(null);
+  });
+
+  it("drag the window from the count and from a command, which then does not run; a click runs it", () => {
+    const onMerge = vi.fn();
+    const { container } = render(commands(true, onMerge));
+    pressAndDrag(container.querySelector("[data-feed-selection-count]")!);
+    pressAndDrag(screen.getByRole("button", { name: /Merge/ }));
+    pressAndDrag(screen.getByRole("button", { name: "Connect" }));
+    expect(drags()).toHaveLength(3);
+    expect(onMerge).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Merge/ }));
+    expect(onMerge).toHaveBeenCalledTimes(1);
+  });
+
+  it("move nothing where the feed keeps them in itself", () => {
+    const onMerge = vi.fn();
+    render(commands(false, onMerge));
+    pressAndDrag(screen.getByRole("button", { name: /Merge/ }));
+    expect(drags()).toHaveLength(0);
+    expect(onMerge).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the selection's menus in the menu panel", () => {
   function opens() {
     return vi.mocked(invoke).mock.calls.filter(([command]) => command === "menu_panel_open")
@@ -140,7 +194,9 @@ describe("the selection's menus in the menu panel", () => {
   it("asks the panel for Connect's picker off the row's button, which looks open meanwhile", async () => {
     render(<GroupSelectionCommands {...props} />);
     const button = screen.getByRole("button", { name: "Connect" });
+    // The picker opens on the click (SPEC_TABS.md, В88).
     fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+    fireEvent.click(button);
     expect(opens()).toHaveLength(1);
     expect(opens()[0]?.opener).toEqual({ kind: "plate" });
     // The picker is the whole menu: a list under a search field.

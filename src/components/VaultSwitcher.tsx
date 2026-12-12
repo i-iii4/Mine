@@ -210,7 +210,6 @@ export function VaultSwitcher({
   };
 
   const topChromeTrigger = useTopChromeTriggerInteraction({
-    dragDisabled: !isTopChrome,
     deferPointerOpen: isTopChrome,
     onPointerOpen: () => setMenuOpen(!menu.open),
   });

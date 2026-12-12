@@ -8,12 +8,14 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { useChromeDragGesture } from "@/hooks/useChromeDragGesture";
 
 type InputModality = "pointer" | "keyboard";
 
 interface UseTopChromeTriggerInteractionOptions {
-  dragDisabled?: boolean;
+  /** The menu opens on the click, not on the press: a press that drags the
+   *  window by the row the trigger stands in opens nothing (SPEC_TABS.md,
+   *  В88). The row's own gesture drops the click of such a press
+   *  (useChromeDragGesture.ts). */
   deferPointerOpen?: boolean;
   onPointerOpen?: () => void;
 }
@@ -27,7 +29,6 @@ function isMenuOpenKey(key: string): boolean {
 }
 
 export function useTopChromeTriggerInteraction({
-  dragDisabled = false,
   deferPointerOpen = false,
   onPointerOpen,
 }: UseTopChromeTriggerInteractionOptions = {}) {
@@ -35,10 +36,6 @@ export function useTopChromeTriggerInteraction({
   const lastInputModalityRef = useRef<InputModality>("pointer");
   const openModalityRef = useRef<InputModality>("pointer");
   const [keyboardFocus, setKeyboardFocus] = useState(false);
-  const {
-    onClickCapture: onChromeClickCapture,
-    onPointerDownCapture: onChromePointerDownCapture,
-  } = useChromeDragGesture({ disabled: dragDisabled });
 
   useEffect(() => {
     const handlePointerInput = () => {
@@ -61,15 +58,13 @@ export function useTopChromeTriggerInteraction({
     lastInputModalityRef.current = "pointer";
     openModalityRef.current = "pointer";
     setKeyboardFocus(false);
-    onChromePointerDownCapture(event);
-    if (deferPointerOpen && !dragDisabled && event.button === 0 && !event.defaultPrevented) {
+    if (deferPointerOpen && event.button === 0 && !event.defaultPrevented) {
       event.preventDefault();
       event.stopPropagation();
     }
-  }, [deferPointerOpen, dragDisabled, onChromePointerDownCapture]);
+  }, [deferPointerOpen]);
 
   const handleClickCapture = useCallback((event: ReactMouseEvent<HTMLElement>) => {
-    onChromeClickCapture(event);
     if (event.defaultPrevented) return;
     if (!deferPointerOpen || lastInputModalityRef.current !== "pointer") return;
 
@@ -77,7 +72,7 @@ export function useTopChromeTriggerInteraction({
     event.stopPropagation();
     openModalityRef.current = "pointer";
     onPointerOpen?.();
-  }, [deferPointerOpen, onChromeClickCapture, onPointerOpen]);
+  }, [deferPointerOpen, onPointerOpen]);
 
   const handleKeyDownCapture = useCallback((event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (isModifierOnlyKey(event.key)) return;

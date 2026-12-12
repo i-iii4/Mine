@@ -4,7 +4,7 @@
 // (SPEC_MENU_WINDOW.md, Г3). Its rows carry no icon and stand with no
 // leading slot.
 
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { ChromeActions } from "@/components/ChromeRow";
@@ -29,8 +29,13 @@ export function AppSettingsMenu({
 }: {
   onSelectSection: (section: SettingsSection) => void;
 }) {
-  const { triggerProps, handleCloseAutoFocus } =
-    useTopChromeTriggerInteraction({ dragDisabled: true });
+  // What the press asks for when it lets go: the trigger opens on its click
+  // (useTopChromeTriggerInteraction.ts).
+  const pointerOpenRef = useRef<() => void>(() => undefined);
+  const { triggerProps, handleCloseAutoFocus } = useTopChromeTriggerInteraction({
+    deferPointerOpen: true,
+    onPointerOpen: () => pointerOpenRef.current(),
+  });
 
   const act = useCallback(async (action: MenuAction): Promise<MenuAnswer> => {
     const section = action.kind === "run" ? SETTINGS_SECTIONS.find(({ id }) => id === action.id) : undefined;
@@ -40,6 +45,22 @@ export function AppSettingsMenu({
 
   const menu = useSpecMenu({ spec: SETTINGS_SECTIONS_SPEC, act });
 
+  const setOpen = (next: boolean) => {
+    const button = triggerProps.ref.current;
+    if (!next || button === null) {
+      menu.hide();
+      return;
+    }
+    // Asked for now, in the input's handler (МО19).
+    menu.show({
+      rect: menuPlateOf(button).getBoundingClientRect(),
+      opener: { kind: "plate" },
+      byKey: lastInputIsKey(),
+      contextMenu: false,
+    });
+  };
+  pointerOpenRef.current = () => setOpen(!menu.open);
+
   return (
     <ChromeActions
       data-top-chrome-settings-menu=""
@@ -47,20 +68,7 @@ export function AppSettingsMenu({
     >
       <DropdownMenu
         open={menu.onPage}
-        onOpenChange={(next) => {
-          const button = triggerProps.ref.current;
-          if (!next || button === null) {
-            menu.hide();
-            return;
-          }
-          // Asked for now, in the input's handler (МО19).
-          menu.show({
-            rect: menuPlateOf(button).getBoundingClientRect(),
-            opener: { kind: "plate" },
-            byKey: lastInputIsKey(),
-            contextMenu: false,
-          });
-        }}
+        onOpenChange={setOpen}
       >
         <DropdownMenuTrigger asChild>
           <Button

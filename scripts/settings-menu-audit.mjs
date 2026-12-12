@@ -21,6 +21,7 @@ const vite = await startAuditVite([{
         import { ActionButton } from "/src/components/ActionButton.tsx";
         import { ChromeRow, ChromeShell } from "/src/components/ChromeRow.tsx";
         import { installMotionLevel } from "/src/lib/motion.ts";
+        import { useChromeDragGesture } from "/src/hooks/useChromeDragGesture.ts";
         import "/src/styles/global.css";
         // The level the page stored before it loaded: Off, so the menus land
         // at once for the geometry (SPEC_MOTION_LEVELS.md, «Тесты»).
@@ -33,6 +34,7 @@ const vite = await startAuditVite([{
           if (command === "plugin:event|emit" || command === "plugin:event|emit_to") return;
           if (command === "get_element") return { slug: "audit", content: "Text", tags: [] };
           if (command === "start_window_drag") { window.dragCount = (window.dragCount || 0) + 1; return; }
+          if (command === "chrome_double_click") { window.doubleClickCount = (window.doubleClickCount || 0) + 1; return; }
           throw new Error("Unexpected fixture IPC: " + command);
         }};
         const secondaryProps = {
@@ -49,18 +51,21 @@ const vite = await startAuditVite([{
         function Fixture() {
           const [detail, setDetail] = React.useState(false);
           window.setDetail = setDetail;
+          // The rows move the window as the app's do (App.tsx; SPEC_TABS.md, В88).
+          const topRowWindowDrag = useChromeDragGesture();
+          const bottomBarWindowDrag = useChromeDragGesture();
           // A feed row: a LightElement carries the collections the element is in,
           // which the element menu's Connect reads at its opening.
           const element = { id: 1, slug: "audit", element_kind: "article", display_title: "Audit", fallback_label: "Audit", saved_at: "2026-09-18T00:00:00Z", body: "Text", url: null, media_urls: null, author: null, collections: [] };
           const props = { ...secondaryProps, detailElement: detail ? element : null, detailEntered: detail, onDetailClose: () => { window.closeCount = (window.closeCount || 0) + 1; } };
           return React.createElement(ChromeShell, null,
-          React.createElement(ChromeRow, { as: "header", separator: "bottom", className: "bg-chrome" },
+          React.createElement(ChromeRow, { as: "header", separator: "bottom", className: "bg-chrome", ...topRowWindowDrag },
             React.createElement(TopCollectionSwitcher, { onRename: async () => undefined, joinsNext: true }),
             React.createElement(MainSecondaryTopBar, props),
             React.createElement(AppSettingsMenu, { onSelectSection: id => { window.selectedSection = id; } })
           ),
           React.createElement("main", { className: "flex-1 min-h-0" }),
-          React.createElement(ChromeRow, { separator: "top", className: "bg-accent px-4", "data-bottom-action-bar": "" },
+          React.createElement(ChromeRow, { separator: "top", className: "bg-accent px-4", "data-bottom-action-bar": "", ...bottomBarWindowDrag },
             React.createElement(ActionButton, { chrome: true, hotkey: "⌘F", onClick: () => { window.actionCount = (window.actionCount || 0) + 1; } }, "Search")
           ));
         }
@@ -351,6 +356,54 @@ try {
   assert.equal(geometry.bottom, 0);
   // The element's actions and the logo share the top row and do not overlap.
   assert.ok(geometry.logoGap >= 0);
+  // The rows move the window (SPEC_TABS.md, В88): a real press that travels
+  // past the chrome's 4px threshold asks the backend to drag the window, and
+  // the control under it does not act; a press that stays is its click.
+  {
+    const counts = () => page.evaluate(() => ({
+      drags: window.dragCount || 0,
+      closes: window.closeCount || 0,
+      actions: window.actionCount || 0,
+      doubles: window.doubleClickCount || 0,
+    }));
+    const pressAndDrag = async locator => {
+      const box = await locator.boundingBox();
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 12, y + 3, { steps: 6 });
+      await page.mouse.up();
+    };
+    const before = await counts();
+    const dragged = [
+      actions.getByRole('button', { name: 'Close', exact: true }),
+      actions.getByRole('button', { name: 'Element actions' }),
+      actions.locator('[data-secondary-detail-element-name]'),
+      page.getByRole('button', { name: 'Mine settings' }),
+      page.locator('[data-bottom-action-bar] [role="button"]'),
+    ];
+    for (const locator of dragged) await pressAndDrag(locator);
+    const after = await counts();
+    assert.equal(after.drags, before.drags + dragged.length, 'every dragged control asks for the window drag once');
+    assert.equal(after.closes, before.closes, 'a dragged Close does not close the element');
+    assert.equal(after.actions, before.actions, 'a dragged bar entry does not run');
+    assert.equal(await page.getByRole('menu').count(), 0, 'a dragged menu button opens no menu');
+    assert.equal(await page.getByRole('textbox').count(), 0, 'a dragged name opens no field');
+    // The name's field keeps its presses for the text.
+    await actions.locator('[data-secondary-detail-element-name]').click();
+    const field = page.getByRole('textbox', { name: 'Rename file' });
+    await field.waitFor();
+    await pressAndDrag(field);
+    assert.equal((await counts()).drags, after.drags, 'a press in the name field does not drag the window');
+    await page.keyboard.press('Escape');
+    await field.waitFor({ state: 'hidden' });
+    // A double click on the bar's empty room is the title bar's; on its entry, two clicks.
+    const bar = await page.locator('[data-bottom-action-bar]').boundingBox();
+    await page.mouse.dblclick(bar.x + bar.width - 8, bar.y + bar.height / 2);
+    assert.equal((await counts()).doubles, after.doubles + 1, 'a double click on the bar passes to the window');
+    console.log(`PASS window drag ${deviceScaleFactor}x: dragged controls ask for the drag and do not act, the field selects, a double click passes on`);
+  }
   await actions.getByRole('button', { name: 'Element actions' }).click();
   await page.getByRole('menu').waitFor();
   await page.keyboard.press('Escape');

@@ -35,6 +35,7 @@ const commands = vi.hoisted(() => ({
   reportDropSlot: vi.fn(async () => undefined),
   toggleWindowSidebar: vi.fn(async () => undefined),
   startWindowDrag: vi.fn(async () => undefined),
+  chromeDoubleClick: vi.fn(async () => undefined),
   stepTabHistory: vi.fn(async () => undefined),
   openTabSearch: vi.fn(async () => undefined),
 }));
@@ -964,6 +965,17 @@ describe("window drag (В23)", () => {
     gesture.move(1290);
     gesture.release(1290);
     expect(commands.startWindowDrag).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes a double click on the bar's empty part to the window, and none on a button or a tab (В88)", () => {
+    const { container } = renderBar(barState([tab("a"), tab("b")]));
+    fireEvent.doubleClick(screen.getByRole("button", { name: NEW_TAB_LABEL }));
+    fireEvent.doubleClick(tabById("a"));
+    expect(commands.chromeDoubleClick).not.toHaveBeenCalled();
+    const area = container.querySelector<HTMLElement>("[data-tab-bar-drag-area]");
+    if (!area) throw new Error("no drag area");
+    fireEvent.doubleClick(area);
+    expect(commands.chromeDoubleClick).toHaveBeenCalledTimes(1);
   });
 
   it("does not drag the window from a tab", () => {

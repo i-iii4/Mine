@@ -30,6 +30,13 @@ interface OpenRequest {
   by_key: boolean;
 }
 
+/** A press that lets go where it began: the trigger opens on its click
+ *  (SPEC_TABS.md, В88). */
+function pressAndRelease(button: HTMLElement) {
+  fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+  fireEvent.click(button);
+}
+
 function opens(): OpenRequest[] {
   return vi.mocked(invoke).mock.calls.filter(([command]) => command === "menu_panel_open")
     .map(([, args]) => (args as { request: OpenRequest }).request);
@@ -83,7 +90,7 @@ describe("the feed's Display panel in the menu panel", () => {
   it("asks the panel for its groups off the button, the frame counted with the Peek window's width", async () => {
     render(<FeedDisplayMenu />);
     const button = screen.getByRole("button", { name: "Display options" });
-    fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+    pressAndRelease(button);
     expect(opens()).toHaveLength(1);
     expect(opens()[0]?.opener).toEqual({ kind: "plate" });
     expect(ids(opens()[0]!.spec)).toEqual([
@@ -101,7 +108,7 @@ describe("the feed's Display panel in the menu panel", () => {
 
   it("applies the panel's choices at once and sends the panel the menu anew each time", async () => {
     render(<FeedDisplayMenu />);
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Display options" }), { button: 0, ctrlKey: false });
+    pressAndRelease(screen.getByRole("button", { name: "Display options" }));
     await waitFor(() => expect(opens()).toHaveLength(1));
 
     choice(1, { kind: "choose", id: "sort", value: "oldest" });
@@ -134,7 +141,7 @@ describe("the feed's Display panel in the menu panel", () => {
 describe("the graph's Display panel in the menu panel", () => {
   it("asks the panel for its switches and the open element's view, and applies a switch", async () => {
     render(<GraphDisplayMenu />);
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Display options" }), { button: 0, ctrlKey: false });
+    pressAndRelease(screen.getByRole("button", { name: "Display options" }));
     expect(opens()).toHaveLength(1);
     expect(ids(opens()[0]!.spec)).toEqual(["caption", "links.include_wikilinks", "links.include_related_notes", "separator", "caption", "element-view"]);
     expect(valueOf(opens()[0]!.spec, "links.include_wikilinks")).toBe(true);
@@ -151,7 +158,7 @@ describe("the logo's menu in the menu panel", () => {
     const onSelectSection = vi.fn();
     render(<AppSettingsMenu onSelectSection={onSelectSection} />);
     const button = screen.getByRole("button", { name: "Mine settings" });
-    fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+    pressAndRelease(button);
     expect(opens()).toHaveLength(1);
     expect(opens()[0]?.opener).toEqual({ kind: "plate" });
     const { entries } = opens()[0]!.spec;

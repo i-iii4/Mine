@@ -7,7 +7,7 @@
 // `window`, else on the page (SPEC_MENU_WINDOW.md, Г2).
 
 import { Settings2 } from "lucide-react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useSpecMenu } from "@/hooks/useSpecMenu";
@@ -28,8 +28,13 @@ export type DisplayPanel = "feed" | "graph";
  * shares: the open element's view (SPEC_ELEMENT_PEEK.md, О1).
  */
 export function DisplayMenu({ panel, view }: { panel: DisplayPanel; view: DisplayGroups }) {
-  const { triggerProps, handleCloseAutoFocus } =
-    useTopChromeTriggerInteraction({ dragDisabled: true });
+  // What the press asks for when it lets go: the trigger opens on its click
+  // (useTopChromeTriggerInteraction.ts).
+  const pointerOpenRef = useRef<() => void>(() => undefined);
+  const { triggerProps, handleCloseAutoFocus } = useTopChromeTriggerInteraction({
+    deferPointerOpen: true,
+    onPointerOpen: () => pointerOpenRef.current(),
+  });
   const elementView = useElementViewGroups();
 
   // The sidebar has no choices here: its columns and its look below the
@@ -54,23 +59,26 @@ export function DisplayMenu({ panel, view }: { panel: DisplayPanel; view: Displa
 
   const menu = useSpecMenu({ spec, largest, act });
 
+  const setOpen = (next: boolean) => {
+    const button = triggerProps.ref.current;
+    if (!next || button === null) {
+      menu.hide();
+      return;
+    }
+    // Asked for now, in the input's handler (МО19).
+    menu.show({
+      rect: menuPlateOf(button).getBoundingClientRect(),
+      opener: { kind: "plate" },
+      byKey: lastInputIsKey(),
+      contextMenu: false,
+    });
+  };
+  pointerOpenRef.current = () => setOpen(!menu.open);
+
   return (
     <DropdownMenu
       open={menu.onPage}
-      onOpenChange={(next) => {
-        const button = triggerProps.ref.current;
-        if (!next || button === null) {
-          menu.hide();
-          return;
-        }
-        // Asked for now, in the input's handler (МО19).
-        menu.show({
-          rect: menuPlateOf(button).getBoundingClientRect(),
-          opener: { kind: "plate" },
-          byKey: lastInputIsKey(),
-          contextMenu: false,
-        });
-      }}
+      onOpenChange={setOpen}
     >
       <DropdownMenuTrigger asChild>
         <Button

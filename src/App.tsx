@@ -1350,7 +1350,13 @@ export function AppWithVault({
   const mainRef = useRef<HTMLDivElement>(null);
   const sidebarSearchInputRef = useRef<HTMLInputElement>(null);
   const lastSidebarSearchFocusSequenceRef = useRef(0);
-  const sidebarSearchChromeDragGesture = useChromeDragGesture();
+  // The places of this page the window is dragged by (SPEC_TABS.md, В88):
+  // the top row, the sidebar's filter row over the feed, the bottom bar and
+  // the header of the open element's window.
+  const topRowWindowDrag = useChromeDragGesture();
+  const overlayRowWindowDrag = useChromeDragGesture();
+  const bottomBarWindowDrag = useChromeDragGesture();
+  const openingRowWindowDrag = useChromeDragGesture();
   const [detailMenuOpenRequestSequence, setDetailMenuOpenRequestSequence] = useState(0);
   const [detailChromeEntered, setDetailChromeEntered] = useState(false);
   // A key opened or closed the open element: its top rows land at once at every
@@ -5501,12 +5507,12 @@ export function AppWithVault({
       // Under the tab bar, whose own separator is this page's top line (В43).
       <ChromeShell topEdge={!tabPage}>
         <ChromeRow as="header" separator="bottom"
-          data-tauri-drag-region
+          {...openingRowWindowDrag}
           className={topChromeSurfaceClass}
         >
           {/* No traffic-light reserve: the window's buttons live in the tab
               bar above this page (SPEC_TABS.md, В43). */}
-          <div data-tauri-drag-region className="flex flex-1 items-center px-3" />
+          <div className="flex flex-1 items-center px-3" />
           {/* A tab's settings menu lives in its window's tab bar (В43). */}
           {!tabPage && <AppSettingsMenu onSelectSection={handleOpenSettings} />}
         </ChromeRow>
@@ -5578,7 +5584,6 @@ export function AppWithVault({
         data-top-chrome-search-separator=""
       />
       <SidebarSearchDropTarget
-        {...sidebarSearchChromeDragGesture}
         remoteOver={remoteSearchOver}
         className={[
           // Empty, the field is chrome like the rest of the row; a
@@ -5927,7 +5932,8 @@ export function AppWithVault({
       {/* Top toolbar */}
       <ChromeRow as="header" separator="bottom"
         ref={setTopRowHost}
-        data-tauri-drag-region
+        // The whole row moves the window, its controls included (В88).
+        {...topRowWindowDrag}
         className={topChromeSurfaceClass}
         // Under the scrim while the sidebar lies over the feed (У6).
         inert={sidebarOverlay.open}
@@ -5944,7 +5950,6 @@ export function AppWithVault({
             // stays while the sidebar beside the feed does, so a collapse and
             // an opening move its width to none and back with the panel's.
             ref={sidebarWidthHost}
-            data-tauri-drag-region
             data-app-top-sidebar-segment=""
             className={cn(
               "flex h-full shrink-0 items-center overflow-hidden",
@@ -5973,7 +5978,6 @@ export function AppWithVault({
         )}
         <div
           ref={topRowWrap.rowRef}
-          data-tauri-drag-region
           data-motion-key={topRowsByKey ? "" : undefined}
           className="relative flex h-full min-w-0 flex-1 items-center"
         >
@@ -6399,6 +6403,10 @@ export function AppWithVault({
           // must not jump under the pointer. The right end is ordinary
           // chrome, on --chrome-edge-pad.
           ref={attachBottomBar}
+          // The bar moves the window, its commands included (В88). The row
+          // of a narrow window scrolls by the wheel, which no press takes
+          // (SPEC_NARROW_WINDOW.md, У13).
+          {...bottomBarWindowDrag}
           className="gap-2 bg-accent pl-[var(--sidebar-label-inset)] pr-[var(--chrome-edge-pad)]"
           data-bottom-action-bar=""
           // Under the scrim while the sidebar lies over the feed (У6).
@@ -6436,7 +6444,7 @@ export function AppWithVault({
           // hears it first.
           onClose={sidebarKeyboardFocus.rowKey !== null ? sidebarKeyboardFocus.unfocus : closeSidebarOverlay}
           header={(
-            <ChromeRow separator="bottom" className={topChromeSurfaceClass}>
+            <ChromeRow separator="bottom" className={topChromeSurfaceClass} {...overlayRowWindowDrag}>
               {/* Over the feed the space switcher lives here alone (У12). */}
               <div className="flex h-full min-w-0 flex-1 items-center overflow-hidden border-r border-sidebar-border">
                 {renderSidebarFilterRow()}

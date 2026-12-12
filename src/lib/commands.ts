@@ -1082,6 +1082,11 @@ export const reportSidebarOverlay = (overlay: SidebarOverlay) =>
 /** Start dragging this page's window by its chrome (В23). */
 export const startWindowDrag = () => invoke<void>("start_window_drag");
 
+/** A double click on an empty part of this page's chrome: the backend does
+ *  with the page's window what the system's setting says a double click on
+ *  a title bar does (SPEC_TABS.md, В88). */
+export const chromeDoubleClick = () => invoke<void>("chrome_double_click");
+
 /** The chrome colour `#rrggbb` computed from CSS, painted behind every page (В25). */
 export const reportWindowSurface = (color: string) =>
   invoke<void>("report_window_surface", { color });

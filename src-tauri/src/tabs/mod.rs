@@ -2070,6 +2070,34 @@ pub fn emit_spaces_in_tabs(app: &AppHandle) {
     );
 }
 
+/// A double click on an empty part of the chrome of the page `label`
+/// (SPEC_TABS.md, В88): its window does what the system's setting says a
+/// double click on a title bar does. A full-screen window stays as it is,
+/// as under a double click on a system title bar.
+pub fn chrome_double_click(app: &AppHandle, label: &str) {
+    let Some(window) = window_of_label(app, label).and_then(|window| app.get_window(&window.label())) else {
+        return;
+    };
+    if window.is_fullscreen().unwrap_or(false) {
+        return;
+    }
+    let done = match native::title_double_click_now() {
+        native::TitleDoubleClick::Nothing => Ok(()),
+        native::TitleDoubleClick::Minimize => window.minimize(),
+        // On macOS both are the window's `zoom:`, which toggles.
+        native::TitleDoubleClick::Zoom => {
+            if window.is_maximized().unwrap_or(false) {
+                window.unmaximize()
+            } else {
+                window.maximize()
+            }
+        }
+    };
+    if let Err(error) = done {
+        log::warn!("cannot pass a double click on the chrome to the window: {error}");
+    }
+}
+
 /// The window of the page `label`: a tab page or a tab bar.
 pub fn window_of_label(app: &AppHandle, label: &str) -> Option<WindowId> {
     if let Some(tab) = TabId::from_label(label) {

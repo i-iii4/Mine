@@ -129,6 +129,7 @@ import {
   findPeekSource,
   rectOf,
 } from "@/lib/elementPeekSource";
+import { useChromeDragGesture } from "@/hooks/useChromeDragGesture";
 import { HoverIntentDragWatch, useHoverIntent } from "@/hooks/useHoverIntent";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import { commandById } from "@/lib/commandRegistry";
@@ -1897,20 +1898,35 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
   // holds while the pointer stays on the band, any way it goes. A press
   // held down (a selection, a drag) and an open menu take it off
   // (SPEC_ELEMENT_STATES.md, С7.8, С8.6).
+  const onBand = useCallback((x: number, y: number) => {
+    const area = areaRef.current;
+    const anchor = anchorRef.current;
+    if (!area || !anchor) return false;
+    const box = area.getBoundingClientRect();
+    return x >= box.left && x < box.right && y >= box.top && y < box.bottom
+      && y < anchor.getBoundingClientRect().top;
+  }, [areaRef]);
+  // The band moves the app's window (SPEC_TABS.md, В88; О15): a press on it
+  // that travels past the chrome's threshold drags the window, and the click
+  // that would close the element is dropped; a press that stays is that
+  // click. The scrim's sides and the part under the window move nothing. As
+  // the window starts to move the step and the hint go at once, as when the
+  // pointer leaves the band.
+  const bandWindowDrag = useChromeDragGesture({
+    doubleClick: false,
+    within: (event) => onBand(event.clientX, event.clientY),
+    onWindowDrag: () => {
+      scrimIntent.leave();
+      pointerOnScrimRef.current = false;
+      updateNudgeRef.current();
+    },
+  });
   useEffect(() => {
     if (held === null) return undefined;
     let last: { x: number; y: number } | null = null;
     // The way the pointer went over the speed's own window (С7.2).
     let trail: { x: number; y: number; t: number }[] = [];
     let stopped: ReturnType<typeof setTimeout> | null = null;
-    const onBand = (x: number, y: number) => {
-      const area = areaRef.current;
-      const anchor = anchorRef.current;
-      if (!area || !anchor) return false;
-      const box = area.getBoundingClientRect();
-      return x >= box.left && x < box.right && y >= box.top && y < box.bottom
-        && y < anchor.getBoundingClientRect().top;
-    };
     const set = (on: boolean, x = 0, y = 0) => {
       // On the band the intent decides when the pointer attends; off it,
       // the step goes at once.
@@ -1982,7 +1998,7 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
       steppedRef.current = false;
       scrimIntent.leave();
     };
-  }, [areaRef, held !== null, scrimIntent]);
+  }, [areaRef, held !== null, onBand, scrimIntent]);
 
   // «Peek width» changed while the window is open: it goes to its new width
   // as it goes on a change of the panel's place.
@@ -2657,6 +2673,7 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
           leavingAsDialog && MODAL_SCRIM_LEAVE_CLASS,
         )}
         data-element-peek-scrim=""
+        {...bandWindowDrag}
         onClick={(event) => {
           // The second press of a double click is not a press of its own:
           // the one that opened the window, or closed it, is done (О11).
@@ -2781,11 +2798,16 @@ export function ElementPeekPlate({
   // On its way to the full page the header stands as the full page's top
   // row does, with its button back to the window (О17, п. 5).
   const stance = useContext(PeekStanceContext);
+  // The header moves the app's window, its name and buttons included
+  // (SPEC_TABS.md, В88; О9): a press that travels drags the window and
+  // presses nothing, the name's field selects text instead.
+  const windowDrag = useChromeDragGesture({ doubleClick: false });
   return (
     <header
       className="flex shrink-0 flex-col bg-chrome"
       style={{ height: ELEMENT_PEEK_PLATE_HEIGHT_PX }}
       data-element-peek-plate=""
+      {...windowDrag}
     >
       <div className="flex min-h-0 flex-1 items-center gap-1 pl-[var(--chrome-edge-pad)]">
         <DetailElementFileName element={element} onRename={onRenameFile} onCheck={onCheckFileName} fieldRef={nameFieldRef} />
@@ -2802,6 +2824,9 @@ export function ElementPeekPlate({
             triggerVariant="chrome"
             triggerShortcut={commandById("element-menu-open").combo}
             openRequestSequence={menuOpenRequestSequence - menuBaselineRef.current}
+            // The menu opens on the click: a press that drags the window by
+            // the header opens nothing (В88).
+            topChromeInteraction
             // A menu a press opened gives the focus back to nothing: on the
             // trigger it would bring up its tooltip with no pointer over it
             // (user's report of 12.11.2026). A menu ⌘K opened gives it back.

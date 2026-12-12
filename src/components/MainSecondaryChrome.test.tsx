@@ -3,7 +3,14 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { getGraphPreferences, reloadGraphPreferences } from "@/lib/graphPreferences";
 import { MainSecondaryTopBar } from "./MainSecondaryChrome";
+import { useChromeDragGesture } from "@/hooks/useChromeDragGesture";
 import type { IndexedElement, LightElement, MainViewMode, RenameElementError } from "@/types";
+
+const windowCommands = vi.hoisted(() => ({ startWindowDrag: vi.fn(async () => {}) }));
+vi.mock("@/lib/commands", async (original) => ({
+  ...(await original<typeof import("@/lib/commands")>()),
+  startWindowDrag: windowCommands.startWindowDrag,
+}));
 
 vi.mock("@tauri-apps/api/event", () => ({
   emit: vi.fn(() => Promise.resolve()),
@@ -68,6 +75,95 @@ function bar(
 function renderBar(...args: Parameters<typeof bar>) {
   return render(bar(...args));
 }
+
+/// SPEC_TABS.md, В88: the page's top row holds the gesture once, and this
+/// half of it needs none of its own.
+describe("MainSecondaryTopBar in a row that drags the window", () => {
+  function Row({ onClose, onCollapse, onViewModeChange }: {
+    onClose: () => void;
+    onCollapse: () => void;
+    onViewModeChange: (mode: MainViewMode) => void;
+  }) {
+    const windowDrag = useChromeDragGesture();
+    return (
+      <header {...windowDrag}>
+        <MainSecondaryTopBar
+          detailElement={ELEMENT}
+          detailEntered
+          viewMode="grid"
+          onViewModeChange={onViewModeChange}
+          vaultPath="/vault"
+          tags={[]}
+          onToggleTag={vi.fn()}
+          onCreateAndAssign={vi.fn()}
+          onRequestRename={vi.fn()}
+          onRenameFile={vi.fn(async () => {})}
+          onCheckFileName={vi.fn(async () => null)}
+          onRequestDelete={vi.fn()}
+          onDetailClose={onClose}
+          onDetailCollapse={onCollapse}
+          detailMenuOpenRequestSequence={0}
+        />
+      </header>
+    );
+  }
+
+  function press(node: Element) {
+    fireEvent.pointerDown(node, { button: 0, pointerId: 5, clientX: 30, clientY: 10 });
+    const end = (x: number) => {
+      fireEvent.pointerUp(window, { pointerId: 5, clientX: x, clientY: 10 });
+      fireEvent.click(node);
+    };
+    return {
+      drag: () => {
+        fireEvent.pointerMove(window, { pointerId: 5, clientX: 42, clientY: 10, buttons: 1 });
+        end(42);
+      },
+      release: () => end(30),
+    };
+  }
+
+  it("drags the window from the open element's name and buttons, which then do not act; a click acts", async () => {
+    windowCommands.startWindowDrag.mockClear();
+    const onClose = vi.fn();
+    const onCollapse = vi.fn();
+    const onViewModeChange = vi.fn();
+    render(<Row onClose={onClose} onCollapse={onCollapse} onViewModeChange={onViewModeChange} />);
+    const targets = [
+      screen.getByTitle("nogal-house"),
+      screen.getByRole("button", { name: "Element actions" }),
+      screen.getByRole("button", { name: "Collapse to window" }),
+      screen.getByRole("button", { name: "Close" }),
+      screen.getByRole("tab", { name: "Graph" }),
+    ];
+    for (const target of targets) press(target).drag();
+    expect(windowCommands.startWindowDrag).toHaveBeenCalledTimes(targets.length);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onCollapse).not.toHaveBeenCalled();
+    expect(onViewModeChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+
+    windowCommands.startWindowDrag.mockClear();
+    press(screen.getByRole("button", { name: "Collapse to window" })).release();
+    press(screen.getByRole("button", { name: "Close" })).release();
+    press(screen.getByRole("tab", { name: "Graph" })).release();
+    expect(onCollapse).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onViewModeChange).toHaveBeenCalledWith("graph");
+    press(screen.getByRole("button", { name: "Element actions" })).release();
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+    expect(windowCommands.startWindowDrag).not.toHaveBeenCalled();
+  });
+
+  it("turns the name into its field on a click, and the field keeps its presses for the text", () => {
+    windowCommands.startWindowDrag.mockClear();
+    render(<Row onClose={vi.fn()} onCollapse={vi.fn()} onViewModeChange={vi.fn()} />);
+    press(screen.getByTitle("nogal-house")).release();
+    press(screen.getByRole("textbox", { name: "Rename file" })).drag();
+    expect(windowCommands.startWindowDrag).not.toHaveBeenCalled();
+  });
+});
 
 describe("MainSecondaryTopBar", () => {
   it("shows the open element's name, menu and close control in the path", () => {

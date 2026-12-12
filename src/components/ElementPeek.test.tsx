@@ -27,6 +27,29 @@ import { useDetailFrame } from "./detailFrame";
 import { TooltipProvider } from "./ui/tooltip";
 import { ViewToggleIcon } from "./ViewToggleIcon";
 
+const windowCommands = vi.hoisted(() => ({ startWindowDrag: vi.fn(async () => {}) }));
+vi.mock("@/lib/commands", async (original) => ({
+  ...(await original<typeof import("@/lib/commands")>()),
+  startWindowDrag: windowCommands.startWindowDrag,
+}));
+
+/** A press at `x, y` that travels past the chrome's threshold, or lets go
+ *  where it began, and the click the browser sends after either. */
+function pressOn(node: Element, x: number, y: number) {
+  fireEvent.pointerDown(node, { button: 0, pointerId: 7, clientX: x, clientY: y });
+  const end = (toX: number) => {
+    fireEvent.pointerUp(window, { pointerId: 7, clientX: toX, clientY: y });
+    fireEvent.click(node, { clientX: toX, clientY: y, detail: 1 });
+  };
+  return {
+    drag: () => {
+      fireEvent.pointerMove(window, { pointerId: 7, clientX: x + 12, clientY: y, buttons: 1 });
+      end(x + 12);
+    },
+    release: () => end(x),
+  };
+}
+
 // The element's collections are there as on every element the backend sends: its
 // menu's description names them the moment the menu opens.
 const element = { slug: "Elements/One", id: 1, collections: [] } as unknown as LightElement;
@@ -482,6 +505,51 @@ describe("ElementPeek", () => {
       } finally {
         cleanUp();
       }
+    });
+
+    describe("the band moves the app's window (SPEC_TABS.md, В88)", () => {
+      it("drags the window from the band: the hint goes, the step comes back, the element stays open", () => {
+        try {
+          windowCommands.startWindowDrag.mockClear();
+          const { view, scrim, nudge, hint, settle } = steppedPeek();
+          restAt(500, 20, scrim);
+          expect(hint).toHaveAttribute("data-shown");
+          act(() => pressOn(scrim, 500, 20).drag());
+          expect(windowCommands.startWindowDrag).toHaveBeenCalledTimes(1);
+          expect(view.onClose).not.toHaveBeenCalled();
+          expect(hint).not.toHaveAttribute("data-shown");
+          settle();
+          expect(nudge.style.transform).toBe("");
+        } finally {
+          cleanUp();
+        }
+      });
+
+      it("closes the element on a press that stays, as before", () => {
+        try {
+          windowCommands.startWindowDrag.mockClear();
+          const { view, scrim } = steppedPeek();
+          act(() => pressOn(scrim, 500, 20).release());
+          expect(windowCommands.startWindowDrag).not.toHaveBeenCalled();
+          expect(view.onClose).toHaveBeenCalledTimes(1);
+        } finally {
+          cleanUp();
+        }
+      });
+
+      it("moves nothing from the scrim beside the window and under it: a press there closes", () => {
+        try {
+          windowCommands.startWindowDrag.mockClear();
+          const { view, scrim } = steppedPeek();
+          // Left of the window, then under it.
+          act(() => pressOn(scrim, 10, 400).drag());
+          act(() => pressOn(scrim, 500, 790).drag());
+          expect(windowCommands.startWindowDrag).not.toHaveBeenCalled();
+          expect(view.onClose).toHaveBeenCalledTimes(2);
+        } finally {
+          cleanUp();
+        }
+      });
     });
 
     it("does not answer a pointer crossing the scrim on its way", () => {
@@ -1833,10 +1901,44 @@ describe("ElementPeekPlate", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("moves the app's window by the header: a button pressed and dragged does not act, a click does (В88)", () => {
+    windowCommands.startWindowDrag.mockClear();
+    const onExpand = vi.fn();
+    const onClose = vi.fn();
+    const { container } = render(plate(0, onExpand, onClose));
+    const header = container.querySelector<HTMLElement>("[data-element-peek-plate]")!;
+    const name = header.querySelector<HTMLElement>("[data-secondary-detail-element-name]")!;
+    const targets = [
+      header.firstElementChild!,
+      name,
+      screen.getByRole("button", { name: "Element actions" }),
+      screen.getByRole("button", { name: "Open as full page" }),
+      screen.getByRole("button", { name: "Close" }),
+    ];
+    for (const target of targets) pressOn(target, 100, 10).drag();
+    expect(windowCommands.startWindowDrag).toHaveBeenCalledTimes(targets.length);
+    expect(onExpand).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+
+    windowCommands.startWindowDrag.mockClear();
+    pressOn(screen.getByRole("button", { name: "Open as full page" }), 100, 10).release();
+    pressOn(screen.getByRole("button", { name: "Close" }), 100, 10).release();
+    expect(onExpand).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // The name turns into its field on a click, and the field selects text.
+    pressOn(name, 100, 10).release();
+    pressOn(screen.getByRole("textbox", { name: "Rename file" }), 100, 10).drag();
+    expect(windowCommands.startWindowDrag).not.toHaveBeenCalled();
+  });
+
   it("gives the focus back to nothing after a menu a press opened, so no tooltip comes up unasked (12.11.2026)", async () => {
     render(plate(0));
     const trigger = screen.getByRole("button", { name: "Element actions" });
+    // The menu opens on the click (SPEC_TABS.md, В88).
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(trigger);
     const menu = await screen.findByRole("menu");
     fireEvent.keyDown(menu, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());

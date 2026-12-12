@@ -2915,6 +2915,7 @@ export function Grid({
           onRequestDeleteSelection={requestDeleteSelection}
           onMergeSelectedElements={openMergeDialog}
           onClearSelection={clearSelection}
+          movesWindow={Boolean(selectionCommandsHost)}
         />
       );
       return selectionCommandsHost

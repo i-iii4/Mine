@@ -163,15 +163,25 @@ pub fn report_sidebar_overlay(app: AppHandle, webview: Webview, overlay: Sidebar
     tabs::report_sidebar_overlay(&app, webview.label(), overlay);
 }
 
-/// Start dragging the calling page's window by its chrome (В23).
+/// Start dragging the calling page's window by its chrome (В23, В88). A
+/// full-screen window does not move.
 #[tauri::command]
 pub fn start_window_drag(app: AppHandle, webview: Webview) -> Result<(), CommandError> {
     let window = tabs::window_of_label(&app, webview.label())
         .and_then(|window| app.get_window(&window.label()))
         .ok_or(CommandError::NoVault)?;
+    if window.is_fullscreen().unwrap_or(false) {
+        return Ok(());
+    }
     window
         .start_dragging()
         .map_err(|error| CommandError::Internal(format!("cannot drag the window: {error}")))
+}
+
+/// A double click on an empty part of the calling page's chrome (В88).
+#[tauri::command]
+pub fn chrome_double_click(app: AppHandle, webview: Webview) {
+    tabs::chrome_double_click(&app, webview.label());
 }
 
 /// The chrome colour, `#rrggbb`, computed from the calling page's CSS (В25).

@@ -2,7 +2,6 @@ import type { Ref } from "react";
 import { getFileName } from "@/lib/displayTitle";
 import { commandById } from "@/lib/commandRegistry";
 import { cn } from "@/lib/utils";
-import { useChromeDragGesture } from "@/hooks/useChromeDragGesture";
 import type {
   IndexedElement,
   LightElement,
@@ -120,8 +119,6 @@ export function MainSecondaryTopBar({
   const detailLayerEntered = Boolean(detailElement && detailEntered);
   // The selection's commands belong over the feed they act on.
   const contentMainLayerEntered = !detailLayerEntered && !selectionActive;
-  const closeChromeGesture = useChromeDragGesture({ disabled: !detailElement });
-  const collapseChromeGesture = useChromeDragGesture({ disabled: !detailElement || !onDetailCollapse });
 
   // An open element's name never stands with the place's name in the row
   // (topRowPath.ts; user's decision of 11.11.2026): it takes the place's room,
@@ -129,7 +126,6 @@ export function MainSecondaryTopBar({
   // stands before it.
   return (
     <div
-      data-tauri-drag-region
       data-main-secondary-top-bar-content-segment=""
       // When the row cannot hold the selection's commands, this half moves
       // into a second row right under it (SPEC_NARROW_WINDOW.md, У10;
@@ -207,7 +203,6 @@ export function MainSecondaryTopBar({
               menu and the close (user's decision of 30.10.2026). */}
           {onDetailCollapse && (
             <Button
-              {...collapseChromeGesture}
               type="button"
               variant="chrome"
               size="chrome-icon"
@@ -218,7 +213,7 @@ export function MainSecondaryTopBar({
               <ViewToggleIcon to="window" />
             </Button>
           )}
-          <ChromeCloseButton {...closeChromeGesture} onClick={onDetailClose} />
+          <ChromeCloseButton onClick={onDetailClose} />
           </ChromeActions>
         </div>
       )}
@@ -282,11 +277,22 @@ function MainViewModeTabs({
     const option = MAIN_VIEW_MODE_OPTIONS.find((candidate) => candidate.value === next);
     if (option) onChange(option.value);
   };
+  // A segment chooses on its click, not on its press as Radix has it: the
+  // row moves the window, and a segment pressed and dragged must not switch
+  // the view (SPEC_TABS.md, В88). The press stops before the trigger; the
+  // row's gesture drops the click of a press that became a drag.
   return (
     <Tabs value={value} onValueChange={choose} className="h-full gap-0">
-      <TabsList variant="chrome" aria-label="View mode" data-main-view-mode-control="">
+      <TabsList
+        variant="chrome"
+        aria-label="View mode"
+        data-main-view-mode-control=""
+        onMouseDownCapture={(event) => {
+          if (event.button === 0 && !event.ctrlKey) event.stopPropagation();
+        }}
+      >
         {MAIN_VIEW_MODE_OPTIONS.map((option) => (
-          <TabsTrigger key={option.value} value={option.value}>
+          <TabsTrigger key={option.value} value={option.value} onClick={() => choose(option.value)}>
             {option.label}
           </TabsTrigger>
         ))}

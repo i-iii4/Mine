@@ -556,7 +556,6 @@ export function ElementMoreMenu<TElement extends LightElement | IndexedElement>(
   closeRef.current = () => updateMenuOpen(false);
 
   const topChromeTrigger = useTopChromeTriggerInteraction({
-    dragDisabled: !topChromeInteraction,
     deferPointerOpen: topChromeInteraction,
     onPointerOpen: () => updateMenuOpen(!menuOpenRef.current),
   });
@@ -610,7 +609,8 @@ export function ElementMoreMenu<TElement extends LightElement | IndexedElement>(
         onRequestDelete={onRequestDelete}
         copyNote={mediaCopy.note}
         onCopyMedia={onCopyMedia}
-        onCloseAutoFocus={topChromeInteraction ? topChromeTrigger.handleCloseAutoFocus : onCloseAutoFocus}
+        // The caller's own rule for the focus wins over the top row's.
+        onCloseAutoFocus={onCloseAutoFocus ?? (topChromeInteraction ? topChromeTrigger.handleCloseAutoFocus : undefined)}
         onKeyDownCapture={handleMenuKeyDownCapture}
         plateOf={plateOf}
       />

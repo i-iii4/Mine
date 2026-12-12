@@ -163,6 +163,7 @@ pub fn run() {
             commands::tabs::toggle_window_sidebar,
             commands::tabs::report_sidebar_overlay,
             commands::tabs::start_window_drag,
+            commands::tabs::chrome_double_click,
             commands::tabs::report_window_surface,
             commands::tabs::show_space,
             commands::tabs::spaces_in_tabs,

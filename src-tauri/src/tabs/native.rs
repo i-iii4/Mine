@@ -72,6 +72,30 @@ pub fn background_tracking_options(options: usize) -> Option<usize> {
     Some((options & !TRACKING_ACTIVE_ANY) | TRACKING_ACTIVE_ALWAYS)
 }
 
+/// What a double click on a window's title bar does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TitleDoubleClick {
+    /// Zoom the window, or return it from the zoom.
+    Zoom,
+    /// Put the window into the Dock.
+    Minimize,
+    /// Nothing.
+    Nothing,
+}
+
+/// The action of a double click on the chrome (SPEC_TABS.md, В88) by the
+/// system's setting «Double-click a window's title bar to», the global
+/// default `AppleActionOnDoubleClick`: `Minimize` minimizes, `None` does
+/// nothing. Every other value zooms, and so does a setting never touched:
+/// the system's own choice then is to fill or zoom the window.
+pub fn title_double_click(setting: Option<&str>) -> TitleDoubleClick {
+    match setting {
+        Some("Minimize") => TitleDoubleClick::Minimize,
+        Some("None") => TitleDoubleClick::Nothing,
+        _ => TitleDoubleClick::Zoom,
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod tracking {
     use std::sync::OnceLock;
@@ -285,10 +309,19 @@ mod imp {
     use objc2::rc::{Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
     use objc2_app_kit::{NSColor, NSView, NSWindow, NSWindowOrderingMode};
-    use objc2_foundation::{NSNumber, NSString};
+    use objc2_foundation::{NSNumber, NSString, NSUserDefaults};
     use tauri::{AppHandle, Webview, Window};
 
     use crate::domain::edit_menu::EditMenuCommand;
+
+    /// The system's setting of a double click on a title bar, as the user
+    /// left it: `None` when it was never touched.
+    pub fn title_double_click_setting() -> Option<String> {
+        let key = NSString::from_str("AppleActionOnDoubleClick");
+        NSUserDefaults::standardUserDefaults()
+            .stringForKey(&key)
+            .map(|value| value.to_string())
+    }
 
     /// Send the system's action of `command` to the first responder of the
     /// key window, as the stock item of the Edit menu did: `undo:`, `redo:`
@@ -602,6 +635,9 @@ mod imp {
     use crate::domain::edit_menu::EditMenuCommand;
 
     pub fn send_edit_action(_app: &AppHandle, _command: EditMenuCommand) {}
+    pub fn title_double_click_setting() -> Option<String> {
+        None
+    }
 
     pub fn order_below(_upper: &Webview, _lower: &Webview) {}
     pub fn clear_page_background(_page: &Webview) {}
@@ -652,6 +688,11 @@ pub fn send_system_edit_action(app: &AppHandle, command: EditMenuCommand) {
     imp::send_edit_action(app, command);
 }
 
+/// What a double click on the chrome does now, by the system's setting.
+pub fn title_double_click_now() -> TitleDoubleClick {
+    title_double_click(imp::title_double_click_setting().as_deref())
+}
+
 /// See the platform implementation.
 pub fn set_page_seen(page: &Webview, seen: bool) {
     imp::set_page_seen(page, seen);
@@ -668,8 +709,8 @@ pub fn set_window_background(window: &Window, hex: &str) {
 #[cfg(test)]
 mod tests {
     use super::{
-        background_tracking_options, full_screen_presentation, parse_hex_color, PRESENTATION_AUTO_HIDE_TOOLBAR,
-        PRESENTATION_FULL_SCREEN, TRACKING_ACTIVE_ALWAYS, TRACKING_ACTIVE_ANY, TRACKING_ACTIVE_IN_ACTIVE_APP,
+        background_tracking_options, full_screen_presentation, parse_hex_color, title_double_click, TitleDoubleClick,
+        PRESENTATION_AUTO_HIDE_TOOLBAR, PRESENTATION_FULL_SCREEN, TRACKING_ACTIVE_ALWAYS, TRACKING_ACTIVE_ANY, TRACKING_ACTIVE_IN_ACTIVE_APP,
         TRACKING_ACTIVE_IN_KEY_WINDOW, TRACKING_MOUSE_MOVED,
     };
 
@@ -679,6 +720,16 @@ mod tests {
     const AUTO_HIDE_MENU_BAR: usize = 1 << 2;
     /// `NSApplicationPresentationHideMenuBar`.
     const HIDE_MENU_BAR: usize = 1 << 3;
+
+    #[test]
+    fn a_double_click_on_the_chrome_follows_the_system_setting() {
+        assert_eq!(title_double_click(Some("Minimize")), TitleDoubleClick::Minimize);
+        assert_eq!(title_double_click(Some("None")), TitleDoubleClick::Nothing);
+        assert_eq!(title_double_click(Some("Maximize")), TitleDoubleClick::Zoom);
+        assert_eq!(title_double_click(Some("Fill")), TitleDoubleClick::Zoom);
+        // Never touched: the system's own choice zooms or fills.
+        assert_eq!(title_double_click(None), TitleDoubleClick::Zoom);
+    }
 
     #[test]
     fn full_screen_hides_the_toolbar_with_the_menu_bar() {

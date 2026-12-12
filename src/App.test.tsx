@@ -114,6 +114,7 @@ const commandMocks = vi.hoisted(() => ({
   setWindowSidebar: vi.fn<(sidebar: SidebarLayout) => Promise<void>>(async () => {}),
   reportSidebarOverlay: vi.fn<(overlay: SidebarOverlay) => Promise<void>>(async () => {}),
   startWindowDrag: vi.fn<() => Promise<void>>(async () => {}),
+  chromeDoubleClick: vi.fn<() => Promise<void>>(async () => {}),
   reportWindowSurface: vi.fn<(color: string) => Promise<void>>(async () => {}),
   newTab: vi.fn<(vaultId?: string) => Promise<void>>(async () => {}),
   activateAdjacentTab: vi.fn<(forward: boolean) => Promise<void>>(async () => {}),
@@ -234,6 +235,7 @@ vi.mock("@/lib/commands", () => ({
   setWindowSidebar: commandMocks.setWindowSidebar,
   reportSidebarOverlay: commandMocks.reportSidebarOverlay,
   startWindowDrag: commandMocks.startWindowDrag,
+  chromeDoubleClick: commandMocks.chromeDoubleClick,
   reportWindowSurface: commandMocks.reportWindowSurface,
   newTab: commandMocks.newTab,
   activateAdjacentTab: commandMocks.activateAdjacentTab,
@@ -3410,7 +3412,7 @@ describe("AppWithVault", () => {
     });
 
     const viewSwitcher = document.querySelector("[data-main-view-mode-switcher]") as HTMLElement;
-    fireEvent.mouseDown(within(viewSwitcher).getByRole("tab", { name: "Graph" }), { button: 0 });
+    fireEvent.click(within(viewSwitcher).getByRole("tab", { name: "Graph" }));
 
     // The tab remembers its mode; nothing app-wide does (SPEC_TABS.md, В78).
     expect(localStorage.getItem("mine.mainViewMode")).toBeNull();
@@ -3422,10 +3424,115 @@ describe("AppWithVault", () => {
       "true",
     );
 
-    fireEvent.mouseDown(within(graphSwitcher).getByRole("tab", { name: "Grid" }), { button: 0 });
+    fireEvent.click(within(graphSwitcher).getByRole("tab", { name: "Grid" }));
 
     expect(localStorage.getItem("mine.mainViewMode")).toBeNull();
     expect(await screen.findByTestId("grid")).toHaveTextContent("__all__:2");
+  });
+
+  describe("the places the window is dragged by (SPEC_TABS.md, В88)", () => {
+    async function page() {
+      render(
+        <MemoryRouter initialEntries={["/"]}>
+          <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
+        </MemoryRouter>,
+      );
+      await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
+    }
+
+    /** A press that travels past the chrome's threshold, or lets go where it
+     *  began, and the click the browser sends after either. */
+    function press(node: Element) {
+      fireEvent.pointerDown(node, { button: 0, pointerId: 3, clientX: 50, clientY: 10 });
+      const end = (x: number) => {
+        fireEvent.pointerUp(window, { pointerId: 3, clientX: x, clientY: 10 });
+        fireEvent.click(node);
+      };
+      return {
+        drag: () => {
+          fireEvent.pointerMove(window, { pointerId: 3, clientX: 62, clientY: 10, buttons: 1 });
+          end(62);
+        },
+        release: () => end(50),
+      };
+    }
+
+    it("drags the window by the top row's empty room, names and controls, and none of them acts", async () => {
+      await page();
+      const row = document.querySelector<HTMLElement>("header[data-chrome-separator]")!;
+      const targets = [
+        row,
+        document.querySelector<HTMLElement>("[data-app-top-sidebar-segment]")!,
+        document.querySelector<HTMLElement>("[data-vault-switcher]")!,
+        screen.getByRole("button", { name: "New Collection" }),
+        document.querySelector<HTMLElement>("[data-top-collection-name]")!,
+        within(row).getByRole("tab", { name: "Graph" }),
+        within(row).getByRole("button", { name: "Display options" }),
+      ];
+      for (const target of targets) press(target).drag();
+      expect(commandMocks.startWindowDrag).toHaveBeenCalledTimes(targets.length);
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("graph-view")).not.toBeInTheDocument();
+      expect(screen.getByTestId("grid")).toBeInTheDocument();
+    });
+
+    it("keeps a press that stays the control's own: Display opens, Graph is chosen", async () => {
+      await page();
+      const row = document.querySelector<HTMLElement>("header[data-chrome-separator]")!;
+      press(within(row).getByRole("button", { name: "Display options" })).release();
+      const menu = await screen.findByRole("menu");
+      fireEvent.keyDown(menu, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+      press(within(row).getByRole("tab", { name: "Graph" })).release();
+      expect(await screen.findByTestId("graph-view")).toBeInTheDocument();
+      expect(commandMocks.startWindowDrag).not.toHaveBeenCalled();
+    });
+
+    it("does not switch the view on the press alone, before it is known to be a click", async () => {
+      await page();
+      const row = document.querySelector<HTMLElement>("header[data-chrome-separator]")!;
+      fireEvent.mouseDown(within(row).getByRole("tab", { name: "Graph" }), { button: 0 });
+      expect(screen.queryByTestId("graph-view")).not.toBeInTheDocument();
+    });
+
+    it("never drags the window from the filter's field: there a press selects text", async () => {
+      await page();
+      press(screen.getByRole("textbox", { name: "Find or create collection" })).drag();
+      expect(commandMocks.startWindowDrag).not.toHaveBeenCalled();
+    });
+
+    it("passes a double click on the top row's empty room to the window, and none on a control", async () => {
+      await page();
+      const row = document.querySelector<HTMLElement>("header[data-chrome-separator]")!;
+      fireEvent.doubleClick(within(row).getByRole("button", { name: "Display options" }));
+      fireEvent.doubleClick(screen.getByRole("textbox", { name: "Find or create collection" }));
+      expect(commandMocks.chromeDoubleClick).not.toHaveBeenCalled();
+      fireEvent.doubleClick(row);
+      expect(commandMocks.chromeDoubleClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("drags the window by the bottom bar: an entry pressed and dragged does not run, a click runs it", async () => {
+      await page();
+      const bar = document.querySelector<HTMLElement>("[data-bottom-action-bar]")!;
+      press(bar).drag();
+      press(within(bar).getByRole("button", { name: "⌃⌘S Hide Sidebar" })).drag();
+      expect(commandMocks.startWindowDrag).toHaveBeenCalledTimes(2);
+      expect(sidebarResizeState.toggleCollapsed).not.toHaveBeenCalled();
+
+      commandMocks.startWindowDrag.mockClear();
+      press(within(bar).getByRole("button", { name: "⌃⌘S Hide Sidebar" })).release();
+      expect(sidebarResizeState.toggleCollapsed).toHaveBeenCalledTimes(1);
+      expect(commandMocks.startWindowDrag).not.toHaveBeenCalled();
+    });
+
+    it("passes a double click on the bottom bar's empty room to the window, and none on an entry", async () => {
+      await page();
+      const bar = document.querySelector<HTMLElement>("[data-bottom-action-bar]")!;
+      fireEvent.doubleClick(within(bar).getByRole("button", { name: "⌃⌘S Hide Sidebar" }));
+      expect(commandMocks.chromeDoubleClick).not.toHaveBeenCalled();
+      fireEvent.doubleClick(bar);
+      expect(commandMocks.chromeDoubleClick).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("the graph's Display panel (SPEC_GRAPH_VIEW.md, «Панель графа»)", () => {
@@ -3450,7 +3557,7 @@ describe("AppWithVault", () => {
 
     function switchView(name: "Grid" | "Graph") {
       const switcher = document.querySelector("[data-main-view-mode-switcher]") as HTMLElement;
-      fireEvent.mouseDown(within(switcher).getByRole("tab", { name }), { button: 0 });
+      fireEvent.click(within(switcher).getByRole("tab", { name }));
     }
 
     it("opens the feed's panel in Grid and the graph's in Graph, and a switch reaches the graph at once", async () => {
@@ -4279,7 +4386,7 @@ describe("AppWithVault", () => {
       });
       expect(isSwitching()).toBe(false);
       const viewSwitcher = document.querySelector("[data-main-view-mode-switcher]") as HTMLElement;
-      fireEvent.mouseDown(within(viewSwitcher).getByRole("tab", { name: "Graph" }), { button: 0 });
+      fireEvent.click(within(viewSwitcher).getByRole("tab", { name: "Graph" }));
       expect(await screen.findByTestId("graph-view")).toBeInTheDocument();
       await waitFor(() => expect(isSwitching()).toBe(true));
     });

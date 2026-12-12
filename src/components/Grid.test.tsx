@@ -3460,7 +3460,9 @@ describe("Grid — no collapse after add / revisit", () => {
     const connectTrigger = within(
       document.querySelector("[data-feed-selection-action-bar]") as HTMLElement,
     ).getByRole("button", { name: /Connect/i });
+    // The picker opens on the click (SPEC_TABS.md, В88).
     fireEvent.pointerDown(connectTrigger, { button: 0, ctrlKey: false });
+    fireEvent.click(connectTrigger);
     await act(async () => {
       await Promise.resolve();
     });

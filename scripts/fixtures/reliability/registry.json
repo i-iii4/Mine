@@ -2250,12 +2250,15 @@
         "src/lib/elementTabDrop.ts",
         "src/lib/elementTabDrop.test.ts",
         "src/components/OpenElementTabsDialog.tsx",
-        "src/components/OpenElementTabsDialog.test.tsx"
+        "src/components/OpenElementTabsDialog.test.tsx",
+        "src/hooks/useTopChromeTriggerInteraction.ts",
+        "src/hooks/useTopChromeTriggerInteraction.test.tsx"
       ],
       "requirement": "SPEC_TABS.md### Перетаскивание",
       "tests": [
         "src/lib/elementTabDrop.test.ts",
         "src/components/OpenElementTabsDialog.test.tsx",
+        "src/hooks/useTopChromeTriggerInteraction.test.tsx",
         "src/tabbar/TabBar.test.tsx",
         "src/tabbar/TabBarApp.test.tsx"
       ],
