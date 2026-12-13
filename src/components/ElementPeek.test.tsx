@@ -508,18 +508,90 @@ describe("ElementPeek", () => {
     });
 
     describe("the band moves the app's window (SPEC_TABS.md, В88)", () => {
-      it("drags the window from the band: the hint goes, the step comes back, the element stays open", () => {
+      it("drags the window from the band and changes nothing: the hint stays, the window keeps its step, the element stays open", () => {
         try {
           windowCommands.startWindowDrag.mockClear();
           const { view, scrim, nudge, hint, settle } = steppedPeek();
           restAt(500, 20, scrim);
+          settle();
           expect(hint).toHaveAttribute("data-shown");
-          act(() => pressOn(scrim, 500, 20).drag());
+          expect(nudge.style.transform).toBe(stepped);
+          // The press, its travel past the threshold, and what the system's
+          // drag may send the page as it takes the mouse: the pointer leaving.
+          act(() => {
+            fireEvent.pointerDown(scrim, { button: 0, pointerId: 7, clientX: 500, clientY: 20, buttons: 1 });
+          });
+          pointerAt(506, 20, scrim, "mouse", 1);
+          act(() => {
+            fireEvent.pointerMove(window, { pointerId: 7, clientX: 512, clientY: 20, buttons: 1 });
+            const left = new MouseEvent("pointerleave", { buttons: 1 });
+            document.documentElement.dispatchEvent(left);
+          });
           expect(windowCommands.startWindowDrag).toHaveBeenCalledTimes(1);
           expect(view.onClose).not.toHaveBeenCalled();
+          expect(hint).toHaveAttribute("data-shown");
+          settle();
+          expect(nudge.style.transform).toBe(stepped);
+          // Let go with the pointer still on the band: the same state.
+          pointerAt(520, 20, scrim);
+          expect(hint).toHaveAttribute("data-shown");
+          settle();
+          expect(nudge.style.transform).toBe(stepped);
+        } finally {
+          cleanUp();
+        }
+      });
+
+      it("lets the hint and the step go after the drag when the pointer is off the band by then", () => {
+        try {
+          const { scrim, surface, nudge, hint, settle } = steppedPeek();
+          restAt(500, 20, scrim);
+          settle();
+          act(() => {
+            fireEvent.pointerDown(scrim, { button: 0, pointerId: 7, clientX: 500, clientY: 20, buttons: 1 });
+            fireEvent.pointerMove(window, { pointerId: 7, clientX: 512, clientY: 20, buttons: 1 });
+          });
+          expect(hint).toHaveAttribute("data-shown");
+          // No release reaches the page; its next event shows no button down.
+          pointerAt(500, 400, surface);
           expect(hint).not.toHaveAttribute("data-shown");
           settle();
           expect(nudge.style.transform).toBe("");
+        } finally {
+          cleanUp();
+        }
+      });
+
+      it("lets them go when the pointer leaves the page with no button down, the drag over", () => {
+        try {
+          const { scrim, nudge, hint, settle } = steppedPeek();
+          restAt(500, 20, scrim);
+          settle();
+          act(() => {
+            fireEvent.pointerDown(scrim, { button: 0, pointerId: 7, clientX: 500, clientY: 20, buttons: 1 });
+            fireEvent.pointerMove(window, { pointerId: 7, clientX: 512, clientY: 20, buttons: 1 });
+            document.documentElement.dispatchEvent(new MouseEvent("pointerleave", { buttons: 0 }));
+          });
+          expect(hint).not.toHaveAttribute("data-shown");
+          settle();
+          expect(nudge.style.transform).toBe("");
+        } finally {
+          cleanUp();
+        }
+      });
+
+      it("lets them go, as before, when the pointer leaves the band with no drag", () => {
+        try {
+          windowCommands.startWindowDrag.mockClear();
+          const { scrim, surface, nudge, hint, settle } = steppedPeek();
+          restAt(500, 20, scrim);
+          settle();
+          expect(hint).toHaveAttribute("data-shown");
+          pointerAt(500, 400, surface);
+          expect(hint).not.toHaveAttribute("data-shown");
+          settle();
+          expect(nudge.style.transform).toBe("");
+          expect(windowCommands.startWindowDrag).not.toHaveBeenCalled();
         } finally {
           cleanUp();
         }

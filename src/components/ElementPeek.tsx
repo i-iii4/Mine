@@ -1909,17 +1909,13 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
   // The band moves the app's window (SPEC_TABS.md, В88; О15): a press on it
   // that travels past the chrome's threshold drags the window, and the click
   // that would close the element is dropped; a press that stays is that
-  // click. The scrim's sides and the part under the window move nothing. As
-  // the window starts to move the step and the hint go at once, as when the
-  // pointer leaves the band.
+  // click. The scrim's sides and the part under the window move nothing.
+  // Nothing changes while the window moves: the step and the hint stay as
+  // the press found them (user's decision of 13.12.2026; the effect below
+  // holds them through the press).
   const bandWindowDrag = useChromeDragGesture({
     doubleClick: false,
     within: (event) => onBand(event.clientX, event.clientY),
-    onWindowDrag: () => {
-      scrimIntent.leave();
-      pointerOnScrimRef.current = false;
-      updateNudgeRef.current();
-    },
   });
   useEffect(() => {
     if (held === null) return undefined;
@@ -1927,6 +1923,25 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     // The way the pointer went over the speed's own window (С7.2).
     let trail: { x: number; y: number; t: number }[] = [];
     let stopped: ReturnType<typeof setTimeout> | null = null;
+    // A press that began on the band is held: it may drag the app's window
+    // (В88), and until it lets go the step and the hint stay as it found
+    // them. The system's drag takes the mouse, so the page may hear the
+    // pointer leave as it starts and hears no release at its end: the hold
+    // ends with the release if it comes, else with the first event that
+    // shows no button down, and that event places the pointer by the
+    // ordinary rule.
+    let pressHeld = false;
+    const press = (event: PointerEvent) => {
+      if (event.pointerType === "touch" || event.button !== 0) return;
+      const anchor = anchorRef.current;
+      const scrim = scrimRef.current;
+      const target = event.target instanceof Node ? event.target : null;
+      const ours = target !== null && anchor !== null && scrim !== null && (target === scrim || anchor.contains(target));
+      pressHeld = ours && onBand(event.clientX, event.clientY);
+    };
+    const release = () => {
+      pressHeld = false;
+    };
     const set = (on: boolean, x = 0, y = 0) => {
       // On the band the intent decides when the pointer attends; off it,
       // the step goes at once.
@@ -1943,6 +1958,10 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     };
     const move = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
+      if (pressHeld) {
+        if (event.buttons !== 0) return;
+        pressHeld = false;
+      }
       const anchor = anchorRef.current;
       const scrim = scrimRef.current;
       if (!anchor || !scrim) return;
@@ -1974,7 +1993,11 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     };
     // Only the pointer leaving the page ends it (С7.8): the app's window
     // losing the focus does not.
-    const leave = () => set(false);
+    const leave = (event: PointerEvent) => {
+      if (pressHeld && event.buttons !== 0) return;
+      pressHeld = false;
+      set(false);
+    };
     // A menu on the page holds the step and the hint (С8.6).
     const root = document.documentElement;
     const menus = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => {
@@ -1986,9 +2009,15 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     menus?.observe(root, { attributes: true, attributeFilter: [MENU_OPEN_ATTRIBUTE] });
     menuOpenRef.current = root.hasAttribute(MENU_OPEN_ATTRIBUTE);
     window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("pointerup", release, true);
+    window.addEventListener("pointercancel", release, true);
     root.addEventListener("pointerleave", leave);
     return () => {
       window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerdown", press, true);
+      window.removeEventListener("pointerup", release, true);
+      window.removeEventListener("pointercancel", release, true);
       root.removeEventListener("pointerleave", leave);
       menus?.disconnect();
       if (stopped !== null) clearTimeout(stopped);

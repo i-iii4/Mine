@@ -12,9 +12,6 @@ interface UseChromeDragGestureOptions {
   thresholdPx?: number;
   /** Narrows the place: a press this refuses keeps only its own click. */
   within?: (event: ReactPointerEvent<HTMLElement>) => boolean;
-  /** The window starts to move: what the place showed under a resting
-   *  pointer goes now. */
-  onWindowDrag?: () => void;
   /** A double click on an empty part of the place does what a double click
    *  on a window's title bar does (SPEC_TABS.md, В88). */
   doubleClick?: boolean;
@@ -82,13 +79,10 @@ export function useChromeDragGesture({
   disabled = false,
   thresholdPx,
   within,
-  onWindowDrag,
   doubleClick = true,
 }: UseChromeDragGestureOptions = {}) {
   const withinRef = useRef(within);
   withinRef.current = within;
-  const onWindowDragRef = useRef(onWindowDrag);
-  onWindowDragRef.current = onWindowDrag;
 
   const shouldStart = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     const place = event.currentTarget;
@@ -98,12 +92,7 @@ export function useChromeDragGesture({
     return withinRef.current?.(event) ?? true;
   }, []);
 
-  const onDragStart = useCallback(() => {
-    onWindowDragRef.current?.();
-    dragWindow();
-  }, []);
-
-  const gesture = usePressDragGesture({ disabled, thresholdPx, shouldStart, onDragStart });
+  const gesture = usePressDragGesture({ disabled, thresholdPx, shouldStart, onDragStart: dragWindow });
 
   const handleDoubleClick = useCallback((event: ReactMouseEvent<HTMLElement>) => {
     if (disabled || !doubleClick || event.button !== 0 || event.defaultPrevented) return;

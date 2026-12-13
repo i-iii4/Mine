@@ -29,16 +29,14 @@ function Place({
   onButton = () => undefined,
   onName = () => undefined,
   within,
-  onWindowDrag,
   doubleClick,
 }: {
   onButton?: () => void;
   onName?: () => void;
   within?: () => boolean;
-  onWindowDrag?: () => void;
   doubleClick?: boolean;
 }) {
-  const place = useChromeDragGesture({ within, onWindowDrag, doubleClick });
+  const place = useChromeDragGesture({ within, doubleClick });
   return (
     <div data-testid="place" {...place}>
       <span data-testid="empty">room</span>
@@ -124,14 +122,6 @@ describe("a place the window is dragged by (В88)", () => {
     inside = true;
     press(screen.getByTestId("empty"), 2).drag();
     expect(commands.startWindowDrag).toHaveBeenCalledTimes(1);
-  });
-
-  it("tells the place as the window starts to move, before the backend is asked", () => {
-    const order: string[] = [];
-    commands.startWindowDrag.mockImplementationOnce(async () => { order.push("backend"); });
-    render(<Place onWindowDrag={() => order.push("place")} />);
-    press(screen.getByTestId("empty")).drag();
-    expect(order).toEqual(["place", "backend"]);
   });
 
   it("passes a double click on its empty room to the window", () => {
