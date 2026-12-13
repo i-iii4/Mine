@@ -27,7 +27,7 @@ import { ELEMENT_FOLDER_MOVED_EVENT, followElementFolder, followElementFolderSet
 import { onPointerOffMenus } from "@/lib/openMenus";
 import { useTabVisible } from "@/lib/tabVisibility";
 import { useDensity } from "@/lib/density";
-import { subscribeTopRowMaterial } from "@/lib/topRowMaterial";
+import { subscribeTopRowMaterial, TOP_ROW_COVER } from "@/lib/topRowMaterial";
 import {
   ElementColumnWidthContext,
   FeedShowContext,
@@ -765,8 +765,8 @@ export function Grid({
       ? Math.max(0, node.clientWidth - paddingLeft - paddingRight)
       : Math.max(0, fallbackContentRect?.width ?? 0);
     // The rows that lie over the feed's top under the glass row
-    // (SPEC_GLASS_ROW.md, СР4): the scrolling area's own top padding, set by
-    // glassRow.css. The feed is seen below them, so its viewport is the
+    // (SPEC_GLASS_ROW.md, СР4): the scrolling area's own top padding, the
+    // rows' cover. The feed is seen below them, so its viewport is the
     // area's height without the cover, and the scroll top is the top of
     // what is seen.
     const topCover = Number.parseFloat(style.paddingTop) || 0;
@@ -2884,6 +2884,11 @@ export function Grid({
       style={{
         paddingLeft: gridXInset,
         paddingRight: gridXInset,
+        // The feed passes under the rows over the right part and starts
+        // below them (SPEC_GLASS_ROW.md, СР3, СР4; `--top-row-cover`,
+        // glassRow.css): 0 in the row's usual look.
+        paddingTop: TOP_ROW_COVER,
+        scrollPaddingTop: TOP_ROW_COVER,
         scrollbarGutter: "stable",
         transition: FEED_INSET_TRANSITION,
       }}
@@ -3038,13 +3043,13 @@ function autoplayPlaybackOf(row: LightElement): NormalizedFeedPlaybackDescriptor
 /// It stands where that box starts: `top` is the box's margin, and its left
 /// edge is where the feed's content starts (its static place), so it follows
 /// the side insets as they move. The elements stand by their own offsets.
-/// Under the glass row the scrolling area's top padding is the rows' cover
-/// (`--top-row-cover`, glassRow.css): the box in the flow moves down by it,
-/// and this layer, placed from the area's edge, adds it itself.
+/// The scrolling area's top padding is the rows' cover (`--top-row-cover`,
+/// glassRow.css): the box in the flow moves down by it, and this layer,
+/// placed from the area's edge, adds it itself.
 function feedItemsLayerStyle(topInset: number): CSSProperties {
   return {
     position: "absolute",
-    top: `calc(var(--top-row-cover, 0px) + ${topInset}px)`,
+    top: `calc(${TOP_ROW_COVER} + ${topInset}px)`,
     width: 0,
     height: 0,
   };

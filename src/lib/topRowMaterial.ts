@@ -78,3 +78,15 @@ export function chooseTopRowMaterial(material: TopRowMaterial): void {
   }
   broadcastSettingsChange(TOP_ROW_MATERIAL_STORAGE_KEY);
 }
+
+/** The top inset of a surface under the rows (SPEC_GLASS_ROW.md, СР3;
+ *  glassRow.css, «What lies under the row»): the height of the rows that
+ *  lie over it, 0 in the row's usual look. A scrolling area pads its top by
+ *  it and keeps it as its scroll padding; what does not scroll stands below
+ *  it. */
+export const TOP_ROW_COVER = "var(--top-row-cover, 0px)";
+
+/** The rows' cover over `node`, px, as its style resolves it. */
+export function readTopRowCover(node: Element): number {
+  return Number.parseFloat(window.getComputedStyle(node).getPropertyValue("--top-row-cover")) || 0;
+}

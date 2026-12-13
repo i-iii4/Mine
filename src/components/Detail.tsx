@@ -98,6 +98,7 @@ import {
   CLOUD_OFFLINE_LABEL,
 } from "@/lib/cloudContent";
 import { cn } from "@/lib/utils";
+import { TOP_ROW_COVER } from "@/lib/topRowMaterial";
 import { usePreviewFileRetry } from "@/hooks/usePreviewFileRetry";
 import { mediaAssetErrorMessage, SPACE_IDENTITY_IN_CLOUD_TEXT } from "@/lib/mediaAssetErrors";
 import { noteTextEndWithin, releaseTextCaret } from "@/lib/noteTextEnd";
@@ -218,6 +219,19 @@ const DETAIL_STACKED_PANEL_STYLE: CSSProperties = { maxWidth: DETAIL_CONTENT_MAX
 const DETAIL_CONTENT_PAD_FALLBACK_PX = 16;
 /// The height limit every media frame of the open element reads (Р7).
 const DETAIL_ROOT_STYLE = detailMediaMaxHeightStyle();
+/// The rows over the open element (SPEC_GLASS_ROW.md, СР3; `--top-row-cover`,
+/// glassRow.css): the element reaches up under them on its own background,
+/// its scroll passes under them and starts below them, 0 in the row's usual
+/// look. Scrolling to a place keeps it below them.
+const DETAIL_SCROLL_STYLE: CSSProperties = { paddingTop: TOP_ROW_COVER, scrollPaddingTop: TOP_ROW_COVER };
+/// The panel's scroll reaches up under the rows out of its column, which
+/// stands below them, and starts below them as the content does.
+const DETAIL_PANEL_SCROLL_STYLE: CSSProperties = {
+  marginTop: `calc(-1 * ${TOP_ROW_COVER})`,
+  paddingTop: TOP_ROW_COVER,
+  scrollPaddingTop: TOP_ROW_COVER,
+};
+const DETAIL_COVER_PROBE_STYLE: CSSProperties = { height: TOP_ROW_COVER };
 /// A medium whose frame knows its size fills the frame exactly (Р6).
 const DETAIL_MEDIA_FILL_CLASSES = "absolute inset-0 size-full object-contain";
 const DETAIL_METADATA_PANEL_MIN_WIDTH_PX = 240;
@@ -365,8 +379,9 @@ function getNodeLayoutWidth(node: HTMLElement): number {
 }
 
 /** The open element's container width, `--element-content-pad` and the window's
- *  height (or the container's own, when the element is sized by its frame),
- *  kept current as the window and the edge rhythm change. */
+ *  height (or the container's own below the rows over it, when the element
+ *  is sized by its frame), kept current as the window and the edge rhythm
+ *  change. The probe is the inset wide and the rows' cover tall. */
 function useDetailLayoutMetrics(sizedBy: "window" | "frame") {
   const containerRef = useRef<HTMLDivElement>(null);
   const padProbeRef = useRef<HTMLDivElement>(null);
@@ -378,11 +393,16 @@ function useDetailLayoutMetrics(sizedBy: "window" | "frame") {
     const node = containerRef.current;
     if (!node) return;
     const measure = () => {
-      const pad = padProbeRef.current?.getBoundingClientRect().width ?? 0;
+      const probe = padProbeRef.current?.getBoundingClientRect();
+      const pad = probe?.width ?? 0;
+      // In the glass look the element reaches up under its window's header,
+      // and the frame the person sees is the container below it
+      // (SPEC_GLASS_ROW.md, СР3).
+      const cover = probe?.height ?? 0;
       const next = {
         width: getNodeLayoutWidth(node),
         pad: pad > 0 ? pad : DETAIL_CONTENT_PAD_FALLBACK_PX,
-        viewportHeight: sizedBy === "frame" ? node.clientHeight : window.innerHeight,
+        viewportHeight: sizedBy === "frame" ? Math.max(0, node.clientHeight - cover) : window.innerHeight,
       };
       setMetrics((current) => (
         current
@@ -675,7 +695,12 @@ export function Detail({
     <div
       className={cn(
         "absolute inset-0 z-10 outline-none",
-        isClosing ? "pointer-events-none bg-transparent" : "bg-background",
+        // Full page the element covers the feed with its own surface, under
+        // the rows too. In its window it lies on the window's surface, the
+        // same colour, which is also what lies under the window's header:
+        // a fill of its own there would be a second edge under the
+        // window's rounded corners (SPEC_GLASS_ROW.md, СР3).
+        isClosing ? "pointer-events-none bg-transparent" : sizedBy === "window" && "bg-background",
         "flex flex-col",
       )}
       style={sizedBy === "frame" && !framedAsFullPage && detailLayoutMetrics
@@ -736,11 +761,13 @@ export function Detail({
         data-detail-layout-mode={isStackedLayout ? "stacked" : "rail"}
         data-detail-content-width={contentWidth}
       >
-        {/* Measures `--element-content-pad` for the stacking rule. */}
+        {/* Measures `--element-content-pad` for the stacking rule and the
+            rows' cover for the frame's height. */}
         <div
           ref={detailPadProbeRef}
           aria-hidden="true"
-          className="pointer-events-none invisible absolute top-0 left-0 h-0 w-[var(--element-content-pad)]"
+          className="pointer-events-none invisible absolute top-0 left-0 w-[var(--element-content-pad)]"
+          style={DETAIL_COVER_PROBE_STYLE}
           data-detail-pad-probe
         />
         {/* Layer 1: Scrollable content + invisible spacer */}
@@ -748,6 +775,7 @@ export function Detail({
           ref={panelRef}
           tabIndex={-1}
           className="h-full w-full overflow-y-auto outline-none"
+          style={DETAIL_SCROLL_STYLE}
           data-detail-scroll
         >
           <div
@@ -839,7 +867,10 @@ export function Detail({
           >
             <div
               className={DETAIL_PANEL_LAYER_GRID_CLASSES}
-              style={layoutStyle}
+              // The panel's column, its fill and its line stand below the
+              // rows; only its scroll passes under them (SPEC_GLASS_ROW.md,
+              // СР3).
+              style={{ ...layoutStyle, paddingTop: TOP_ROW_COVER }}
               data-detail-layout-grid="metadata"
             >
               <div className="col-start-2 min-w-0" />
@@ -856,6 +887,7 @@ export function Detail({
                     before. */}
                 <div
                   className="pointer-events-auto min-h-0 overflow-y-auto overflow-x-hidden"
+                  style={DETAIL_PANEL_SCROLL_STYLE}
                   data-metadata-scroll
                 >
                   <div className={cn("pt-[var(--element-content-pad)]", DETAIL_BOTTOM_PAD_CLASS)}>

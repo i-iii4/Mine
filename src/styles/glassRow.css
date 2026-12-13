@@ -14,13 +14,17 @@
 :root {
   /* СР7. How much of what lies under the row is seen through it: the one
      number the look is tuned by, per theme (dark's stands below). At 0 the
-     row is solid; the values here are the most it lets through. Up to
-     `--glass-row-sharp` of it is the content blurred as СР6 says, what is
-     over that is the content spread wide; the rest is the tint, whose colour
+     row is solid; the most it lets through is the system's own, 0.392 and
+     0.448. The values here are the user's tuning of 13.12.2026. Of it,
+     `--glass-row-sharp` is the content blurred as СР6 says and the rest the
+     content spread wide; what is not seen through is the tint, whose colour
      follows from this number. */
-  --glass-row-through: 0.392;
-  /* СР7. The share the system shows the content at under its own curve. */
-  --glass-row-sharp: 0.2;
+  --glass-row-through: 0.098;
+  /* СР7. The share of what is seen through that is the content blurred as
+     СР6 says; the rest of it is the content spread wide. The system's own
+     split, 0.2 of 0.392, kept at any `--glass-row-through` (user's tuning of
+     13.12.2026: lowering the number must not take the wide blur away). */
+  --glass-row-sharp: 0.51;
   /* СР6. The blur's radius at the row's top, and the saturation of the
      system's layer. The radius follows the zone's height as the system's
      does, 1 + (height - 52) / 152 of 4 px: a row of 40 px, the two rows of
@@ -51,14 +55,14 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --glass-row-through: 0.448;
+    --glass-row-through: 0.098;
   }
 }
 :root[data-theme="dark"] {
-  --glass-row-through: 0.448;
+  --glass-row-through: 0.098;
 }
 :root[data-theme="light"] {
-  --glass-row-through: 0.392;
+  --glass-row-through: 0.098;
 }
 
 /* ── The row ─────────────────────────────────────────────────────────────────
@@ -116,21 +120,22 @@
   box-shadow: 0 1px var(--glass-row-row-line);
 }
 
-/* A pane of the row: the part over one scrolling surface, the sidebar's or
-   the feed's. Each draws its own material, as each pane of a split view has
-   one scroll edge effect of its own. */
+/* A pane of the row: the part over one surface, the sidebar's, the right
+   part's or the element's in its window. Each draws its own material, as
+   each pane of a split view has one scroll edge effect of its own. Under a
+   pane lies the surface its place holds (СР3): the page's background, on
+   which every surface of the right part and the element's window stand,
+   and the sidebar's own under the sidebar's pane. glass-row-audit.mjs
+   reads the place under every row of every state against it. */
 :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane] {
   position: relative;
+  --glass-row-pane-color: var(--background);
   /* How far the material runs below the pane: through the row's line. */
   --glass-row-reach: 1px;
-  /* СР7. With `s` the smaller of `t` and `--glass-row-sharp`: of the t seen
-     through the tint, s is the content under the blur of СР6 and t - s the
-     content spread wide, so the wide blur is seen at (t - s) / t over the
-     blur of СР6. At t = 0 nothing is seen, and the share is 0. */
-  --glass-row-wide-share: calc((var(--glass-row-through) - min(var(--glass-row-through), var(--glass-row-sharp))) / max(var(--glass-row-through), 0.001));
-}
-:root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane][data-glass-row-pane="feed"] {
-  --glass-row-pane-color: var(--background);
+  /* СР7. Of the t seen through the tint, sharp · t is the content under the
+     blur of СР6 and (1 - sharp) · t the content spread wide, at any t: the
+     wide blur lies over the blur of СР6 at 1 - sharp. */
+  --glass-row-wide-share: calc(1 - var(--glass-row-sharp));
 }
 :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane][data-glass-row-pane="sidebar"] {
   --glass-row-pane-color: var(--sidebar);
@@ -157,6 +162,10 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+  /* The corners of the box the pane stands in (`--glass-row-corners`, the
+     element's window's), so the material redraws nothing of what lies
+     round them. */
+  border-radius: var(--glass-row-corners, 0);
 }
 :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane]::before,
 :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane]::after,
@@ -202,18 +211,40 @@
   --glass-row-fade-step: var(--glass-row-fade-step-two);
   --glass-row-fade-top: var(--glass-row-fade-top-two);
 }
-/* ── What scrolls under the row ──────────────────────────────────────────────
-   `--top-row-cover` is the height of the rows that lie over a surface: one
-   step of the row over the sidebar, one or two over the feed. A surface
-   moves up by the row and keeps its content below the cover; only a
-   scrolling surface lets its content pass under (СР1 to СР4). */
+/* ── What lies under the row ──────────────────────────────────────────────────
+   The rows lie over the top of what they head, as a toolbar over a window's
+   content: the right part and the sidebar's panel start at the row's top,
+   and the element's window starts at its header's top. `--top-row-cover` is
+   the height of the rows over a surface, the top inset of everything under
+   them: one step of the row over the sidebar, one or two over the right
+   part, the header over the element in its window; 0 in the row's usual
+   look, where nothing lies under a row.
+
+   What lies under the row is the surface that takes the place under it,
+   and nothing else: the surface reaches up under the row with its own
+   background, its scrolling areas pass under the row and keep their
+   content's start below it by the inset, and what does not scroll stands
+   below it (SPEC_GLASS_ROW.md, СР3). Each surface takes the inset itself;
+   no surface is named here. */
+@property --top-row-cover {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 :root[data-top-row-material="glass"] [data-glass-row] ~ * > [data-sidebar-panel],
 :root[data-top-row-material="glass"] [data-glass-row] ~ * > main[data-below-top-row] {
   --top-row-cover: var(--sidebar-row-height);
   margin-top: calc(-1 * var(--sidebar-row-height));
 }
-:root[data-top-row-material="glass"] [data-glass-row] ~ * > main[data-below-top-row] {
-  padding-top: var(--top-row-cover);
+:root[data-top-row-material="glass"] [data-top-row="two"] > [data-glass-row] ~ * > main[data-below-top-row] {
+  --top-row-cover: calc(var(--sidebar-row-height) + var(--top-second-row-height));
+}
+/* A row that heads one surface of its own, the element's window's header:
+   the surface after it (`data-glass-row-body`) reaches up under it by the
+   row's height, which the two's holder gives (`--glass-row-height`). */
+:root[data-top-row-material="glass"] [data-glass-row] + [data-glass-row-body] {
+  --top-row-cover: var(--glass-row-height);
+  margin-top: calc(-1 * var(--glass-row-height));
 }
 /* The sidebar's edge stops at the row: the row carries it through itself as
    a line of its own (СР8), and an edge left under the row would show through
@@ -223,9 +254,6 @@
 :root[data-top-row-material="glass"] [data-glass-row] ~ * > [data-sidebar-panel] {
   clip-path: polygon(0 0, calc(100% - 1px) 0, calc(100% - 1px) var(--top-row-cover), 100% var(--top-row-cover), 100% 100%, 0 100%);
 }
-:root[data-top-row-material="glass"] [data-top-row="two"] > [data-glass-row] ~ * > main[data-below-top-row] {
-  --top-row-cover: calc(var(--sidebar-row-height) + var(--top-second-row-height));
-}
 
 /* The sidebar's list: its first row stands under the row's lower edge, the
    list's own stacking stays under the row. */
@@ -233,18 +261,6 @@
   padding-top: calc(var(--sidebar-nav-pad-top) + var(--top-row-cover));
   scroll-padding-top: var(--top-row-cover);
   isolation: isolate;
-}
-
-/* The feed: the scrolling area alone reaches up under the rows; what else
-   stands in the right part (the graph, the open element) keeps its place. */
-:root[data-top-row-material="glass"] [data-glass-row] ~ * > main[data-below-top-row] [data-grid-scroll] {
-  /* Moved by its place, not by a margin: a negative margin here would
-     collapse through the boxes around it and move them all. */
-  position: relative;
-  top: calc(-1 * var(--top-row-cover));
-  height: calc(100% + var(--top-row-cover));
-  padding-top: var(--top-row-cover);
-  scroll-padding-top: var(--top-row-cover);
 }
 
 /* ── Reduce transparency, Increase contrast ──────────────────────────────────

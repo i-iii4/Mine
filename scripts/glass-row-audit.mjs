@@ -22,6 +22,7 @@
 // pictures differ (СР7).
 // Starts and stops its own Vite and its own server of the built pages.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { chromium, webkit } from "playwright";
 import { PNG } from "pngjs";
 import { installBackend, painted, spaceElements } from "./app-backend-stand-in.mjs";
@@ -33,7 +34,7 @@ const route = "/__glass-row-audit";
 
 /** The material the specification records (СР6, СР7), the light theme's:
  *  the least blur, the two steps over it and the wide blur, for one row and
- *  for the two rows. The wide blur is seen at (t - min(t, 0.2)) / t; the
+ *  for the two rows. The wide blur is seen at 1 - sharp at any t; the
  *  row's parts and lines lay their tints over the material at 1 - t. */
 const blurs = (top) => ({ least: top * 0.247, step: top * 0.4347, top: top * 0.866 });
 /** A computed blur's radius, and whether the layer saturates too. */
@@ -43,9 +44,14 @@ const BLURS = blurs(3.7);
 const BLURS_TWO = blurs(4.7);
 const WIDE_BLUR = "blur(23px)";
 const WIDE_BLUR_TWO = "blur(30px)";
-/** The share seen through the row (`--glass-row-through`). */
-const THROUGH = 0.392;
-const WIDE_SHARE = (THROUGH - Math.min(THROUGH, 0.2)) / THROUGH;
+/** The share seen through the row (`--glass-row-through`), the light
+ *  theme's, and the share of it under the blur of СР6
+ *  (`--glass-row-sharp`), as the stylesheet holds them: the checks hold the
+ *  rules the material is worked by, whatever the user tunes them to. */
+const SHEET = readFileSync(new URL("../src/styles/glassRow.css", import.meta.url), "utf8");
+const THROUGH = Number(/--glass-row-through:\s*([\d.]+);/.exec(SHEET)[1]);
+const SHARP = Number(/--glass-row-sharp:\s*([\d.]+);/.exec(SHEET)[1]);
+const WIDE_SHARE = 1 - SHARP;
 const TINT = 1 - THROUGH;
 /** The row's step: its content and its line (`--sidebar-row-height`). */
 const ROW_STEP = 40;
@@ -89,7 +95,7 @@ const vite = await startAuditVite([{
             h("main",{"data-below-top-row":"",className:"relative isolate min-h-0 flex-1 overflow-hidden"},
               h("div",{"data-main-below-rows":"",className:"relative h-full"},
                 h(FeedScrollAuditGrid),
-                h("div",{"data-audit-open-element":"",className:"pointer-events-none absolute inset-0"}))))));
+                h("div",{"data-audit-open-element":"",className:"pointer-events-none absolute inset-x-0 bottom-0",style:{top:"var(--top-row-cover, 0px)"}}))))));
       }
       createRoot(document.getElementById("root")).render(h(Fixture));`;
   },
@@ -164,6 +170,7 @@ function read() {
     sidebarScrollPadding: getComputedStyle(nav).scrollPaddingTop,
     firstRowTop: box(one("[data-audit-sidebar-row]")).top,
     openElement: box(one("[data-audit-open-element]")),
+    rightPart: box(one("[data-main-below-rows]")),
     feedPane: material('[data-glass-row-pane="feed"]'),
     sidebarPane: material('[data-glass-row-pane="sidebar"]'),
     rowText: getComputedStyle(text).color,
@@ -215,7 +222,8 @@ try {
   assert.equal(glass.firstRowTop, solid.firstRowTop, "glass: the sidebar's first row stands where it stood");
   assert.equal(glass.feedScrollPadding, `${ROW_STEP}px`, "glass: the feed scrolls a target to under the row");
   assert.equal(glass.sidebarScrollPadding, `${ROW_STEP}px`, "glass: the list scrolls a target to under the row");
-  assert.deepEqual(glass.openElement, solid.openElement, "glass: what else stands in the right part keeps its place");
+  assert.equal(glass.rightPart.top, glass.header.top, "glass: the right part reaches the row's top");
+  assert.deepEqual(glass.openElement, solid.openElement, "glass: what stands below the rows by their cover keeps its place");
   assert.equal(glass.elementsUnderRow, 0, "glass at the top: nothing stands under the row");
   console.log("PASS glass at the top: the surfaces reach the row's top, their first parts stay");
 
@@ -382,10 +390,11 @@ function rowPaint() {
     const rowBox = row.getBoundingClientRect();
     const nodes = [row, ...row.querySelectorAll("*")];
     const line = row.nextElementSibling;
-    if (line?.hasAttribute("data-chrome-divider")) nodes.push(line);
-    // The row and its line; with the second row, that row and its line
-    // across the feed.
-    const zones = [{ left: rowBox.left, right: rowBox.right, top: rowBox.top, bottom: rowBox.bottom + 1 }];
+    const lineAfter = line?.hasAttribute("data-chrome-divider") === true;
+    if (lineAfter) nodes.push(line);
+    // The row and its line, after it or, in the element's window's header,
+    // inside it; with the second row, that row and its line across the feed.
+    const zones = [{ left: rowBox.left, right: rowBox.right, top: rowBox.top, bottom: rowBox.bottom + (lineAfter ? 1 : 0) }];
     const bar = row.querySelector("[data-top-row-bar]");
     const second = bar !== null && getComputedStyle(bar).position === "absolute";
     if (second) {
@@ -504,8 +513,15 @@ const REST_LEVELS = 1;
 /** A collection whose name fills the half of the row a place may take. */
 const LONG_PLACE = "A collection with a name long enough to take its half of the row";
 
-/** Elements of a space whose place fills its half of the row. */
-const longPlaceElements = () => spaceElements().map((element) => ({ ...element, tags: ["Inbox", LONG_PLACE], collections: ["Inbox", LONG_PLACE] }));
+/** Elements of a space whose place fills its half of the row; the first a
+ *  note long enough to scroll under the rows when it is open. */
+const LONG_NOTE = ["# Element 1", ...Array.from({ length: 40 }, (_, i) => `## Part ${i + 1}\n\nA paragraph of the note, long enough to wrap over the reading column and to pass under the rows when the note scrolls: part ${i + 1}.`)].join("\n\n");
+const longPlaceElements = () => spaceElements().map((element) => ({
+  ...element,
+  tags: ["Inbox", LONG_PLACE],
+  collections: ["Inbox", LONG_PLACE],
+  ...(element.slug === "element-1" ? { body: LONG_NOTE, preview_text: "A long note" } : {}),
+}));
 
 /** The sidebar's width as a drag or a collapse writes it in one frame:
  *  on the root and on every node laid out by it (sidebarWidth.ts). */
@@ -514,11 +530,14 @@ function setSidebarWidth(value) {
   for (const node of document.querySelectorAll("[style*='--sidebar-width']")) node.style.setProperty("--sidebar-width", value);
 }
 
-/** Pixels of two pictures of one size that differ, and by how much at most. */
-function differ(a, b) {
+/** Pixels of two pictures of one size that differ, and by how much at most;
+ *  with `inside`, only the pixels for which it is true (x, y in pixels of
+ *  the picture). */
+function differ(a, b, inside = null) {
   let pixels = 0;
   let most = 0;
   for (let i = 0; i < a.data.length; i += 4) {
+    if (inside && !inside((i / 4) % a.width, Math.floor(i / 4 / a.width))) continue;
     const d = Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2]));
     if (d > 0) pixels += 1;
     most = Math.max(most, d);
@@ -542,7 +561,7 @@ try {
   const PAGES_PER_BROWSER = 30;
   let pagesOpened = 0;
   /** A page of the app in one look, theme and scale, brought to a state. */
-  const open = async ({ material, theme, scale, width = 1200, opening = false }) => {
+  const open = async ({ material, theme, scale, width = 1200, opening = false, label = "" }) => {
     if (pagesOpened > 0 && pagesOpened % PAGES_PER_BROWSER === 0) {
       await appBrowser.close();
       appBrowser = await webkit.launch({ headless: true });
@@ -555,7 +574,7 @@ try {
     await page.addInitScript(installBackend, {
       elements: longPlaceElements(),
       collections: ["Design", LONG_PLACE],
-      storage: { "mine.motion": "off", theme, "mine.topRowMaterial": material },
+      storage: { "mine.motion": "off", theme, "mine.topRowMaterial": material, ...(STATE_STORAGE[label] ?? {}) },
       // While the space opens: the backend never answers its opening.
       relayed: opening ? ["open_vault"] : [],
     });
@@ -571,7 +590,16 @@ try {
     return { page, errors };
   };
   const field = (page) => page.getByRole("textbox", { name: "Find or create collection" });
+  /** What a state stores before its page loads: the element's view. */
+  const STATE_STORAGE = { "an element in its window": { "mine.detail.elementView": "peek" } };
 
+  /** The open element: its first element pressed, the editor holding the
+   *  note. */
+  const openElement = async (page) => {
+    await page.locator('[data-element-slug="element-1"]').first().click();
+    await page.waitForSelector("[data-detail-root] [data-detail-scroll] .cm-content", { timeout: 20_000 });
+    await painted(page, 6);
+  };
   /** The states of the row, each brought about on a page already open. */
   const STATES = [
     ["the sidebar beside the feed", async () => {}],
@@ -603,7 +631,111 @@ try {
       await page.waitForSelector("[data-sidebar-overlay-panel] [data-glass-row]");
       await page.keyboard.type("De");
     }],
+    // The right part's other surfaces (SPEC_GLASS_ROW.md, СР3).
+    ["an element open full page", openElement],
+    ["an element in its window", async (page) => {
+      await openElement(page);
+      await page.waitForSelector("[data-element-peek-plate]");
+    }],
+    ["the graph", async (page) => {
+      await page.getByRole("tab", { name: "Graph" }).click();
+      await page.waitForSelector("[data-graph-view]");
+      await painted(page, 6);
+    }],
   ];
+
+  /** What lies under the rows at rest (SPEC_GLASS_ROW.md, СР3, СР7): the
+   *  place under every part and line of a row that is seen (no scrim over
+   *  it), with the rows hidden, against the surface the part's tint is
+   *  worked for (`--glass-row-under`, else its pane's colour). The tint
+   *  gives the row its own colour over that surface and over no other. */
+  const underRows = async (page) => {
+    const targets = await page.evaluate(() => {
+      const color = (host) => {
+        const probe = document.createElement("span");
+        probe.style.cssText = "position:absolute;width:0;height:0;background-color:var(--glass-row-under, var(--glass-row-pane-color))";
+        host.append(probe);
+        const value = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const context = canvas.getContext("2d");
+        context.fillStyle = value;
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+      };
+      const list = [];
+      for (const row of document.querySelectorAll("[data-glass-row]")) {
+        for (const el of row.querySelectorAll("[data-glass-row-pane] :is([data-top-row-surface], [data-top-row-line]), [data-glass-row-pane]:is([data-top-row-surface], [data-top-row-line])")) {
+          const box = el.getBoundingClientRect();
+          if (box.width < 1 || box.height < 1) continue;
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          if (!hit || !row.contains(hit)) continue;
+          // The rounded corners of what clips the row (the element's window):
+          // a pixel there is outside the part, which paints nothing on it.
+          const corners = [];
+          for (let node = el.parentElement; node; node = node.parentElement) {
+            const style = getComputedStyle(node);
+            const radius = Number.parseFloat(style.borderTopLeftRadius) || 0;
+            if (style.overflow === "visible" || radius === 0) continue;
+            const clip = node.getBoundingClientRect();
+            for (const [x, y] of [[clip.left, clip.top], [clip.right - radius, clip.top], [clip.left, clip.bottom - radius], [clip.right - radius, clip.bottom - radius]]) corners.push([x, y, radius]);
+          }
+          list.push({ el: el.outerHTML.slice(0, 90), left: box.left, right: box.right, top: box.top, bottom: box.bottom + 1, expected: color(el), corners });
+        }
+      }
+      for (const node of document.querySelectorAll("[data-glass-row], [data-top-row-bar]")) node.style.setProperty("visibility", "hidden", "important");
+      return list;
+    });
+    await painted(page, 3);
+    const shot = PNG.sync.read(await page.screenshot());
+    await page.evaluate(() => {
+      for (const node of document.querySelectorAll("[data-glass-row], [data-top-row-bar]")) node.style.removeProperty("visibility");
+    });
+    await painted(page, 2);
+    const scale = shot.width / (await page.evaluate(() => document.documentElement.clientWidth));
+    let most = 0;
+    let worst = null;
+    for (const target of targets) {
+      for (let y = Math.round(target.top * scale); y < Math.round(target.bottom * scale); y += 1) {
+        for (let x = Math.round(target.left * scale); x < Math.round(target.right * scale); x += 1) {
+          if (x < 0 || y < 0 || x >= shot.width || y >= shot.height) continue;
+          if (target.corners.some(([left, top, size]) => x >= Math.floor(left * scale) && x < Math.ceil((left + size) * scale) && y >= Math.floor(top * scale) && y < Math.ceil((top + size) * scale))) continue;
+          const i = (y * shot.width + x) * 4;
+          const d = Math.max(...[0, 1, 2].map((c) => Math.abs(shot.data[i + c] - target.expected[c])));
+          if (d > most) {
+            most = d;
+            worst = { el: target.el, expected: target.expected, got: [...shot.data.slice(i, i + 3)], x: x / scale, y: y / scale };
+          }
+        }
+      }
+    }
+    return { targets: targets.length, most, worst };
+  };
+
+  /** The rows themselves on the screen, a test of a pixel of a picture at
+   *  `scale` from the page's top left: every row and its line, the second
+   *  row and its line, and nothing round them, a scrim over the feed beside
+   *  the element's window included. */
+  const rowsOnly = async (page, scale) => {
+    const boxes = await page.evaluate(() => {
+      const list = [];
+      for (const row of document.querySelectorAll("[data-glass-row]")) {
+        const box = row.getBoundingClientRect();
+        if (box.height === 0) continue;
+        const after = row.nextElementSibling?.hasAttribute("data-chrome-divider") ? 1 : 0;
+        list.push([box.left, box.top, box.right, box.bottom + after]);
+      }
+      const bar = document.querySelector("[data-top-row-bar]");
+      if (bar && getComputedStyle(bar).position === "absolute") {
+        const box = bar.getBoundingClientRect();
+        list.push([box.left, box.top, box.right, box.bottom + 1]);
+      }
+      return list;
+    });
+    const rects = boxes.map((box) => box.map((value) => Math.round(value * scale)));
+    return (x, y) => rects.some(([left, top, right, bottom]) => x >= left && x < right && y >= top && y < bottom);
+  };
 
   /** The rows' region on the screen: every row, its line and the second row. */
   const rowsClip = (page) => page.evaluate(() => {
@@ -624,17 +756,22 @@ try {
       for (const [label, reach] of [["the space opening", null], ...STATES]) {
         const pictures = {};
         for (const material of ["solid", "glass"]) {
-          const { page, errors } = await open({ material, theme, scale, opening: reach === null });
+          const { page, errors } = await open({ material, theme, scale, opening: reach === null, label });
           if (reach) await reach(page);
           await painted(page, 4);
           pictures[material] = PNG.sync.read(await page.screenshot({ clip: await rowsClip(page) }));
+          pictures.inside = await rowsOnly(page, scale);
+          if (material === "glass") {
+            const under = await underRows(page);
+            check(under.most <= 1, `${theme} ${scale}x, ${label}: under every part and line of the rows lies the surface its tint is worked for`, JSON.stringify(under));
+          }
           check(errors.length === 0, `${theme} ${scale}x, ${label}, ${material}: no page error`, errors.join("; "));
           await page.close();
         }
         const same = pictures.solid.width === pictures.glass.width && pictures.solid.height === pictures.glass.height;
         check(same, `${theme} ${scale}x, ${label}: the rows take the same place in both looks`);
         if (!same) continue;
-        const rest = differ(pictures.solid, pictures.glass);
+        const rest = differ(pictures.solid, pictures.glass, pictures.inside);
         // One level of 255 at most: the engine lays one layer over another in
         // 8 bits, and a tint laid over a plain colour comes out a level off for
         // about half of the pairs of colours (SPEC_GLASS_ROW.md, СР7).
@@ -644,27 +781,53 @@ try {
     }
   }
 
-  // Scrolled, the glass shows what passes under the row; the solid row does not.
+  // Scrolled, the glass shows what passes under the row; the solid row does
+  // not: the feed and the sidebar's list, the open element full page and in
+  // its window. Over the open element the feed is never seen: scrolled or
+  // not, the glass row's picture does not change with the feed's scroll.
+  const SCROLLED = [
+    ["the feed", null, ["[data-grid-scroll]", "[data-sidebar-scroll]"]],
+    ["an element open full page", openElement, ["[data-detail-root] [data-detail-scroll]"]],
+    ["an element in its window", async (page) => { await openElement(page); await page.waitForSelector("[data-element-peek-plate]"); }, ["[data-element-peek] [data-detail-scroll]"]],
+  ];
   for (const theme of ["light", "dark"]) {
-    const pictures = {};
-    for (const material of ["solid", "glass"]) {
-      const { page } = await open({ material, theme, scale: 2 });
-      const clip = await rowsClip(page);
-      const rest = PNG.sync.read(await page.screenshot({ clip }));
-      await page.evaluate(() => {
-        document.querySelector("[data-grid-scroll]").scrollTop = 300;
-        document.querySelector("[data-sidebar-scroll]").scrollTop = 20;
-      });
-      await painted(page, 4);
-      pictures[material] = { rest, scrolled: PNG.sync.read(await page.screenshot({ clip })) };
-      await page.close();
+    for (const [label, reach, areas] of SCROLLED) {
+      const pictures = {};
+      for (const material of ["solid", "glass"]) {
+        const { page } = await open({ material, theme, scale: 2, label });
+        if (reach) await reach(page);
+        await painted(page, 4);
+        const clip = await rowsClip(page);
+        const rest = PNG.sync.read(await page.screenshot({ clip }));
+        let feedMoved = null;
+        if (label === "an element open full page") {
+          // The feed under the open element moves: the row shows none of it.
+          await page.evaluate(() => { document.querySelector("[data-grid-scroll]").scrollTop = 300; });
+          await painted(page, 4);
+          feedMoved = differ(rest, PNG.sync.read(await page.screenshot({ clip })));
+        }
+        const moved = await page.evaluate((selectors) => selectors.map((selector) => {
+          const area = document.querySelector(selector);
+          area.scrollTop = selector === "[data-sidebar-scroll]" ? 20 : 300;
+          return area.scrollTop;
+        }), areas);
+        await painted(page, 4);
+        pictures[material] = { rest, feedMoved, moved, scrolled: PNG.sync.read(await page.screenshot({ clip })) };
+        await page.close();
+      }
+      const where = `${theme}, ${label}`;
+      check(pictures.glass.moved[0] > 0, `${where}: the area scrolls`, JSON.stringify(pictures.glass.moved));
+      const scrolled = differ(pictures.solid.scrolled, pictures.glass.scrolled);
+      check(scrolled.most > 2 * REST_LEVELS, `${where}: scrolled, the looks differ by more than at rest`, JSON.stringify(scrolled));
+      const glassMoved = differ(pictures.glass.rest, pictures.glass.scrolled);
+      check(glassMoved.pixels > 0, `${where}: with content under the row the glass shows it`, JSON.stringify(glassMoved));
+      const solidMoved = differ(pictures.solid.rest, pictures.solid.scrolled);
+      check(solidMoved.pixels === 0, `${where}: the solid row shows nothing of what scrolls under it`, JSON.stringify(solidMoved));
+      if (pictures.glass.feedMoved) {
+        check(pictures.glass.feedMoved.pixels === 0, `${where}: the feed under the open element is not seen through the row`, JSON.stringify(pictures.glass.feedMoved));
+      }
+      console.log(`${where}: scrolled ${scrolled.pixels} pixels differ from solid (most ${scrolled.most})`);
     }
-    const scrolled = differ(pictures.solid.scrolled, pictures.glass.scrolled);
-    check(scrolled.most > 8 * REST_LEVELS, `${theme}: scrolled, the looks differ by far more than at rest`, JSON.stringify(scrolled));
-    check(scrolled.pixels > 0, `${theme}: with content under the row the glass shows it`, JSON.stringify(scrolled));
-    const solidMoved = differ(pictures.solid.rest, pictures.solid.scrolled);
-    check(solidMoved.pixels === 0, `${theme}: the solid row shows nothing of what scrolls under it`, JSON.stringify(solidMoved));
-    console.log(`${theme}: scrolled ${scrolled.pixels} pixels differ (most ${scrolled.most})`);
   }
 
   // Every element of the rows in every state, held to the look's rule.
@@ -673,7 +836,7 @@ try {
     // look's values do not depend on the scale.
     for (const scale of material === "glass" ? [1, 2] : [1]) {
       for (const [label, reach] of [["the space opening", null], ...STATES]) {
-        const { page, errors } = await open({ material, theme: "light", scale, opening: reach === null });
+        const { page, errors } = await open({ material, theme: "light", scale, opening: reach === null, label });
         if (reach) await reach(page);
         await painted(page, 4);
         const read = await page.evaluate(rowPaint);
@@ -681,7 +844,7 @@ try {
         const two = label.includes("second row");
         const overlay = label.includes("over the feed");
         const query = label.includes("query");
-        const rows = overlay ? 2 : 1;
+        const rows = overlay || label.includes("its window") ? 2 : 1;
         check(read.rows === rows, `${where}: ${rows} row(s) on the page`, String(read.rows));
         check((read.topRow === "two") === two, `${where}: the selection's commands ${two ? "stand in a second row" : "stand in the row"}`, String(read.topRow));
         if (two) {

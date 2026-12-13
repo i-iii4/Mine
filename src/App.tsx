@@ -114,7 +114,7 @@ import { APP_MAIN_MIN_WIDTH_PX, APP_MIN_WIDTH_PX } from "@/lib/appLayout";
 import { sidebarWidthHost } from "@/lib/sidebarWidth";
 import { topRowElement, topRowShowsPlace, type TopRowElementView } from "@/lib/topRowPath";
 import { ELEMENT_VIEW_STORAGE_KEY, PEEK_WIDTH_STORAGE_KEY, getElementView, offersPeekCollapse, openElementView, reloadElementView, reloadPeekWidth, setElementView, type ElementView } from "@/lib/elementView";
-import { lastPeekInput, peekAreaHoldsWindow, peekOpeningFrom, type ElementPeekExit } from "@/lib/elementPeek";
+import { ELEMENT_PEEK_PLATE_HEIGHT_PX, lastPeekInput, peekAreaHoldsWindow, peekOpeningFrom, type ElementPeekExit } from "@/lib/elementPeek";
 import { listenPeekInput } from "@/lib/elementPeekSource";
 import { nativeMenuCommandIsKey, noteNativeMenuCommand, notePointerCommand } from "@/lib/motionInput";
 import { cn } from "@/lib/utils";
@@ -161,6 +161,7 @@ import {
   getStoredElementRadius,
 } from "@/lib/elementRadius";
 import {
+  TOP_ROW_COVER,
   TOP_ROW_MATERIAL_STORAGE_KEY,
   applyTopRowMaterial,
   getStoredTopRowMaterial,
@@ -496,6 +497,10 @@ const FEED_READ_RETRY_DELAYS_MS = [1_000, 4_000, 15_000] as const;
 /// and loading, so it stands whole in the frame the window hands it over
 /// (SPEC_ELEMENT_PEEK.md, О17).
 const FULL_PAGE_HELD_STYLE: CSSProperties = { visibility: "hidden" };
+/// The element's window's header and the element under it: the header's
+/// height, which the element reaches up under in the glass look
+/// (glassRow.css, «What lies under the row»).
+const PEEK_PLATE_HOLDER_STYLE = { "--glass-row-height": `${ELEMENT_PEEK_PLATE_HEIGHT_PX}px` } as CSSProperties;
 /// How many further feed pages a restored tab reads to find the element it was
 /// scrolled to before it starts at the top instead (SPEC_TABS.md, В40):
 /// GRID_PAGE_SIZE elements each.
@@ -6092,14 +6097,18 @@ export function AppWithVault({
         // Under the scrim while the sidebar lies over the feed (У6).
         inert={sidebarOverlay.open}
       >
-        {/* The right part below the rows. Under the glass row `main` itself
-            reaches up under them, and only the feed's scrolling area leaves
-            this box to pass there; the graph, the open element and what else
-            is placed in the right part keep their place (SPEC_GLASS_ROW.md,
-            СР3; glassRow.css). */}
-        <div className="relative h-full" data-main-below-rows="">
+        {/* The right part. Under the glass row it reaches up under the rows
+            on its own surface, and what takes it takes the place under them
+            too: a scrolling area passes under them and starts below them,
+            what does not scroll stands below them (SPEC_GLASS_ROW.md, СР3;
+            `--top-row-cover`, glassRow.css). */}
+        <div className="relative h-full bg-background" data-main-below-rows="">
         {blockingError !== null && (
-          <div className="flex h-full items-center justify-center p-8" data-feed-error-element="">
+          <div
+            className="flex h-full items-center justify-center p-8"
+            style={{ paddingTop: `calc(${TOP_ROW_COVER} + 2rem)` }}
+            data-feed-error-element=""
+          >
             <p className="text-sm text-destructive">{blockingError}</p>
           </div>
         )}
@@ -6392,7 +6401,10 @@ export function AppWithVault({
         >
           {(element) => (
             // The header stands above the element, which fills the rest (О9).
-            <div className="absolute inset-0 flex flex-col">
+            // In the glass look the element reaches up under the header,
+            // as the right part does under the page's row (SPEC_GLASS_ROW.md,
+            // СР3; glassRow.css): the header is that row's kind.
+            <div className="absolute inset-0 flex flex-col" style={PEEK_PLATE_HOLDER_STYLE}>
               <ElementPeekPlate
                 element={element}
                 vaultPath={vaultPath}
@@ -6411,7 +6423,7 @@ export function AppWithVault({
               />
               {/* The window fades its content itself (О11): the element stays
                   drawn while it leaves. */}
-              <div className="relative min-h-0 flex-1">
+              <div className="relative min-h-0 flex-1" data-glass-row-body="">
                 {/* The window's keys are the open element's while it is
                     seen; a window that leaves keeps its element drawn and
                     takes its keys away (SPEC_ELEMENT_PEEK.md, О11). */}
@@ -6656,9 +6668,12 @@ function OpenCollectionDropTarget({ tag, remoteOver }: { tag: string; remoteOver
       ref={setNodeRef}
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inset-0 z-20",
+        "pointer-events-none absolute inset-x-0 bottom-0 z-20",
         (isOver || remoteOver) && "ring-2 ring-ring ring-inset",
       )}
+      // Its frame stands round the feed below the rows (SPEC_GLASS_ROW.md,
+      // СР3).
+      style={{ top: TOP_ROW_COVER }}
       data-open-collection-drop={tag}
       data-open-collection-drop-over={isOver || remoteOver ? "true" : undefined}
     />

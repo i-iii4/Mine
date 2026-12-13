@@ -80,10 +80,10 @@ function tint(row: Rgb, under: Rgb, through: number): Rgb {
 
 /** An element of the row over `content` as WebKit lays the layers: the
  *  blur of СР6 shows the content (blurred and saturated, which a plain grey
- *  does not change), the wide blur over it at (t - s) / t, and the element's
+ *  does not change), the wide blur over it at 1 - sharp, and the element's
  *  tint of its own colour over both at 1 - t. */
 function material(own: Rgb, under: Rgb, content: Rgb, through: number): Rgb {
-  const wideShare = (through - Math.min(through, SHARP)) / Math.max(through, 0.001);
+  const wideShare = 1 - SHARP;
   const blurred = over(content, wideShare, content);
   return over(tint(own, under, through), 1 - through, blurred);
 }
@@ -105,7 +105,10 @@ describe("glass row material (SPEC_GLASS_ROW.md)", () => {
     expect(THROUGH.light).toBeLessThanOrEqual(MOST.light);
     expect(THROUGH.dark).toBeGreaterThanOrEqual(0);
     expect(THROUGH.dark).toBeLessThanOrEqual(MOST.dark);
-    expect(SHARP).toBe(0.2);
+    // The split of what is seen through between the two blurs is the user's
+    // tuning: a share, whatever its value.
+    expect(SHARP).toBeGreaterThan(0);
+    expect(SHARP).toBeLessThanOrEqual(1);
     // No other number of the material differs by theme.
     expect(plain.match(/prefers-color-scheme|data-theme/g)).toHaveLength(3);
     for (const rule of plain.match(/(?:data-theme="(?:dark|light)"\]|prefers-color-scheme: dark\) \{\s*:root) \{[^}]*\}/g) ?? []) {
@@ -114,7 +117,7 @@ describe("glass row material (SPEC_GLASS_ROW.md)", () => {
     expect(token("--glass-row-saturation")).toBe("1.2");
     // The share of the wide blur, the tint's share and the tint's colour
     // follow from it.
-    expect(token("--glass-row-wide-share")).toBe("calc((var(--glass-row-through) - min(var(--glass-row-through), var(--glass-row-sharp))) / max(var(--glass-row-through), 0.001))");
+    expect(token("--glass-row-wide-share")).toBe("calc(1 - var(--glass-row-sharp))");
     expect(token("--glass-row-tint-share")).toBe("calc((1 - var(--glass-row-through)) * 100%)");
     expect(token("--glass-row-under-turned")).toBe("color(from var(--glass-row-under, var(--glass-row-pane-color)) srgb calc(1 - r) calc(1 - g) calc(1 - b))");
     expect(token("--glass-row-mix")).toBe("color-mix(in srgb, var(--surface) calc(100% / (1 + var(--glass-row-through))), var(--glass-row-under-turned))");
@@ -124,7 +127,7 @@ describe("glass row material (SPEC_GLASS_ROW.md)", () => {
   });
 
   for (const [themeName, theme] of Object.entries(THEMES)) {
-    for (const through of [0, 0.1, 0.2, 0.3, MOST[themeName as keyof typeof MOST]]) {
+    for (const through of [0, 0.1, 0.2, 0.3, THROUGH[themeName as keyof typeof THROUGH], MOST[themeName as keyof typeof MOST]]) {
       for (const pane of ["feed", "sidebar"] as const) {
         it(`at ${through} seen through, ${themeName}, over the ${pane}'s plain surface the row is its own colour (СР7)`, () => {
           const row = greyFromOklch(theme.row);
@@ -290,7 +293,9 @@ describe("glass row material (SPEC_GLASS_ROW.md)", () => {
     // No part is made clear or hidden by its own selector.
     expect(plain).not.toMatch(/background(-color)?:\s*transparent|visibility:\s*hidden|border-bottom-width/);
     expect(plain).not.toMatch(/data-top-row-bar|data-sidebar-top-search-surface|data-app-top-sidebar-segment|data-top-chrome-search-separator|data-top-row-line=|data-top-row-surface=/);
-    expect(plain).not.toMatch(/border(-[a-z]+)?:/);
+    // The material's own corners are not a border: it follows the corners
+    // of the box its pane stands in.
+    expect(plain).not.toMatch(/border(-(?!radius:)[a-z]+)?:/);
     // The one shadow: the row's line under each part and line; none when
     // the row is solid.
     expect(new Set(plain.match(/box-shadow:[^;]*;/g))).toEqual(new Set(["box-shadow: 0 1px var(--glass-row-row-line);", "box-shadow: none;"]));
@@ -320,6 +325,20 @@ describe("glass row material (SPEC_GLASS_ROW.md)", () => {
     expect(switcher).toContain('data-top-row-surface={isTopChrome ? "" : undefined}');
   });
 
+  it("names no surface under the rows: each takes the rows' cover itself (СР3)", () => {
+    const section = sheet.slice(sheet.indexOf("── What lies under the row"), sheet.indexOf("── Reduce transparency")).replace(/\/\*[\s\S]*?\*\//g, "");
+    const selectors = [...section.matchAll(/([^{}]+)\{/g)].flatMap((match) => match[1]!.split(/,(?![^(]*\))/)).map((selector) => selector.trim()).filter((selector) => selector !== "" && !selector.startsWith("@property"));
+    expect(selectors.length).toBeGreaterThan(0);
+    for (const selector of selectors) {
+      expect(selector).not.toMatch(/data-(grid|detail|graph|element|feed|metadata|open)/);
+    }
+    // The cover is a length that inherits, 0 where no row lies over a surface.
+    expect(section).toMatch(/@property --top-row-cover \{\s*syntax: "<length>";\s*inherits: true;\s*initial-value: 0px;\s*\}/);
+    // Under every pane the page's background, the sidebar's own under the
+    // sidebar's: no pane is named for the colour of the surface under it.
+    expect([...sheet.matchAll(/--glass-row-pane-color:\s*([^;]+);/g)].map((match) => match[1])).toEqual(["var(--background)", "var(--sidebar)"]);
+  });
+
   it("changes nothing of the row's text, icons and buttons", () => {
     const plain = sheet.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(plain).not.toMatch(/--muted-foreground|--muted-alpha|--surface\s*:|--foreground\s*:|(^|[\s;{])color\s*:|font-|--tertiary/);
@@ -331,7 +350,8 @@ describe("glass row material (SPEC_GLASS_ROW.md)", () => {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .split("}")
       .map((rule) => rule.split("{")[0]!.trim())
-      .filter((selector) => selector !== "" && !selector.startsWith("@media") && !/^:root(\[data-theme="(dark|light)"\])?$/.test(selector));
+      // A registered property is the page's, whatever the look: 0 under no row.
+      .filter((selector) => selector !== "" && !selector.startsWith("@media") && !selector.startsWith("@property") && !/^:root(\[data-theme="(dark|light)"\])?$/.test(selector));
     for (const selector of selectors) {
       // Commas inside `:is()` join alternatives of one part.
       for (const part of selector.split(/,(?![^(]*\))/)) {

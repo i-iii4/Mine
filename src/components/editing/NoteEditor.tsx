@@ -43,6 +43,7 @@ import {
   reportActionFailure,
 } from "@/lib/actionFailures";
 import { logFailure } from "@/lib/appLog";
+import { readTopRowCover } from "@/lib/topRowMaterial";
 import { CLOUD_BADGE_DELAY_MS } from "@/lib/cloudContent";
 import { refreshEditMenu, registerEditMenuEditor } from "@/lib/editMenu";
 import { computeBodyHash } from "@/lib/editing/bodyHash";
@@ -683,6 +684,10 @@ function EditorSession({
           history(),
           highlightSpecialChars({ specialChars: SPECIAL_CHARS }),
           EditorView.lineWrapping,
+          // The caret and a place scrolled to stay below the rows that lie
+          // over the open element (SPEC_GLASS_ROW.md, СР3): the editor scrolls
+          // by its own measure, not by the area's scroll padding.
+          EditorView.scrollMargins.of((view) => ({ top: readTopRowCover(view.dom) })),
           livePreview(),
           leadPartsField.init((state) => leadParts(state.doc, latest.current.lead ?? null, loaded.mode, loaded.bom)),
           editorKeymap,

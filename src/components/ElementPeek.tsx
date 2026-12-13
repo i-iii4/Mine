@@ -2784,6 +2784,12 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
   );
 }
 
+/** The header's pane in the glass look: its material follows the window's
+ *  upper corners, inside the window's line (glassRow.css). */
+const PLATE_PANE_STYLE = {
+  "--glass-row-corners": `${ELEMENT_PEEK_RADIUS_PX - 1}px ${ELEMENT_PEEK_RADIUS_PX - 1}px 0 0`,
+} as CSSProperties;
+
 /** The window's header (О9): always shown at the window's top, the element
  *  under it, on the top rows' fill, `--chrome` (user's decision of
  *  28.10.2026), with a line under it. It holds everything the open element's top row holds on
@@ -2832,14 +2838,26 @@ export function ElementPeekPlate({
   // (SPEC_TABS.md, В88; О9): a press that travels drags the window and
   // presses nothing, the name's field selects text instead.
   const windowDrag = useChromeDragGesture({ doubleClick: false });
+  // The header is a row of the page's kind, its one pane and part over the
+  // element (SPEC_GLASS_ROW.md, СР3, СР17): its fill is the top row's one
+  // value, and in the glass look the element scrolls under it and blurs
+  // there by the page's row's own rules (glassRow.css).
   return (
     <header
-      className="flex shrink-0 flex-col bg-chrome"
+      className="relative flex shrink-0 flex-col"
       style={{ height: ELEMENT_PEEK_PLATE_HEIGHT_PX }}
       data-element-peek-plate=""
+      data-glass-row=""
       {...windowDrag}
     >
-      <div className="flex min-h-0 flex-1 items-center gap-1 pl-[var(--chrome-edge-pad)]">
+      <div
+        className="relative flex min-h-0 flex-1 items-center gap-1 pl-[var(--chrome-edge-pad)]"
+        style={PLATE_PANE_STYLE}
+        data-glass-row-pane="element"
+        data-top-row-surface=""
+      >
+        {/* The glass look's material (glassRow.css). */}
+        <span aria-hidden="true" data-glass-row-material="" />
         <DetailElementFileName element={element} onRename={onRenameFile} onCheck={onCheckFileName} fieldRef={nameFieldRef} />
         <ChromeActions className="ml-auto">
           <ElementMoreMenu
