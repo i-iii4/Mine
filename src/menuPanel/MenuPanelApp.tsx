@@ -19,6 +19,9 @@
 // in that order: a choice the person made before closing the menu reaches
 // the page it came from before the closing does, by number and not by time
 // (SPEC_MENU_WINDOW.md, section 5).
+//
+// In the glass look the system's material blurs under the menu, laid by the
+// backend where the page says each surface stands (nativeGlass.ts; МО75).
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { flushSync } from "react-dom";
@@ -30,13 +33,14 @@ import { commandPressed } from "@/lib/commandRegistry";
 /** The commands that open a menu, each in its own place (SPEC_KEYBOARD.md). */
 const MENU_COMMANDS = ["element-menu", "element-menu-open", "batch-menu", "sidebar-menu"] as const;
 import { MENU_SHADOW_FIELD_PX, menuActionCloses } from "@/lib/menuSpec";
-import { reportMenuPanelPainted, reportMenuPanelProgress, reportMenuPanelReady, requestOfMenuPanel } from "@/lib/menuPanelCommands";
+import { glassUnderMenuPanel, reportMenuPanelPainted, reportMenuPanelProgress, reportMenuPanelReady, requestOfMenuPanel } from "@/lib/menuPanelCommands";
 import { MENU_PANEL_TO_PAGE_EVENT, MessageRow } from "@/lib/menuPanelProtocol";
 import { notePointerCommand, noteNativeMenuCommand } from "@/lib/motionInput";
 import { listenPage } from "@/lib/pageEvents";
 import { SETTINGS_CHANGED_EVENT, adoptSettingsChange, type SettingsChangedPayload } from "@/lib/settingsChanged";
 import type { MenuAction, MenuAnswer, MenuPanelCloseReason, MenuPanelLayout, MenuPanelPageMessage, MenuPanelSize, MenuPanelStep, MenuPanelToPage, MenuSpec } from "@/types";
 import { applyMenuPanelAppearance, applyMenuPanelButtons } from "./appearance";
+import { NativeGlass } from "./nativeGlass";
 
 const LOG = "Menu panel";
 const SURFACE_ATTRIBUTE = "data-menu-panel-surface";
@@ -103,6 +107,8 @@ export function MenuPanelApp() {
   // A menu whose frame this page's area has not taken yet: it is drawn when
   // the area changes to it (МО30).
   const awaitingFrameRef = useRef<{ name: MenuName; frame: MenuPanelSize; draw: () => void } | null>(null);
+  // The system's material under the menu's surfaces (МО75).
+  const glassRef = useRef<NativeGlass | null>(null);
 
   /** Ask the backend of `name`: a choice for the page the menu came from,
    *  the menu's closing, or both, the choice first. */
@@ -165,6 +171,7 @@ export function MenuPanelApp() {
     if (opening.by_key) noteNativeMenuCommand();
     else notePointerCommand();
     closeReasonRef.current = "outside";
+    glassRef.current?.open(name.source, name.menu);
     flushSync(() => {
       setDrawn({ ...name, spec: opening.spec, layout: opening.layout });
       setOpen(true);
@@ -250,6 +257,15 @@ export function MenuPanelApp() {
         setOpen(false);
     }
   }, [dropPending, showOpening]);
+
+  useEffect(() => {
+    const glass = new NativeGlass(document, { ask: glassUnderMenuPanel, log: logFailure });
+    glassRef.current = glass;
+    return () => {
+      glass.dispose();
+      glassRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const rows = rowsRef.current;

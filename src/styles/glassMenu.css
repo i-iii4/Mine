@@ -1,0 +1,124 @@
+/* The glass menus (SPEC_GLASS_MENUS.md): in the glass look of the page
+   (`data-top-row-material="glass"`, src/lib/topRowMaterial.ts) every menu,
+   submenu and list that floats over the page lets what lies under it show
+   through, blurred, by the row's own number: what is seen through is
+   `--glass-row-through`, the one value the user tunes the glass by
+   (glassRow.css, СР7). The colour is Mine's: over the page's plain
+   background a menu comes out as the menu's own colour and its line as its
+   own line, so before anything but the page lies under it the menu looks
+   as it does without the glass. The menu's rows, text, icons, highlight and
+   separators stay as they are.
+
+   A menu surface is whatever carries `data-floating-menu`, the role of its
+   width (global.css): the wrappers' menu and submenu, and the note editor's
+   `[[` list. None is named here; a new menu takes the glass by its role.
+
+   A menu paints its fill and its line with two values, as the row's parts
+   do (global.css, «Floating layers»; editor.css): unset in the usual look,
+   so the menu's own colours paint it.
+
+   Two blurs, one look. On a page the menu blurs with its own backdrop.
+   In the menu window (SPEC_MENU_WINDOW.md, МО75) the window is clear and a
+   backdrop drawn by the page finds nothing under it: the system's material
+   blurs there, laid by the backend under each surface, and the page lays
+   its tint over it once the backend says the material is in place
+   (src/menuPanel/nativeGlass.ts). */
+
+/* ГМ2. The menu's material: the system's HUD material, measured
+   (SPEC_GLASS_MENUS.md, ГМ2): a blur of 30 px, saturation 1.9 in the light
+   appearance and 1.6 in the dark. The menu window takes it from the system,
+   where it cannot be tuned (МО80); the page's blur takes the same numbers,
+   so a menu looks the same in either. A menu is no edge of a scrolling
+   area, so the row's blur that fades downward is not the menu's: the
+   system's menu material is even over the menu (Human Interface
+   Guidelines, «Materials»). */
+:root {
+  --glass-menu-blur: 30px;
+  --glass-menu-saturation: 1.9;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --glass-menu-saturation: 1.6;
+  }
+}
+:root[data-theme="dark"] {
+  --glass-menu-saturation: 1.6;
+}
+:root[data-theme="light"] {
+  --glass-menu-saturation: 1.9;
+}
+
+/* ГМ3. The tint over the page's background, the plain surface under a
+   menu: tint = (own - t * background) / (1 - t), laid at 1 - t, worked as
+   the row's tint is (glassRow.css, «The tint»): `background` turned over,
+   mixed with `own` at 1 : t and brought back. On a page it is worked once,
+   on the root; in the menu window on each surface, where it mixes in. */
+:root[data-top-row-material="glass"]:not([data-menu-panel]),
+:root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu] {
+  --glass-menu-under-turned: color(from var(--background) srgb calc(1 - r) calc(1 - g) calc(1 - b));
+  --glass-menu-fill: color-mix(in srgb, color(from color-mix(in srgb, var(--popover) calc(100% / (1 + var(--glass-row-through))), var(--glass-menu-under-turned)) srgb var(--glass-row-unmix)) var(--glass-row-tint-share), transparent);
+  --glass-menu-line: color-mix(in srgb, color(from color-mix(in srgb, var(--border) calc(100% / (1 + var(--glass-row-through))), var(--glass-menu-under-turned)) srgb var(--glass-row-unmix)) var(--glass-row-tint-share), transparent);
+}
+
+/* ГМ2, ГМ3. A menu on a page: its tint over its own backdrop, one even
+   blur over the menu's border box, round at its corners. */
+:root[data-top-row-material="glass"]:not([data-menu-panel]) {
+  --floating-menu-fill: var(--glass-menu-fill);
+  --floating-menu-line: var(--glass-menu-line);
+}
+:root[data-top-row-material="glass"]:not([data-menu-panel]) [data-floating-menu] {
+  -webkit-backdrop-filter: blur(var(--glass-menu-blur)) saturate(var(--glass-menu-saturation));
+  backdrop-filter: blur(var(--glass-menu-blur)) saturate(var(--glass-menu-saturation));
+}
+
+/* ГМ5. A menu in the menu window: solid until the system's material lies
+   under it, then its tint, on `--motion-enter` with the surfaces' curve,
+   the way a menu comes in. The share runs from the solid fill, 0, to the
+   tint, 1; mixed in sRGB with the tint's own alpha, each step is the menu's
+   colour moved toward the glass by the step's share, so the change is
+   even. Back to solid it goes at once: the page asks the material away
+   only behind a solid menu. A surface that leaves holds its first frame,
+   solid, until the material under it is gone (МО77). */
+@property --glass-menu-share {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+:root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu] {
+  --floating-menu-fill: color-mix(in srgb, var(--popover), var(--glass-menu-fill) calc(var(--glass-menu-share) * 100%));
+  --floating-menu-line: color-mix(in srgb, var(--border), var(--glass-menu-line) calc(var(--glass-menu-share) * 100%));
+}
+:root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu][data-menu-glass="on"] {
+  --glass-menu-share: 1;
+  transition: --glass-menu-share var(--motion-enter) var(--motion-surface-ease);
+}
+:root[data-menu-panel] [data-floating-menu][data-menu-glass="leaving"] {
+  animation-play-state: paused;
+}
+
+/* ── Reduce transparency, Increase contrast ──────────────────────────────────
+   As the row (SPEC_GLASS_ROW.md, СР11): the menus go back to their solid
+   fill and line, with no blur. «Reduce transparency» comes two ways, the
+   root's mark and the media query; the rules are one rule written for each
+   way, and glassMenu.test.ts holds them equal. Each takes the glass rules'
+   own selector, so it outweighs them by coming after them. */
+:root[data-top-row-material="glass"]:not([data-menu-panel])[data-reduce-transparency],
+:root[data-top-row-material="glass"][data-menu-panel][data-reduce-transparency] [data-floating-menu] {
+  --floating-menu-fill: initial;
+  --floating-menu-line: initial;
+}
+:root[data-top-row-material="glass"]:not([data-menu-panel])[data-reduce-transparency] [data-floating-menu] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-top-row-material="glass"]:not([data-menu-panel]),
+  :root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu] {
+    --floating-menu-fill: initial;
+    --floating-menu-line: initial;
+  }
+  :root[data-top-row-material="glass"]:not([data-menu-panel]) [data-floating-menu] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

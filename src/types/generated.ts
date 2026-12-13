@@ -1206,6 +1206,24 @@ export type MenuPanelCloseReason =
 "failed"
 
 /**
+ * The panel's page asks for the blur under the surfaces of its menu: all
+ * of them as they stand now, none to take it away (МО75, МО76).
+ */
+export type MenuPanelGlass = { source: string; menu: number;
+/**
+ * The page draws its dark look: the system material takes the dark
+ * appearance, whatever the system's own is.
+ */
+dark: boolean; shapes: MenuPanelGlassShape[] }
+
+/**
+ * A surface of the menu the panel's page draws, for the blur under it
+ * (МО75): its border box in the page, in points from the page's top left
+ * corner, and the radius of its corners.
+ */
+export type MenuPanelGlassShape = { x: number; y: number; width: number; height: number; radius: number }
+
+/**
  * One opening laid out: where the panel goes, and where in its page Radix
  * anchors the menu so it lands on its place exactly.
  */

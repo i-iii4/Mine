@@ -131,6 +131,31 @@ describe("DropdownMenu", () => {
     expect(subContent).not.toHaveClass("bg-popover", "text-popover-foreground");
   });
 
+  // SPEC_GLASS_MENUS.md, ГМ4: a menu that blurs its backdrop would leave a
+  // submenu inside it nothing to blur beyond the menu's box.
+  it("puts a submenu in the portal beside its menu, not inside it", () => {
+    render(
+      <DropdownMenu open modal={false}>
+        <DropdownMenuTrigger>Open menu</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem>Action item</DropdownMenuItem>
+          <DropdownMenuSub open>
+            <DropdownMenuSubTrigger>Nested actions</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem>Nested item</DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+
+    const content = document.querySelector("[data-slot='dropdown-menu-content']")!;
+    const subContent = document.querySelector("[data-slot='dropdown-menu-sub-content']")!;
+    expect(subContent).toBeInTheDocument();
+    expect(content.contains(subContent)).toBe(false);
+    expect(subContent.closest("[data-floating-menu]")).toBe(subContent);
+  });
+
   // DESIGN_SYSTEM.md, «Ширина» (11.10.2026): the width is the role's.
   it("gives the menu and its submenu the action width unless they are told search", () => {
     render(

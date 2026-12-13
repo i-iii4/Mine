@@ -516,6 +516,7 @@ describe("the order of events about a menu", () => {
     "src/lib/menuPanelProtocol.ts",
     "src/lib/menuPanelCommands.ts",
     "src/menuPanel/MenuPanelApp.tsx",
+    "src/menuPanel/nativeGlass.ts",
   ];
 
   it("is told by no timer and no clock on either page", () => {

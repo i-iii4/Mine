@@ -38,7 +38,8 @@ pub mod spec;
 /// (`tests/menu_panel_window.rs`; SPEC_MENU_WINDOW.md, МО62а).
 #[cfg(target_os = "macos")]
 pub mod window {
-    pub use super::native::{adopt, forget_panel as forget};
+    pub use super::native::{adopt, clear_glass, forget_panel as forget, set_glass};
+    pub use super::MenuPanelGlassShape as GlassShape;
 }
 
 use std::collections::{BTreeMap, HashMap};
@@ -271,6 +272,74 @@ pub struct MenuPanelProgress {
     pub visible: bool,
 }
 
+/// A surface of the menu the panel's page draws, for the blur under it
+/// (МО75): its border box in the page, in points from the page's top left
+/// corner, and the radius of its corners.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, specta::Type)]
+pub struct MenuPanelGlassShape {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub radius: f64,
+}
+
+/// The panel's page asks for the blur under the surfaces of its menu: all
+/// of them as they stand now, none to take it away (МО75, МО76).
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+pub struct MenuPanelGlass {
+    pub source: String,
+    pub menu: u32,
+    /// The page draws its dark look: the system material takes the dark
+    /// appearance, whatever the system's own is.
+    pub dark: bool,
+    pub shapes: Vec<MenuPanelGlassShape>,
+}
+
+/// The most surfaces a menu has at once: the menu, its open submenu, and a
+/// submenu leaving while the next one opens. A menu has no deeper submenus
+/// (МО16).
+const GLASS_SURFACES_MOST: usize = 4;
+
+/// Whether `shapes` are surfaces of a menu in the panel's frame `frame`:
+/// each a box of the page of some size, inside the frame, its corners no
+/// rounder than half its side; why not.
+fn glass_shapes_fit(shapes: &[MenuPanelGlassShape], frame: MenuPanelSize) -> Result<(), String> {
+    if shapes.len() > GLASS_SURFACES_MOST {
+        return Err(format!("{} surfaces, a menu has {GLASS_SURFACES_MOST} at most", shapes.len()));
+    }
+    for shape in shapes {
+        let numbers = [shape.x, shape.y, shape.width, shape.height, shape.radius];
+        if numbers.iter().any(|number| !number.is_finite()) {
+            return Err("a surface is not a box".to_string());
+        }
+        if shape.width < 1.0 || shape.height < 1.0 {
+            return Err(format!("a surface of {}x{}", shape.width, shape.height));
+        }
+        if shape.x < -0.5 || shape.y < -0.5 || shape.x + shape.width > frame.width + 0.5 || shape.y + shape.height > frame.height + 0.5 {
+            return Err(format!(
+                "a surface at {},{} of {}x{} outside the frame {}x{}",
+                shape.x, shape.y, shape.width, shape.height, frame.width, frame.height
+            ));
+        }
+        if shape.radius < 0.0 || shape.radius > shape.width.min(shape.height) / 2.0 {
+            return Err(format!("corners of {} on a surface of {}x{}", shape.radius, shape.width, shape.height));
+        }
+    }
+    Ok(())
+}
+
+/// What a request for the blur under a menu comes to (МО76).
+#[derive(Debug, Clone, PartialEq)]
+enum GlassVerdict {
+    /// The menu is up and its surfaces fit: the blur goes under them.
+    Place,
+    /// Every blur goes; the page hears `answer`, and the log `why`, if any.
+    Clear { answer: bool, why: Option<String> },
+    /// Nothing in the panel is this menu's: nothing changes.
+    Nothing { answer: bool },
+}
+
 /// The last step the panel's page told of a menu.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct PageProgress {
@@ -464,6 +533,8 @@ struct PanelBook {
     key_owed: Option<String>,
     /// The last menu shown, for its paint report after it closed.
     last_shown: Option<OpenMenu>,
+    /// The menu the blur in the panel lies under, if any (МО75).
+    glass: Option<(String, u32)>,
 }
 
 impl PanelBook {
@@ -630,6 +701,27 @@ impl PanelBook {
         self.page_ready = true;
         self.clearness = Clearness::Unknown;
         self.open.take()
+    }
+
+    /// What the page's request for the blur under its menu comes to. A
+    /// menu that is up gets the blur under surfaces that fit its frame, and
+    /// loses it all with none. A menu that is no longer up gets none: what
+    /// was laid under it goes, and the blur of a later menu stays. Taking
+    /// away is never refused, so a surface that waits for it to leave is
+    /// let go (МО77).
+    fn glass_verdict(&self, request: &MenuPanelGlass) -> GlassVerdict {
+        let owns = self.glass.as_ref().is_some_and(|(source, menu)| *source == request.source && *menu == request.menu);
+        let none_asked = request.shapes.is_empty();
+        let Some(open) = self.open.as_ref().filter(|open| open.is(&request.source, request.menu)) else {
+            return if owns { GlassVerdict::Clear { answer: none_asked, why: None } } else { GlassVerdict::Nothing { answer: none_asked } };
+        };
+        if none_asked {
+            return GlassVerdict::Clear { answer: true, why: None };
+        }
+        match glass_shapes_fit(&request.shapes, open.frame) {
+            Ok(()) => GlassVerdict::Place,
+            Err(why) => GlassVerdict::Clear { answer: false, why: Some(why) },
+        }
     }
 
     /// The panel went: no page, nothing open.
@@ -867,6 +959,9 @@ pub fn page_ready(app: &AppHandle, caller: &Webview) {
     }
     let Some(state) = panel_state(app) else { return };
     let gone = state.book().page_started();
+    // What a page that started anew laid under its menu went with it.
+    native::clear_glass();
+    state.book().glass = None;
     let Some(window) = app.get_webview_window(PANEL_LABEL) else { return };
     // The page started anew with a menu up: the menu went with it (МО39).
     match gone {
@@ -927,6 +1022,10 @@ pub fn open(app: &AppHandle, caller: &Webview, request: MenuPanelOpenRequest) ->
     }
     let placed = native::anchor_on_screen(caller, request.anchor).ok_or(MenuPanelRefusal::NoGeometry)?;
     let layout = geometry::layout(request.opener, placed.anchor, request.size, &request.submenus, placed.bound);
+    // The panel moves to the new menu: a blur laid under the menu before it
+    // would stand where that menu was. The new menu opens solid (МО78).
+    native::clear_glass();
+    state.book().glass = None;
     let shown = native::show(layout.origin, layout.frame);
     if !shown.on_top() {
         log::warn!(
@@ -1104,6 +1203,14 @@ fn settle(app: &AppHandle, closed: &OpenMenu, reason: MenuPanelCloseReason) -> M
     // At rest the panel passes clicks and cannot take the keyboard: when
     // the app comes back, the window the menu came from has it (МО46).
     native::rest();
+    // A page that failed will not take its blur away; one that closes as it
+    // should takes it away itself, its surfaces solid first (МО77).
+    if matches!(reason, MenuPanelCloseReason::Failed | MenuPanelCloseReason::Unresponsive) {
+        native::clear_glass();
+        if let Some(state) = panel_state(app) {
+            state.book().glass = None;
+        }
+    }
     let app_active = native::app_is_active();
     let mut key_returned = false;
     if panel_was_key && app_active {
@@ -1132,6 +1239,59 @@ fn settle(app: &AppHandle, closed: &OpenMenu, reason: MenuPanelCloseReason) -> M
     );
     tell_closed(app, closed, reason, key_returned);
     MenuPanelCloseOutcome { closed: true, key_returned }
+}
+
+/// The panel's page asks for the blur under the surfaces of its menu, as
+/// they stand now (МО75 to МО77); whether the blur lies under each of them.
+/// The blur is laid before this answers, the panel's window committed, so
+/// a surface the page shows through after the answer has the blur under it.
+pub fn glass(app: &AppHandle, caller: &Webview, request: &MenuPanelGlass) -> bool {
+    if caller.label() != PANEL_LABEL || !native::on_main_thread() {
+        return false;
+    }
+    let Some(state) = panel_state(app) else { return false };
+    let verdict = state.book().glass_verdict(request);
+    let menu = request.menu;
+    let source = &request.source;
+    match verdict {
+        GlassVerdict::Nothing { answer } => answer,
+        GlassVerdict::Clear { answer, why } => {
+            native::clear_glass();
+            state.book().glass = None;
+            if let Some(why) = why {
+                log::warn!("menu panel: no blur under menu {menu} of {source}: {why}; the menu stays solid");
+            }
+            answer
+        }
+        GlassVerdict::Place => {
+            // The page asks only while Reduce transparency is off; the
+            // option may have changed on the way (МО79).
+            if crate::commands::display_options::display_reduce_transparency() {
+                native::clear_glass();
+                state.book().glass = None;
+                log::info!("menu panel: no blur under menu {menu} of {source}: Reduce transparency is on; the menu stays solid");
+                return false;
+            }
+            let started = now_ms();
+            match native::set_glass(&request.shapes, request.dark) {
+                Ok(()) => {
+                    state.book().glass = Some((source.clone(), menu));
+                    log::info!(
+                        "menu panel: blur under menu {menu} of {source}: surfaces={} dark={} glass_ms={:.2}",
+                        request.shapes.len(),
+                        request.dark,
+                        now_ms() - started,
+                    );
+                    true
+                }
+                Err(why) => {
+                    state.book().glass = None;
+                    log::warn!("menu panel: no blur under menu {menu} of {source}: {why}; the menu stays solid");
+                    false
+                }
+            }
+        }
+    }
 }
 
 /// The app came back. A menu that closed while it was away left the
@@ -1545,5 +1705,60 @@ mod tests {
         assert!(look.active_look());
         assert!(!WindowLook { main: false, ..look }.active_look());
         assert!(!WindowLook { app_active: false, ..look }.active_look());
+    }
+
+    fn shape(x: f64, y: f64, width: f64, height: f64, radius: f64) -> MenuPanelGlassShape {
+        MenuPanelGlassShape { x, y, width, height, radius }
+    }
+
+    fn glass_of(menu: u32, shapes: Vec<MenuPanelGlassShape>) -> MenuPanelGlass {
+        MenuPanelGlass { source: "main".to_string(), menu, dark: false, shapes }
+    }
+
+    #[test]
+    fn the_blur_goes_only_under_surfaces_of_a_menu_inside_its_frame() {
+        let frame = MenuPanelSize { width: 564.0, height: 332.0 };
+        assert!(glass_shapes_fit(&[shape(12.0, 12.0, 240.0, 211.0, 3.0), shape(247.0, 12.0, 240.0, 160.0, 3.0)], frame).is_ok());
+        assert!(glass_shapes_fit(&[], frame).is_ok());
+        assert!(glass_shapes_fit(&[shape(400.0, 12.0, 240.0, 100.0, 3.0)], frame).is_err());
+        assert!(glass_shapes_fit(&[shape(12.0, 12.0, 0.0, 100.0, 0.0)], frame).is_err());
+        assert!(glass_shapes_fit(&[shape(12.0, 12.0, 10.0, 10.0, 6.0)], frame).is_err());
+        assert!(glass_shapes_fit(&[shape(f64::NAN, 12.0, 10.0, 10.0, 0.0)], frame).is_err());
+        assert!(glass_shapes_fit(&[shape(12.0, 12.0, 10.0, 10.0, -1.0)], frame).is_err());
+        let five = vec![shape(12.0, 12.0, 10.0, 10.0, 0.0); GLASS_SURFACES_MOST + 1];
+        assert!(glass_shapes_fit(&five, frame).is_err());
+    }
+
+    #[test]
+    fn the_blur_lies_under_the_menu_that_is_up_and_goes_with_a_word() {
+        let mut book = ready_book();
+        begin(&mut book, "main", "main", 1);
+        book.open.as_mut().expect("the menu is up").frame = MenuPanelSize { width: 564.0, height: 332.0 };
+        let surfaces = vec![shape(12.0, 12.0, 240.0, 211.0, 3.0)];
+        assert_eq!(book.glass_verdict(&glass_of(1, surfaces.clone())), GlassVerdict::Place);
+        book.glass = Some(("main".to_string(), 1));
+        assert_eq!(book.glass_verdict(&glass_of(1, Vec::new())), GlassVerdict::Clear { answer: true, why: None });
+        // A surface outside the frame: none of the menu's blur stays.
+        let outside = vec![shape(500.0, 12.0, 240.0, 211.0, 3.0)];
+        assert!(matches!(book.glass_verdict(&glass_of(1, outside)), GlassVerdict::Clear { answer: false, why: Some(_) }));
+    }
+
+    #[test]
+    fn a_closed_menu_takes_its_own_blur_away_and_no_later_menus() {
+        let mut book = ready_book();
+        begin(&mut book, "main", "main", 1);
+        book.open.as_mut().expect("the menu is up").frame = MenuPanelSize { width: 564.0, height: 332.0 };
+        book.glass = Some(("main".to_string(), 1));
+        book.finish(None);
+        // Closed: its blur goes, and the page's word to take it away is done.
+        assert_eq!(book.glass_verdict(&glass_of(1, Vec::new())), GlassVerdict::Clear { answer: true, why: None });
+        // A late word to lay it is refused, and takes away what is left of it.
+        let surfaces = vec![shape(12.0, 12.0, 240.0, 211.0, 3.0)];
+        assert_eq!(book.glass_verdict(&glass_of(1, surfaces.clone())), GlassVerdict::Clear { answer: false, why: None });
+        // The next menu's blur is not the closed one's to take.
+        begin(&mut book, "main", "main", 2);
+        book.glass = Some(("main".to_string(), 2));
+        assert_eq!(book.glass_verdict(&glass_of(1, Vec::new())), GlassVerdict::Nothing { answer: true });
+        assert_eq!(book.glass_verdict(&glass_of(1, surfaces)), GlassVerdict::Nothing { answer: false });
     }
 }

@@ -9,8 +9,8 @@ use tauri::{AppHandle, Webview};
 
 use crate::menu_panel::spec::{MenuAnswer, MenuSpec};
 use crate::menu_panel::{
-    self, MenuPanelCloseOutcome, MenuPanelCloseReason, MenuPanelOpenRequest, MenuPanelPageRequest, MenuPanelPaint,
-    MenuPanelProgress, MenuPanelRefusal, MenuPanelStatus,
+    self, MenuPanelCloseOutcome, MenuPanelCloseReason, MenuPanelGlass, MenuPanelOpenRequest, MenuPanelPageRequest,
+    MenuPanelPaint, MenuPanelProgress, MenuPanelRefusal, MenuPanelStatus,
 };
 
 /// Make the panel unless it exists; whether it is ready. `page` is the load
@@ -75,4 +75,11 @@ pub fn menu_panel_painted(app: AppHandle, paint: MenuPanelPaint) {
 #[tauri::command]
 pub fn menu_panel_progress(app: AppHandle, webview: Webview, progress: MenuPanelProgress) {
     menu_panel::progress(&app, &webview, &progress);
+}
+
+/// The panel's page asks for the blur under the surfaces of its menu, as
+/// they stand now; whether it lies under each (SPEC_MENU_WINDOW.md, МО75).
+#[tauri::command]
+pub fn menu_panel_glass(app: AppHandle, webview: Webview, glass: MenuPanelGlass) -> bool {
+    menu_panel::glass(&app, &webview, &glass)
 }

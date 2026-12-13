@@ -299,6 +299,7 @@ pub fn run() {
             commands::menu_panel::menu_panel_request,
             commands::menu_panel::menu_panel_painted,
             commands::menu_panel::menu_panel_progress,
+            commands::menu_panel::menu_panel_glass,
             commands::outside_window::outside_window_prepare,
             commands::outside_window::outside_window_open_preview,
             commands::outside_window::outside_window_preview_step,

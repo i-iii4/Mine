@@ -13,6 +13,12 @@
 //! reads it (МО30а). The second МО62 left the page the shell's size, and no
 //! menu was ever drawn (16.11.2026).
 //!
+//! The blur under a menu (МО75): views of the system's material laid in the
+//! panel's window below its page, one under each surface where the page
+//! says it is, shaped by their corners, then taken away. What the window
+//! server draws of them needs the window on the screen, and is not held
+//! here.
+//!
 //! What this cannot hold: the page's frames, and with them its `resize`
 //! events. WebKit gives a page in a window that is not on the screen no
 //! rendering update (`requestAnimationFrame` never runs), and a `resize`
@@ -43,7 +49,7 @@ mod appkit {
     use std::time::Duration;
 
     use mine_lib::check_screen::{check_screen, CheckScreen};
-    use mine_lib::menu_panel_window::{adopt, forget};
+    use mine_lib::menu_panel_window::{adopt, clear_glass, forget, set_glass, GlassShape};
     use objc2::rc::{autoreleasepool, Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
     use objc2::{class, msg_send};
@@ -249,6 +255,79 @@ mod appkit {
         said.name() == panels && (real.name() == panels || real.superclass().is_some_and(|above| above.name() == panels))
     }
 
+    /// The views of the system's material in the content view of
+    /// `window`, bottom first, and the page's place among its views.
+    unsafe fn materials(window: &AnyObject, page: &AnyObject) -> Result<(Vec<Retained<AnyObject>>, usize), String> {
+        let effect = AnyClass::get(c"NSVisualEffectView").ok_or("AppKit has no NSVisualEffectView")?;
+        let content: *mut AnyObject = msg_send![window, contentView];
+        let content = content.as_ref().ok_or("the panel's window has no content view")?;
+        let views: Retained<AnyObject> = msg_send![content, subviews];
+        let count: usize = msg_send![&*views, count];
+        let mut found = Vec::new();
+        let mut page_at = usize::MAX;
+        for index in 0..count {
+            let view: Retained<AnyObject> = msg_send![&*views, objectAtIndex: index];
+            if std::ptr::eq(&*view, page) {
+                page_at = index;
+            }
+            let is_effect: bool = msg_send![&*view, isKindOfClass: effect];
+            if is_effect {
+                ensure(page_at == usize::MAX, "a blur lies above the page")?;
+                found.push(view);
+            }
+        }
+        Ok((found, page_at))
+    }
+
+    /// The blur goes under each surface of a menu where the page says it
+    /// is, in the system's material behind the window, shaped by its
+    /// corners; it follows a submenu that opens and one that goes, and goes
+    /// itself. Nothing comes to the screen.
+    unsafe fn the_blur_lies_under_the_menu(window: &AnyObject, page: &AnyObject) -> Result<(), String> {
+        let flipped = {
+            let content: *mut AnyObject = msg_send![window, contentView];
+            let content = content.as_ref().ok_or("the panel's window has no content view")?;
+            let flipped: bool = msg_send![content, isFlipped];
+            flipped
+        };
+        let menu = GlassShape { x: 12.0, y: 12.0, width: 240.0, height: 211.0, radius: 3.0 };
+        let submenu = GlassShape { x: 247.0, y: 40.0, width: 240.0, height: 160.0, radius: 3.0 };
+        set_glass(&[menu, submenu], true)?;
+        let (views, _) = materials(window, page)?;
+        ensure(views.len() == 2, &format!("{} blurs under a menu and its submenu", views.len()))?;
+        for (view, shape) in views.iter().zip([menu, submenu]) {
+            let frame: NSRect = msg_send![&**view, frame];
+            let y = if flipped { shape.y } else { MENU.1 - shape.y - shape.height };
+            ensure(
+                (frame.origin.x - shape.x).abs() < 0.01
+                    && (frame.origin.y - y).abs() < 0.01
+                    && (frame.size.width - shape.width).abs() < 0.01
+                    && (frame.size.height - shape.height).abs() < 0.01,
+                "a blur does not stand where its surface is",
+            )?;
+            let material: isize = msg_send![&**view, material];
+            let blending: isize = msg_send![&**view, blendingMode];
+            let state: isize = msg_send![&**view, state];
+            ensure(material == 13 && blending == 0 && state == 1, "a blur is not the HUD material behind the window, always active")?;
+            let mask: *mut AnyObject = msg_send![&**view, maskImage];
+            ensure(!mask.is_null(), "a blur has square corners")?;
+            let appearance: *mut AnyObject = msg_send![&**view, appearance];
+            let appearance = appearance.as_ref().ok_or("a blur has no appearance of its own")?;
+            let name: Retained<NSString> = msg_send![appearance, name];
+            ensure(name.to_string() == "NSAppearanceNameDarkAqua", "the blur of a dark page is not dark")?;
+        }
+        // The submenu closes: its blur goes, the menu's stays.
+        set_glass(&[menu], false)?;
+        let (views, _) = materials(window, page)?;
+        ensure(views.len() == 1, "the blur of a closed submenu stayed")?;
+        clear_glass();
+        let (views, _) = materials(window, page)?;
+        ensure(views.is_empty(), "the blur stayed after it was taken away")?;
+        let on_screen: bool = msg_send![window, isVisible];
+        ensure(!on_screen, "the panel's window came to the screen")?;
+        Ok(())
+    }
+
     unsafe fn one_round(ending: Ending) -> Result<(), String> {
         let (shell, page) = shell_with_page()?;
         load(&page)?;
@@ -289,6 +368,7 @@ mod appkit {
         // The page itself takes the frame, as it waits to (МО30); then the
         // next frame, back to the size at rest.
         page_takes(&page, MENU)?;
+        the_blur_lies_under_the_menu(window, &page)?;
         let _: () = msg_send![window, setFrame: screen_frame(REST), display: false];
         page_takes(&page, REST)?;
         ensure(is_of_the_panels_class(window), "the panel's window changed its class")?;

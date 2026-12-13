@@ -21,6 +21,8 @@
     "test:sidebar-actions": "node scripts/sidebar-action-audit.mjs",
     "test:top-row": "node scripts/top-row-wrap-audit.mjs",
     "test:glass-row": "node scripts/glass-row-audit.mjs",
+    "test:glass-row-speed": "node scripts/glass-row-speed-audit.mjs",
+    "test:glass-menu": "node scripts/glass-menu-audit.mjs",
     "test:narrow-window": "node scripts/narrow-window-audit.mjs",
     "test:sidebar-strip": "node scripts/sidebar-strip-audit.mjs",
     "test:detail-image-geometry": "node scripts/detail-image-geometry-audit.mjs",

@@ -177,6 +177,41 @@ function sideEdgeOf(padding: React.ComponentProps<typeof DropdownMenuPrimitive.C
   return Math.max(padding?.left ?? 0, padding?.right ?? 0)
 }
 
+const SUB_CONTENT = '[data-slot="dropdown-menu-sub-content"]'
+
+// Whether the focus stands in a submenu of this menu, at any depth. A
+// submenu stands in the portal beside its menu (DropdownMenuSubContent), so
+// the DOM no longer says it: a submenu names its row (`aria-labelledby`), and
+// the row stands in the menu above it. A menu that opens with its submenu
+// holding the focus leaves the focus there, as it did while the submenu
+// stood inside it: Radix's focus scope asks the DOM.
+function focusInOwnSubmenu(content: HTMLElement): boolean {
+  const root = content.getRootNode()
+  if (!(root instanceof Document || root instanceof ShadowRoot)) return false
+  let submenu = root.activeElement?.closest(SUB_CONTENT) ?? null
+  while (submenu) {
+    const rowId = submenu.getAttribute("aria-labelledby")
+    const row = rowId ? root.getElementById(rowId) : null
+    if (!row) return false
+    if (content.contains(row)) return true
+    submenu = row.closest(SUB_CONTENT)
+  }
+  return false
+}
+
+// Radix's root content hands its props on to its focus scope, whose mount
+// handler is `onOpenAutoFocus`; the public type leaves it out
+// (@radix-ui/react-menu, MenuContentImplPrivateProps), so it goes in by a
+// spread. CollectionPicker.test.tsx, «Escape in the picker inside a menu»,
+// fails if Radix stops handing it on.
+const keepFocusInOwnSubmenu = {
+  onOpenAutoFocus: (event: Event) => {
+    if (event.currentTarget instanceof HTMLElement && focusInOwnSubmenu(event.currentTarget)) {
+      event.preventDefault()
+    }
+  },
+}
+
 // The width is the role's: `action` unless the menu is a list under a search
 // field (src/lib/floatingLayer.ts). A call site never sets it in pixels, nor
 // the menu's distance from its button, nor the edge of the button it stands
@@ -242,6 +277,7 @@ function DropdownMenuContent({
         collisionPadding={collisionPadding}
         onPointerDownOutside={surface.onPointerDownOutside}
         onCloseAutoFocus={surface.onCloseAutoFocus}
+        {...keepFocusInOwnSubmenu}
         className={cn(
           "bg-card text-card-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:duration-(--motion-enter) data-[state=closed]:duration-(--motion-enter) ease-(--motion-surface-ease) data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 max-h-(--radix-dropdown-menu-content-available-height) origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-1 border p-surface shadow-md",
           className
@@ -441,6 +477,13 @@ function DropdownMenuSubTrigger({
 
 // A submenu the arrow opened lands at once (SPEC_MOTION_LEVELS.md, М1); one
 // inside a menu a key opened does with its menu.
+//
+// A submenu stands in the portal beside its menu, not inside it: in the
+// glass look a menu blurs what lies under it, and an element that blurs its
+// backdrop is the backdrop's root for what stands inside it, so a submenu
+// inside its menu would find nothing to blur beyond the menu's box and show
+// the page through it sharp (SPEC_GLASS_MENUS.md, ГМ4). React keeps the
+// submenu inside its menu for context and events.
 function DropdownMenuSubContent({
   className,
   collisionPadding = FLOATING_LAYER_EDGE_PX,
@@ -452,17 +495,19 @@ function DropdownMenuSubContent({
 }) {
   const keyRef = useMotionKeyRef(ref)
   return (
-    <DropdownMenuPrimitive.SubContent
-      ref={keyRef}
-      data-slot="dropdown-menu-sub-content"
-      data-floating-menu={widthRole}
-      collisionPadding={collisionPadding}
-      className={cn(
-        "bg-card text-card-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:duration-(--motion-enter) data-[state=closed]:duration-(--motion-enter) ease-(--motion-surface-ease) data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-1 border p-surface shadow-md",
-        className
-      )}
-      {...props}
-    />
+    <DropdownMenuPortal>
+      <DropdownMenuPrimitive.SubContent
+        ref={keyRef}
+        data-slot="dropdown-menu-sub-content"
+        data-floating-menu={widthRole}
+        collisionPadding={collisionPadding}
+        className={cn(
+          "bg-card text-card-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:duration-(--motion-enter) data-[state=closed]:duration-(--motion-enter) ease-(--motion-surface-ease) data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-1 border p-surface shadow-md",
+          className
+        )}
+        {...props}
+      />
+    </DropdownMenuPortal>
   )
 }
 

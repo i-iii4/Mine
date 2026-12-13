@@ -7,6 +7,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { installMotionInput } from "@/lib/motionInput";
 import { installControlCharGuard } from "@/lib/controlCharGuard";
+import { installReduceTransparency } from "@/lib/reduceTransparency";
 import { hydrateCommandOverrides, watchCommandOverrides } from "@/lib/shortcutOverrides";
 import { applyMenuPanelAppearance } from "./appearance";
 import { MenuPanelApp } from "./MenuPanelApp";
@@ -19,6 +20,9 @@ import { installPageStyleNonce } from "@/lib/pageStyleNonce";
 installPageStyleNonce();
 
 applyMenuPanelAppearance();
+// The system's Reduce transparency keeps the menus solid, as on the page
+// (SPEC_GLASS_MENUS.md, ГМ6).
+installReduceTransparency();
 // What a key opened lands at once (SPEC_MOTION_LEVELS.md, УД4).
 installMotionInput();
 // The search field of Connect is a field of a child-less window, but the

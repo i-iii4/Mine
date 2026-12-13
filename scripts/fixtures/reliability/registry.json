@@ -4091,6 +4091,16 @@
     },
     {
       "paths": [
+        "src/components/ui/alert-dialog.test.tsx"
+      ],
+      "requirement": "DESIGN_SYSTEM.md#### Окна",
+      "tests": [
+        "src/components/ui/alert-dialog.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "src/components/ui/modal-scrim.test.tsx",
         "src/components/ImagePreviewOverlay.tsx"
       ],
@@ -7239,6 +7249,38 @@
     },
     {
       "paths": [
+        "src/styles/glassMenu.css",
+        "src/styles/glassMenu.test.ts"
+      ],
+      "requirement": "SPEC_GLASS_MENUS.md#### Материал",
+      "tests": [
+        "src/styles/glassMenu.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/glass-menu-audit.mjs"
+      ],
+      "requirement": "SPEC_GLASS_MENUS.md### Что видит человек",
+      "tests": [
+        "scripts/glass-menu-audit.mjs"
+      ],
+      "command": "test:glass-menu"
+    },
+    {
+      "paths": [
+        "src/menuPanel/nativeGlass.ts",
+        "src/menuPanel/nativeGlass.test.ts"
+      ],
+      "requirement": "SPEC_MENU_WINDOW.md#### 4.9 Стекло меню в окне",
+      "tests": [
+        "src/menuPanel/nativeGlass.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "scripts/glass-row-audit.mjs"
       ],
       "requirement": "SPEC_GLASS_ROW.md#### Раскладка",
@@ -7246,6 +7288,16 @@
         "scripts/glass-row-audit.mjs"
       ],
       "command": "test:glass-row"
+    },
+    {
+      "paths": [
+        "scripts/glass-row-speed-audit.mjs"
+      ],
+      "requirement": "SPEC_GLASS_ROW.md#### Скорость",
+      "tests": [
+        "scripts/glass-row-speed-audit.mjs"
+      ],
+      "command": "test:glass-row-speed"
     },
     {
       "paths": [

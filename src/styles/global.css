@@ -7,6 +7,8 @@
 @import "./article.css";
 /* The glass row: the second look of the page's row (SPEC_GLASS_ROW.md). */
 @import "./glassRow.css";
+/* The glass menus: the menus of the glass look (SPEC_GLASS_MENUS.md). */
+@import "./glassMenu.css";
 
 /* `dark:` follows Mine's theme, not only the system's: dark when the person
    chose Dark (`data-theme="dark"`), or chose System and macOS is dark. The
@@ -1843,6 +1845,14 @@ body {
 ) {
   --surface: var(--popover);
   background-color: var(--popover);
+}
+/* A menu's fill and line (SPEC_GLASS_MENUS.md, ГМ3): every menu surface,
+   whatever carries the role of a menu's width, paints them with two values,
+   unset in the usual look, so the layer's own colour and the palette's line
+   paint it. The glass look sets the two once (glassMenu.css). */
+[data-floating-menu] {
+  background-color: var(--floating-menu-fill, var(--popover));
+  border-color: var(--floating-menu-line, var(--border));
 }
 
 /* The next tooltip, which Radix opens `instant-open` while one was just

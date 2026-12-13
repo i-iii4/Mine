@@ -201,12 +201,14 @@
    of 8, the active swatch under the chosen row, the width of the `search`
    role (its attribute is set by the menu) and whole rows only. A note's
    folder is its second line, inside the row's 32. The selectors outweigh
-   CodeMirror's own look of its tooltips. */
+   CodeMirror's own look of its tooltips. Its fill and line are the two
+   values every menu paints with, unset but in the glass look
+   (glassMenu.css; SPEC_GLASS_MENUS.md, ГМ3). */
 .mine-note-editor .cm-tooltip.cm-tooltip-autocomplete.mine-link-menu {
   --surface: var(--popover);
-  background-color: var(--popover);
+  background-color: var(--floating-menu-fill, var(--popover));
   color: var(--popover-foreground);
-  border: 1px solid var(--border);
+  border: 1px solid var(--floating-menu-line, var(--border));
   border-radius: var(--radius-1);
   padding: var(--spacing-surface);
   font-family: inherit;

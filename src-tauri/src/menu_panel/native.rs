@@ -19,12 +19,16 @@
 //! check of clearness fails and the panel is never shown. The panel's own
 //! window class is made with the Objective-C runtime's public functions.
 //!
+//! The blur under a menu (МО75) is the system's material in public views,
+//! `NSVisualEffectView` behind the window, one under each surface of the
+//! menu, below the page, shaped by a public mask image.
+//!
 //! Everything here but the pure functions runs on the main thread.
 
 use tauri::{Webview, WebviewWindow, Window};
 
 use super::geometry::{MenuPanelSize, ScreenPoint, ScreenRect};
-use super::{Placement, WindowLook};
+use super::{MenuPanelGlassShape, Placement, WindowLook};
 
 /// A rectangle with AppKit's origin, the bottom left corner of the main
 /// screen, y up.
@@ -45,6 +49,18 @@ pub fn page_rect_on_screen(view: AppKitRect, page: ScreenRect, primary_height: f
         y: primary_height - (view.y + view.height) + page.y,
         width: page.width,
         height: page.height,
+    }
+}
+
+/// The frame of the blur under the surface `shape` of the page in the
+/// panel's content view, `view_height` tall: the page fills the view, and
+/// the view counts y down when it is flipped, up from its bottom when not.
+pub fn glass_frame(shape: MenuPanelGlassShape, view_height: f64, flipped: bool) -> AppKitRect {
+    AppKitRect {
+        x: shape.x,
+        y: if flipped { shape.y } else { view_height - shape.y - shape.height },
+        width: shape.width,
+        height: shape.height,
     }
 }
 
@@ -286,8 +302,8 @@ mod imp {
     use objc2_foundation::NSSize;
 
     use super::{
-        mouse_step, sample_points, AppKitRect, MenuPanelSize, Placed, PressGuard, PressVerdict, ScreenPoint, ScreenRect,
-        ShowReport, Transparency, WindowLook, WATCHED_EVENTS,
+        glass_frame, mouse_step, sample_points, AppKitRect, MenuPanelGlassShape, MenuPanelSize, Placed, PressGuard,
+        PressVerdict, ScreenPoint, ScreenRect, ShowReport, Transparency, WindowLook, WATCHED_EVENTS,
     };
 
     /// `NSPopUpMenuWindowLevel`: above every window, as a system menu.
@@ -309,6 +325,20 @@ mod imp {
     const FILLS_ITS_PARENT: usize = (1 << 1) | (1 << 4);
     /// The class of the panel's own window, an `NSWindow`.
     const PANEL_CLASS: &CStr = c"MineMenuPanelWindow";
+    /// `NSVisualEffectMaterialHUDWindow`: of the system's materials, the one
+    /// that moves the colour of a menu over a flat background least
+    /// (SPEC_MENU_WINDOW.md, МО80).
+    const MATERIAL_HUD_WINDOW: isize = 13;
+    /// `NSVisualEffectBlendingModeBehindWindow`: what lies under the window.
+    const BLENDING_BEHIND_WINDOW: isize = 0;
+    /// `NSVisualEffectStateActive`: the material whether or not the window
+    /// is key, as the menu is the same either way.
+    const STATE_ACTIVE: isize = 1;
+    /// `NSWindowBelow`.
+    const ORDER_BELOW: isize = -1;
+    /// `NSImageResizingModeStretch`: the mask's middle stretches, its
+    /// corners keep their size.
+    const RESIZING_STRETCH: isize = 1;
 
     /// The panel's own NSWindow, retained by this place from `adopt` to
     /// `forget_panel`, or 0 when there is none.
@@ -319,6 +349,15 @@ mod imp {
     /// The watch over the mouse and the app is set, once for the app's run.
     static WATCHING: AtomicBool = AtomicBool::new(false);
 
+    thread_local! {
+        /// The blur under each surface of the menu up, in the panel's
+        /// window below its page, in the order of the page's surfaces
+        /// (МО75). Main thread only.
+        static GLASS: RefCell<Vec<Retained<AnyObject>>> = const { RefCell::new(Vec::new()) };
+        /// The mask of the corners' radius last made, and the radius.
+        static MASK: RefCell<Option<(f64, Retained<AnyObject>)>> = const { RefCell::new(None) };
+    }
+
     #[link(name = "AppKit", kind = "framework")]
     extern "C" {
         static NSApplicationDidResignActiveNotification: &'static NSString;
@@ -327,6 +366,8 @@ mod imp {
         static NSMenuDidBeginTrackingNotification: &'static NSString;
         static NSWindowDidResignKeyNotification: &'static NSString;
         static NSWorkspaceActiveSpaceDidChangeNotification: &'static NSString;
+        static NSAppearanceNameAqua: &'static NSString;
+        static NSAppearanceNameDarkAqua: &'static NSString;
     }
 
     /// The panel's `canBecomeMainWindow`: never. The window a menu came from
@@ -904,9 +945,140 @@ mod imp {
         }
     }
 
+    /// The mask of a surface whose corners have the radius `radius`: a
+    /// rounded square whose middle stretches to the surface, its corners
+    /// kept (`capInsets`), as AppKit's documentation of `maskImage` shapes
+    /// a material.
+    unsafe fn mask_of(radius: f64) -> Option<Retained<AnyObject>> {
+        if let Some(made) = MASK.with_borrow(|mask| mask.as_ref().filter(|(of, _)| *of == radius).map(|(_, image)| image.clone())) {
+            return Some(made);
+        }
+        let side = 2.0 * radius + 1.0;
+        let draw = block2::RcBlock::new(move |rect: NSRect| -> Bool {
+            // SAFETY: AppKit draws the image on the main thread, in its own
+            // graphics context.
+            unsafe {
+                let black: *mut AnyObject = msg_send![objc2::class!(NSColor), blackColor];
+                if let Some(black) = black.as_ref() {
+                    let _: () = msg_send![black, set];
+                }
+                let path: *mut AnyObject =
+                    msg_send![objc2::class!(NSBezierPath), bezierPathWithRoundedRect: rect, xRadius: radius, yRadius: radius];
+                if let Some(path) = path.as_ref() {
+                    let _: () = msg_send![path, fill];
+                }
+            }
+            Bool::YES
+        });
+        let image: Option<Retained<AnyObject>> =
+            msg_send![objc2::class!(NSImage), imageWithSize: NSSize::new(side, side), flipped: false, drawingHandler: &*draw];
+        let image = image?;
+        let _: () = msg_send![&*image, setCapInsets: NSEdgeInsets { top: radius, left: radius, bottom: radius, right: radius }];
+        let _: () = msg_send![&*image, setResizingMode: RESIZING_STRETCH];
+        MASK.with_borrow_mut(|mask| *mask = Some((radius, image.clone())));
+        Some(image)
+    }
+
+    /// Lay the blur under `shapes`, the surfaces of the menu up, in the
+    /// panel's window below its page: one view of the system's material
+    /// each, shaped by its corners, in the appearance of the page's look.
+    /// What stands there already is moved, not made again. The window's
+    /// change is committed before this returns (МО76).
+    pub fn set_glass(shapes: &[MenuPanelGlassShape], dark: bool) -> Result<(), String> {
+        if !on_main_thread() {
+            return Err("the blur is laid on the main thread only".to_string());
+        }
+        let window = panel_window().ok_or("the panel has no window")?;
+        let page = page_in_panel(window).ok_or("the panel's window holds no page")?;
+        // SAFETY: the panel's live window and its views on the main thread.
+        let laid = guarded("laying the blur under the menu", || unsafe { lay_glass(window, page, shapes, dark) });
+        if laid.is_err() {
+            clear_glass();
+        }
+        laid
+    }
+
+    unsafe fn lay_glass(window: &AnyObject, page: &AnyObject, shapes: &[MenuPanelGlassShape], dark: bool) -> Result<(), String> {
+        let effect = AnyClass::get(c"NSVisualEffectView").ok_or("AppKit has no NSVisualEffectView")?;
+        let content: *mut AnyObject = msg_send![window, contentView];
+        let content = content.as_ref().ok_or("the panel's window has no content view")?;
+        let bounds: NSRect = msg_send![content, bounds];
+        let flipped: bool = msg_send![content, isFlipped];
+        let name = if dark { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua };
+        let appearance: *mut AnyObject = msg_send![objc2::class!(NSAppearance), appearanceNamed: name];
+        let appearance = appearance.as_ref().ok_or("AppKit has no appearance for the page's look")?;
+        GLASS.with_borrow_mut(|views| -> Result<(), String> {
+            while views.len() > shapes.len() {
+                if let Some(view) = views.pop() {
+                    let _: () = msg_send![&*view, removeFromSuperview];
+                }
+            }
+            while views.len() < shapes.len() {
+                let view: Option<Retained<AnyObject>> = msg_send![effect, new];
+                let view = view.ok_or("AppKit made no NSVisualEffectView")?;
+                let _: () = msg_send![&*view, setMaterial: MATERIAL_HUD_WINDOW];
+                let _: () = msg_send![&*view, setBlendingMode: BLENDING_BEHIND_WINDOW];
+                let _: () = msg_send![&*view, setState: STATE_ACTIVE];
+                let _: () = msg_send![content, addSubview: &*view, positioned: ORDER_BELOW, relativeTo: page];
+                views.push(view);
+            }
+            for (view, shape) in views.iter().zip(shapes) {
+                let frame = glass_frame(*shape, bounds.size.height, flipped);
+                let mask = mask_of(shape.radius).ok_or("AppKit made no mask for the corners")?;
+                let _: () = msg_send![&**view, setAppearance: appearance];
+                let _: () = msg_send![&**view, setMaskImage: &*mask];
+                let _: () = msg_send![
+                    &**view,
+                    setFrame: NSRect::new(NSPoint::new(frame.x, frame.y), NSSize::new(frame.width, frame.height))
+                ];
+                let parent: *mut AnyObject = msg_send![&**view, superview];
+                if !std::ptr::eq(parent, content) {
+                    return Err("the blur is not in the panel's window".to_string());
+                }
+            }
+            Ok(())
+        })?;
+        commit();
+        Ok(())
+    }
+
+    /// Commit the window's change now, not at the end of this turn of the
+    /// run loop: the page hears its answer after it.
+    unsafe fn commit() {
+        if let Some(transaction) = AnyClass::get(c"CATransaction") {
+            let _: () = msg_send![transaction, flush];
+        }
+    }
+
+    /// Take away every blur in the panel's window.
+    pub fn clear_glass() {
+        if !on_main_thread() {
+            return;
+        }
+        let any = GLASS.with_borrow(|views| !views.is_empty());
+        if !any {
+            return;
+        }
+        // SAFETY: the blur's views, in the panel's live window or out of
+        // any, on the main thread.
+        let cleared = guarded("taking the blur away", || unsafe {
+            GLASS.with_borrow_mut(|views| {
+                for view in views.drain(..) {
+                    let _: () = msg_send![&*view, removeFromSuperview];
+                }
+            });
+            commit();
+            Ok(())
+        });
+        if let Err(why) = cleared {
+            log::warn!("menu panel: {why}");
+        }
+    }
+
     /// The panel is gone: no menu is up, and its window, if one is left,
     /// is closed and let go.
     pub fn forget_panel() {
+        clear_glass();
         MENU_UP.store(false, Ordering::Relaxed);
         if PANEL.load(Ordering::Relaxed) == 0 {
             return;
@@ -1033,7 +1205,7 @@ mod imp {
 mod imp {
     use tauri::{Webview, WebviewWindow, Window};
 
-    use super::{MenuPanelSize, Placed, ScreenPoint, ScreenRect, ShowReport, Transparency, WindowLook};
+    use super::{MenuPanelGlassShape, MenuPanelSize, Placed, ScreenPoint, ScreenRect, ShowReport, Transparency, WindowLook};
 
     pub fn on_main_thread() -> bool {
         false
@@ -1057,6 +1229,10 @@ mod imp {
     }
     pub fn rest() {}
     pub fn forget_panel() {}
+    pub fn set_glass(_shapes: &[MenuPanelGlassShape], _dark: bool) -> Result<(), String> {
+        Err("the menu panel is a macOS window".to_string())
+    }
+    pub fn clear_glass() {}
     pub fn show(_origin: ScreenPoint, _size: MenuPanelSize) -> ShowReport {
         ShowReport::default()
     }
@@ -1130,6 +1306,21 @@ pub fn rest() {
 pub fn forget_panel() {
     imp::forget_panel();
 }
+/// Lay the system's material under `shapes`, the surfaces of the menu up,
+/// in the panel's window below its page, the appearance dark or light as
+/// the page's look (МО75, МО76); committed before this returns.
+///
+/// # Errors
+///
+/// Why no blur was laid; none is left then.
+pub fn set_glass(shapes: &[MenuPanelGlassShape], dark: bool) -> Result<(), String> {
+    imp::set_glass(shapes, dark)
+}
+/// Take away every blur in the panel's window, committed before this
+/// returns.
+pub fn clear_glass() {
+    imp::clear_glass();
+}
 pub fn show(origin: ScreenPoint, size: MenuPanelSize) -> ShowReport {
     imp::show(origin, size)
 }
@@ -1155,6 +1346,13 @@ pub fn look(window: &Window) -> WindowLook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_blur_stands_where_the_surface_is_in_a_view_of_either_direction() {
+        let shape = MenuPanelGlassShape { x: 12.0, y: 20.0, width: 240.0, height: 100.0, radius: 3.0 };
+        assert_eq!(glass_frame(shape, 332.0, true), AppKitRect { x: 12.0, y: 20.0, width: 240.0, height: 100.0 });
+        assert_eq!(glass_frame(shape, 332.0, false), AppKitRect { x: 12.0, y: 212.0, width: 240.0, height: 100.0 });
+    }
 
     #[test]
     fn page_rectangles_land_on_the_screen_from_its_top_left() {

@@ -7,6 +7,7 @@ import type {
   MenuAnswer,
   MenuPanelCloseOutcome,
   MenuPanelCloseReason,
+  MenuPanelGlass,
   MenuPanelOpenRequest,
   MenuPanelPageRequest,
   MenuPanelPaint,
@@ -72,4 +73,12 @@ export function reportMenuPanelPainted(paint: MenuPanelPaint): Promise<void> {
  *  time (SPEC_MENU_WINDOW.md, МО40а). */
 export function reportMenuPanelProgress(progress: MenuPanelProgress): Promise<void> {
   return invoke<void>("menu_panel_progress", { progress });
+}
+
+/** The panel's page asks for the system's material under the surfaces of
+ *  its menu, as they stand now, none to take it away; whether it lies
+ *  under each. It is in the window before this answers
+ *  (SPEC_MENU_WINDOW.md, МО75, МО76). */
+export function glassUnderMenuPanel(glass: MenuPanelGlass): Promise<boolean> {
+  return invoke<boolean>("menu_panel_glass", { glass });
 }
