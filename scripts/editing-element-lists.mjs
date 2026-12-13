@@ -385,6 +385,33 @@ async function holdsAndPresses(browser, origin, surface, check) {
     const there = reached === 'bottom' ? stood.scrollTop >= stood.max - 1 : stood.scrollTop === 0;
     check(label, `${key === 'ArrowDown' ? '↓' : '↑'} held from inside the text goes on past its ${reached === 'bottom' ? 'end' : 'start'} to the page's very ${reached}, the caret kept there (СК6)`, there && stood.focus === 'text' && kept.head === edge && kept.anchor === edge, JSON.stringify({ stood, kept }));
   }
+  // Л16, СК4: Escape leaves the text whole, the caret too. WebKit sends typing
+  // and the arrows to a caret left in an editable text, whatever holds the
+  // focus: the next letter would be typed into the note and the next arrow
+  // would move the caret, the focus back in the editor. From plain text and
+  // from inside a link, its markup shown.
+  for (const [what, fragment] of [['plain text', 'Очень длинный абзац'], ['a link with its markup shown', 'внешней ссыл']]) {
+    const at = await page.evaluate((text) => window.__editing.editor.after(text), fragment);
+    await page.evaluate((position) => window.__editing.editor.select(position), at);
+    await page.waitForTimeout(150);
+    const before = await textLength(page);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    const left = await page.evaluate(() => {
+      const anchor = document.getSelection()?.anchorNode ?? null;
+      return anchor !== null && document.querySelector('.mine-note-editor .cm-content').contains(anchor);
+    });
+    await page.evaluate(() => { document.querySelector('[data-detail-root] [data-detail-scroll]').scrollTop = 400; });
+    await page.keyboard.type('я');
+    await page.waitForTimeout(150);
+    const typed = { ...(await read()), added: (await textLength(page)) - before };
+    await page.keyboard.press('ArrowUp');
+    await page.waitForTimeout(400);
+    const arrowed = { ...(await read()), caret: (await caret(page)).head };
+    check(label, `Escape from ${what} leaves no caret in the text: a letter is not typed into the note, ↑ scrolls the page, the focus stays on the root (Л16, СК4)`,
+      !left && typed.focus === 'root' && typed.added === 0 && arrowed.focus === 'root' && arrowed.scrollTop < 400 && arrowed.caret === at,
+      JSON.stringify({ left, typed, arrowed }));
+  }
   check(label, 'no page errors', errors.length === 0, errors.join(' | '));
   await page.close();
 }

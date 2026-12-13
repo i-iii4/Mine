@@ -1697,7 +1697,6 @@ export function AppWithVault({
   const renderedLinkedTags = selectedElement
     ? selectedElementTags
     : (detailChromeClosing ? closingDetailTags : []);
-  const topChromeSurfaceClass = "bg-chrome";
   const topChromeSurfaceToken: NativeWindowChromeSurfaceToken = "--chrome";
   // The search overlay is modal: while it is open the feed answers no key,
   // ⌘K included (SPEC_SEARCH_OVERLAY.md; SPEC_AUDIT_FIXES.md, Г4.2).
@@ -5516,11 +5515,16 @@ export function AppWithVault({
       <ChromeShell topEdge={!tabPage}>
         <ChromeRow as="header" separator="bottom"
           {...openingRowWindowDrag}
-          className={topChromeSurfaceClass}
+          // The row's fill is the top row's one value (SPEC_GLASS_ROW.md,
+          // СР17), its glass look the same row's.
+          data-top-row-surface=""
+          data-glass-row=""
         >
           {/* No traffic-light reserve: the window's buttons live in the tab
               bar above this page (SPEC_TABS.md, В43). */}
-          <div className="flex flex-1 items-center px-3" />
+          <div className="relative flex h-full flex-1 items-center px-3" data-glass-row-pane="feed">
+            <span aria-hidden="true" data-glass-row-material="" />
+          </div>
           {/* A tab's settings menu lives in its window's tab bar (В43). */}
           {!tabPage && <AppSettingsMenu onSelectSection={handleOpenSettings} />}
         </ChromeRow>
@@ -5594,11 +5598,12 @@ export function AppWithVault({
       <SidebarSearchDropTarget
         remoteOver={remoteSearchOver}
         className={[
-          // Empty, the field is chrome like the rest of the row; a
-          // query gives it the table's surface (05.10.2026).
           "flex h-full min-w-0 flex-1 items-center",
-          sidebarSearchHasValue ? "bg-sidebar" : "bg-chrome",
         ].filter(Boolean).join(" ")}
+        // Empty, the field is chrome like the rest of the row; a query
+        // gives it the table's surface (05.10.2026). The fill itself is the
+        // top row's one value (SPEC_GLASS_ROW.md, СР17).
+        data-top-row-surface={sidebarSearchHasValue ? "sidebar" : ""}
         data-sidebar-top-search-surface=""
       >
         <Input
@@ -5942,7 +5947,9 @@ export function AppWithVault({
         ref={setTopRowHost}
         // The whole row moves the window, its controls included (В88).
         {...topRowWindowDrag}
-        className={topChromeSurfaceClass}
+        // Every part of the row takes its fill from one value
+        // (SPEC_GLASS_ROW.md, СР17; global.css, «The top row's surface»).
+        data-top-row-surface=""
         // The row the feed and the sidebar's list scroll under in its glass
         // look (SPEC_GLASS_ROW.md; glassRow.css).
         data-glass-row=""
@@ -5986,6 +5993,8 @@ export function AppWithVault({
                 the sidebar button live in the window's tab bar above this page
                 (SPEC_TABS.md, В43, РП6). */}
             {sidebarBesideOpenShown && renderSidebarFilterRow()}
+            {/* The glass look's material (glassRow.css); none in the empty box. */}
+            {sidebarBesideOpenShown && <span aria-hidden="true" data-glass-row-material="" />}
           </div>
         )}
         <div
@@ -6036,6 +6045,8 @@ export function AppWithVault({
             selectionActive={hasSelection}
             selectionHostRef={setSelectionCommandsHost}
           />
+          {/* The glass look's material (glassRow.css). */}
+          <span aria-hidden="true" data-glass-row-material="" />
           {/* A tab's settings menu lives in its window's tab bar (В43). */}
           {!tabPage && <AppSettingsMenu onSelectSection={handleOpenSettings} />}
         </div>
@@ -6464,13 +6475,14 @@ export function AppWithVault({
           // hears it first.
           onClose={sidebarKeyboardFocus.rowKey !== null ? sidebarKeyboardFocus.unfocus : closeSidebarOverlay}
           header={(
-            <ChromeRow separator="bottom" className={topChromeSurfaceClass} data-glass-row="" {...overlayRowWindowDrag}>
+            <ChromeRow separator="bottom" data-top-row-surface="" data-glass-row="" {...overlayRowWindowDrag}>
               {/* Over the feed the space switcher lives here alone (У12). */}
               <div
                 className="flex h-full min-w-0 flex-1 items-center overflow-hidden border-r border-sidebar-border"
                 data-glass-row-pane="sidebar"
               >
                 {renderSidebarFilterRow()}
+                <span aria-hidden="true" data-glass-row-material="" />
               </div>
             </ChromeRow>
           )}

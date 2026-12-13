@@ -161,6 +161,48 @@ pub fn first_press_moves_window(answer: FirstPressAnswer) -> bool {
     answer.on_place && answer.latest && answer.held && !answer.full_screen
 }
 
+/// `NSEventTypeLeftMouseUp`.
+#[cfg(any(target_os = "macos", test))]
+const LEFT_MOUSE_UP: usize = 2;
+
+/// Whether the page that began a move of its window is owed the release
+/// of its press (SPEC_TABS.md, В88, «Отпускание после перетаскивания»).
+/// `-[NSWindow performWindowDragWithEvent:]` hands the move to the window
+/// server and returns at once, and the release that ends the move may not
+/// be sent to the app (Apple's documentation of the method). With the
+/// button already up when the move begins, the page heard its release.
+#[cfg(any(target_os = "macos", test))]
+pub fn window_drag_owes_release(left_held: bool) -> bool {
+    left_held
+}
+
+/// What stands when a pointer event reaches a page.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwedRelease {
+    /// The page began a move of its window and has heard no release since.
+    pub owed: bool,
+    /// The left button is down now.
+    pub left_held: bool,
+}
+
+/// Whether the page is given the release it is owed before the pointer
+/// event it is about to hear. While the button is down the move still
+/// runs; the first move, entry or exit with the button up is the first
+/// thing the page hears after it.
+#[cfg(any(target_os = "macos", test))]
+pub fn owed_release_is_due(state: OwedRelease) -> bool {
+    state.owed && !state.left_held
+}
+
+/// Whether an event the page hears on `mouseUp:` is the release it was
+/// owed: the left button's own. wry passes the releases of the mouse's side
+/// buttons through the same method.
+#[cfg(any(target_os = "macos", test))]
+pub fn release_settles_window_drag(event_type: usize) -> bool {
+    event_type == LEFT_MOUSE_UP
+}
+
 #[cfg(target_os = "macos")]
 mod first_press {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -312,6 +354,164 @@ mod first_press {
 }
 
 #[cfg(target_os = "macos")]
+mod drag_release {
+    use std::sync::OnceLock;
+
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::{class, msg_send, sel};
+    use objc2_foundation::{NSNumber, NSPoint};
+
+    use super::{owed_release_is_due, release_settles_window_drag, window_drag_owes_release, OwedRelease, LEFT_MOUSE_UP};
+
+    /// `-[NSResponder mouseUp:]`.
+    type MouseUp = unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject);
+
+    /// The `mouseUp:` Mine's stands in front of, taken from the class
+    /// before the hook went in: the one wry's page inherits from WebKit.
+    struct Original {
+        class: usize,
+        mouse_up: Imp,
+    }
+
+    static ORIGINAL: OnceLock<Option<Original>> = OnceLock::new();
+
+    /// The key of the mark a page carries while it is owed a release. The
+    /// mark lives on the page, so it goes with the page.
+    static OWED_KEY: u8 = 0;
+
+    /// The left button in `+[NSEvent pressedMouseButtons]`.
+    const LEFT_BUTTON: usize = 1 << 0;
+
+    /// Whether the left button is down now.
+    pub fn left_button_held() -> bool {
+        // SAFETY: a class method that reads the state of the mouse.
+        let held: usize = unsafe { msg_send![class!(NSEvent), pressedMouseButtons] };
+        held & LEFT_BUTTON != 0
+    }
+
+    /// # Safety
+    /// `page` is a live object, on the main thread.
+    unsafe fn set_owed(page: &AnyObject, owed: bool) {
+        let mark = owed.then(|| NSNumber::new_bool(true));
+        let value = mark
+            .as_ref()
+            .map_or(std::ptr::null_mut(), |mark| Retained::as_ptr(mark).cast::<AnyObject>().cast_mut());
+        objc2::ffi::objc_setAssociatedObject(
+            std::ptr::from_ref(page).cast_mut(),
+            std::ptr::addr_of!(OWED_KEY).cast(),
+            value,
+            objc2::ffi::OBJC_ASSOCIATION_RETAIN_NONATOMIC,
+        );
+    }
+
+    /// # Safety
+    /// `page` is a live object, on the main thread.
+    unsafe fn owed(page: &AnyObject) -> bool {
+        !objc2::ffi::objc_getAssociatedObject(std::ptr::from_ref(page), std::ptr::addr_of!(OWED_KEY).cast()).is_null()
+    }
+
+    /// `page` asked for a move of its window with a press it heard: the
+    /// move's end will not reach it, so it is owed the release.
+    ///
+    /// # Safety
+    /// `page` is a live `WKWebView`, on the main thread.
+    pub unsafe fn window_drag_began(page: &AnyObject, left_held: bool) {
+        if window_drag_owes_release(left_held) {
+            set_owed(page, true);
+        }
+    }
+
+    /// A move, an entry or an exit of the pointer is about to reach `page`:
+    /// a page still owed its release hears the release first, at the point
+    /// and the time of `event`. The click count is 0, as `AppKit` gives a
+    /// release that came too late after its press to be a click
+    /// (`-[NSEvent clickCount]`).
+    ///
+    /// # Safety
+    /// `page` is a live `WKWebView` and `event` a live pointer event or
+    /// null, on the main thread.
+    pub unsafe fn before_pointer_event(page: &AnyObject, event: *mut AnyObject, left_held: bool) {
+        let state = OwedRelease {
+            owed: owed(page),
+            left_held,
+        };
+        if !owed_release_is_due(state) {
+            return;
+        }
+        // Settled here too: the hook below may stand on another class.
+        set_owed(page, false);
+        let Some(event) = event.as_ref() else {
+            return;
+        };
+        let at: NSPoint = msg_send![event, locationInWindow];
+        let flags: usize = msg_send![event, modifierFlags];
+        let time: f64 = msg_send![event, timestamp];
+        let window: isize = msg_send![event, windowNumber];
+        let nothing: *const AnyObject = std::ptr::null();
+        let release: Option<Retained<AnyObject>> = msg_send![
+            class!(NSEvent),
+            mouseEventWithType: LEFT_MOUSE_UP,
+            location: at,
+            modifierFlags: flags,
+            timestamp: time,
+            windowNumber: window,
+            context: nothing,
+            eventNumber: 0isize,
+            clickCount: 0isize,
+            pressure: 0.0f32
+        ];
+        if let Some(release) = release {
+            let () = msg_send![page, mouseUp: &*release];
+        }
+    }
+
+    /// Mine's `mouseUp:`: the page's own, after noting that the left
+    /// button's release reached the page, so it is owed none.
+    unsafe extern "C-unwind" fn mouse_up(this: &AnyObject, cmd: Sel, event: *mut AnyObject) {
+        if let Some(event) = event.as_ref() {
+            let kind: usize = msg_send![event, type];
+            if release_settles_window_drag(kind) {
+                set_owed(this, false);
+            }
+        }
+        let Some(original) = ORIGINAL.get().and_then(Option::as_ref) else {
+            return;
+        };
+        // SAFETY: the implementation this one replaced, with the same
+        // signature, on the thread AppKit calls it on.
+        std::mem::transmute::<Imp, MouseUp>(original.mouse_up)(this, cmd, event);
+    }
+
+    /// Put Mine's `mouseUp:` in front of `class`'s, once per process. True
+    /// when `class` has it, now or from before.
+    pub fn install(class: &AnyClass) -> bool {
+        let target = std::ptr::from_ref(class).cast_mut();
+        let mut first = false;
+        // The original is saved before the hook goes in: the hook never
+        // runs without the implementation it calls.
+        let installed = ORIGINAL.get_or_init(|| {
+            first = true;
+            Some(Original {
+                class: target as usize,
+                mouse_up: class.instance_method(sel!(mouseUp:))?.implementation(),
+            })
+        });
+        if first && installed.is_some() {
+            // SAFETY: the replacement has the selector's signature, encoded
+            // "v@:@", and calls the implementation saved above.
+            unsafe {
+                let hook = std::mem::transmute::<MouseUp, Imp>(mouse_up);
+                objc2::ffi::class_replaceMethod(target, sel!(mouseUp:), hook, c"v@:@".as_ptr());
+            }
+        }
+        installed
+            .as_ref()
+            .is_some_and(|original| original.class == target as usize)
+    }
+}
+
+#[cfg(target_os = "macos")]
 mod tracking {
     use std::sync::OnceLock;
 
@@ -357,6 +557,7 @@ mod tracking {
         impl PageTrackingOwner {
             #[unsafe(method(mouseMoved:))]
             fn mouse_moved(&self, event: *mut AnyObject) {
+                self.release_first(event);
                 if let Some(owner) = self.ivars().webkit_owner.load() {
                     // SAFETY: WebKit's owner answers mouseMoved:.
                     unsafe { msg_send![&*owner, mouseMoved: event] }
@@ -365,6 +566,7 @@ mod tracking {
 
             #[unsafe(method(mouseEntered:))]
             fn mouse_entered(&self, event: *mut AnyObject) {
+                self.release_first(event);
                 if let Some(owner) = self.ivars().webkit_owner.load() {
                     // SAFETY: WebKit's owner answers mouseEntered:.
                     unsafe { msg_send![&*owner, mouseEntered: event] }
@@ -382,6 +584,7 @@ mod tracking {
             /// is the same `WebViewImpl::mouseExited` without that check.
             #[unsafe(method(mouseExited:))]
             fn mouse_exited(&self, event: *mut AnyObject) {
+                self.release_first(event);
                 if let Some(page) = self.ivars().page.load() {
                     // SAFETY: asking a live view about a selector.
                     let direct: bool = unsafe { msg_send![&*page, respondsToSelector: sel!(_simulateMouseExit:)] };
@@ -400,6 +603,20 @@ mod tracking {
     );
 
     impl PageTrackingOwner {
+        /// A page owed the release of a press that moved its window hears
+        /// the release before this pointer event (SPEC_TABS.md, В88,
+        /// «Отпускание после перетаскивания»): the first one it gets with
+        /// the button up is the first thing it hears after the move.
+        fn release_first(&self, event: *mut AnyObject) {
+            if let Some(page) = self.ivars().page.load() {
+                // SAFETY: a live page and the event AppKit handed this
+                // owner, on the main thread.
+                unsafe {
+                    super::drag_release::before_pointer_event(&page, event, super::drag_release::left_button_held());
+                }
+            }
+        }
+
         fn new(webkit_owner: &AnyObject, page: &AnyObject) -> Retained<Self> {
             let this = Self::alloc().set_ivars(OwnerIvars {
                 webkit_owner: Weak::new(webkit_owner),
@@ -597,9 +814,29 @@ mod imp {
                 objc2::msg_send![object, class]
             };
             // SAFETY: a registered class lives as long as the process.
-            let hooked = unsafe { class.as_ref() }.is_some_and(super::first_press::install);
-            if !hooked {
+            let class = unsafe { class.as_ref() };
+            if !class.is_some_and(super::first_press::install) {
                 log::warn!("first press hook is on another class; a window that is not active moves by its tab bar only");
+            }
+            // The same class hears the releases of every page (В88,
+            // «Отпускание после перетаскивания»).
+            if !class.is_some_and(super::drag_release::install) {
+                log::warn!("release hook is on another class; a page may be given a second release after a window drag");
+            }
+        });
+    }
+
+    /// `page` is about to move its window with a press it heard: it is
+    /// owed the release the system's move will not send it (В88,
+    /// «Отпускание после перетаскивания»). Called before the move starts,
+    /// so the mark stands before the first pointer event after it.
+    pub fn owe_release_after_window_drag(page: &Webview) {
+        let _ = page.with_webview(|view| {
+            let ptr = view.inner() as usize;
+            // SAFETY: a live WKWebView on the main thread.
+            unsafe {
+                let page: &AnyObject = &*(ptr as *const AnyObject);
+                super::drag_release::window_drag_began(page, super::drag_release::left_button_held());
             }
         });
     }
@@ -886,6 +1123,7 @@ mod imp {
     pub fn hide_toolbar_in_full_screen(_window: &Window) {}
     pub fn hover_in_background() {}
     pub fn drag_from_first_press(_page: &Webview) {}
+    pub fn owe_release_after_window_drag(_page: &Webview) {}
 }
 
 /// Let the pages of every window answer the pointer when their window is
@@ -899,6 +1137,16 @@ pub fn hover_in_background() {
 /// app: the rule goes on the class all of them share.
 pub fn drag_from_first_press(page: &Webview) {
     imp::drag_from_first_press(page);
+}
+
+/// `page` is about to move its window by the system's drag, with a press
+/// it heard: the system will not send it the release, so Mine gives it
+/// before the first pointer event the page hears with the button up
+/// (SPEC_TABS.md, В88, «Отпускание после перетаскивания»). Call it before
+/// the move starts. A press the page never heard, the first one on a window
+/// that is not active, owes nothing and does not come here.
+pub fn owe_release_after_window_drag(page: &Webview) {
+    imp::owe_release_after_window_drag(page);
 }
 
 /// See the platform implementation.
@@ -956,7 +1204,8 @@ pub fn set_window_background(window: &Window, hex: &str) {
 mod tests {
     use super::{
         background_tracking_options, first_press_asks_page, first_press_moves_window, full_screen_presentation,
-        parse_hex_color, title_double_click, window_drag_question, FirstPress, FirstPressAnswer, TitleDoubleClick,
+        owed_release_is_due, parse_hex_color, release_settles_window_drag, title_double_click, window_drag_owes_release,
+        window_drag_question, FirstPress, FirstPressAnswer, OwedRelease, TitleDoubleClick,
         PRESENTATION_AUTO_HIDE_TOOLBAR, PRESENTATION_FULL_SCREEN, TRACKING_ACTIVE_ALWAYS, TRACKING_ACTIVE_ANY, TRACKING_ACTIVE_IN_ACTIVE_APP,
         TRACKING_ACTIVE_IN_KEY_WINDOW, TRACKING_MOUSE_MOVED,
     };
@@ -1395,6 +1644,193 @@ mod tests {
                 assert_eq!(answer, accepts);
             }
             assert_eq!(ASKED.load(Ordering::Relaxed), 0);
+        }
+    }
+
+    #[test]
+    fn a_window_drag_begun_with_the_button_down_owes_the_page_its_release() {
+        assert!(window_drag_owes_release(true));
+        // Let go before the move began: the page heard that release itself.
+        assert!(!window_drag_owes_release(false));
+    }
+
+    #[test]
+    fn the_owed_release_is_given_with_the_first_pointer_event_after_the_button_went_up() {
+        assert!(owed_release_is_due(OwedRelease {
+            owed: true,
+            left_held: false,
+        }));
+        // The move still runs.
+        assert!(!owed_release_is_due(OwedRelease {
+            owed: true,
+            left_held: true,
+        }));
+        // A page that moved no window, held or not: a press it never heard
+        // (a window that is not active) and an element it drags are here.
+        for left_held in [false, true] {
+            assert!(!owed_release_is_due(OwedRelease {
+                owed: false,
+                left_held,
+            }));
+        }
+    }
+
+    #[test]
+    fn only_the_left_button_s_release_settles_the_debt() {
+        // NSEventTypeLeftMouseUp.
+        assert!(release_settles_window_drag(2));
+        // Right and other buttons up, and a move.
+        for other in [4, 26, 5] {
+            assert!(!release_settles_window_drag(other));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    mod drag_release_hook {
+        use std::sync::Mutex;
+
+        use objc2::rc::Retained;
+        use objc2::runtime::{AnyObject, NSObject};
+        use objc2::{class, define_class, msg_send, ClassType};
+        use objc2_foundation::NSPoint;
+
+        use crate::tabs::native::drag_release::{before_pointer_event, install, window_drag_began};
+
+        /// `NSEventTypeLeftMouseUp`, `NSEventTypeMouseMoved` and
+        /// `NSEventTypeOtherMouseUp`.
+        const LEFT_UP: usize = 2;
+        const MOVED: usize = 5;
+        const OTHER_UP: usize = 26;
+
+        /// What the page's own `mouseUp:` heard: the event's type, its click
+        /// count and where it was, from the window's left edge.
+        static HEARD: Mutex<Vec<(usize, isize, f64)>> = Mutex::new(Vec::new());
+
+        fn take_heard() -> Vec<(usize, isize, f64)> {
+            std::mem::take(&mut *HEARD.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+        }
+
+        define_class!(
+            // SAFETY: NSObject has no subclassing requirements; the method
+            // reads a live event and writes a static. Stands for WKWebView,
+            // whose `mouseUp:` wry's page inherits.
+            #[unsafe(super(NSObject))]
+            #[name = "MineDragReleaseBase"]
+            struct Base;
+
+            impl Base {
+                #[unsafe(method(mouseUp:))]
+                fn mouse_up(&self, event: &AnyObject) {
+                    // SAFETY: a live mouse event.
+                    let (kind, clicks, at): (usize, isize, NSPoint) = unsafe {
+                        (
+                            msg_send![event, type],
+                            msg_send![event, clickCount],
+                            msg_send![event, locationInWindow],
+                        )
+                    };
+                    HEARD
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push((kind, clicks, at.x));
+                }
+            }
+        );
+
+        define_class!(
+            // SAFETY: as above; the page inherits the method, as wry's does.
+            #[unsafe(super(Base, NSObject))]
+            #[name = "MineDragReleasePage"]
+            struct Page;
+        );
+
+        define_class!(
+            // SAFETY: as above.
+            #[unsafe(super(NSObject))]
+            #[name = "MineDragReleaseOther"]
+            struct Other;
+        );
+
+        /// A mouse event of `kind` at `x` points from the window's left edge.
+        fn mouse_event(kind: usize, x: f64) -> Retained<AnyObject> {
+            let nothing: *const AnyObject = std::ptr::null();
+            // SAFETY: the documented class method with a mouse event's type.
+            let event: Option<Retained<AnyObject>> = unsafe {
+                msg_send![
+                    class!(NSEvent),
+                    mouseEventWithType: kind,
+                    location: NSPoint::new(x, 30.0),
+                    modifierFlags: 0usize,
+                    timestamp: 1.0f64,
+                    windowNumber: 0isize,
+                    context: nothing,
+                    eventNumber: 0isize,
+                    clickCount: 1isize,
+                    pressure: 0.0f32
+                ]
+            };
+            event.expect("AppKit makes a mouse event")
+        }
+
+        fn pointer(page: &AnyObject, x: f64, left_held: bool) {
+            let moved = mouse_event(MOVED, x);
+            // SAFETY: a live page and a live event.
+            unsafe { before_pointer_event(page, Retained::as_ptr(&moved).cast_mut(), left_held) };
+        }
+
+        #[test]
+        fn a_page_that_moved_its_window_hears_one_release_before_its_next_pointer_event() {
+            assert!(install(Page::class()));
+            // A second install, on the same class or another, changes nothing.
+            assert!(install(Page::class()));
+            assert!(!install(Other::class()));
+
+            let page: Retained<Page> = unsafe { msg_send![Page::class(), new] };
+            take_heard();
+
+            // A page that moved no window is given nothing.
+            pointer(&page, 10.0, false);
+            assert_eq!(take_heard(), []);
+
+            // The move runs while the button is down; the first event after
+            // it brings the release, at that event's point, as no click.
+            // SAFETY: a live page.
+            unsafe { window_drag_began(&page, true) };
+            pointer(&page, 20.0, true);
+            assert_eq!(take_heard(), []);
+            pointer(&page, 120.0, false);
+            assert_eq!(take_heard(), [(LEFT_UP, 0, 120.0)]);
+            pointer(&page, 130.0, false);
+            assert_eq!(take_heard(), []);
+
+            // The system did send the release: the page is given no second.
+            // SAFETY: a live page; the hooked method with a live event.
+            unsafe {
+                window_drag_began(&page, true);
+                let release = mouse_event(LEFT_UP, 40.0);
+                let _: () = msg_send![&*page, mouseUp: &*release];
+            }
+            assert_eq!(take_heard(), [(LEFT_UP, 1, 40.0)]);
+            pointer(&page, 50.0, false);
+            assert_eq!(take_heard(), []);
+
+            // A side button's release, which wry passes through `mouseUp:`,
+            // settles nothing.
+            // SAFETY: as above.
+            unsafe {
+                window_drag_began(&page, true);
+                let side = mouse_event(OTHER_UP, 60.0);
+                let _: () = msg_send![&*page, mouseUp: &*side];
+            }
+            assert_eq!(take_heard(), [(OTHER_UP, 1, 60.0)]);
+            pointer(&page, 70.0, false);
+            assert_eq!(take_heard(), [(LEFT_UP, 0, 70.0)]);
+
+            // The button was up before the move began: nothing is owed.
+            // SAFETY: a live page.
+            unsafe { window_drag_began(&page, false) };
+            pointer(&page, 80.0, false);
+            assert_eq!(take_heard(), []);
         }
     }
 

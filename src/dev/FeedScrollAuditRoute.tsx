@@ -334,8 +334,10 @@ export function FeedScrollAuditRoute() {
   if (appliedTopRowMaterial() === "glass") {
     return (
       <ChromeShell topEdge={false} data-feed-scroll-audit-route="">
-        <ChromeRow as="header" separator="bottom" className="bg-chrome" data-glass-row="">
-          <div className="relative flex h-full min-w-0 flex-1 items-center" data-glass-row-pane="feed" />
+        <ChromeRow as="header" separator="bottom" data-top-row-surface="" data-glass-row="">
+          <div className="relative flex h-full min-w-0 flex-1 items-center" data-glass-row-pane="feed">
+            <span aria-hidden="true" data-glass-row-material="" />
+          </div>
         </ChromeRow>
         <div className="relative flex min-h-0 flex-1">
           <main className="relative isolate min-h-0 flex-1 overflow-hidden" data-below-top-row="">

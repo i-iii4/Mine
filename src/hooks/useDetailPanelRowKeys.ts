@@ -24,7 +24,7 @@ import {
   panelRowsPlaceIn,
   type PanelRowsPlace,
 } from "@/lib/detailPanelRows";
-import { noteTextEndWithin, type NoteTextEnd } from "@/lib/noteTextEnd";
+import { noteTextEndWithin, releaseTextCaret, type NoteTextEnd } from "@/lib/noteTextEnd";
 import { isMenuOpen } from "@/lib/openMenus";
 import { sidebarHoldsKeyboard } from "@/lib/sidebarKeyboardFocus";
 
@@ -139,7 +139,12 @@ export function useDetailPanelRowKeys(
     const detail = sections?.closest<HTMLElement>("[data-detail-root]") ?? null;
     if (!sections || !detail) return undefined;
     const rootNode = () => detail.querySelector<HTMLElement>("[data-detail-scroll]");
-    const focusRootNode = () => rootNode()?.focus({ preventScroll: true });
+    // The root takes the keyboard whole: a caret left in the text would keep
+    // the arrows and the typing in WebKit (`releaseTextCaret`).
+    const focusRootNode = () => {
+      rootNode()?.focus({ preventScroll: true });
+      releaseTextCaret();
+    };
     const text = (): NoteTextEnd | null => noteTextEndWithin(detail);
     // The last place the keyboard stood inside the element: a press on the
     // bar takes the focus to the bar's entry first.
@@ -181,6 +186,7 @@ export function useDetailPanelRowKeys(
       originRef.current = origin;
       descendedFrom = null;
       focusPanelRow(target);
+      releaseTextCaret();
     };
 
     const toRows = (panel: PanelNow, from: number) => {
@@ -195,15 +201,13 @@ export function useDetailPanelRowKeys(
     // A hold that left the text, waiting or held: the root holds the focus
     // meanwhile, so that it scrolls the page as on the root, and the caret
     // comes back with the `keyup` where it was, at the text's end or start.
-    // The editor's text has no scroll to give a held key; and WebKit's arrow
-    // on the root moves the caret of a selection left in the text instead of
-    // scrolling, so that selection goes (CodeMirror keeps its own and puts it
-    // back with the focus).
+    // The editor's text has no scroll to give a held key; the root takes the
+    // caret out of the text with the focus (`focusRootNode`), or WebKit's arrow
+    // would move it instead of scrolling.
     let heldFromText: "start" | "end" | null = null;
     const handTextToRoot = (edge: "start" | "end") => {
       heldFromText = edge;
       focusRootNode();
-      document.getSelection()?.removeAllRanges();
     };
     const endHoldFromText = () => {
       const edge = heldFromText;

@@ -1926,10 +1926,11 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     // A press that began on the band is held: it may drag the app's window
     // (В88), and until it lets go the step and the hint stay as it found
     // them. The system's drag takes the mouse, so the page may hear the
-    // pointer leave as it starts and hears no release at its end: the hold
-    // ends with the release if it comes, else with the first event that
-    // shows no button down, and that event places the pointer by the
-    // ordinary rule.
+    // pointer leave as it starts, and the system sends no release at its
+    // end: the backend gives the page that release before its next pointer
+    // event (SPEC_TABS.md, В88). The hold ends with the release; should none
+    // come, with the first event that shows no button down, and that event
+    // places the pointer by the ordinary rule.
     let pressHeld = false;
     const press = (event: PointerEvent) => {
       if (event.pointerType === "touch" || event.button !== 0) return;

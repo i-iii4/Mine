@@ -43,6 +43,11 @@ export function lastInputIsKey(): boolean {
   return installs > 0 && last === "key";
 }
 
+/** Whether this page follows the rule at all: `installMotionInput` ran. */
+export function followsMotionInput(): boolean {
+  return installs > 0;
+}
+
 /** A command of the native menu reached the page: it counts as
  *  `NATIVE_MENU_INPUT`. Called before the command acts; nothing on a page
  *  that did not install the rule. */
@@ -121,11 +126,17 @@ function isOpen(node: HTMLElement): boolean {
  *
  * Followed again (a ref that React attaches anew when its callback changes),
  * a surface is not opened again: it keeps its mark as it stands.
+ *
+ * `openedByKey` says what opened the surface. A menu, a window and the
+ * search open in the handler of their input, so the page's last input is
+ * theirs. A surface that opens later than the input that asked for it names
+ * its opener itself: a tooltip comes 500 ms after the pointer's move, and a
+ * key pressed in between did not open it (tooltip.tsx).
  */
-export function followMotionKey(surface: HTMLElement): () => void {
+export function followMotionKey(surface: HTMLElement, openedByKey: () => boolean = lastInputIsKey): () => void {
   if (!followedSurfaces.has(surface)) {
     followedSurfaces.add(surface);
-    if (lastInputIsKey()) surface.setAttribute(MOTION_KEY_ATTRIBUTE, "");
+    if (openedByKey()) surface.setAttribute(MOTION_KEY_ATTRIBUTE, "");
   }
   let open = isOpen(surface);
   const view = surface.ownerDocument.defaultView;
@@ -134,7 +145,7 @@ export function followMotionKey(surface: HTMLElement): () => void {
     const nowOpen = isOpen(surface);
     if (nowOpen === open) return;
     open = nowOpen;
-    if (nowOpen) surface.toggleAttribute(MOTION_KEY_ATTRIBUTE, lastInputIsKey());
+    if (nowOpen) surface.toggleAttribute(MOTION_KEY_ATTRIBUTE, openedByKey());
     else if (lastInputIsKey()) surface.setAttribute(MOTION_KEY_ATTRIBUTE, "");
   });
   observer.observe(surface, { attributes: true, attributeFilter: [STATE_ATTRIBUTE] });
@@ -142,13 +153,19 @@ export function followMotionKey(surface: HTMLElement): () => void {
 }
 
 /** A ref that follows its node with `followMotionKey` and passes it on
- *  to `ref`. Stable while `ref` is. */
-export function useMotionKeyRef<T extends HTMLElement>(ref?: Ref<T>): (node: T | null) => void {
+ *  to `ref`. Stable while `ref` is. `openedByKey` is for a surface that
+ *  names its opener itself; it is read as it stands at each opening. */
+export function useMotionKeyRef<T extends HTMLElement>(
+  ref?: Ref<T>,
+  openedByKey?: () => boolean,
+): (node: T | null) => void {
   const stopRef = useRef<(() => void) | null>(null);
+  const openedByKeyRef = useRef(openedByKey);
+  openedByKeyRef.current = openedByKey;
   return useCallback(
     (node: T | null) => {
       stopRef.current?.();
-      stopRef.current = node ? followMotionKey(node) : null;
+      stopRef.current = node ? followMotionKey(node, () => (openedByKeyRef.current ?? lastInputIsKey)()) : null;
       if (typeof ref === "function") ref(node);
       else if (ref) ref.current = node;
     },

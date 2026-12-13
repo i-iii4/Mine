@@ -13,38 +13,184 @@ function token(name: string): string {
   return match[1]!.trim();
 }
 
-/** A token's value in each theme: the first is light's, the second dark's
- *  under the system's theme, then the chosen dark and the chosen light. */
-function themed(name: string): { light: number; dark: number } {
-  const values = [...sheet.matchAll(new RegExp(`${name}:\\s*([\\d.]+)%;`, "g"))].map((match) => Number.parseFloat(match[1]!) / 100);
+/** The share of what lies under the row that is seen through it (СР7), per
+ *  theme: light's first, dark's under the system's theme, then the chosen
+ *  dark and the chosen light. */
+const THROUGH = (() => {
+  const values = [...sheet.matchAll(/--glass-row-through:\s*([\d.]+);/g)].map((match) => Number(match[1]));
   expect(values).toHaveLength(4);
   expect(values[2]).toBe(values[1]);
   expect(values[3]).toBe(values[0]);
   return { light: values[0]!, dark: values[1]! };
-}
-const TINT = themed("--glass-row-tint");
-const LINE_SHARE = themed("--glass-row-line-share");
+})();
+const SHARP = Number(token("--glass-row-sharp"));
 
-/** The palette's neutral steps (global.css). */
+/** The palette's neutral steps (global.css): the row's colour, and the
+ *  surfaces the row's two panes lie over. */
 const THEMES = {
-  light: { background: 1, foreground: 0.145 },
-  dark: { background: 0.14, foreground: 0.985 },
+  light: { row: 0.9847, line: 0.9394, feed: 1, sidebar: 0.9949 },
+  dark: { row: 0.17, line: 0.243, feed: 0.14, sidebar: 0.15 },
 } as const;
 
-const BLACK: Rgb = greyFromOklch(0);
-const WHITE: Rgb = greyFromOklch(1);
+/** The most the row lets through: the shares fitted to the system's effect
+ *  (SPEC_GLASS_ROW.md, СР7). The row is never more transparent. */
+const MOST = { light: 0.392, dark: 0.448 } as const;
+
+/** The system's curve of the radius, as a share of the radius at the zone's
+ *  top, at nine points top to bottom: its mask over a zone of 52 pt and of
+ *  88 pt (SPEC_GLASS_ROW.md, «Живое окно»). */
+const SYSTEM_CURVE = {
+  one: [1, 0.976, 0.902, 0.778, 0.624, 0.469, 0.344, 0.271, 0.247],
+  two: [1, 1, 1, 0.969, 0.849, 0.648, 0.437, 0.296, 0.247],
+} as const;
+
+/** The three blurs' radii as shares of the radius at the row's top. */
+const SHARES = {
+  least: Number(token("--glass-row-blur-least")),
+  step: Number(token("--glass-row-blur-step")),
+  top: Number(token("--glass-row-blur-top")),
+};
+
+type Stop = { at: number; share: number };
+/** A fade's stops: where each stands, 0 at the top, and its share. */
+function fade(name: string): Stop[] {
+  return [...token(name).matchAll(/rgb\(0 0 0 \/ ([\d.]+)\) ([\d.]+)%/g)].map((match) => ({ at: Number(match[2]) / 100, share: Number(match[1]) }));
+}
+/** A fade's share at a height, between its stops as a gradient gives it. */
+function shareAt(stops: readonly Stop[], at: number): number {
+  const next = stops.findIndex((stop) => stop.at >= at);
+  if (next <= 0) return stops[Math.max(next, 0)]!.share;
+  const from = stops[next - 1]!;
+  const to = stops[next]!;
+  return from.share + ((to.share - from.share) * (at - from.at)) / (to.at - from.at);
+}
+
+const CHANNELS = ["r", "g", "b"] as const;
+const map = (color: Rgb, fn: (value: number, channel: (typeof CHANNELS)[number]) => number): Rgb =>
+  ({ r: fn(color.r, "r"), g: fn(color.g, "g"), b: fn(color.b, "b") });
+
+/** The stylesheet's own steps for the tint (glassRow.css): the surface
+ *  turned over, mixed with the row's colour at 1 : t, brought back. */
+function tint(row: Rgb, under: Rgb, through: number): Rgb {
+  const turned = map(under, (value) => 1 - value);
+  const share = 1 / (1 + through);
+  const mix = map(row, (value, channel) => value * share + turned[channel] * (1 - share));
+  return map(mix, (value) => (value * (1 + through) - through) / (1 - through));
+}
+
+/** The two layers over `content` as WebKit lays them: the lower one shows
+ *  the content (blurred and saturated, which a plain grey does not change),
+ *  the upper one its wide blur under the tint, seen at the layer's share. */
+function material(row: Rgb, under: Rgb, content: Rgb, through: number): Rgb {
+  const layerShare = 1 - Math.min(through, SHARP);
+  const tintShare = (1 - through) / layerShare;
+  const layer = over(tint(row, under, through), tintShare, content);
+  return over(layer, layerShare, content);
+}
+
+/** CSS `saturate()` (Filter Effects, the feColorMatrix of `saturate`). */
+function saturate(color: Rgb, amount: number): Rgb {
+  const luma = 0.213 * color.r + 0.715 * color.g + 0.072 * color.b;
+  return map(color, (value) => luma + amount * (value - luma));
+}
 
 /** The system's radius over a zone of this height, as a share of the one
  *  over 52 pt: 2 at 52 pt and 2.4737 at 88 pt (SPEC_GLASS_ROW.md, СР6). */
 const radiusShare = (height: number) => 1 + (height - 52) / 152;
 
 describe("glass row material (SPEC_GLASS_ROW.md)", () => {
-  it("holds the numbers fitted to the effect the system draws by itself (СР6, СР7, СР8)", () => {
+  it("is tuned by one number per theme, the share seen through, never more than today's (СР7)", () => {
+    const plain = sheet.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(THROUGH.light).toBeGreaterThanOrEqual(0);
+    expect(THROUGH.light).toBeLessThanOrEqual(MOST.light);
+    expect(THROUGH.dark).toBeGreaterThanOrEqual(0);
+    expect(THROUGH.dark).toBeLessThanOrEqual(MOST.dark);
+    expect(SHARP).toBe(0.2);
+    // No other number of the material differs by theme.
+    expect(plain.match(/prefers-color-scheme|data-theme/g)).toHaveLength(3);
+    for (const rule of plain.match(/(?:data-theme="(?:dark|light)"\]|prefers-color-scheme: dark\) \{\s*:root) \{[^}]*\}/g) ?? []) {
+      expect(rule.match(/--[\w-]+:/g)).toEqual(["--glass-row-through:"]);
+    }
     expect(token("--glass-row-saturation")).toBe("1.2");
-    expect(token("--glass-row-layer-share")).toBe("0.8");
-    expect(TINT).toEqual({ light: 0.76, dark: 0.69 });
-    expect(LINE_SHARE).toEqual({ light: 0.1, dark: 0.07 });
-    expect(sheet).toContain("border-bottom: 0.5px solid var(--glass-row-line);");
+    // Both shares of the tint's layer and the tint's colour follow from it.
+    expect(token("--glass-row-layer-share")).toBe("calc(1 - min(var(--glass-row-through), var(--glass-row-sharp)))");
+    expect(token("--glass-row-tint-share")).toBe("calc((1 - var(--glass-row-through)) / (1 - min(var(--glass-row-through), var(--glass-row-sharp))) * 100%)");
+    expect(token("--glass-row-under-turned")).toBe("color(from var(--glass-row-pane-color) srgb calc(1 - r) calc(1 - g) calc(1 - b))");
+    expect(token("--glass-row-mix")).toBe("color-mix(in srgb, var(--surface) calc(100% / (1 + var(--glass-row-through))), var(--glass-row-under-turned))");
+    for (const channel of CHANNELS) {
+      expect(plain).toContain(`calc((${channel} * (1 + var(--glass-row-through)) - var(--glass-row-through)) / (1 - var(--glass-row-through)))`);
+    }
+  });
+
+  for (const [themeName, theme] of Object.entries(THEMES)) {
+    for (const through of [0, 0.1, 0.2, 0.3, MOST[themeName as keyof typeof MOST]]) {
+      for (const pane of ["feed", "sidebar"] as const) {
+        it(`at ${through} seen through, ${themeName}, over the ${pane}'s plain surface the row is its own colour (СР7)`, () => {
+          const row = greyFromOklch(theme.row);
+          const under = greyFromOklch(theme[pane]);
+          const result = material(row, under, under, through);
+          for (const channel of CHANNELS) {
+            expect(result[channel]).toBeCloseTo(row[channel], 12);
+            // The tint is a colour the screen has.
+            expect(tint(row, under, through)[channel]).toBeGreaterThanOrEqual(0);
+            expect(tint(row, under, through)[channel]).toBeLessThanOrEqual(1);
+          }
+        });
+      }
+    }
+  }
+
+  for (const [themeName, theme] of Object.entries(THEMES)) {
+    for (const pane of ["feed", "sidebar"] as const) {
+      it(`${themeName}, over the ${pane}'s plain surface the row's line is its own colour, the tint a colour the screen has (СР8)`, () => {
+        const line = greyFromOklch(theme.line);
+        const under = greyFromOklch(theme[pane]);
+        for (const through of [0, 0.2, MOST[themeName as keyof typeof MOST]]) {
+          const result = material(line, under, under, through);
+          for (const channel of CHANNELS) {
+            expect(result[channel]).toBeCloseTo(line[channel], 12);
+            expect(tint(line, under, through)[channel]).toBeGreaterThanOrEqual(0);
+            expect(tint(line, under, through)[channel]).toBeLessThanOrEqual(1);
+          }
+        }
+      });
+    }
+  }
+
+  it("tints the row's line as the row, from the line's own colour, in the material's last pixel (СР8)", () => {
+    expect(token("--glass-row-line-mix")).toBe("color-mix(in srgb, var(--border) calc(100% / (1 + var(--glass-row-through))), var(--glass-row-under-turned))");
+    expect(token("--glass-row-line-fill")).toBe("color-mix(in srgb, var(--glass-row-line-tint) var(--glass-row-tint-share), transparent)");
+    expect(token("--glass-row-fill")).toBe("color-mix(in srgb, var(--glass-row-tint) var(--glass-row-tint-share), transparent)");
+    const plain = sheet.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(plain).toContain("linear-gradient(var(--glass-row-line-fill), var(--glass-row-line-fill)) left bottom / 100% 1px no-repeat,");
+    expect(plain).toContain("--glass-row-reach: 1px;");
+    expect(plain).toContain("--glass-row-reach: calc(1px + var(--top-second-row-height));");
+  });
+
+  it("solid at 0 seen through: the tint is the row's colour whatever lies under (СР7)", () => {
+    const row = greyFromOklch(THEMES.light.row);
+    const result = material(row, greyFromOklch(THEMES.light.feed), greyFromOklch(0), 0);
+    for (const channel of CHANNELS) expect(result[channel]).toBeCloseTo(row[channel], 12);
+  });
+
+  it("the saturation leaves a plain neutral surface as it is, and so does a blur", () => {
+    for (const theme of Object.values(THEMES)) {
+      for (const pane of ["feed", "sidebar"] as const) {
+        const under = greyFromOklch(theme[pane]);
+        const saturated = saturate(under, 1.2);
+        // A blur is a weighted mean, and the mean of one value is that value.
+        for (const channel of CHANNELS) expect(saturated[channel]).toBeCloseTo(under[channel], 12);
+      }
+    }
+  });
+
+  it("lets content through at the share it is tuned to", () => {
+    const theme = THEMES.light;
+    const row = greyFromOklch(theme.row);
+    const under = greyFromOklch(theme.feed);
+    const black = material(row, under, greyFromOklch(0), THROUGH.light);
+    const plain = material(row, under, under, THROUGH.light);
+    expect(plain.r - black.r).toBeCloseTo(THROUGH.light * under.r, 12);
   });
 
   it("scales both blurs by the zone's height as the system scales its radius (СР6)", () => {
@@ -55,20 +201,85 @@ describe("glass row material (SPEC_GLASS_ROW.md)", () => {
     }
   });
 
-  it("draws two layers of blur per pane, one of them under one plain gradient mask", () => {
+  it("leaves nothing sharp under the row: the least blur has no mask, the steps add up to the top's radius (СР6)", () => {
     const plain = sheet.replace(/\/\*[\s\S]*?\*\//g, "");
-    const firstRule = plain.slice(plain.indexOf("[data-glass-row-pane]::after {"), plain.indexOf("[data-glass-row-pane]::before {"));
-    expect(firstRule).toContain("backdrop-filter: blur(var(--glass-row-blur)) saturate(var(--glass-row-saturation));");
-    expect(firstRule).toContain("mask-image: var(--glass-row-fade);");
+    /** The rule of this selector alone that blurs. */
+    const rule = (selector: string) => {
+      const bodies = plain.split(`\n${selector} {`).slice(1).map((rest) => rest.slice(0, rest.indexOf("}")));
+      const blurring = bodies.filter((body) => body.includes("backdrop-filter"));
+      expect(blurring).toHaveLength(1);
+      return blurring[0]!;
+    };
+    const pane = ':root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane]';
+    const least = rule(`${pane}::after`);
+    expect(least).toContain("backdrop-filter: blur(calc(var(--glass-row-blur) * var(--glass-row-blur-least))) saturate(var(--glass-row-saturation));");
+    expect(least).not.toMatch(/mask/);
+    const step = rule(`${pane} > [data-glass-row-material]::before`);
+    expect(step).toContain("backdrop-filter: blur(calc(var(--glass-row-blur) * var(--glass-row-blur-step)));");
+    expect(step).toContain("mask-image: var(--glass-row-fade-step);");
+    const top = rule(`${pane} > [data-glass-row-material]::after`);
+    expect(top).toContain("backdrop-filter: blur(calc(var(--glass-row-blur) * var(--glass-row-blur-top)));");
+    expect(top).toContain("mask-image: var(--glass-row-fade-top);");
     // WebKit 279115 concerns a mask composed of several; one gradient is not.
     expect(plain).not.toMatch(/mask-composite|mask:/);
-    for (const name of ["--glass-row-fade", "--glass-row-fade-two"]) {
-      const stops = [...token(name).matchAll(/rgb\(0 0 0 \/ ([\d.]+)\)/g)].map((match) => Number(match[1]));
-      expect(stops.length).toBeGreaterThan(2);
-      expect(stops.at(-1)).toBe(0.45);
-      expect(stops[0]).toBeGreaterThan(0.99);
-      expect([...stops].sort((a, b) => b - a)).toEqual(stops);
-    }
+    // The lower end of the system's curve, then a half of the top's radius,
+    // then the whole of it: blurs laid over one another add by their squares.
+    expect(SHARES.least).toBe(SYSTEM_CURVE.one.at(-1));
+    expect(Math.hypot(SHARES.least, SHARES.step)).toBeCloseTo(0.5, 3);
+    expect(Math.hypot(SHARES.least, SHARES.step, SHARES.top)).toBeCloseTo(1, 3);
+    // The material's element is nothing in the row's usual look.
+    expect(globalSheet).toMatch(/\[data-glass-row-material\] \{\s*display: none;\s*\}/);
+  });
+
+  for (const [zone, suffix] of [["one", ""], ["two", "-two"]] as const) {
+    it(`follows the system's curve of the radius over a zone of ${zone === "one" ? "one row" : "two rows"} (СР6)`, () => {
+      const stepFade = fade(`--glass-row-fade-step${suffix}`);
+      const topFade = fade(`--glass-row-fade-top${suffix}`);
+      for (const stops of [stepFade, topFade]) {
+        expect(stops[0]).toEqual({ at: 0, share: 1 });
+        expect(stops.at(-1)!.share).toBe(0);
+        expect(stops.map((stop) => stop.share)).toEqual([...stops.map((stop) => stop.share)].sort((a, b) => b - a));
+      }
+      // How much of a detail of each fineness is left, by the three blurs
+      // and by one blur of the system's radius at that height. Fineness is
+      // counted in the top's radius: from a wide stripe to a hairline.
+      const left = (radius: number, fineness: number) => Math.exp(-2 * Math.PI ** 2 * radius ** 2 * fineness ** 2);
+      let most = 0;
+      for (let i = 0; i <= 16; i += 1) {
+        const at = i / 16;
+        const system = shareAt(SYSTEM_CURVE[zone].map((share, point) => ({ at: point / 8, share })), at);
+        const first = shareAt(stepFade, at);
+        const second = shareAt(topFade, at);
+        // The second step stands only over the whole of the first.
+        if (second > 0) expect(first).toBe(1);
+        for (let fineness = 0.08; fineness <= 2; fineness += 0.04) {
+          const ours = left(SHARES.least, fineness) * (1 - first + first * left(SHARES.step, fineness)) * (1 - second + second * left(SHARES.top, fineness));
+          most = Math.max(most, Math.abs(ours - left(system, fineness)));
+        }
+      }
+      expect(most).toBeLessThan(0.06);
+    });
+  }
+
+  it("names no part of the row: the row's one fill and line are set once (СР17)", () => {
+    const plain = sheet.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(plain.match(/--top-row-fill: transparent;/g)).toHaveLength(1);
+    expect(plain.match(/--top-row-line: transparent;/g)).toHaveLength(1);
+    // No part is made clear or hidden by its own selector.
+    expect(plain).not.toMatch(/background(-color)?:\s*transparent|visibility:\s*hidden|border-bottom-width/);
+    expect(plain).not.toMatch(/data-top-row-bar|data-sidebar-top-search-surface|data-app-top-sidebar-segment/);
+    expect(plain).not.toMatch(/border(-bottom)?:|box-shadow/);
+    // The one rule that paints a part of the row, and the second row with it.
+    expect(globalSheet).toContain("background-color: var(--top-row-fill, var(--surface));");
+    expect(globalSheet).toContain("background-color: var(--top-row-line, var(--border));");
+    expect(globalSheet).toContain("background-color: var(--top-row-fill, var(--chrome));");
+    expect(globalSheet).toContain("border-bottom: 1px solid var(--top-row-line, var(--border));");
+  });
+
+  it("the page paints no part of its row itself: no zone class stands in App.tsx's rows (СР17)", () => {
+    const app = readFileSync("src/App.tsx", "utf8");
+    expect(app).not.toMatch(/["'` ]bg-(chrome|sidebar)["'` ]/);
+    expect(app.match(/data-top-row-surface=/g)?.length).toBe(4);
   });
 
   it("changes nothing of the row's text, icons and buttons", () => {
@@ -85,7 +296,7 @@ describe("glass row material (SPEC_GLASS_ROW.md)", () => {
       .filter((selector) => selector !== "" && !selector.startsWith("@media") && !/^:root(\[data-theme="(dark|light)"\])?$/.test(selector));
     for (const selector of selectors) {
       for (const part of selector.split(",")) {
-        expect(part.trim()).toMatch(/^:root\[data-top-row-material="glass"\](\[data-reduce-transparency\])? /);
+        expect(part.trim()).toMatch(/^:root\[data-top-row-material="glass"\](\[data-reduce-transparency\])?( |$)/);
       }
     }
   });
@@ -99,28 +310,22 @@ describe("glass row material (SPEC_GLASS_ROW.md)", () => {
     const marked = plain.slice(plain.indexOf(':root[data-top-row-material="glass"][data-reduce-transparency]'), media!.index);
     const byMark = squeeze(marked.replaceAll("[data-reduce-transparency]", ""));
     expect(byMark).toBe(byQuery);
-    expect(byQuery).toContain("backdrop-filter: none;");
-    expect(byQuery).toContain("background-color: var(--chrome);");
-    expect(byQuery).toContain("border-bottom: 1px solid var(--border);");
+    // The row's values go back to unset, so its parts are painted as in
+    // the usual look; the material is not drawn.
+    expect(byQuery).toContain("--top-row-fill: initial;");
+    expect(byQuery).toContain("--top-row-line: initial;");
+    expect(byQuery).toContain("display: none;");
+    expect(byQuery).toContain("content: none;");
   });
 
   it("the palette's steps this test counts with are the stylesheet's", () => {
     expect(globalSheet).toContain("--background: oklch(1 0 0);");
-    expect(globalSheet).toContain("--foreground: oklch(0.145 0 0);");
+    expect(globalSheet).toContain("--sidebar: oklch(0.9949 0 0);");
+    expect(globalSheet).toContain("--chrome: oklch(0.9847 0 0);");
     expect(globalSheet).toContain("--background: oklch(0.14 0 0);");
-    expect(globalSheet).toContain("--foreground: oklch(0.985 0 0);");
-  });
-
-  it("the line's share of the foreground is the system's black and white within 0.004", () => {
-    for (const themeName of ["light", "dark"] as const) {
-      const theme = THEMES[themeName];
-      const surface = over(greyFromOklch(theme.background), TINT[themeName], greyFromOklch(0.5));
-      const system = themeName === "light" ? BLACK : WHITE;
-      const ours = over(greyFromOklch(theme.foreground), LINE_SHARE[themeName], surface);
-      const theirs = over(system, LINE_SHARE[themeName], surface);
-      for (const channel of ["r", "g", "b"] as const) {
-        expect(Math.abs(ours[channel] - theirs[channel])).toBeLessThan(0.004);
-      }
-    }
+    expect(globalSheet).toContain("--sidebar: oklch(0.15 0 0);");
+    expect(globalSheet).toContain("--chrome: oklch(0.17 0 0);");
+    expect(globalSheet).toContain("--border: oklch(0.9394 0 0);");
+    expect(globalSheet).toContain("--border: oklch(0.243 0 0);");
   });
 });

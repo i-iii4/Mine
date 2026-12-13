@@ -1778,6 +1778,31 @@ body {
   @apply surface-fills;
 }
 
+/* The top row's surface (SPEC_GLASS_ROW.md, СР17). A part of the page's row
+   under the tab bar names the zone it is, the chrome or, with a value of
+   `sidebar`, the sidebar's, and is painted with it here and nowhere else.
+   `--top-row-fill` and `--top-row-line` are not set in the row's usual look,
+   so the part's own zone and the palette's line paint it; a look of the row
+   sets the two values once and every part follows, a part added later too.
+   The zone stays the part's surface in every look: what stands in the row
+   lifts from it as before. */
+[data-top-row-surface] {
+  --surface: var(--chrome);
+  background-color: var(--top-row-fill, var(--surface));
+  @apply surface-fills;
+}
+[data-top-row-surface="sidebar"] {
+  --surface: var(--sidebar);
+}
+/* The element a pane of the row holds for the glass look's material
+   (glassRow.css): nothing in the row's usual look. */
+[data-glass-row-material] {
+  display: none;
+}
+[data-top-row-surface] + [data-chrome-divider] {
+  background-color: var(--top-row-line, var(--border));
+}
+
 /* Floating layers (SPEC_COLOR_RULES.md, 3.3): menus, submenus and tooltips
    stand on --popover like notifications, whatever zone class they carry, so
    this comes after the surface map. The surface moves with them, so what is
@@ -2520,8 +2545,10 @@ body {
   height: var(--top-second-row-height);
   margin-left: 0;
   border-left-width: 0;
-  border-bottom: 1px solid var(--border);
-  background-color: var(--chrome);
+  /* The row's fill and line, as the row's own parts take them
+     (`[data-top-row-surface]` above). */
+  border-bottom: 1px solid var(--top-row-line, var(--border));
+  background-color: var(--top-row-fill, var(--chrome));
 }
 [data-top-row="two"] [data-below-top-row] {
   margin-top: var(--top-second-row-height);

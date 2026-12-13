@@ -8,7 +8,7 @@
 // tooltip the animation names Radix waits for, the ones tw-animate-css and
 // global.css give it; a leaving ends when the test says so.
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMotionInput, MOTION_KEY_ATTRIBUTE } from "@/lib/motionInput";
 import type { MotionLevel } from "@/lib/motion";
@@ -284,6 +284,54 @@ describe.each<MotionLevel>(["full", "minimal", "off"])("a tooltip when the point
     fireEvent.pointerLeave(document.documentElement, { clientX: -40, clientY: 16, relatedTarget: null });
     await settle();
     expect(notice).not.toHaveAttribute("data-state", "closed");
+  });
+
+  // User's report of 13.12.2026: a tooltip stayed after the pointer left.
+  // The page's last input is not a tooltip's opener: it comes 500 ms after
+  // the pointer's move.
+  it("takes a tooltip the pointer opened after a key: the key opened nothing", async () => {
+    render(<Stand />);
+    layOut();
+    // A key, then the page changes under a still pointer: WebKit's move
+    // with no movement is no input, and the tooltip is the pointer's.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    const still = createEvent.pointerMove(button("Zoom out"), { clientX: 16, clientY: 16 });
+    Object.defineProperty(still, "movementX", { value: 0 });
+    Object.defineProperty(still, "movementY", { value: 0 });
+    fireEvent(button("Zoom out"), still);
+    await wait(PAST_THE_DELAY_MS);
+    const zoomOut = contentSaying("Zoom out");
+    expect(zoomOut).toHaveAttribute("data-state", "delayed-open");
+    expect(zoomOut).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    await leaveTheWindow("Zoom out");
+    expect(zoomOut).toHaveAttribute("data-state", "closed");
+  });
+
+  it("takes a tooltip whose delay a key was pressed in", async () => {
+    render(<Stand />);
+    layOut();
+    fireEvent.pointerMove(button("Zoom out"), { clientX: 16, clientY: 16 });
+    await wait(200);
+    // A modifier on the way to a shortcut of another program.
+    fireEvent.keyDown(document.body, { key: "Meta" });
+    await wait(PAST_THE_DELAY_MS);
+    const zoomOut = contentSaying("Zoom out");
+    expect(zoomOut).toHaveAttribute("data-state", "delayed-open");
+    expect(zoomOut).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    await leaveTheWindow("Zoom out");
+    expect(zoomOut).toHaveAttribute("data-state", "closed");
+  });
+
+  it("keeps a tooltip the focus opened though the pointer moved last", async () => {
+    render(<Stand />);
+    layOut();
+    fireEvent.pointerMove(document.body, { clientX: 400, clientY: 300 });
+    act(() => button("Zoom out").focus());
+    const zoomOut = contentSaying("Zoom out");
+    expect(zoomOut).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    fireEvent.pointerLeave(document.documentElement, { clientX: -40, clientY: 16, relatedTarget: null });
+    await settle();
+    expect(zoomOut).not.toHaveAttribute("data-state", "closed");
   });
 });
 

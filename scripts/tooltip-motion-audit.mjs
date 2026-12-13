@@ -11,9 +11,11 @@
 // tooltip after its delay with its appearance; the next one, in this row or
 // another, in its place and whole in its first frame, the one before gone in
 // that same frame; a tooltip the pointer leaves for nothing goes with its
-// leaving; out of the window in one move, gone as from any leaving; a key's
-// focus, at once, staying when the pointer leaves. Starts and stops its own
-// Vite.
+// leaving; out of the window in one move, gone as from any leaving; after a
+// drag by a row and its release, gone when the pointer leaves the page
+// upwards, and not without the release; one whose delay a key was pressed
+// in, gone with the pointer; a key's focus, at once, staying when the pointer
+// leaves. Starts and stops its own Vite.
 import assert from "node:assert/strict";
 import { webkit } from "playwright";
 import { COLD_START_MS, startAuditVite } from "./audit-vite.mjs";
@@ -331,6 +333,65 @@ try {
         await page.waitForTimeout(40);
       });
       passed(`${level}: out of the window in one move a tooltip goes as from any leaving, the first in ${atRest.toFixed(0)} ms, a next one in ${next.toFixed(0)} ms`);
+    }
+
+    // ── After the window was dragged by a row (SPEC_TABS.md, В88,
+    // «Отпускание после перетаскивания»; user's report of 13.12.2026): the
+    // system's drag takes the release, and a page left with its button down
+    // is not told that the pointer left it, so a tooltip opened then stayed.
+    // The backend gives the page the release; here the mouse's own stands
+    // for it ──
+    {
+      const shown = async () => (await page.evaluate(() => window.__read())).filter((tip) => tip.shows).map((tip) => tip.text);
+      const pressAndDrag = async () => {
+        await away(page);
+        const { x, y } = await middleOf(page, "#label");
+        await page.mouse.move(x, y, { steps: 2 });
+        await page.mouse.down();
+        await page.mouse.move(x + 12, y, { steps: 3 });
+      };
+      const upOutOfThePage = async () => {
+        const { x } = await middleOf(page, "#row40");
+        await page.mouse.move(x, -40, { steps: 1 });
+        await page.waitForTimeout(SURFACE_MS + 250);
+      };
+
+      // No release: the tooltip stays. This is what the release is given for.
+      await pressAndDrag();
+      await restOn(page, "#row40");
+      assert.deepEqual(await shown(), ["Display options"], `${level}, no release: the tooltip is up`);
+      await upOutOfThePage();
+      assert.deepEqual(await shown(), ["Display options"], `${level}: with the button down WebKit does not tell the page the pointer left, and the tooltip stays`);
+      await page.mouse.up();
+
+      // The release first, as the backend gives it: the tooltip goes.
+      await pressAndDrag();
+      await page.mouse.up();
+      await restOn(page, "#row40");
+      assert.deepEqual(await shown(), ["Display options"], `${level}, after the release: the tooltip is up`);
+      await upOutOfThePage();
+      assert.deepEqual(await shown(), [], `${level}: after the release the tooltip goes when the pointer leaves the page upwards`);
+      passed(`${level}: after a drag by the row and its release, a tooltip goes when the pointer leaves the page upwards; without the release it stays`);
+    }
+
+    // ── A key pressed while the pointer waits on a button opened nothing:
+    // the tooltip is the pointer's and goes with the pointer (УД4, ПУ2) ──
+    {
+      await away(page);
+      await moveTo(page, "#zoom-in", 4);
+      await page.waitForTimeout(150);
+      await page.keyboard.press("Shift");
+      await page.waitForTimeout(DELAY_MS + SURFACE_MS);
+      const up = (await page.evaluate(() => window.__read())).filter((tip) => tip.shows);
+      assert.deepEqual(up.map((tip) => tip.text), ["Zoom in"], `${level}, a key in the delay: the tooltip is up`);
+      assert(up.every((tip) => !tip.key), `${level}: it carries no key's mark`);
+      const { y } = await middleOf(page, "#zoom-in");
+      await page.mouse.move(-40, y, { steps: 1 });
+      await page.waitForTimeout(SURFACE_MS + 250);
+      const left = (await page.evaluate(() => window.__read())).filter((tip) => tip.shows);
+      assert.deepEqual(left, [], `${level}: it goes when the pointer leaves the window`);
+      passed(`${level}: a tooltip whose delay a key was pressed in is the pointer's and goes when the pointer leaves the window`);
+      await page.waitForTimeout(400);
     }
 
     // ── 4 px off the button's visible plate, as a menu (user's decision of

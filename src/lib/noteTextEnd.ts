@@ -33,6 +33,27 @@ export function registerNoteTextEnd(editor: NoteTextEnd): () => void {
   };
 }
 
+/** Takes the caret out of an editable text the keyboard has left. The page
+ *  moves the focus off the text itself (Escape onto the element's root, an arrow
+ *  into the panel), and `focus()` leaves the selection where it was. WebKit, the
+ *  engine of Mine's window, sends typing and the arrows to an editable
+ *  selection, not to the focused node: with the caret left in the text the next
+ *  arrow moves it and a letter is typed into the note, the focus back in the
+ *  editor, while the bar already shows the root's commands. The editor keeps
+ *  its own selection and puts it back with the focus, so nothing of the
+ *  caret's place is lost (SPEC_EDITING.md, Л16; SPEC_KEYBOARD.md, СК4). A
+ *  selection of text that is not editable, and one whose text still holds the
+ *  focus, stay. */
+export function releaseTextCaret(): void {
+  const selection = document.getSelection();
+  const anchor = selection?.anchorNode ?? null;
+  if (!selection || anchor === null) return;
+  const from = anchor instanceof Element ? anchor : anchor.parentElement;
+  const editable = from?.closest("[contenteditable='true']") ?? null;
+  if (editable === null || editable.contains(document.activeElement)) return;
+  selection.removeAllRanges();
+}
+
 /** The note editor inside `container`, if one is there. */
 export function noteTextEndWithin(container: Element): NoteTextEnd | null {
   for (const editor of editors) {

@@ -3349,7 +3349,7 @@ describe("AppWithVault", () => {
     });
 
     const topSidebarSegment = document.querySelector("[data-app-top-sidebar-segment]") as HTMLElement | null;
-    expect(topSidebarSegment?.parentElement).toHaveClass("bg-chrome");
+    expect(topSidebarSegment?.parentElement).toHaveAttribute("data-top-row-surface", "");
     expect(topSidebarSegment).toHaveStyle({ width: "var(--sidebar-width)" });
     expect(topSidebarSegment).toHaveClass("border-r", "border-sidebar-border");
     const spaceSwitcher = topSidebarSegment?.querySelector("[data-vault-switcher]") as HTMLElement | null;
@@ -3837,7 +3837,7 @@ describe("AppWithVault", () => {
     // The ground does not move: a selection swaps the half's content, not the
     // row's surface — fills compute from the surface, so they stay consistent.
     const bar = document.querySelector("header.chrome-row");
-    expect(bar).toHaveClass("bg-chrome");
+    expect(bar).toHaveAttribute("data-top-row-surface", "");
     expect(bar).not.toHaveClass("bg-accent");
 
     fireEvent.click(bottomBarEntry("Clear selection")!);
@@ -3960,7 +3960,7 @@ describe("AppWithVault", () => {
     });
 
     const topSidebarSegment = document.querySelector("[data-app-top-sidebar-segment]") as HTMLElement;
-    expect(topSidebarSegment.parentElement).toHaveClass("bg-chrome");
+    expect(topSidebarSegment.parentElement).toHaveAttribute("data-top-row-surface", "");
     // The backend paints every window with the chrome colour this page
     // reports; the page paints no window itself (SPEC_TABS.md, В25).
     await waitFor(() => {
@@ -3971,7 +3971,7 @@ describe("AppWithVault", () => {
     const input = screen.getByRole("textbox", { name: "Find or create collection" });
     fireEvent.change(input, { target: { value: "alp" } });
     // Over the table the field keeps the table's surface, a query too.
-    expect(input.closest("[data-sidebar-top-search-surface]")).toHaveClass("bg-sidebar");
+    expect(input.closest("[data-sidebar-top-search-surface]")).toHaveAttribute("data-top-row-surface", "sidebar");
     expect(input.closest("[data-sidebar-top-search-surface]")).not.toHaveClass("bg-accent");
 
     fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
@@ -4193,7 +4193,7 @@ describe("AppWithVault", () => {
     expect(secondaryDetailMenu).toBeInTheDocument();
     expect(secondaryContentSegment).toBeInTheDocument();
     await waitFor(() => {
-      expect(document.querySelector("header.chrome-row")).toHaveClass("bg-chrome");
+      expect(document.querySelector("header.chrome-row")).toHaveAttribute("data-top-row-surface", "");
       expect(secondaryDetailMenu).toHaveAttribute("data-entered", "true");
     });
     expect(document.querySelector("[data-secondary-sidebar-link-mode-bar]")).not.toBeInTheDocument();
@@ -4203,7 +4203,7 @@ describe("AppWithVault", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
-    expect(document.querySelector("header.chrome-row")).toHaveClass("bg-chrome");
+    expect(document.querySelector("header.chrome-row")).toHaveAttribute("data-top-row-surface", "");
     expect(secondaryDetailMenu).toHaveAttribute("data-entered", "false");
     expect(document.querySelectorAll("[data-main-secondary-main-layer]")[0]).toHaveAttribute(
       "data-entered",
@@ -5260,8 +5260,7 @@ describe("AppWithVault", () => {
     });
     const searchSurface = input.closest("[data-sidebar-top-search-surface]") as HTMLElement;
     // Empty, the field is chrome like the rest of the row (05.10.2026).
-    expect(searchSurface).toHaveClass("bg-chrome");
-    expect(searchSurface).not.toHaveClass("bg-sidebar");
+    expect(searchSurface).toHaveAttribute("data-top-row-surface", "");
     // No hover answer: the placeholder stays muted.
     expect(input.className).not.toMatch(/hover:placeholder:text-foreground/);
     expect(input).toHaveClass("font-mono");
@@ -5276,7 +5275,7 @@ describe("AppWithVault", () => {
     fireEvent.change(input, { target: { value: "alp" } });
 
     // A query leaves the field on the table's surface.
-    expect(searchSurface).toHaveClass("bg-sidebar");
+    expect(searchSurface).toHaveAttribute("data-top-row-surface", "sidebar");
     expect(searchSurface).not.toHaveClass("bg-accent");
     const clearSearch = screen.getByRole("button", { name: "Clear collection search" });
     expect(clearSearch).toHaveAttribute("data-chrome-control");
@@ -5288,7 +5287,7 @@ describe("AppWithVault", () => {
     fireEvent.click(clearSearch);
     expect(input).toHaveFocus();
     expect(input).toHaveValue("");
-    expect(searchSurface).toHaveClass("bg-chrome");
+    expect(searchSurface).toHaveAttribute("data-top-row-surface", "");
     expect(screen.queryByRole("button", { name: "Clear collection search" })).not.toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: "alp" } });

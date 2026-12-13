@@ -5,7 +5,8 @@
 // state or stood where its key did nothing: the open element closed by its ×,
 // by Escape and by a step of history (⌘[ ⌘]), with the keyboard on a row of
 // its panel before the close, the element's window closed by its ×, Grid ↔
-// Graph, the caret in the note's text and at its very end, the element under
+// Graph, the caret in the note's text and at its very end, Escape from the
+// middle of the text and the keys the bar names after it, the element under
 // the keyboard's focus scrolled off screen, and the search window over the feed.
 // In every state it reads the entries the bar shows and compares them with the
 // keys that act there. Starts and stops its own Vite.
@@ -245,6 +246,48 @@ try {
     await page.keyboard.press("Escape");
     await settle(page, 300);
     expectAll("Escape left the text for the root", await bar(page), ["close-element", "element-menu"]);
+    await page.close();
+  }
+
+  // Escape from the middle of the text: the bar turns to the root's entries, and
+  // the keys they name act there. A caret left in the text kept the arrows and
+  // the typing in the note while the bar showed the root (SPEC_EDITING.md, Л16;
+  // SPEC_KEYBOARD.md, СК4, М9).
+  {
+    const page = await fresh("full");
+    await openByKeys(page);
+    await page.locator(".cm-content").getByText("A paragraph of the note").click({ position: { x: 20, y: 4 } });
+    await settle(page, 300);
+    const where = () => page.evaluate(() => {
+      const active = document.activeElement;
+      const content = document.querySelector(".cm-content");
+      const anchor = document.getSelection()?.anchorNode ?? null;
+      return {
+        focus: active?.hasAttribute("data-detail-scroll") ? "root" : active === content ? "text" : active?.tagName ?? "none",
+        caretInText: anchor !== null && content.contains(anchor),
+        text: content.textContent,
+      };
+    });
+    const inText = await where();
+    await page.keyboard.press("Escape");
+    await settle(page, 300);
+    const onRoot = ["close-element", "element-menu"];
+    expectAll("Escape from the middle of the text", await bar(page), onRoot);
+    const escaped = await where();
+    if (escaped.focus !== "root" || escaped.caretInText) failures.push(`Escape from the middle of the text: the bar shows the root, the keyboard is not there (${JSON.stringify(escaped)})`);
+    await page.keyboard.type("x");
+    await settle(page, 300);
+    const typed = await where();
+    if (typed.focus !== "root" || typed.text !== inText.text) failures.push(`a letter after Escape from the text: typed into the note or the focus left the root (${JSON.stringify(typed)})`);
+    await page.keyboard.press("ArrowUp");
+    await settle(page, 300);
+    const arrowed = await where();
+    if (arrowed.focus !== "root") failures.push(`↑ after Escape from the text: the focus left the root (${JSON.stringify(arrowed)})`);
+    expectAll("↑ after Escape from the text", await bar(page), onRoot);
+    await page.keyboard.press("ArrowLeft");
+    await settle(page, 300);
+    expectAll("← after Escape from the text", await bar(page), ["sidebar-navigate", "sidebar-unfocus"]);
+    expectNone("← after Escape from the text", await bar(page), onRoot);
     await page.close();
   }
 

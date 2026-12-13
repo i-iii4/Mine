@@ -4,7 +4,7 @@ import * as React from "react"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 
 import { FLOATING_LAYER_EDGE_PX, MENU_PLATE_GAP_PX, menuPlateOf, plateSideOffset } from "@/lib/floatingLayer"
-import { MOTION_KEY_ATTRIBUTE, useMotionKeyRef } from "@/lib/motionInput"
+import { followsMotionInput, MOTION_KEY_ATTRIBUTE, useMotionKeyRef } from "@/lib/motionInput"
 import { onPointerLeftPage } from "@/lib/pointerLeftPage"
 import { cn } from "@/lib/utils"
 
@@ -33,21 +33,68 @@ function TooltipProvider({
   )
 }
 
+/** What opens a tooltip: the pointer resting on its button, or the focus
+ *  coming to it. */
+type TooltipOpener = "pointer" | "focus"
+
+/** The opener of the tooltip around: its button notes it, its surface reads
+ *  it. A tooltip comes later than the input that asked for it, so the page's
+ *  last input at its opening is not its opener: a key pressed while the
+ *  pointer waits on the button, or before a page that changed under a still
+ *  pointer, opened nothing (SPEC_MOTION_LEVELS.md, УД4, ПУ2). */
+const TooltipOpenerContext = React.createContext<React.RefObject<TooltipOpener> | null>(null)
+
 function Tooltip(props: React.ComponentProps<typeof TooltipPrimitive.Root>) {
   const provided = React.useContext(TooltipProviderPresent)
   const pointerDriven = !(props.open !== undefined && props.onOpenChange === undefined)
+  const opener = React.useRef<TooltipOpener>("pointer")
   const root = (
     <TooltipPointerDriven.Provider value={pointerDriven}>
-      <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+      <TooltipOpenerContext.Provider value={opener}>
+        <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+      </TooltipOpenerContext.Provider>
     </TooltipPointerDriven.Provider>
   )
   return provided ? root : <TooltipProvider>{root}</TooltipProvider>
 }
 
 function TooltipTrigger({
+  onPointerMove,
+  onPointerDown,
+  onFocus,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+  const opener = React.useContext(TooltipOpenerContext)
+  // Radix opens a tooltip on the focus unless a press brought the focus: the
+  // same press is followed here, so the note names the focus only when the
+  // focus opens.
+  const pressedRef = React.useRef(false)
+  const released = React.useCallback(() => {
+    pressedRef.current = false
+  }, [])
+  React.useEffect(() => () => document.removeEventListener("pointerup", released), [released])
+  // Noted before Radix's own handlers, which open the tooltip: on the
+  // pointer's move after its delay, on the focus at once. The surface reads
+  // the note when it opens.
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      {...props}
+      onPointerMove={(event) => {
+        if (opener && event.pointerType !== "touch") opener.current = "pointer"
+        onPointerMove?.(event)
+      }}
+      onPointerDown={(event) => {
+        pressedRef.current = true
+        document.addEventListener("pointerup", released, { once: true })
+        onPointerDown?.(event)
+      }}
+      onFocus={(event) => {
+        if (opener && !pressedRef.current) opener.current = "focus"
+        onFocus?.(event)
+      }}
+    />
+  )
 }
 
 /** The event every Radix tooltip closes on, by its own way of closing
@@ -207,7 +254,16 @@ function TooltipContent({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
   const pointerDriven = React.useContext(TooltipPointerDriven)
-  const keyRef = useMotionKeyRef(ref)
+  const opener = React.useContext(TooltipOpenerContext)
+  // A tooltip the pointer drives is a key's when the focus opened it (УД4:
+  // «подсказка, которую открыл фокус клавиатуры»), on a page that follows
+  // the rule. A message is opened by what the person did, in that input's
+  // handler: the page's last input is its opener.
+  const openedByFocus = React.useCallback(
+    () => followsMotionInput() && opener?.current === "focus",
+    [opener],
+  )
+  const keyRef = useMotionKeyRef(ref, pointerDriven ? openedByFocus : undefined)
   const [surface, setSurface] = React.useState<HTMLDivElement | null>(null)
   const plateOffset = useTooltipPlateOffset(surface, side)
   const attachedRef = React.useRef<{ node: HTMLElement; detach: () => void } | null>(null)

@@ -186,6 +186,65 @@ describe("followMotionKey", () => {
   });
 });
 
+describe("a surface that names its opener itself", () => {
+  it("is marked by its own opener, not by the page's last input", async () => {
+    install();
+    key();
+    const byPointer = surface();
+    removals.push(followMotionKey(byPointer, () => false));
+    expect(byPointer).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    press();
+    const byKey = surface();
+    removals.push(followMotionKey(byKey, () => true));
+    expect(byKey).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+  });
+
+  it("asks its opener again at each opening", async () => {
+    install();
+    press();
+    let opener = false;
+    const node = surface("closed");
+    removals.push(followMotionKey(node, () => opener));
+    opener = true;
+    node.setAttribute("data-state", "open");
+    await settle();
+    expect(node).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    node.setAttribute("data-state", "closed");
+    await settle();
+    opener = false;
+    node.setAttribute("data-state", "open");
+    await settle();
+    expect(node).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+  });
+
+  it("is still marked when a key starts closing it", async () => {
+    install();
+    press();
+    const node = surface();
+    removals.push(followMotionKey(node, () => false));
+    key();
+    node.setAttribute("data-state", "closed");
+    await settle();
+    expect(node).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+  });
+
+  it("reaches the ref's follower as it stands at the opening", async () => {
+    install();
+    key();
+    let opener = false;
+    const { result, rerender } = renderHook(() => useMotionKeyRef<HTMLElement>(undefined, () => opener));
+    const node = surface("closed");
+    result.current(node);
+    expect(node).not.toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    opener = true;
+    rerender();
+    node.setAttribute("data-state", "open");
+    await settle();
+    expect(node).toHaveAttribute(MOTION_KEY_ATTRIBUTE);
+    result.current(null);
+  });
+});
+
 describe("useMotionKeyRef", () => {
   it("follows its node and passes it on to the caller's ref", () => {
     install();

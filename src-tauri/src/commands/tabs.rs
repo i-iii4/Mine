@@ -173,6 +173,8 @@ pub fn start_window_drag(app: AppHandle, webview: Webview) -> Result<(), Command
     if window.is_fullscreen().unwrap_or(false) {
         return Ok(());
     }
+    // The system's move takes the release of this press: the page is owed it.
+    tabs::native::owe_release_after_window_drag(&webview);
     window
         .start_dragging()
         .map_err(|error| CommandError::Internal(format!("cannot drag the window: {error}")))

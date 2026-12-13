@@ -103,6 +103,7 @@ import {
 import { cn } from "@/lib/utils";
 import { usePreviewFileRetry } from "@/hooks/usePreviewFileRetry";
 import { mediaAssetErrorMessage, SPACE_IDENTITY_IN_CLOUD_TEXT } from "@/lib/mediaAssetErrors";
+import { releaseTextCaret } from "@/lib/noteTextEnd";
 import { MissingAwareImage } from "./MissingAwareImage";
 import { getDisplayTitle, getFallbackLabel, getNavigationLabel } from "@/lib/displayTitle";
 import { armMediaFileDrag, getElement, icloudDownloadProgress, prepareDeleteMediaAsset } from "@/lib/commands";
@@ -700,13 +701,15 @@ export function Detail({
   // Escape the editor did not take for itself leaves the text: the element's root takes
   // the focus, with no caret, and the next Escape closes the element (SPEC_EDITING.md,
   // Л16). After the editor's own keys, which mark what they took; a table cell's first
-  // Escape goes to the main editor that way.
+  // Escape goes to the main editor that way. The caret leaves the text with the focus:
+  // left there, WebKit keeps the arrows and the typing in the note (`releaseTextCaret`).
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || e.metaKey || e.altKey || e.ctrlKey) return;
       const root = panelRef.current;
       if (e.target instanceof Element && e.target.matches(".cm-content") && root?.contains(e.target)) {
         root.focus({ preventScroll: true });
+        releaseTextCaret();
       }
     };
     document.addEventListener("keydown", handler);

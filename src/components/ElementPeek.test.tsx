@@ -542,6 +542,37 @@ describe("ElementPeek", () => {
         }
       });
 
+      it("keeps the element open and the hint up when the backend gives the release after the drag (В88)", () => {
+        try {
+          windowCommands.startWindowDrag.mockClear();
+          const { view, scrim, nudge, hint, settle } = steppedPeek();
+          restAt(500, 20, scrim);
+          settle();
+          act(() => {
+            fireEvent.pointerDown(scrim, { button: 0, pointerId: 7, clientX: 500, clientY: 20, buttons: 1 });
+            fireEvent.pointerMove(window, { pointerId: 7, clientX: 512, clientY: 20, buttons: 1 });
+          });
+          expect(windowCommands.startWindowDrag).toHaveBeenCalledTimes(1);
+          // The release the backend gives the page before its next pointer
+          // event, and the click WebKit makes of the press and the release:
+          // the band's click would close the element.
+          act(() => {
+            fireEvent.pointerUp(window, { pointerId: 7, clientX: 512, clientY: 20, buttons: 0 });
+            fireEvent.click(scrim, { clientX: 512, clientY: 20, detail: 1 });
+          });
+          expect(view.onClose).not.toHaveBeenCalled();
+          pointerAt(514, 20, scrim);
+          expect(hint).toHaveAttribute("data-shown");
+          settle();
+          expect(nudge.style.transform).toBe(stepped);
+          // The next press is a click of its own.
+          act(() => pressOn(scrim, 500, 20).release());
+          expect(view.onClose).toHaveBeenCalledTimes(1);
+        } finally {
+          cleanUp();
+        }
+      });
+
       it("lets the hint and the step go after the drag when the pointer is off the band by then", () => {
         try {
           const { scrim, surface, nudge, hint, settle } = steppedPeek();

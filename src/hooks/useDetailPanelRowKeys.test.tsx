@@ -231,6 +231,26 @@ function caretAt(view: EditorView, at: number) {
   });
 }
 
+/** The root's focus as the engines give it: the page's selection stays in the
+ *  editor's text, where the caret stood. jsdom moves the selection with the
+ *  focus, so the root's `focus` puts it back in the text. */
+function rootFocusKeepsCaretInText(view: EditorView) {
+  const node = root();
+  node.focus = function focusLikeAnEngine(options?: FocusOptions) {
+    HTMLElement.prototype.focus.call(node, options);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    const range = document.createRange();
+    range.setStart(view.contentDOM, 0);
+    range.collapse(true);
+    selection.addRange(range);
+  };
+}
+const caretLeftInText = (view: EditorView) => {
+  const anchor = document.getSelection()?.anchorNode ?? null;
+  return anchor !== null && view.contentDOM.contains(anchor);
+};
+
 /** From the root onto the first row: ↓ onto the left button, ↓ again onto
  *  the first row (СК4, СК10). */
 function rootToFirstRow() {
@@ -266,10 +286,11 @@ describe.each(["window", "frame"] as const)("the open element sized by its %s: t
   it("↓ held from the text's end hands the hold to the root, which scrolls, and the caret is back at the end as the key goes up (СК6)", async () => {
     const { editor } = await open(sizedBy);
     caretAt(editor(), BODY.length);
+    rootFocusKeepsCaretInText(editor());
     const first = key({ key: "ArrowDown" });
     expect(first.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(root());
-    expect(document.getSelection()?.rangeCount ?? 0).toBe(0);
+    expect(caretLeftInText(editor())).toBe(false);
     const repeats = [key({ key: "ArrowDown", repeat: true }), key({ key: "ArrowDown", repeat: true })];
     expect(repeats.some((event) => event.defaultPrevented)).toBe(false);
     key({ key: "ArrowDown" }, root(), "keyup");
@@ -449,6 +470,29 @@ describe.each(["window", "frame"] as const)("the open element sized by its %s: t
     expect(onClose).not.toHaveBeenCalled();
     key({ key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape from the text leaves it whole: the focus on the root and no caret left in the text for the engine's arrows and typing (Л16, СК4)", async () => {
+    const { editor, onClose } = await open(sizedBy);
+    caretAt(editor(), 3);
+    rootFocusKeepsCaretInText(editor());
+    key({ key: "Escape" });
+    expect(document.activeElement).toBe(root());
+    expect(caretLeftInText(editor())).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    // The editor keeps the caret's place for the way back.
+    expect(editor().state.selection.main.head).toBe(3);
+  });
+
+  it("Escape on a button reached from the text's end leaves no caret in the text (СК5, СК10)", async () => {
+    const { editor } = await open(sizedBy);
+    caretAt(editor(), BODY.length);
+    press("ArrowDown");
+    expect(focusedButton()).toBe("Source");
+    rootFocusKeepsCaretInText(editor());
+    key({ key: "Escape" });
+    expect(document.activeElement).toBe(root());
+    expect(caretLeftInText(editor())).toBe(false);
   });
 
   it("a button reached by Tab goes back to the root, not to the text (СК5)", async () => {
