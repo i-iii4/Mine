@@ -14,8 +14,13 @@
 // in the reading surface, as a note that cannot be edited opens (the editor
 // switched off, SPEC_EDITING.md, Л1.2); the page then scrolls the article in
 // the frame after its start showed and records the scroll while the rest of
-// the article comes. The check builds this page for production; no dev
-// route leads to it.
+// the article comes. `?content=picture` opens a note of one picture instead
+// (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ8): a light element as the feed's row holds a
+// note that is not an article (its text not carried), a photo of 3000 × 4000
+// with its preview, and the whole note, the picture's embed alone; every frame
+// records where the picture's frame stands and whether a layer of the picture
+// is drawn in it. The check builds this page for production; no dev route
+// leads to it.
 
 import { Suspense, useEffect, useState } from "react";
 import { DndContext } from "@dnd-kit/core";
@@ -82,6 +87,82 @@ const WHOLE_ELEMENT: IndexedElement = {
   tags: [],
 };
 
+/** The note of one picture (`?content=picture`): a photo of 3000 × 4000, its
+ *  preview of 450 × 600, and a text that is the picture's embed alone. */
+export const PICTURE_FILE = "Media/A photo.jpg";
+export const PICTURE_PREVIEW = "Elements/A photo.jpg";
+export const PICTURE_SIZE = { width: 3000, height: 4000 } as const;
+export const PICTURE_PREVIEW_SIZE = { width: 450, height: 600 } as const;
+const PICTURE_SLUG = "Elements/A photo";
+const PICTURE_BODY = "![[A photo.jpg]]\n";
+const PICTURE_SHARED = {
+  ...SHARED,
+  slug: PICTURE_SLUG,
+  element_kind: "media",
+  display_title: null,
+  fallback_label: "A photo",
+  url: null,
+  media_file: PICTURE_FILE,
+  media_file_origin: "body",
+  width: PICTURE_SIZE.width,
+  height: PICTURE_SIZE.height,
+  preview_manifest: JSON.stringify({
+    kind: "image",
+    primary_preview_path: PICTURE_PREVIEW,
+    width: PICTURE_SIZE.width,
+    height: PICTURE_SIZE.height,
+    preview_width: PICTURE_PREVIEW_SIZE.width,
+    preview_height: PICTURE_PREVIEW_SIZE.height,
+    tiles: [{
+      source_path: PICTURE_FILE,
+      preview_path: PICTURE_PREVIEW,
+      width: PICTURE_SIZE.width,
+      height: PICTURE_SIZE.height,
+      preview_width: PICTURE_PREVIEW_SIZE.width,
+      preview_height: PICTURE_PREVIEW_SIZE.height,
+    }],
+  }),
+} as const;
+
+/** The picture's note as the feed holds it: the feed's row carries the start
+ *  of every note's text (storage/element_queries.rs, `grid_row_columns_sql`;
+ *  SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ8), so the first frame draws the embed. */
+const PICTURE_LIGHT_ELEMENT: LightElement = {
+  ...PICTURE_SHARED,
+  body: PICTURE_BODY,
+  search_match: null,
+  collections: [],
+};
+
+/** The picture's note as its file gives it. */
+const PICTURE_WHOLE_ELEMENT: IndexedElement = {
+  ...PICTURE_SHARED,
+  description: null,
+  source: null,
+  body: PICTURE_BODY,
+  body_hash: "hash-picture",
+  thumb_format: null,
+  thumb_mtime: 0,
+  related_notes: [],
+  origin: null,
+  index_warning: null,
+  tags: [],
+};
+
+/** What the stand opens (`?content=`). */
+type OpenContent = "article" | "picture";
+
+function openContent(): OpenContent {
+  return new URLSearchParams(window.location.search).get("content") === "picture" ? "picture" : "article";
+}
+
+/** The elements of the content the stand opens. */
+function contentElements(content: OpenContent): { light: LightElement; whole: IndexedElement } {
+  return content === "picture"
+    ? { light: PICTURE_LIGHT_ELEMENT, whole: PICTURE_WHOLE_ELEMENT }
+    : { light: LIGHT_ELEMENT, whole: WHOLE_ELEMENT };
+}
+
 /** How far the reading surface scrolls in the frame after its start showed,
  *  px: less than a screen, so the start still shows. */
 const READING_SCROLL_PX = 120;
@@ -108,6 +189,10 @@ interface OpenFrame {
    *  text is gone (the editor took its place). */
   watchedTop: number | null;
   scrollTop: number | null;
+  /** The picture's frame, px in the window, and whether a layer of the picture
+   *  is drawn in it (`?content=picture`); `null` and false without one. */
+  picture: { top: number; left: number; width: number; height: number } | null;
+  pictureDrawn: boolean;
 }
 
 /** What the check reads from the page. */
@@ -121,6 +206,8 @@ interface ElementOpenRecord {
   loadedBeforePress: boolean | null;
   /** The surface the element opens in. */
   surface: "editor" | "reading";
+  /** What the element is: the article or the note of one picture. */
+  content: OpenContent;
   /** The frames from the press until the editor held the note, or, in the
    *  reading surface, until the whole article stood. */
   frames: OpenFrame[];
@@ -167,12 +254,15 @@ function installBackend(): ElementOpenRecord {
   // of the browser check; nothing else of the app reads these names.
   const target = window as unknown as ElementOpenWindow;
   if (target.__elementOpen) return target.__elementOpen;
+  const content = openContent();
+  const { whole } = contentElements(content);
   const record: ElementOpenRecord = {
-    bytes: new TextEncoder().encode(BODY).length,
+    bytes: new TextEncoder().encode(whole.body).length,
     calls: [],
     unknown: [],
     loadedBeforePress: null,
     surface: openSurface(),
+    content,
     frames: [],
     scrolled: null,
     done: false,
@@ -181,11 +271,11 @@ function installBackend(): ElementOpenRecord {
   const answer = (command: string, args: Record<string, unknown>): unknown => {
     switch (command) {
       case "get_element":
-        return args.slug === SLUG ? WHOLE_ELEMENT : null;
+        return args.slug === whole.slug ? whole : null;
       case "begin_note_edit":
-        return WHOLE_ELEMENT;
+        return whole;
       case "note_body_state":
-        return { body_hash: WHOLE_ELEMENT.body_hash, body: WHOLE_ELEMENT.body };
+        return { body_hash: whole.body_hash, body: whole.body };
       case "list_element_associations":
         return { generation: 0, slug: String(args.slug), groups: [] };
       case "plugin:event|listen": {
@@ -266,6 +356,23 @@ function showsStart(view: HTMLElement | null): boolean {
   return Number.isFinite(end) && end > LIGHT_BODY_CHARS;
 }
 
+/** The picture's frame and whether a layer of the picture is drawn in it: a
+ *  loaded picture that is not hidden under the other. */
+function pictureState(): Pick<OpenFrame, "picture" | "pictureDrawn"> {
+  const frame = document.querySelector<HTMLElement>("[data-detail-image]");
+  if (!frame) return { picture: null, pictureDrawn: false };
+  const box = frame.getBoundingClientRect();
+  const drawn = [...frame.querySelectorAll("img")].some((image) => (
+    image.complete && image.naturalWidth > 0 && getComputedStyle(image).opacity !== "0" && image.style.display !== "none"
+  ));
+  return { picture: { top: box.top, left: box.left, width: box.width, height: box.height }, pictureDrawn: drawn };
+}
+
+/** How long the frames of the picture's note are recorded when no editor
+ *  comes, ms from the press: the note of one picture opened without one
+ *  before 13.12.2026. */
+const PICTURE_RECORD_MS = 1_500;
+
 /** The last Markdown block of the reading surface whose top shows in the view. */
 function lastShownMarkdownBlock(view: HTMLElement): HTMLElement | null {
   const bottom = viewBottom(view);
@@ -293,7 +400,10 @@ function recordFrames(record: ElementOpenRecord, pressedAt: number) {
     if (!frame) return;
     frame.drawn = performance.now() - pressedAt;
     record.frames.push(frame);
-    if (record.surface === "editor" ? frame.editor : frame.article) {
+    const finished = record.content === "picture"
+      ? (record.surface === "editor" && frame.editor && frame.pictureDrawn) || frame.at >= PICTURE_RECORD_MS
+      : record.surface === "editor" ? frame.editor : frame.article;
+    if (finished) {
       record.done = true;
       done.port1.close();
       return;
@@ -303,7 +413,7 @@ function recordFrames(record: ElementOpenRecord, pressedAt: number) {
   const step = () => {
     const at = performance.now() - pressedAt;
     const view = viewNode();
-    const visible = showsStart(view);
+    const visible = record.content === "article" && showsStart(view);
     if (view && visible && record.surface === "reading") {
       if (!watched) {
         const markdownBlock = lastShownMarkdownBlock(view);
@@ -326,6 +436,7 @@ function recordFrames(record: ElementOpenRecord, pressedAt: number) {
       editor: document.querySelector(".cm-content") !== null,
       watchedTop: watched && watchedMarkdownBlock ? watchedMarkdownBlock.getBoundingClientRect().top - watched.top : null,
       scrollTop: view && watched ? view.scrollTop : null,
+      ...pictureState(),
     };
     done.port2.postMessage(null);
   };
@@ -348,7 +459,7 @@ export function ElementOpenAuditRoute() {
   const [open, setOpen] = useState(false);
   const detail = (
     <DetailView
-      element={LIGHT_ELEMENT}
+      element={contentElements(record.content).light}
       vaultPath="/vault"
       thumbsRootPath="/thumbs"
       tags={[]}
@@ -379,7 +490,7 @@ export function ElementOpenAuditRoute() {
               setOpen(true);
             }}
           >
-            {ELEMENT_OPEN_ARTICLE_TITLE}
+            {record.content === "picture" ? "A photo" : ELEMENT_OPEN_ARTICLE_TITLE}
           </button>
           {open && (
             <Suspense fallback={null}>

@@ -70,8 +70,21 @@ export function lightElementContentEqual(a: LightElement, b: LightElement): bool
     (a.content_in_cloud ?? false) === (b.content_in_cloud ?? false) &&
     (a.preview_unreadable ?? false) === (b.preview_unreadable ?? false) &&
     stringListEqual(a.collections, b.collections) &&
-    searchMatchEqual(a.search_match, b.search_match)
+    searchMatchEqual(a.search_match, b.search_match) &&
+    pendingPartsEqual(a.pending_parts, b.pending_parts)
   );
+}
+
+/// The parts of the earlier form the open element draws (SPEC_OPEN_ELEMENT_UNIFIED.md,
+/// ОЭ5): the conversion that writes them changes the element. A row without
+/// the field has none.
+function pendingPartsEqual(a: LightElement["pending_parts"], b: LightElement["pending_parts"]): boolean {
+  const left = a ?? [];
+  const right = b ?? [];
+  return left.length === right.length && left.every((part, index) => {
+    const other = right[index];
+    return other !== undefined && part.at === other.at && part.kind === other.kind && part.value === other.value;
+  });
 }
 
 /// The covers of the videos of an element's text: a cover saved, removed or

@@ -19,7 +19,6 @@ import { GraphDisplayMenu } from "./GraphDisplayMenu";
 import { Button } from "./ui/button";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 import { ViewToggleIcon } from "./ViewToggleIcon";
-import { sidebarWidthHost } from "@/lib/sidebarWidth";
 
 
 const MAIN_VIEW_MODE_OPTIONS: readonly { value: MainViewMode; label: string }[] = [
@@ -133,9 +132,6 @@ export function MainSecondaryTopBar({
       // `data-top-row`. Nothing else of the half ever does: an open element's
       // name ends in an ellipsis as before.
       data-top-row-bar=""
-      // In the second row it stands from the sidebar's width, which does
-      // not inherit (sidebarWidth.ts).
-      ref={sidebarWidthHost}
       // Never narrower than the feed's controls (`min-w-min`, the layer in
       // the flow below): the place's name before it shrinks first and ends
       // in an ellipsis where it meets them (user's decision of 15.11.2026).

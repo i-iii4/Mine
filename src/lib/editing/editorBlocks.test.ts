@@ -186,8 +186,21 @@ describe("pictures in lists, paragraphs and quotes (SPEC_READING_MODE.md, Ч15; 
   it("takes pictures parted by hard line breaks and by the lines of their quote as one paragraph of pictures", () => {
     expect(describeEditorBlocks("![[a.png]]  \n![[b.png]]\\\n![[c.png]]")).toEqual(["media@1-3"]);
     expect(describeEditorBlocks("> ![[a.png]]\n> ![[b.png]]")).toEqual(["media@1-2"]);
-    expect(describeEditorBlocks("![[a.png]]\n![[b.png]] and words")).toEqual([]);
-    expect(describeEditorBlocks("> ![[a.png]]\n> words")).toEqual([]);
+    // A picture in a line with words stays among them (Ч15.3); a line of
+    // only pictures stands as pictures by the lines of text of its paragraph
+    // (Ч15.6).
+    expect(describeEditorBlocks("![[a.png]] and words")).toEqual([]);
+    expect(describeEditorBlocks("![[a.png]]\n![[b.png]] and words")).toEqual(["media@1-1"]);
+    expect(describeEditorBlocks("> ![[a.png]]\n> words")).toEqual(["media@1-1"]);
+  });
+
+  it("keeps a picture's line a picture when a line of text is written right under it or right over it (Ч15.6)", () => {
+    expect(describeEditorBlocks("![[a.png]]\n")).toEqual(["media@1-1"]);
+    expect(describeEditorBlocks("![[a.png]]\nH")).toEqual(["media@1-1"]);
+    expect(describeEditorBlocks("H\n![[a.png]]")).toEqual(["media@2-2"]);
+    expect(describeEditorBlocks("one\n![[a.png]]\n![[b.png]]  \ntwo")).toEqual(["media@2-3"]);
+    // An item of a list keeps its own rules (Ч15.1).
+    expect(describeEditorBlocks("- ![[a.png]]\n  words")).toEqual([]);
   });
 
   it("says an editor block starts its item only on the item's first line", () => {

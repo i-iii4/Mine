@@ -75,7 +75,6 @@ async function renderEditor(body = BODY) {
       image={TestImage}
       onOpenNote={vi.fn()}
       onSaved={vi.fn()}
-      omittedEmbed={null}
       fallback={null}
     />,
   );

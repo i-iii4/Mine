@@ -301,9 +301,19 @@ describe("ArticleMarkdown pictures in lists and paragraphs", () => {
   it("draws pictures parted by hard line breaks as one stack, as by soft ones", () => {
     const { root } = renderArticle("![[a.png]]  \n![[b.png]]\\\n![[c.png]]\n\n![[d.png]]\n![[e.png]]\n\n![[f.png]]  \nwords");
     const stacks = [...root.querySelectorAll("[data-article-media-stack]")].map((stack) => stack.querySelectorAll("img").length);
-    expect(stacks).toEqual([3, 2]);
-    // Words after a break keep the paragraph of media and text.
-    expect(root.querySelector("p")).toBeNull();
-    expect(root.textContent).toContain("words");
+    expect(stacks).toEqual([3, 2, 1]);
+    // Words on the line after a picture's line stand under its stack, a
+    // paragraph of their own (Ч15.6).
+    expect(root.querySelector("p")?.textContent).toBe("words");
+  });
+
+  it("keeps a picture's line a stack when a line of text is written right under it or right over it (Ч15.6)", () => {
+    const stacksOf = (body: string) => [...renderArticle(body).root.children].map((child) => (child.hasAttribute("data-article-media-stack") ? "stack" : child.tagName.toLowerCase()));
+    expect(stacksOf("![[a.png]]\n")).toEqual(["stack"]);
+    expect(stacksOf("![[a.png]]\nH")).toEqual(["stack", "p"]);
+    expect(stacksOf("H\n![[a.png]]")).toEqual(["p", "stack"]);
+    expect(stacksOf("one\n![[a.png]]\n![[b.png]]\ntwo")).toEqual(["p", "stack", "p"]);
+    // A picture in a line with words stays among them (Ч15.3).
+    expect(renderArticle("![[a.png]] and words").root.querySelector("[data-article-media-stack]")).toBeNull();
   });
 });

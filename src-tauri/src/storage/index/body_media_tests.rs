@@ -707,3 +707,60 @@ fn a_row_whose_kind_changes_is_looked_at_again_and_adopts_its_pictures() {
     assert_eq!(space.text("Clip", "preview_state").as_deref(), Some("ready"));
     assert_eq!(tree(&space.vault.thumbs_dir()), previews_before);
 }
+
+// ── SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5: the parts of the earlier form ────────
+
+/// One part of the earlier form as `(at, kind, value)`.
+type PartShape = (u32, PendingPartKind, String);
+
+/// The parts of the earlier form a note's rows carry, the feed's light row and
+/// the whole row of the open element.
+fn pending_parts_of(space: &Space, slug: &str) -> (Vec<PartShape>, Vec<PartShape>) {
+    let shape = |parts: &[PendingPartRow]| parts.iter().map(|part| (part.at, part.kind, part.value.clone())).collect();
+    let light = list_elements_light(&space.conn).unwrap();
+    let light = light.iter().find(|element| element.slug == slug).expect("the note's light row");
+    let whole = get_element(&space.conn, slug).unwrap().expect("the note's whole row");
+    (shape(&light.pending_parts), shape(&whole.pending_parts))
+}
+
+#[test]
+fn the_rows_of_a_note_in_the_earlier_form_carry_its_parts_at_their_place() {
+    let space = Space::new();
+    space
+        .picture("Media/photo.jpg", 20, 20)
+        .note("Picture", "file: \"[[photo.jpg]]\"\n", "# Заголовок\n\nText\n")
+        .note("Film", YOUTUBE_URL, "# Film\n\nTranscript\n")
+        .note("Both", &format!("{YOUTUBE_URL}file: \"[[photo.jpg]]\"\n"), "")
+        .note("Odd", "file: a]]b.jpg\n", "Text\n");
+    space.index();
+
+    // The offset counts the page's UTF-16 units: «# Заголовок» is 11 of them.
+    // The file is named by its path from the space root, as `media_file` is.
+    let picture = vec![(11, PendingPartKind::File, "Media/photo.jpg".to_string())];
+    assert_eq!(pending_parts_of(&space, "Picture"), (picture.clone(), picture));
+    let film = vec![(6, PendingPartKind::YoutubeLine, "E_Mqf-Guuik".to_string())];
+    assert_eq!(pending_parts_of(&space, "Film"), (film.clone(), film));
+    let both = vec![
+        (0, PendingPartKind::YoutubeLine, "E_Mqf-Guuik".to_string()),
+        (0, PendingPartKind::File, "Media/photo.jpg".to_string()),
+    ];
+    assert_eq!(pending_parts_of(&space, "Both"), (both.clone(), both));
+    // A name an embed cannot hold is never converted; it still has its place.
+    assert_eq!(space.number("Odd", "legacy_format"), Some(0));
+    let odd = vec![(0, PendingPartKind::File, "a]]b.jpg".to_string())];
+    assert_eq!(pending_parts_of(&space, "Odd"), (odd.clone(), odd));
+}
+
+#[test]
+fn the_rows_of_a_note_in_the_current_form_carry_no_part() {
+    let space = Space::new();
+    space
+        .picture("Media/photo.jpg", 20, 20)
+        .note("Picture", "", "![[photo.jpg]]\n")
+        .note("Film", YOUTUBE_URL, &format!("# Film\n\n{YOUTUBE_LINE}\n"))
+        .note("Named", "file: \"[[photo.jpg]]\"\n", "Text\n\n![[photo.jpg]]\n");
+    space.index();
+    for slug in ["Picture", "Film", "Named"] {
+        assert_eq!(pending_parts_of(&space, slug), (Vec::new(), Vec::new()), "{slug}");
+    }
+}

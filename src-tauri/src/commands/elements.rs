@@ -4296,6 +4296,27 @@ fn remove_media_asset_from_element_inner(
             if next_body != element.body {
                 element.body = next_body;
                 changed = true;
+                // The open element draws a `file` that no embed names at the
+                // place the conversion puts it (SPEC_OPEN_ELEMENT_UNIFIED.md,
+                // ОЭ5): the medium leaves the element only when the property
+                // that names it goes with its last embed (МТ6.3).
+                let still_embedded = iter_inline_media_references(&element.body).iter().any(|reference| {
+                    media_refs::resolve_inline_media(vault, &element.slug, reference)
+                        .is_some_and(|path| same_path(&path, &media_path))
+                });
+                if !still_embedded {
+                    let slug = element.slug.clone();
+                    primary_media::rewrite_property_files(&mut element, |kind, reference| {
+                        if kind != PropertyFile::VideoCover
+                            && media_refs::resolve_indexed_media(vault, &slug, reference)
+                                .is_some_and(|path| same_path(&path, &media_path))
+                        {
+                            PropertyChange::Remove
+                        } else {
+                            PropertyChange::Keep
+                        }
+                    });
+                }
             }
         }
         _ => {
@@ -8592,6 +8613,57 @@ mod tests {
             files::read_element_file(&vault, &vault.element_path("Source Article")).unwrap();
         let parsed = crate::domain::element::parse_element("Source Article", &content).unwrap();
         assert_eq!(parsed.body, "Intro\n\nOutro");
+    }
+
+    #[test]
+    fn remove_media_asset_from_element_inner_takes_the_file_property_with_the_last_embed_of_its_file() {
+        let (_root, _derived, vault, conn) = make_vault();
+        let state = AppState::new();
+        let mut source = article("Both Forms", "![[photo.png]]\n\nText");
+        source.frontmatter.file = Some("photo.png".to_string());
+        persist_element(&conn, &vault, &source);
+        std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
+
+        remove_media_asset_from_element_inner(
+            &state,
+            &conn,
+            &vault,
+            "photo.png".to_string(),
+            "Both Forms".to_string(),
+            "body_embed".to_string(),
+            Some(0),
+        )
+        .unwrap();
+
+        let (_, content) = files::read_element_file(&vault, &vault.element_path("Both Forms")).unwrap();
+        let parsed = crate::domain::element::parse_element("Both Forms", &content).unwrap();
+        assert_eq!(parsed.body, "Text");
+        assert!(parsed.frontmatter.file.is_none());
+    }
+
+    #[test]
+    fn remove_media_asset_from_element_inner_keeps_the_file_property_while_another_embed_names_its_file() {
+        let (_root, _derived, vault, conn) = make_vault();
+        let state = AppState::new();
+        let mut source = article("Twice", "![[photo.png]]\n\n![[photo.png]]");
+        source.frontmatter.file = Some("photo.png".to_string());
+        persist_element(&conn, &vault, &source);
+        std::fs::write(vault.root().join("photo.png"), b"image-bytes").unwrap();
+
+        remove_media_asset_from_element_inner(
+            &state,
+            &conn,
+            &vault,
+            "photo.png".to_string(),
+            "Twice".to_string(),
+            "body_embed".to_string(),
+            Some(0),
+        )
+        .unwrap();
+
+        let (_, content) = files::read_element_file(&vault, &vault.element_path("Twice")).unwrap();
+        let parsed = crate::domain::element::parse_element("Twice", &content).unwrap();
+        assert_eq!(parsed.frontmatter.file.as_deref(), Some("photo.png"));
     }
 
     #[test]

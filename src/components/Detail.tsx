@@ -22,7 +22,6 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useDraggable } from "@dnd-kit/core";
-import type { Nodes } from "mdast";
 import type { ExtraProps } from "react-markdown";
 import {
   CloudDownload,
@@ -71,7 +70,6 @@ import { Input } from "@/components/ui/input";
 import { MODAL_DETAIL_CLASS, MODAL_ERROR_CLASS } from "@/components/ui/modal-window";
 import type {
   ElementAssociationGroup,
-  ElementKind,
   DeleteMediaAssetPlan,
   IndexedElement,
   LightElement,
@@ -80,15 +78,14 @@ import type {
   MenuAnswer,
   MenuSpec,
   TagCount,
-  PrimaryMediaOrigin,
+  PendingPartRow,
 } from "@/types";
-import { preprocessWikilinks, inlineMediaOccurrenceIndex, markdownSourceByteOffset, markdownSourceOffset } from "@/lib/markdownWikilinks";
-import { firstImageOffset, readingTree } from "@/lib/reading/tree";
+import { inlineMediaOccurrenceIndex, markdownSourceByteOffset } from "@/lib/markdownWikilinks";
 import { decodeLocalMarkdownUrl } from "@/lib/markdownWikilinks";
 import {
-  thumbnailUrl,
   mediaUrl,
   previewAssetUrl,
+  thumbnailUrl,
   domainFromUrl,
   isSafeUrl,
   fallbackThumbsRoot,
@@ -103,7 +100,7 @@ import {
 import { cn } from "@/lib/utils";
 import { usePreviewFileRetry } from "@/hooks/usePreviewFileRetry";
 import { mediaAssetErrorMessage, SPACE_IDENTITY_IN_CLOUD_TEXT } from "@/lib/mediaAssetErrors";
-import { releaseTextCaret } from "@/lib/noteTextEnd";
+import { noteTextEndWithin, releaseTextCaret } from "@/lib/noteTextEnd";
 import { MissingAwareImage } from "./MissingAwareImage";
 import { getDisplayTitle, getFallbackLabel, getNavigationLabel } from "@/lib/displayTitle";
 import { armMediaFileDrag, getElement, icloudDownloadProgress, prepareDeleteMediaAsset } from "@/lib/commands";
@@ -119,12 +116,10 @@ import {
   findPreviewTileForSource,
   normalizeDetailPreviewManifest,
 } from "@/lib/feedPreview";
-import { deriveElementContent, type ElementContentParts } from "@/lib/elementLayout";
 import {
   DETAIL_CONTENT_MAX_WIDTH_PX,
   detailLayout,
   detailMediaFrameStyle,
-  detailMediaFrameWidth,
   detailMediaMaxHeightStyle,
   detailMediaSize,
   detailRailGridTemplate,
@@ -158,14 +153,14 @@ import {
 import { ReadOnlyElementPreview } from "./FeedElement";
 import { findArticleAnchor, parseArticleAnchor } from "@/lib/reading/anchors";
 import { noteSurface } from "@/lib/editing/noteSurface";
-import { ArticleMarkdown } from "./reading/ArticleMarkdown";
+import { ArticleMarkdown, MEDIA_STACK_CLASSES, warmArticleReading, type ArticleLead } from "./reading/ArticleMarkdown";
 import { mediaControlsClasses } from "./reading/mediaControls";
 import { useNoteEmbedLookups } from "./reading/NoteEmbed";
 import { useTaskToggles } from "./reading/TaskCheckbox";
 import { NoteEditingSwitch } from "./editing/noteEditingSwitch";
 import { useDetailMotionGate } from "./detailMotionGate";
 import { useDetailFrame } from "./detailFrame";
-import type { EditorTextSelection } from "./editing/NoteEditor";
+import type { EditorLead, EditorTextSelection } from "./editing/NoteEditor";
 import { EditorImagePlacementContext } from "./editing/editorImagePlacement";
 import { actOnReadingPart, clickEvent } from "./reading/readingIntents";
 import { MenuSpecView, menuSurfaceClass } from "./MenuSpecView";
@@ -302,13 +297,6 @@ function mayBeLightBodyPreview(body: string): boolean {
  *  of its text (Е6.13). */
 export const ONLY_TEXT_BEGINNING_SHOWN = "The open element shows only the beginning of its text.";
 
-/// Only the feed's light shape carries this: an element fetched by slug does not
-/// know where its media currently lives, and absence means nothing claims it
-/// is in the cloud. See SPEC_CLOUD_STORAGE.md Х5.
-function isContentInCloud(element: LightElement | IndexedElement): boolean {
-  return "content_in_cloud" in element && element.content_in_cloud === true;
-}
-
 type HoverPreviewPosition = {
   top: number;
   left: number;
@@ -374,58 +362,6 @@ function getNodeLayoutWidth(node: HTMLElement): number {
   const measuredWidth = node.getBoundingClientRect().width;
   if (measuredWidth > 0) return measuredWidth;
   return window.innerWidth;
-}
-
-/**
- * The content's full width in the open element (SPEC_FRONTEND.md, «Раскладка
- * открытого элемента», Р1): the reading column, or the frame width of a lone
- * picture or a lone video when it is narrower (its own width, or the width
- * it takes at the height limit, as its media frame draws it). One rule for
- * every element: what decides is the content, not a kind. `pictureOwnSize` is
- * the lone picture's own size once it has corrected a recorded size of
- * another proportion (Р6): the width follows the frame the reader sees.
- */
-export function detailContentFullWidth(
-  element: LightElement | IndexedElement,
-  viewportHeight: number,
-  pictureOwnSize: DetailMediaSize | null = null,
-): number {
-  const size = loneMediaSize(element, pictureOwnSize);
-  if (!size || viewportHeight <= 0) return DETAIL_CONTENT_MAX_WIDTH_PX;
-  const frameWidth = detailMediaFrameWidth(size, viewportHeight);
-  return Math.max(1, Math.round(Math.min(DETAIL_CONTENT_MAX_WIDTH_PX, frameWidth)));
-}
-
-/** A lone picture's own size, reported when it corrected its record's size
- *  (Р6), with the element and the file it belongs to. */
-interface LonePictureOwnSize {
-  slug: string;
-  mediaRef: string | null;
-  size: DetailMediaSize;
-}
-
-/** The size of the one picture or the one video the element's content is: the
- *  record's, or a lone picture's own once it corrected the record's;
- *  `null` when the content is anything else (text, a video with text under
- *  it, the YouTube player) or the record has no size. */
-function loneMediaSize(
-  element: LightElement | IndexedElement,
-  pictureOwnSize: DetailMediaSize | null,
-): DetailMediaSize | null {
-  const content = deriveElementContent(element);
-  const manifest = normalizeDetailPreviewManifest(element.preview_manifest);
-  if (content.source === "image") {
-    // With the players of the text's YouTube lines under it, the picture
-    // stands in the column, as a video with text under it does.
-    if (bodyYoutubeVideoIds(element.body).length > 0) return null;
-    const recorded = detailMediaSize(element.width ?? manifest?.width, element.height ?? manifest?.height);
-    return recorded && (pictureOwnSize ?? recorded);
-  }
-  if (content.source !== "video") return null;
-  const bodyVideoReferences = localBodyVideoReferences(element.body, manifest);
-  if (playsYoutubeSource(element, bodyVideoReferences, bodyYoutubeVideoIds(element.body))) return null;
-  const lead = videoElementLead(element, content, element.body, manifest, bodyVideoReferences);
-  return lead.sourcePath && !lead.showBody ? lead.size : null;
 }
 
 /** The open element's container width, `--element-content-pad` and the window's
@@ -529,20 +465,10 @@ export function Detail({
     padProbeRef: detailPadProbeRef,
     metrics: detailLayoutMetrics,
   } = useDetailLayoutMetrics(framedAsFullPage ? "window" : sizedBy);
-  const viewportHeight = detailLayoutMetrics?.viewportHeight ?? window.innerHeight;
-  // A lone picture whose record has a wrong size corrects its frame when the
-  // original loads (Р6); the content's width follows (Р1), for that picture
-  // of that element only.
-  const [lonePictureOwnSize, setLonePictureOwnSize] = useState<LonePictureOwnSize | null>(null);
-  const pictureOwnSize = lonePictureOwnSize
-    && lonePictureOwnSize.slug === displayElement.slug
-    && lonePictureOwnSize.mediaRef === displayElement.media_file
-    ? lonePictureOwnSize.size
-    : null;
-  const contentWidth = useMemo(
-    () => detailContentFullWidth(readingElement, viewportHeight, pictureOwnSize),
-    [readingElement, viewportHeight, pictureOwnSize],
-  );
+  // The column is the width of the text for every element (Р1): text may
+  // come under any medium at any moment, and the first letter moves nothing
+  // (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ3, ОВ1).
+  const contentWidth = DETAIL_CONTENT_MAX_WIDTH_PX;
   const frameLayout = sizedBy === "frame" && !framedAsFullPage ? detailFrame?.layout ?? null : null;
   const isStackedLayout = frameLayout !== null
     ? frameLayout === "stacked"
@@ -565,9 +491,11 @@ export function Detail({
   const layoutStyle: CSSProperties | undefined = isStackedLayout
     ? undefined
     : { gridTemplateColumns: detailRailGridTemplate(contentWidth) };
+  // The column is a stack: the text, then the room under it (`TextEndArea`),
+  // which beside the panel reaches the bottom of the view (ОЭ4).
   const articleColumnClasses = isStackedLayout
-    ? "col-start-2 min-w-0 mx-auto w-full"
-    : "col-start-2 min-w-0";
+    ? "col-start-2 flex min-w-0 flex-col mx-auto w-full"
+    : "col-start-2 flex min-w-0 flex-col";
   const stackedColumnStyle: CSSProperties | undefined = isStackedLayout
     ? { maxWidth: contentWidth }
     : undefined;
@@ -579,8 +507,6 @@ export function Detail({
 
   useEffect(() => {
     currentElementSlugRef.current = element.slug;
-    // Another element: its picture reports its own size when its original loads.
-    setLonePictureOwnSize(null);
   }, [element.slug]);
 
   // The top bar fades in as Отклик one frame after it mounts; at Off, where
@@ -734,9 +660,10 @@ export function Detail({
     panelRef.current?.focus({ preventScroll: true });
   }, [element]);
 
-  // The header names the file; the folder it sits in (Elements/, Media/) only
-  // in the hint. Paths are relative to the space root.
-  const filePath = displayElement.media_file ?? `${displayElement.slug}.md`;
+  // The header and the dialog name the note's file, whatever the note holds
+  // (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ7); the folder it sits in only in the
+  // hint. Paths are relative to the space root.
+  const filePath = `${displayElement.slug}.md`;
   const filename = filePath.slice(filePath.lastIndexOf("/") + 1);
   const formattedDate = new Date(displayElement.saved_at).toLocaleDateString("ru-RU", {
     day: "numeric",
@@ -826,7 +753,7 @@ export function Detail({
           <div
             // Stacked, the panel's band carries the bottom space, so its
             // fill reaches the element's bottom.
-            className={cn(layoutClasses, !isStackedLayout && DETAIL_BOTTOM_PAD_CLASS)}
+            className={cn(layoutClasses, !isStackedLayout && cn(DETAIL_BOTTOM_PAD_CLASS, "min-h-full"))}
             style={layoutStyle}
             data-detail-layout-grid="scroll"
           >
@@ -851,7 +778,6 @@ export function Detail({
                 onTextSelectionDrop={onTextSelectionDrop}
                 onCreateChannelAndTextSelectionElement={onCreateChannelAndTextSelectionElement}
                 onTextSelectionDelete={onTextSelectionDelete}
-                onLonePictureOwnSize={setLonePictureOwnSize}
                 readingElement={readingElement}
                 onBodyWritten={handleBodyWritten}
                 onEditedBodyWritten={handleEditedBodyWritten}
@@ -1806,272 +1732,18 @@ function resolveDetailMediaReference(vaultPath: string, src: string | null): str
   return isSafeUrl(src) ? src : mediaUrl(vaultPath, src);
 }
 
-function localBodyVideoReferences(body: string, manifest: ReturnType<typeof normalizeDetailPreviewManifest>): string[] {
-  const sources: string[] = [];
-  function visit(node: Nodes) {
-    if (node.type === "image") {
-      const source = decodeLocalMarkdownUrl(node.url);
-      if (isLocalMediaRef(source) && /\.(?:mp4|webm|m4v|mov)$/i.test(source)) {
-        sources.push(findPreviewTileForSource(manifest, source)?.sourcePath ?? source);
-      }
-    }
-    if ("children" in node) node.children.forEach(visit);
-  }
-  visit(readingTree(preprocessWikilinks(body)));
-  return sources;
-}
+/** No part of the earlier form: a note in the current form. */
+const NO_PENDING_PARTS: readonly PendingPartRow[] = [];
 
-/** The nodes of the article's tree that hold text of their own to show:
- *  text, code, a formula. */
-const TEXT_NODE_TYPES: ReadonlySet<string> = new Set(["text", "inlineCode", "code", "inlineMath", "math"]);
-/** The nodes that show something with no text of their own in the tree: a
- *  note's element, a footnote's number. */
-const SHOWN_NODE_TYPES: ReadonlySet<string> = new Set(["noteEmbed", "footnoteReference"]);
-
-/** Whether the body holds anything besides one embed of `source`: text, or
- *  other media, as the article's own tree has them (Ч0.5). */
-function bodyHasMoreThanEmbed(
-  body: string,
-  manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
-  source: string,
-): boolean {
-  let skipped = false;
-  let more = false;
-  function visit(node: Nodes) {
-    if (more) return;
-    if (node.type === "image") {
-      const resolved = findPreviewTileForSource(manifest, decodeLocalMarkdownUrl(node.url))?.sourcePath
-        ?? decodeLocalMarkdownUrl(node.url);
-      if (!skipped && resolved === source) {
-        skipped = true;
-      } else {
-        more = true;
-      }
-      return;
-    }
-    if (SHOWN_NODE_TYPES.has(node.type) || (TEXT_NODE_TYPES.has(node.type) && "value" in node && node.value.trim())) {
-      more = true;
-      return;
-    }
-    if ("children" in node) node.children.forEach(visit);
-  }
-  visit(readingTree(preprocessWikilinks(body)));
-  return more;
-}
-
-/** The element's own file when it is a local video. */
-function primaryLocalVideoRef(element: LightElement | IndexedElement): string | null {
-  return element.media_file
-    && !isSafeUrl(element.media_file)
-    && /\.(?:mp4|webm|m4v|mov)$/i.test(element.media_file)
-    ? element.media_file
-    : null;
-}
-
-/** Where the note names the element's main media file: its `file` property
- *  or the only embed of its text (SPEC_NOTE_BODY_CONTENT.md, МТ2.3). A row
- *  read before the field existed named it by the property, the only way then. */
-function primaryMediaOrigin(element: LightElement | IndexedElement): PrimaryMediaOrigin | null {
-  return element.media_file ? element.media_file_origin ?? "property" : null;
-}
-
-/** Whether a reference of the text and a path from the space root name one
- *  file, as the core decides it (`names_same_media_file`, МТ2.1): the two are
- *  equal, or one is the last parts of the other. */
-function namesSameMediaFile(reference: string, path: string): boolean {
-  return reference === path || path.endsWith(`/${reference}`) || reference.endsWith(`/${path}`);
-}
-
-/** The YouTube videos the text embeds, a line `![](address)` each, in the
- *  order of the text (МТ11.1). */
-function bodyYoutubeVideoIds(body: string): string[] {
-  if (!body.includes("![")) return [];
-  const videos: string[] = [];
-  function visit(node: Nodes) {
-    if (node.type === "image") {
-      const video = parseYoutubeSource(node.url);
-      if (video) videos.push(video.videoId);
-    }
-    if ("children" in node) node.children.forEach(visit);
-  }
-  visit(readingTree(preprocessWikilinks(body)));
-  return videos;
-}
-
-/** The element's main media file as the text embeds it, in the name the
- *  text's own reading gives it; `null` when the text has no embed of it. */
-function primaryEmbedInBody(
-  element: LightElement | IndexedElement,
-  body: string,
-  manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
-): string | null {
-  const mediaFile = element.media_file;
-  if (!mediaFile || !body.includes("![")) return null;
-  const sources: string[] = [];
-  function visit(node: Nodes) {
-    if (node.type === "image") {
-      const decoded = decodeLocalMarkdownUrl(node.url);
-      sources.push(findPreviewTileForSource(manifest, decoded)?.sourcePath ?? decoded);
-      return;
-    }
-    if ("children" in node) node.children.forEach(visit);
-  }
-  visit(readingTree(preprocessWikilinks(body)));
-  return sources.find((source) => namesSameMediaFile(source, mediaFile)) ?? null;
-}
-
-/** Whether the open element plays its YouTube source in the player over the
- *  text: the element has neither a local video file nor a video in its body,
- *  and the text has no line of that video, whose player stands at the line
- *  (МТ11.3). This is a note of the form before МТ11, and one whose downloaded
- *  video was deleted. */
-function playsYoutubeSource(
-  element: LightElement | IndexedElement,
-  bodyVideoReferences: string[],
-  bodyYoutubeVideos: string[],
-): boolean {
-  const source = parseYoutubeSource(element.url);
-  return source !== null
-    && primaryLocalVideoRef(element) === null
-    && bodyVideoReferences.length === 0
-    && !bodyYoutubeVideos.includes(source.videoId);
-}
-
-/** What a media element whose content is a video leads with. */
-interface VideoElementLead {
-  /** Its file, or the body's first video embed. */
-  sourcePath: string | null;
-  /** The lead as the body embeds it, which the body then leaves out: the
-   *  element's main media is shown once, whether the note names it by its
-   *  only embed or by `file` and the same embed (МТ2.6, МТ6.3). */
-  omittedEmbed: { source: string } | null;
-  /** How the note names the lead, as its media actions address it (МТ2.5). */
-  referenceKind: "frontmatter_file" | "body_embed";
-  /** Whether the body has more to show under the video. */
-  showBody: boolean;
-  /** The video's size as the record knows it (Р6). */
-  size: DetailMediaSize | null;
-}
-
-function videoElementLead(
-  element: LightElement | IndexedElement,
-  content: ElementContentParts,
-  body: string,
-  manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
-  bodyVideoReferences: string[],
-): VideoElementLead {
-  const sourcePath = content.media?.items.find((item) => item.isVideo)?.sourcePath
-    ?? element.media_file;
-  const embedded = sourcePath
-    ? bodyVideoReferences.find((reference) => namesSameMediaFile(reference, sourcePath)) ?? null
-    : null;
-  const omittedEmbed = embedded === null ? null : { source: embedded };
-  const namedByProperty = !!sourcePath
-    && primaryMediaOrigin(element) === "property"
-    && !!element.media_file
-    && namesSameMediaFile(sourcePath, element.media_file);
-  return {
-    sourcePath,
-    omittedEmbed,
-    referenceKind: omittedEmbed && !namedByProperty ? "body_embed" : "frontmatter_file",
-    showBody: !!body && (!omittedEmbed || bodyHasMoreThanEmbed(body, manifest, omittedEmbed.source)),
-    size: recordedVideoSize(element, manifest, sourcePath),
-  };
-}
-
-/** A video's size as the record knows it (Р6): its tile in the preview
- *  manifest, else the element's own size when it is the element's file. */
-function recordedVideoSize(
-  element: LightElement | IndexedElement,
-  manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
-  sourcePath: string | null,
-): DetailMediaSize | null {
-  if (!sourcePath) return null;
-  const tile = findPreviewTileForSource(manifest, sourcePath);
-  return detailMediaSize(tile?.width, tile?.height)
-    ?? (sourcePath === element.media_file ? detailMediaSize(element.width, element.height) : null);
-}
-
-/** A media file as the element's preview names it, the name its feed tile
- *  carries (FeedElement.tsx, `GalleryTiles`). */
-function detailMediaSource(
-  manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
-  sourcePath: string | null | undefined,
-): string | null {
-  if (!sourcePath) return null;
-  return findPreviewTileForSource(manifest, sourcePath)?.sourcePath ?? sourcePath;
-}
-
-/** Where the lead video's own image starts in `processedBody`: the first image
- * whose source resolves to `source`, the one `bodyHasMoreThanEmbed` sets aside
- * and the body under the player leaves out. `null` when the body has none.
+/**
+ * The open element's content: the note's text, in the reading mode until its
+ * edit session opens, then in the editor (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ1,
+ * ОЭ2). One rule for every element: its kind, the source of its record and its
+ * file are not read. Media stands where its embed stands in the text, a part
+ * of the earlier form where the conversion will write it (ОЭ5). Under the last
+ * line the column goes on to the bottom of the view, and a press there puts
+ * the caret at the end of the text (ОЭ4).
  */
-function leadEmbedImageOffset(
-  processedBody: string,
-  manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
-  source: string,
-): number | null {
-  return firstImageOffset(processedBody, (url) => {
-    const decoded = decodeLocalMarkdownUrl(url);
-    return (findPreviewTileForSource(manifest, decoded)?.sourcePath ?? decoded) === source;
-  });
-}
-
-/** The lead video's place among the body's `![`, as Remove names it to the
- * core: the same image the body under the player leaves out, so an image
- * before it in the body does not shift it (SPEC_AUDIT_FIXES.md, Д1.1).
- */
-function leadEmbedOccurrenceIndex(
-  body: string,
-  manifest: ReturnType<typeof normalizeDetailPreviewManifest>,
-  source: string,
-): number | null {
-  const offset = leadEmbedImageOffset(preprocessWikilinks(body), manifest, source);
-  return offset === null ? null : inlineMediaOccurrenceIndex(body, offset);
-}
-
-function detailPreviewImageSource({
-  element,
-  previewManifest,
-  vaultPath,
-  thumbsRootPath,
-}: {
-  element: LightElement | IndexedElement;
-  previewManifest: ReturnType<typeof normalizeDetailPreviewManifest>;
-  vaultPath: string;
-  thumbsRootPath: string;
-}): string {
-  return resolveDetailMediaReference(vaultPath, element.media_file)
-    ?? (previewManifest?.primaryPreviewPath
-      ? previewAssetUrl(thumbsRootPath, previewManifest.primaryPreviewPath)
-      : null)
-    ?? resolveDetailMediaReference(vaultPath, element.thumbnail)
-    ?? thumbnailUrl(thumbsRootPath, element.slug);
-}
-
-/// The local preview to show while the original is still arriving.
-///
-/// The original may be on a slow disk or held in iCloud, where a read stalls
-/// until the file is fetched in full. The preview is derived, local and
-/// permanent, so the element can be complete from the first frame and swap in the
-/// original when it lands. See SPEC_CLOUD_STORAGE.md Х8.
-function detailBackingPreviewSource({
-  element,
-  previewManifest,
-  thumbsRootPath,
-}: {
-  element: LightElement | IndexedElement;
-  previewManifest: ReturnType<typeof normalizeDetailPreviewManifest>;
-  thumbsRootPath: string;
-}): string | null {
-  if (previewManifest?.primaryPreviewPath) {
-    return previewAssetUrl(thumbsRootPath, previewManifest.primaryPreviewPath);
-  }
-  return thumbnailUrl(thumbsRootPath, element.slug);
-}
-
-// ─── Element content renderers ────────────────────────────────────────────────
-
 function DetailElementContent({
   element,
   fullElement,
@@ -2092,7 +1764,6 @@ function DetailElementContent({
   onTextSelectionDrop,
   onCreateChannelAndTextSelectionElement,
   onTextSelectionDelete,
-  onLonePictureOwnSize,
   readingElement,
   onBodyWritten,
   onEditedBodyWritten,
@@ -2122,8 +1793,6 @@ function DetailElementContent({
     tag: string,
   ) => Promise<void>;
   onTextSelectionDelete?: (payload: MineTextSelectionDragPayload) => void | Promise<void>;
-  /** The lone picture corrected its record's size (Р6). */
-  onLonePictureOwnSize: (own: LonePictureOwnSize) => void;
   /** A task write changed the file: the element read anew (Ч12.3). */
   onBodyWritten: (element: IndexedElement) => void;
   /** The editor wrote its text: the element read anew (Л3.7). */
@@ -2134,48 +1803,37 @@ function DetailElementContent({
   const resolvedThumbsRoot = thumbsRootPath ?? fallbackThumbsRoot(vaultPath);
   // The open element draws its previews again under their new addresses once
   // its pictures were written again (SPEC_THUMBNAILS.md, «Адрес картинки»).
-  useElementPicturesVersion(element.slug);
+  const picturesVersion = useElementPicturesVersion(element.slug);
   // By the manifest's text: an element read anew with the same manifest keeps it.
   const rawPreviewManifest = (fullElement ?? element).preview_manifest;
   const previewManifest = useMemo(
     () => normalizeDetailPreviewManifest(rawPreviewManifest),
     [rawPreviewManifest],
   );
-  // The record's source decides how the open element shows its media; the feed
-  // element's look does not (SPEC_ELEMENT_UNIFIED.md, Е1). While the editor writes
-  // the text, the reading mode keeps the element it read (Л14).
-  const content = useMemo(() => deriveElementContent(readingElement), [readingElement]);
   // The whole text comes with the element read from its file (`fullElement`,
   // read by Detail, which reports a read that fails); until then the feed's
-  // start of it.
+  // start of it. While the editor writes the text, the reading mode keeps the
+  // element it read (Л14).
   const body = readingElement.body;
-  const description = "description" in element ? (element as IndexedElement).description : null;
-  const displayTitle = getDisplayTitle(element);
-  const navigationLabel = getNavigationLabel(element);
-  const sourceVideo = parseYoutubeSource(element.url);
-  // The body's videos decide only what leads an element with a video, a
-  // file of its own or a YouTube source; the body of any other is not read
-  // for them, and a long article is read in parts as it is drawn (Ч0.7).
-  const readsBodyVideos = content.source === "video" || !!element.media_file || sourceVideo !== null;
-  const bodyVideoReferences = useMemo(
-    () => (readsBodyVideos ? localBodyVideoReferences(body, previewManifest) : []),
-    [body, previewManifest, readsBodyVideos],
-  );
-  const mediaFile = element.media_file;
-  const mainVideoIsInBody = !!mediaFile
-    && bodyVideoReferences.some((source) => namesSameMediaFile(source, mediaFile));
-  // The text's YouTube lines decide whether the video of `url` plays over
-  // the text or at its line (МТ11.3), and whether a link or a media
-  // element, whose text is nothing but such lines, has a text to draw.
-  // A media element says nothing of its own, so under its picture or file
-  // only such lines can stand.
-  const readsBodyYoutube = sourceVideo !== null || element.element_kind === "link" || element.element_kind === "media";
-  const bodyYoutubeVideos = useMemo(
-    () => (readsBodyYoutube ? bodyYoutubeVideoIds(body) : []),
-    [body, readsBodyYoutube],
-  );
-  const primaryLocalVideo = resolveDetailMediaReference(vaultPath, primaryLocalVideoRef(element));
-  const videoTitle = displayTitle ?? navigationLabel;
+  const pendingParts = readingElement.pending_parts ?? NO_PENDING_PARTS;
+  const recordedWidth = readingElement.width;
+  const recordedHeight = readingElement.height;
+  const primaryPreviewPath = previewManifest?.primaryPreviewPath ?? null;
+  // Only the feed's light row knows (Х5).
+  const contentInCloud = "content_in_cloud" in element && element.content_in_cloud === true;
+  // What a part of the earlier form is drawn with before its own file
+  // arrives: the record's size of the file and the element's preview of it
+  // (МТ2.4; SPEC_CLOUD_STORAGE.md, Х8).
+  const pendingPartFacts = useMemo<PendingPartFacts>(() => ({
+    recordedSize: detailMediaSize(recordedWidth, recordedHeight),
+    backingPreview: primaryPreviewPath
+      ? previewAssetUrl(resolvedThumbsRoot, primaryPreviewPath)
+      : thumbnailUrl(resolvedThumbsRoot, element.slug),
+    contentInCloud,
+    // The addresses carry the version of the element's pictures, which
+    // `picturesVersion` names.
+  }), [element.slug, primaryPreviewPath, recordedHeight, recordedWidth, resolvedThumbsRoot, picturesVersion, contentInCloud]);
+  const videoTitle = getDisplayTitle(element) ?? getNavigationLabel(element);
   const elementSlug = element.slug;
   const elementUrl = element.url;
   const elementThumbnail = element.thumbnail;
@@ -2192,409 +1850,63 @@ function DetailElementContent({
     }),
     [elementSlug, elementThumbnail, elementUrl, elementVideoCovers, onDeleteSourceVideo, onSourceVideoDownloaded, videoTitle],
   );
-  const sourcePlayer = sourceVideo && playsYoutubeSource(element, bodyVideoReferences, bodyYoutubeVideos) ? (
-    <YoutubeSourcePlayer
-      key={sourceVideo.videoId}
-      source={sourceVideo}
-      poster={resolveDetailMediaReference(vaultPath, youtubeCoverReference(element, sourceVideo.videoId))}
-      title={videoTitle}
-      slug={element.slug}
-      onDelete={() => sourceVideos.onDelete(sourceVideo.videoId)}
-      onDownloaded={onSourceVideoDownloaded}
-    />
-  ) : null;
   const sourceBodyHash = fullElement?.body_hash ?? (isIndexedElement(element) ? element.body_hash : null);
-  /** The element's text, in the reading mode or in the editor. */
-  const text = (omittedEmbed: { source: string } | null = null, anchor: string | null | undefined = scrollAnchor) => (
-    <ArticleBody
-      elementKind={element.element_kind}
-      omittedEmbed={omittedEmbed}
-      body={body}
-      vaultPath={vaultPath}
-      thumbsRootPath={resolvedThumbsRoot}
-      previewManifest={previewManifest}
-      sourceSlug={element.slug}
-      sourceBodyHash={sourceBodyHash}
-      sourceVideos={sourceVideos}
-      scrollAnchor={anchor}
-      tags={tags}
-      currentTag={currentTag}
-      onCreateMediaAssetElement={onCreateMediaAssetElement}
-      onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
-      onRenameMediaAsset={onRenameMediaAsset}
-      onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
-      onDeleteMediaAsset={onDeleteMediaAsset}
-      onOpenImagePreview={onOpenImagePreview}
-      onOpenRelatedNote={onOpenRelatedNote}
-      onTextSelectionDrop={onTextSelectionDrop}
-      onCreateChannelAndTextSelectionElement={onCreateChannelAndTextSelectionElement}
-      onTextSelectionDelete={onTextSelectionDelete}
-      onBodyWritten={onBodyWritten}
-      onEditedBodyWritten={onEditedBodyWritten}
-      onBodyStale={onBodyStale}
+  return (
+    <>
+      <ArticleBody
+        body={body}
+        pendingParts={pendingParts}
+        pendingPartFacts={pendingPartFacts}
+        vaultPath={vaultPath}
+        thumbsRootPath={resolvedThumbsRoot}
+        previewManifest={previewManifest}
+        sourceSlug={element.slug}
+        sourceBodyHash={sourceBodyHash}
+        sourceVideos={sourceVideos}
+        scrollAnchor={scrollAnchor}
+        tags={tags}
+        currentTag={currentTag}
+        onCreateMediaAssetElement={onCreateMediaAssetElement}
+        onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
+        onRenameMediaAsset={onRenameMediaAsset}
+        onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
+        onDeleteMediaAsset={onDeleteMediaAsset}
+        onOpenImagePreview={onOpenImagePreview}
+        onOpenRelatedNote={onOpenRelatedNote}
+        onTextSelectionDrop={onTextSelectionDrop}
+        onCreateChannelAndTextSelectionElement={onCreateChannelAndTextSelectionElement}
+        onTextSelectionDelete={onTextSelectionDelete}
+        onBodyWritten={onBodyWritten}
+        onEditedBodyWritten={onEditedBodyWritten}
+        onBodyStale={onBodyStale}
+      />
+      <TextEndArea />
+    </>
+  );
+}
+
+/**
+ * The column under the text's last line, to the bottom of the view: a press
+ * there puts the caret at the end of the text, as in Obsidian's editor
+ * (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ4). The focus stays where it is while the
+ * text is in the reading mode: there is no caret to put.
+ */
+function TextEndArea() {
+  return (
+    <div
+      aria-hidden="true"
+      className="min-h-0 flex-1"
+      data-detail-text-end
+      onMouseDown={(event) => {
+        if (event.button !== 0) return;
+        const column = event.currentTarget.parentElement;
+        const editor = column ? noteTextEndWithin(column) : null;
+        if (!editor) return;
+        // The press would focus the element's root; the caret goes into the text.
+        event.preventDefault();
+        editor.focusAtEnd({ scroll: false });
+      }}
     />
-  );
-
-  // The players of the YouTube lines of a picture's or a file's element
-  // stand under it, as the text stands under a media element's video, in
-  // the same box; the text leaves out the embed that names the medium,
-  // shown above (МТ2.6, МТ2.9, МТ11.3).
-  const linesUnderMedia = element.element_kind === "media" && bodyYoutubeVideos.length > 0
-    ? (() => {
-      const embedded = primaryEmbedInBody(element, body, previewManifest);
-      return <div className="p-6">{text(embedded === null ? null : { source: embedded }, null)}</div>;
-    })()
-    : null;
-
-  switch (element.element_kind) {
-    case "article": {
-      return (
-        <div>
-          {primaryLocalVideo && sourceVideo && !mainVideoIsInBody ? (
-            // Centred over the text like the body's media (Р5); the space
-            // under it lies outside the frame, which holds the picture only.
-            <div className="mb-6 flex justify-center" data-detail-lead-video>
-              <MediaAssetActionFrame
-                asset={mediaAssetFromPrimary(element, "video", body)}
-                vaultPath={vaultPath}
-                thumbsRootPath={resolvedThumbsRoot}
-                tags={tags}
-                currentTag={currentTag}
-                canDrag={false}
-                onCreateMediaAssetElement={onCreateMediaAssetElement}
-                onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
-                onRenameMediaAsset={onRenameMediaAsset}
-                onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
-                onDeleteMediaAsset={onDeleteMediaAsset}
-                onOpenRelatedNote={onOpenRelatedNote}
-              >
-                <DetailVideo
-                  key={primaryLocalVideo}
-                  src={primaryLocalVideo}
-                  recordedSize={recordedVideoSize(element, previewManifest, element.media_file)}
-                  mediaSource={detailMediaSource(previewManifest, element.media_file)}
-                  controls
-                />
-              </MediaAssetActionFrame>
-            </div>
-          ) : sourcePlayer}
-          {text()}
-        </div>
-      );
-    }
-
-    case "channel": {
-      if (body.trim()) {
-        return (
-          <div>
-            {text()}
-          </div>
-        );
-      }
-      return (
-        <div className="flex min-h-full items-center justify-center">
-          <h2 className="text-lg font-semibold text-foreground">
-            {displayTitle ?? navigationLabel}
-          </h2>
-        </div>
-      );
-    }
-
-    case "link": {
-      if (sourcePlayer) return <div>{sourcePlayer}</div>;
-      // A link's text is nothing but YouTube lines, when it has one: each
-      // line's player stands at its place (МТ11.3). The page of a YouTube
-      // video is the player alone, as it is over the text.
-      const lines = bodyYoutubeVideos.length > 0 ? text() : null;
-      if (sourceVideo && lines) return <div>{lines}</div>;
-      return (
-        <>
-          <DetailLinkPage
-            element={element}
-            previewManifest={previewManifest}
-            vaultPath={vaultPath}
-            thumbsRootPath={resolvedThumbsRoot}
-            showPicture={content.source === "link" && previewManifest?.kind !== "text"}
-            title={displayTitle}
-            description={description}
-            onOpenImagePreview={onOpenImagePreview}
-          />
-          {lines}
-        </>
-      );
-    }
-
-    case "media": {
-      if (content.source === "image") {
-        const src = detailPreviewImageSource({
-          element,
-          previewManifest,
-          vaultPath,
-          thumbsRootPath: resolvedThumbsRoot,
-        });
-        const picture = (
-          <MediaAssetActionFrame
-            asset={mediaAssetFromPrimary(element, "image", body)}
-            vaultPath={vaultPath}
-            thumbsRootPath={resolvedThumbsRoot}
-            tags={tags}
-            currentTag={currentTag}
-            canDrag
-            onCreateMediaAssetElement={onCreateMediaAssetElement}
-            onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
-            onRenameMediaAsset={onRenameMediaAsset}
-            onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
-            onDeleteMediaAsset={onDeleteMediaAsset}
-            onOpenImagePreview={onOpenImagePreview}
-            onOpenRelatedNote={onOpenRelatedNote}
-            imageSrc={src}
-            fullSizeImageSrc={src}
-          >
-            <DetailImage
-              key={src}
-              src={src}
-              sourceWidth={element.width ?? previewManifest?.width}
-              sourceHeight={element.height ?? previewManifest?.height}
-              previewSrc={detailBackingPreviewSource({
-                element,
-                previewManifest,
-                thumbsRootPath: resolvedThumbsRoot,
-              })}
-              previewSlug={element.slug}
-              contentInCloud={isContentInCloud(element)}
-              mediaRef={element.media_file}
-              alt={navigationLabel}
-              className="block max-h-[var(--detail-media-max-height)] max-w-full object-contain"
-              onOwnSize={(size) => onLonePictureOwnSize({ slug: element.slug, mediaRef: element.media_file, size })}
-            />
-          </MediaAssetActionFrame>
-        );
-        if (linesUnderMedia === null) {
-          return <div className="flex min-h-full items-center justify-center">{picture}</div>;
-        }
-        return (
-          <div className="flex min-h-full flex-col">
-            <div className="flex flex-1 items-center justify-center">{picture}</div>
-            {linesUnderMedia}
-          </div>
-        );
-      }
-
-      if (content.source === "link") {
-        return (
-          <>
-            <DetailLinkPage
-              element={element}
-              previewManifest={previewManifest}
-              vaultPath={vaultPath}
-              thumbsRootPath={resolvedThumbsRoot}
-              showPicture
-              title={displayTitle}
-              description={description}
-              onOpenImagePreview={onOpenImagePreview}
-            />
-            {linesUnderMedia}
-          </>
-        );
-      }
-
-      if (content.source === "video") {
-        // The lead video is either the primary file or the body's first video
-        // embed. In the second case the body below must not show it again.
-        const {
-          sourcePath: videoSourcePath,
-          omittedEmbed,
-          referenceKind: videoReferenceKind,
-          showBody,
-          size: videoSize,
-        } = videoElementLead(element, content, body, previewManifest, bodyVideoReferences);
-        const localSrc = resolveDetailMediaReference(vaultPath, videoSourcePath);
-        return (
-          <div className="flex min-h-full flex-col">
-            <div className="flex flex-1 items-center justify-center">
-              {sourcePlayer ? (
-                <MediaAssetActionFrame
-                  asset={null}
-                  vaultPath={vaultPath}
-                  thumbsRootPath={resolvedThumbsRoot}
-                  tags={tags}
-                  currentTag={currentTag}
-                  canDrag={false}
-                  onCreateMediaAssetElement={onCreateMediaAssetElement}
-                  onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
-                  onRenameMediaAsset={onRenameMediaAsset}
-                  onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
-                  onDeleteMediaAsset={onDeleteMediaAsset}
-                  onOpenRelatedNote={onOpenRelatedNote}
-                  className="w-full"
-                >
-                  {sourcePlayer}
-                </MediaAssetActionFrame>
-              ) : localSrc ? (
-                <MediaAssetActionFrame
-                  asset={videoSourcePath
-                    ? omittedEmbed && videoReferenceKind === "body_embed"
-                      ? mediaAssetFromMediaRef(
-                        element.slug,
-                        videoSourcePath,
-                        "video",
-                        "body_embed",
-                        leadEmbedOccurrenceIndex(body, previewManifest, omittedEmbed.source) ?? undefined,
-                      )
-                      : mediaAssetFromMediaRef(element.slug, videoSourcePath, "video", "frontmatter_file")
-                    : null}
-                  vaultPath={vaultPath}
-                  thumbsRootPath={resolvedThumbsRoot}
-                  tags={tags}
-                  currentTag={currentTag}
-                  canDrag={false}
-                  onCreateMediaAssetElement={onCreateMediaAssetElement}
-                  onCreateChannelAndMediaAssetElement={onCreateChannelAndMediaAssetElement}
-                  onRenameMediaAsset={onRenameMediaAsset}
-                  onRemoveMediaAssetFromElement={onRemoveMediaAssetFromElement}
-                  onDeleteMediaAsset={onDeleteMediaAsset}
-                  onOpenRelatedNote={onOpenRelatedNote}
-                >
-                  {/* Plays on its own, muted and looping, like a video inside
-                      an article and like the feed. */}
-                  <DetailVideo
-                    key={localSrc}
-                    src={localSrc}
-                    recordedSize={videoSize}
-                    mediaSource={detailMediaSource(previewManifest, videoSourcePath)}
-                    controls
-                    autoPlay
-                    muted
-                    loop
-                  />
-                </MediaAssetActionFrame>
-              ) : (
-                <div className="flex aspect-video items-center justify-center text-muted-foreground">
-                  No video file
-                </div>
-              )}
-            </div>
-            {showBody && (
-              <div className="p-6">
-                {text(omittedEmbed, null)}
-              </div>
-            )}
-          </div>
-        );
-      }
-
-      const file = (
-        <div className={cn("flex flex-col items-center justify-center gap-3", linesUnderMedia === null ? "min-h-full" : "flex-1")}>
-          <div className="flex h-16 w-16 items-center justify-center rounded-1 bg-accent text-lg font-semibold text-muted-foreground">
-            {element.media_file?.split(".").pop()?.toUpperCase() ?? "FILE"}
-          </div>
-          <p className="text-base font-semibold text-foreground">
-            {displayTitle ?? navigationLabel}
-          </p>
-          {element.media_file && (
-            <p className="text-sm text-muted-foreground">{element.media_file}</p>
-          )}
-        </div>
-      );
-      if (linesUnderMedia === null) return file;
-      return (
-        <div className="flex min-h-full flex-col">
-          {file}
-          {linesUnderMedia}
-        </div>
-      );
-    }
-  }
-}
-
-/**
- * A saved page in the open element: its page picture, when it has one, then its
- * title and description. One path for the link element and for a media element
- * that shows a link (SPEC_FRONTEND.md, «Раскладка открытого элемента», Р9).
- */
-function DetailLinkPage({
-  element,
-  previewManifest,
-  vaultPath,
-  thumbsRootPath,
-  showPicture,
-  title,
-  description,
-  onOpenImagePreview,
-}: {
-  element: LightElement | IndexedElement;
-  previewManifest: ReturnType<typeof normalizeDetailPreviewManifest>;
-  vaultPath: string;
-  thumbsRootPath: string;
-  showPicture: boolean;
-  title: string | null;
-  description: string | null;
-  onOpenImagePreview: (preview: ImagePreviewRequest) => void;
-}) {
-  const src = showPicture
-    ? detailPreviewImageSource({ element, previewManifest, vaultPath, thumbsRootPath })
-    : null;
-  return (
-    <div>
-      {src && (
-        <DetailLinkPicture
-          key={src}
-          src={src}
-          sourceWidth={element.width ?? previewManifest?.width}
-          sourceHeight={element.height ?? previewManifest?.height}
-          onOpenImagePreview={onOpenImagePreview}
-        />
-      )}
-      <div className="py-4">
-        {title && (
-          <h2 className="text-lg font-semibold text-foreground">
-            {title}
-          </h2>
-        )}
-        {description && (
-          <p className="mt-2 text-base text-muted-foreground">
-            {description}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * A link's page picture in the one media frame (Р6, Р9): its own proportion,
- * the size the element's picture takes (the record's, else the preview
- * manifest's, else the first loaded version's), centred in the column. It is
- * no media asset, so ⤢ and a click are its only controls. A picture that will
- * not load leaves with its frame and its controls. Callers key it by `src`.
- */
-function DetailLinkPicture({
-  src,
-  sourceWidth,
-  sourceHeight,
-  onOpenImagePreview,
-}: {
-  src: string;
-  sourceWidth?: number | null;
-  sourceHeight?: number | null;
-  onOpenImagePreview: (preview: ImagePreviewRequest) => void;
-}) {
-  const [unavailable, setUnavailable] = useState(false);
-  if (unavailable) return null;
-  return (
-    <div className="flex justify-center" data-detail-link-picture>
-      <ExpandableImageFrame src={src} onOpenImagePreview={onOpenImagePreview}>
-        <DetailImage
-          src={src}
-          sourceWidth={sourceWidth}
-          sourceHeight={sourceHeight}
-          previewSrc={null}
-          alt=""
-          className="block max-h-[var(--detail-media-max-height)] max-w-full object-contain"
-          onUnavailable={() => setUnavailable(true)}
-        />
-      </ExpandableImageFrame>
-    </div>
   );
 }
 
@@ -2880,50 +2192,6 @@ function ExpandImageButton({
     >
       <Expand className="size-[13px]" />
     </Button>
-  );
-}
-
-/**
- * A picture of the open element that is no media asset: a link's page picture,
- * the preview the cache made of the page's image (SPEC_MEDIA_ASSET_ACTIONS.md,
- * «Картинка страницы у ссылки»). It stands in the same box as a media asset's
- * picture and opens in the viewer by ⤢ or a click, without Copy Media there.
- * It has no media menu, no right click menu and no drag: those act on a local
- * media file, and this picture names none.
- */
-function ExpandableImageFrame({
-  src,
-  onOpenImagePreview,
-  children,
-}: {
-  src: string;
-  onOpenImagePreview: (preview: ImagePreviewRequest) => void;
-  children: ReactNode;
-}) {
-  const open = (origin: HTMLElement, event: { detail: number }) => {
-    onOpenImagePreview(imagePreviewRequest({ src, mediaRef: null }, origin, event));
-  };
-  return (
-    <div
-      className={cn(DETAIL_MEDIA_ACTION_FRAME_CLASSES, "group/detail-media")}
-      data-detail-media-action-frame
-      onClick={(event) => {
-        const origin = event.currentTarget;
-        actOnReadingPart({ kind: "image" }, clickEvent(event), {
-          openImagePreview: () => open(origin, event),
-        });
-      }}
-    >
-      {children}
-      <div
-        className={mediaControlsClasses(false)}
-        data-detail-media-action-menu
-        onClick={(event) => event.stopPropagation()}
-        onPointerDown={(event) => event.stopPropagation()}
-      >
-        <ExpandImageButton onExpand={open} />
-      </div>
-    </div>
   );
 }
 
@@ -3630,6 +2898,13 @@ export function preloadNoteEditor(): Promise<unknown> {
   return loadNoteEditor();
 }
 
+/** Reads a text once ahead of the first element (SPEC_READING_MODE.md, Ч0.6):
+ *  the engine compiles the reading's functions when they first run, and every
+ *  element opens through them (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ8). */
+export function warmReading(): void {
+  warmArticleReading();
+}
+
 /** The editor, at once when its module is loaded (a lazy component waits a
  *  render for a module it has not met, even a loaded one). */
 function NoteEditor(props: ComponentProps<typeof LazyNoteEditor>) {
@@ -3638,8 +2913,8 @@ function NoteEditor(props: ComponentProps<typeof LazyNoteEditor>) {
 }
 
 function ArticleBody({
-  omittedEmbed = null,
-  elementKind,
+  pendingParts,
+  pendingPartFacts,
   body,
   vaultPath,
   thumbsRootPath,
@@ -3666,12 +2941,11 @@ function ArticleBody({
 }: {
   /** What the players of the text's YouTube lines need of the element. */
   sourceVideos?: ArticleSourceVideos | null;
-  /** An embed already shown above the body (a media element's lead video): its
-   * first image in the body is not drawn twice. */
-  omittedEmbed?: { source: string } | null;
-  /** The element's kind: a collection page is never edited (SPEC_EDITING.md,
-   *  Л2.5). */
-  elementKind: ElementKind;
+  /** The parts of the earlier form the text does not show yet: drawn where
+   *  the conversion will write them (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5). */
+  pendingParts: readonly PendingPartRow[];
+  /** What a part of the earlier form is drawn with before its file arrives. */
+  pendingPartFacts: PendingPartFacts;
   body: string;
   vaultPath: string;
   thumbsRootPath: string;
@@ -3828,20 +3102,9 @@ function ArticleBody({
     };
   }, [hasTextSelectionActions, scheduleTextSelectionHandleUpdate]);
 
-  // Phase 18.H.2: wikilinks are rewritten into standard markdown before
-  // the pipeline reads the body (`ArticleMarkdown`); the lead video's image
-  // is found in the same rendered text.
-  // The lead video's own image in the body: the first one of its source, the
-  // one `bodyHasMoreThanEmbed` sets aside and the player's Remove names. Only
-  // a body under a lead video is pre-processed whole here; any other is read
-  // by its article, in parts when it is long (Ч0.7).
-  const omittedSource = omittedEmbed?.source ?? null;
-  const omittedImageOffset = useMemo(
-    () => omittedSource === null
-      ? null
-      : leadEmbedImageOffset(preprocessWikilinks(body), previewManifest, omittedSource),
-    [body, omittedSource, previewManifest],
-  );
+  // The same parts read again (the element read anew after a write) keep
+  // their node: the editor's widget is not drawn again (ОЭ5).
+  const lead = usePendingPartsLead(pendingParts, pendingPartFacts);
   const noteEmbeds = useNoteEmbedLookups(sourceSlug);
   const tasks = useTaskToggles(sourceSlug, sourceBodyHash ?? null, {
     onWritten: onBodyWritten,
@@ -3899,7 +3162,6 @@ function ArticleBody({
       sourceSlug,
       tags,
       currentTag,
-      omittedImageOffset,
       sourceVideos,
       onCreateMediaAssetElement,
       onCreateChannelAndMediaAssetElement,
@@ -3912,7 +3174,6 @@ function ArticleBody({
     [
       body,
       currentTag,
-      omittedImageOffset,
       sourceVideos,
       onCreateMediaAssetElement,
       onCreateChannelAndMediaAssetElement,
@@ -3945,6 +3206,7 @@ function ArticleBody({
       tasks={tasks}
       image={ArticleBodyImage}
       onOpenNote={onOpenRelatedNote}
+      lead={lead}
     >
       {selectionHandle && (
         <TextSelectionActionBar
@@ -3961,19 +3223,14 @@ function ArticleBody({
       )}
     </ArticleMarkdown>
   );
-  // The element opens straight in the editor (SPEC_EDITING.md, Л1, the user's
-  // decision of 18.10.2026 on ЛВ1) once its whole body has come (Л2.1); a
-  // collection page never does (Л2.5). Until the session opens, and when the
-  // backend refuses it (in iCloud, read-only, gone: Л2.8, said in the tab's
-  // notice), the article stays. The editor follows its note through a rename
-  // by itself (Л4.8): it is not keyed by the slug.
-  const surface = noteSurface({ element_kind: elementKind, body_hash: sourceBodyHash }, useContext(NoteEditingSwitch));
-  // Where the lead video's embed starts in the body as written: the editor
-  // takes it once, when its session opens (Л2.7).
-  const omittedEmbedOffset = useMemo(
-    () => (omittedImageOffset === null ? null : markdownSourceOffset(body, omittedImageOffset)),
-    [body, omittedImageOffset],
-  );
+  // Every element opens straight in the editor (SPEC_EDITING.md, Л1, the
+  // user's decision of 18.10.2026 on ЛВ1) once its whole body has come (Л2.1).
+  // Until the session opens, and when the backend refuses it (a collection
+  // page, Л2.5; in iCloud, read-only, gone: Л2.8, said in the tab's notice),
+  // the article stays: the answer decides, not a kind
+  // (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ1). The editor follows its note through
+  // a rename by itself (Л4.8): it is not keyed by the slug.
+  const surface = noteSurface({ body_hash: sourceBodyHash }, useContext(NoteEditingSwitch));
   // The editor's selection shows the same action bar, without Delete Text:
   // deleting is an edit there (Л11.2). While the bar is pressed or its menu
   // is open, a newer selection waits.
@@ -4024,7 +3281,7 @@ function ArticleBody({
               image={ArticleBodyImage}
               onOpenNote={onOpenRelatedNote}
               onSaved={onEditedBodyWritten}
-              omittedEmbed={omittedEmbedOffset}
+              lead={lead}
               scrollAnchor={scrollAnchor}
               onTextSelection={hasTextSelectionActions ? handleEditorSelection : undefined}
               fallback={article}
@@ -4079,8 +3336,6 @@ interface ArticleMediaState {
   sourceSlug?: string;
   tags: TagCount[];
   currentTag?: string;
-  /** Where the lead video's image starts in the rendered body: not drawn. */
-  omittedImageOffset: number | null;
   /** The element of the text's YouTube lines; `null` draws no player. */
   sourceVideos: ArticleSourceVideos | null;
   onCreateMediaAssetElement: (asset: MediaAssetRef, tag: string) => Promise<void>;
@@ -4094,6 +3349,108 @@ interface ArticleMediaState {
 
 const ArticleMediaContext = createContext<ArticleMediaState | null>(null);
 
+/** Set around a part of the earlier form: the medium is the `file`
+ *  property's, not an embed of the text (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5).
+ *  The size the record holds and the element's preview are that file's
+ *  (МТ2.4, Х8), as they were the lone picture's. */
+interface PendingPartFacts {
+  recordedSize: DetailMediaSize | null;
+  backingPreview: string | null;
+  /** The preview of the element's file could not be made: the file is in
+   *  iCloud (SPEC_CLOUD_STORAGE.md, Х5). */
+  contentInCloud: boolean;
+}
+
+const PendingPartContext = createContext<PendingPartFacts | null>(null);
+
+/** The address a part of the earlier form is drawn from, as an embed of the
+ *  text gives it to the picture: the file's path from the space root, a `file`
+ *  that is an address on the web as it is, or the video's line in its one
+ *  written form (МТ11.6). */
+function pendingPartSource(part: PendingPartRow): string {
+  if (part.kind === "youtube_line") return `https://www.youtube.com/watch?v=${part.value}`;
+  return isLocalMediaRef(part.value) ? encodeURIComponent(part.value) : part.value;
+}
+
+/** A key that names the parts and their place. */
+function pendingPartsKey(parts: readonly PendingPartRow[]): string {
+  return parts.map((part) => `${part.at}\u0000${part.kind}\u0000${part.value}`).join("\u0001");
+}
+
+/** The parts of the earlier form a note's text does not show yet, each a
+ *  paragraph of media of its own, as the conversion will write them (ОЭ5). */
+function PendingParts({ parts, facts }: { parts: readonly PendingPartRow[]; facts: PendingPartFacts }) {
+  return (
+    <PendingPartContext.Provider value={facts}>
+      {parts.map((part) => (
+        <div
+          key={`${part.kind}\u0000${part.value}`}
+          className={MEDIA_STACK_CLASSES}
+          data-article-media-stack=""
+          data-pending-part={part.kind}
+        >
+          <ArticleBodyImage src={pendingPartSource(part)} alt="" />
+        </div>
+      ))}
+    </PendingPartContext.Provider>
+  );
+}
+
+/** What the reading mode and the editor draw of the parts of the earlier form,
+ *  and where: the same object while the same parts stand at the same place, so
+ *  an element read anew does not draw them again. */
+function usePendingPartsLead(parts: readonly PendingPartRow[], facts: PendingPartFacts): (ArticleLead & EditorLead) | null {
+  const { recordedSize, backingPreview, contentInCloud } = facts;
+  const key = `${pendingPartsKey(parts)}\u0002${recordedSize?.width ?? ""}\u0000${recordedSize?.height ?? ""}\u0002${backingPreview ?? ""}\u0002${contentInCloud}`;
+  const [kept, setKept] = useState({ key, parts, facts });
+  if (kept.key !== key) setKept({ key, parts, facts });
+  return useMemo(() => {
+    const [first] = kept.parts;
+    if (first === undefined) return null;
+    const node = <PendingParts parts={kept.parts} facts={kept.facts} />;
+    return { offset: first.at, key: kept.key, node, content: node };
+  }, [kept]);
+}
+
+/** Image formats a page draws; any other local file but a video is a plate
+ *  (ОЭ6). The core's list (`IMAGE_MEDIA_EXTS`) and SVG. */
+const PICTURE_EXTENSIONS: ReadonlySet<string> = new Set([
+  "jpg", "jpeg", "png", "gif", "webp", "bmp", "tiff", "tif", "heic", "heif", "avif", "svg",
+]);
+const VIDEO_EXTENSIONS: ReadonlySet<string> = new Set(["mp4", "webm", "m4v", "mov"]);
+
+/** Whether `src` names a file of the space by an extension that is neither a
+ *  picture's nor a video's. An address on the web, and a name without an
+ *  extension, stay pictures. */
+function isLocalFileOfNoPicture(src: string): boolean {
+  if (!isLocalMediaRef(src)) return false;
+  const name = src.slice(src.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return false;
+  const extension = name.slice(dot + 1).toLowerCase();
+  return !PICTURE_EXTENSIONS.has(extension) && !VIDEO_EXTENSIONS.has(extension);
+}
+
+/**
+ * The plate of a file of the text that is no picture and no video
+ * (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ6; the values of the open element's file
+ * plate, SPEC_FRONTEND.md): its extension on a square, its name, and the
+ * path its embed gives when the name alone does not say it.
+ */
+function DetailFilePlate({ path }: { path: string }) {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const extension = name.slice(name.lastIndexOf(".") + 1).toUpperCase();
+  return (
+    <div className="flex flex-col items-center gap-3" data-detail-file-plate>
+      <div className="flex h-16 w-16 items-center justify-center rounded-1 bg-accent text-lg leading-6 font-semibold text-muted-foreground">
+        {extension}
+      </div>
+      <p className="m-0 text-base leading-6 font-semibold text-foreground">{name}</p>
+      {path !== name && <p className="m-0 text-sm leading-5 text-muted-foreground">{path}</p>}
+    </div>
+  );
+}
+
 /** A picture or a video of the body, with its media actions (Р5, Р6,
  *  SPEC_MEDIA_ASSET_ACTIONS.md). One component for every article: what
  *  changes comes from the context, so a new body does not remount it.
@@ -4104,6 +3461,7 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
   const media = useContext(ArticleMediaContext);
   // Drawn in the editor's widget: its place is the editor's to count.
   const editorPlacement = useContext(EditorImagePlacementContext);
+  const pendingPart = useContext(PendingPartContext);
   // The preview under the picture takes its new address once the element's
   // pictures were written again (SPEC_THUMBNAILS.md, «Адрес картинки»).
   useElementPicturesVersion(media?.sourceSlug ?? "");
@@ -4116,7 +3474,6 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
     sourceSlug,
     tags,
     currentTag,
-    omittedImageOffset,
     sourceVideos,
     onCreateMediaAssetElement,
     onCreateChannelAndMediaAssetElement,
@@ -4164,26 +3521,32 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
   const previewTile = findPreviewTileForSource(previewManifest, decodedSrc);
   const resolvedSrc = previewTile?.sourcePath ?? decodedSrc;
   const originalSrc = resolveImageSrc(resolvedSrc, vaultPath);
+  // A file that is no picture and no video (a PDF, a sound, an archive) is
+  // its plate, with no media actions (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ6).
+  if (isLocalFileOfNoPicture(decodedSrc)) {
+    return <DetailFilePlate path={resolvedSrc} />;
+  }
+  // A part of the earlier form is the `file` property's: its actions address
+  // the property (ОЭ5, SPEC_MEDIA_ASSET_ACTIONS.md, М1).
+  const referenceKind: MediaAssetRef["reference_kind"] = pendingPart !== null ? "frontmatter_file" : "body_embed";
+  // A part's size is the record's when the preview has none yet.
+  const recordedSize = previewTile ? detailMediaSize(previewTile.width, previewTile.height) : pendingPart?.recordedSize ?? null;
   // Where this image stands among the body's `![`: Remove takes away
   // this one image and no other of the same file (Г1.4). In the editor the
   // place is counted from its document when Remove asks, not from the body
-  // on every write (SPEC_EDITING.md, Л11.3, Л14); the editor draws the lead
-  // video's embed as source, never here (Л2.7).
+  // on every write (SPEC_EDITING.md, Л11.3, Л14).
   const nodeStartOffset = node?.position?.start.offset;
-  const occurrenceIndex = editorPlacement === null && typeof nodeStartOffset === "number"
+  const occurrenceIndex = pendingPart === null && editorPlacement === null && typeof nodeStartOffset === "number"
     ? inlineMediaOccurrenceIndex(body, nodeStartOffset) ?? undefined
     : undefined;
-  if (editorPlacement === null && omittedImageOffset !== null && nodeStartOffset === omittedImageOffset) {
-    return null;
-  }
-  const removeFromElement = editorPlacement === null
+  const removeFromElement = pendingPart !== null || editorPlacement === null
     ? onRemoveMediaAssetFromElement
     : (asset: MediaAssetRef) => onRemoveMediaAssetFromElement({ ...asset, occurrence_index: editorPlacement.occurrenceIndex() });
   // Video/GIF (downloaded MP4) — render as inline autoplay video with controls.
   // Autoplay must stay muted to satisfy browser/WebView media policies.
   if (/\.(?:mp4|webm|m4v|mov)(?:\?|$)/i.test(decodedSrc)) {
     const videoAsset = sourceSlug && isLocalMediaRef(resolvedSrc)
-      ? mediaAssetFromMediaRef(sourceSlug, resolvedSrc, "video", "body_embed", occurrenceIndex)
+      ? mediaAssetFromMediaRef(sourceSlug, resolvedSrc, "video", referenceKind, occurrenceIndex)
       : null;
     return (
       <MediaAssetActionFrame
@@ -4203,7 +3566,7 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
         <DetailVideo
           key={originalSrc}
           src={originalSrc}
-          recordedSize={detailMediaSize(previewTile?.width, previewTile?.height)}
+          recordedSize={recordedSize}
           mediaSource={resolvedSrc}
           controls
           autoPlay
@@ -4215,9 +3578,9 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
   }
   const previewSrc = previewTile?.previewPath
     ? previewAssetUrl(thumbsRootPath, previewTile.previewPath)
-    : null;
+    : pendingPart?.backingPreview ?? null;
   const asset = sourceSlug && isExtractableLocalImage(resolvedSrc)
-    ? mediaAssetFromMediaRef(sourceSlug, resolvedSrc, "image", "body_embed", occurrenceIndex)
+    ? mediaAssetFromMediaRef(sourceSlug, resolvedSrc, "image", referenceKind, occurrenceIndex)
     : null;
   return (
     <MediaAssetActionFrame
@@ -4240,11 +3603,13 @@ function ArticleBodyImage({ node, src, alt, ...props }: ComponentProps<"img"> & 
       <DetailImage
         key={originalSrc}
         src={originalSrc}
-        sourceWidth={previewTile?.width}
-        sourceHeight={previewTile?.height}
+        sourceWidth={recordedSize?.width}
+        sourceHeight={recordedSize?.height}
         previewSrc={previewSrc}
         previewSlug={sourceSlug}
         mediaSource={resolvedSrc}
+        mediaRef={isLocalMediaRef(resolvedSrc) ? resolvedSrc : null}
+        contentInCloud={pendingPart?.contentInCloud ?? false}
         alt={alt ?? ""}
         className="rounded-0"
         {...props}
@@ -4921,23 +4286,6 @@ function resolveImageSrc(src: string, vaultPath: string): string {
  *  the text's only one besides YouTube lines (МТ2.1, МТ2.9), so its place
  *  among the body's `![` is the first that is no such line: 0 in a note of
  *  one embed. */
-function mediaAssetFromPrimary(
-  element: LightElement | IndexedElement,
-  mediaKind: MediaAssetRef["media_kind"],
-  body: string,
-): MediaAssetRef | null {
-  const mediaRef = element.media_file;
-  if (!mediaRef || !isLocalMediaRef(mediaRef)) {
-    return null;
-  }
-  if (primaryMediaOrigin(element) !== "body") {
-    return mediaAssetFromMediaRef(element.slug, mediaRef, mediaKind, "frontmatter_file");
-  }
-  const offset = firstImageOffset(preprocessWikilinks(body), (url) => parseYoutubeSource(url) === null);
-  const occurrenceIndex = offset === null ? null : inlineMediaOccurrenceIndex(body, offset);
-  return mediaAssetFromMediaRef(element.slug, mediaRef, mediaKind, "body_embed", occurrenceIndex ?? 0);
-}
-
 function mediaAssetFromMediaRef(
   sourceSlug: string,
   mediaRef: string,

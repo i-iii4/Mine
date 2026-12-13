@@ -231,6 +231,7 @@ describe("the condition of the cache kept by the element's row (15.11.2026)", ()
       score: 1,
       explanation: "why",
     },
+    pending_parts: [{ at: 0, kind: "file", value: "Media/row.jpg" }],
   };
   // The same fields, each with another value.
   const CHANGED: Required<LightElement> = {
@@ -261,6 +262,7 @@ describe("the condition of the cache kept by the element's row (15.11.2026)", ()
     preview_unreadable: true,
     collections: ["two", "one"],
     search_match: null,
+    pending_parts: [],
   };
   const row = (): Required<LightElement> => structuredClone(ROW);
   const fields = Object.keys(ROW) as (keyof LightElement)[];

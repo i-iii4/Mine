@@ -14,7 +14,7 @@ use crate::domain::windows::TabLocation;
 use crate::storage::primary_media::PrimaryMediaOrigin;
 use crate::storage::index::{
     parse_element_kind_row, parse_related_notes_json, row_to_preview_element,
-    IndexedElement, LightElement, PendingThumbUpgradeElement, PreviewElement, TagCount, ThumbFormat,
+    IndexedElement, LightElement, PendingPartRow, PendingThumbUpgradeElement, PreviewElement, TagCount, ThumbFormat,
     LIGHT_ELEMENT_BODY_PREVIEW_CHARS,
 };
 #[cfg(test)]
@@ -143,6 +143,23 @@ const PREVIEW_ERROR_KIND_COLUMN: &str = "preview_error_kind";
 const MEDIA_FILE_ORIGIN_COLUMN: &str = "media_file_origin";
 const VIDEO_COVERS_COLUMN: &str = "video_covers";
 
+/// Name of the column a `LightElement` query selects the whole text of a note
+/// that may show parts of its earlier form into (SPEC_OPEN_ELEMENT_UNIFIED.md,
+/// ОЭ5), `NULL` for every other note. Such a note has a `file` property, or
+/// it is in the conversion's queue (`legacy_format`, МТ9.3), which holds every
+/// note whose `url` video has no line in its text. The parts are read from
+/// that text by the core's rule when the row is read, not stored; the feed's
+/// rows of notes in the current form carry nothing more.
+const PENDING_PARTS_BODY_COLUMN: &str = "pending_parts_body";
+
+/// The [`PENDING_PARTS_BODY_COLUMN`] column of the elements table aliased `alias`.
+fn pending_parts_body_sql(alias: &str) -> String {
+    format!(
+        "CASE WHEN {alias}.media_file_origin = 'property' OR {alias}.legacy_format = 1 THEN {alias}.body END
+         AS {PENDING_PARTS_BODY_COLUMN}"
+    )
+}
+
 /// The one condition that makes an `element_tags` row a collection membership
 /// (SPEC_COLLECTIONS_OBSIDIAN_LINKS.md, К9): a collection page with the same
 /// ref is in `channels`. `element_tags` mirrors every `Mine Collections` link of
@@ -203,9 +220,11 @@ pub fn list_elements_light(conn: &Connection) -> Result<Vec<LightElement>> {
                 SUBSTR(body, 1, ?1), preview_text, first_image, media_urls, media_dimensions, preview_manifest, feed_playback,
                 CASE WHEN preview_state != 'ready' THEN preview_error_kind END AS {PREVIEW_ERROR_KIND_COLUMN},
                 media_file_origin, video_covers,
+                {pending_parts_body},
                 {collections}
          FROM elements
-         ORDER BY saved_at DESC, slug COLLATE NOCASE ASC, slug ASC"
+         ORDER BY saved_at DESC, slug COLLATE NOCASE ASC, slug ASC",
+        pending_parts_body = pending_parts_body_sql("elements")
     ))?;
 
     let elements: Vec<LightElement> = stmt
@@ -326,13 +345,17 @@ enum GridFilter<'a> {
 /// same iCloud and unreadable marks as the element in the feed
 /// (SPEC_SEARCH.md, «Строка результата»). A query that needs more columns adds
 /// them after these, under names of its own.
+///
+/// The row carries the start of the text of every element, whatever its kind:
+/// the open element's first frame draws it before the whole note is read, and
+/// a note of one picture is its embed alone (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ8).
 pub(crate) fn grid_row_columns_sql(alias: &str) -> String {
     let b = alias;
     let collections = collections_column_sql(&format!("{b}.id"));
     format!(
         "{b}.id, {b}.slug, {b}.element_kind, {b}.title, {b}.content_heading, {b}.display_title, COALESCE({b}.fallback_label, {b}.slug), {b}.url, {b}.media_file,
          {b}.thumbnail, {b}.saved_at, {b}.width, {b}.height, {b}.author,
-         CASE WHEN {b}.element_kind = 'article' THEN SUBSTR({b}.body, 1, ?1) ELSE '' END,
+         SUBSTR({b}.body, 1, ?1),
          {b}.preview_text, {b}.first_image, {b}.media_urls, {b}.media_dimensions,
          CASE WHEN {b}.preview_state = 'ready'
                    OR ({b}.preview_state = 'stale' AND {b}.preview_source_stamp IS NOT NULL)
@@ -342,7 +365,9 @@ pub(crate) fn grid_row_columns_sql(alias: &str) -> String {
               THEN {b}.feed_playback END,
          CASE WHEN {b}.preview_state != 'ready' THEN {b}.preview_error_kind END AS {PREVIEW_ERROR_KIND_COLUMN},
          {b}.media_file_origin, {b}.video_covers,
-         {collections}"
+         {pending_parts_body},
+         {collections}",
+        pending_parts_body = pending_parts_body_sql(b)
     )
 }
 
@@ -1184,7 +1209,24 @@ pub(crate) fn light_element_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Resul
         preview_unreadable: preview_error_kind.as_deref() == Some("unreadable_artifact"),
         collections: collections_from_row(row)?,
         search_match: None,
+        pending_parts: pending_parts_from_light_row(row)?,
     })
+}
+
+/// The parts of the earlier form of a `LightElement` row's note
+/// ([`PENDING_PARTS_BODY_COLUMN`]), read by the core's rule from its whole
+/// text; none for a note in the current form.
+fn pending_parts_from_light_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Vec<PendingPartRow>> {
+    let body: Option<String> = row.get(row.as_ref().column_index(PENDING_PARTS_BODY_COLUMN)?)?;
+    let Some(body) = body else { return Ok(Vec::new()) };
+    let media_file: Option<String> = row.get(8)?;
+    Ok(crate::storage::primary_media::pending_parts_of_row(
+        parse_element_kind_row(row, 2)?,
+        row.get::<_, Option<String>>(7)?.as_deref(),
+        media_file.as_deref(),
+        media_file_origin_from_row(row)?,
+        &body,
+    ))
 }
 
 /// The `media_file_origin` column of a row, read by its name wherever it
@@ -1328,18 +1370,30 @@ fn row_to_element(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexedElement> {
     let raw_thumb_format = row.get::<_, Option<String>>(27)?;
     let thumb_mtime = row.get::<_, Option<i64>>(28)?.unwrap_or(0).max(0) as u64;
     let cover_files = cover_files_from_row(row)?;
+    let element_kind = parse_element_kind_row(row, 2)?;
+    let url: Option<String> = row.get(8)?;
+    let media_file: Option<String> = row.get(9)?;
+    let media_file_origin = media_file_origin_from_row(row)?;
+    let body: String = row.get(16)?;
+    let pending_parts = crate::storage::primary_media::pending_parts_of_row(
+        element_kind,
+        url.as_deref(),
+        media_file.as_deref(),
+        media_file_origin,
+        &body,
+    );
     Ok(IndexedElement {
         id: row.get(0)?,
         slug: row.get(1)?,
-        element_kind: parse_element_kind_row(row, 2)?,
+        element_kind,
         title: row.get(3)?,
         content_heading: row.get(4)?,
         display_title: row.get(5)?,
         fallback_label: row.get(6)?,
         description: row.get(7)?,
-        url: row.get(8)?,
-        media_file: row.get(9)?,
-        media_file_origin: media_file_origin_from_row(row)?,
+        url,
+        media_file,
+        media_file_origin,
         video_covers: crate::storage::primary_media::video_covers(&cover_files),
         cover_files,
         thumbnail: row.get(10)?,
@@ -1348,7 +1402,7 @@ fn row_to_element(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexedElement> {
         width: row.get::<_, Option<i64>>(13)?.map(|v| v as u32),
         height: row.get::<_, Option<i64>>(14)?.map(|v| v as u32),
         author: row.get(15)?,
-        body: row.get(16)?,
+        body,
         preview_text: row.get(17)?,
         first_image: row.get(18)?,
         media_urls: row.get(19)?,
@@ -1362,6 +1416,7 @@ fn row_to_element(row: &rusqlite::Row<'_>) -> rusqlite::Result<IndexedElement> {
         origin: row.get(25)?,
         index_warning: row.get(26)?,
         tags: Vec::new(), // filled by caller
+        pending_parts,
     })
 }
 

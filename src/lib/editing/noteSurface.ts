@@ -1,19 +1,16 @@
 // Which surface the open element draws a note's body with (SPEC_EDITING.md, Л1,
 // Л2): by the user's decision of 18.10.2026 on ЛВ1 the element opens straight in
-// the editor, as in Obsidian, with no switch to a reading view. The reading
-// mode stays for a body that cannot be edited. Before the editor asks the
-// backend, two things keep it away: a collection page is never edited
-// (Л2.5), and the feed's start of the body is no body to edit until the
-// whole element has come (Л2.1). What the backend refuses (in iCloud, read-only,
-// gone, a collection page after all) the editor learns from
-// `begin_note_edit` and says in the tab's notice (Л2.8).
-
-import type { ElementKind } from "@/types";
+// the editor, as in Obsidian, with no switch to a reading view. Every element
+// does, whatever it holds (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ1): the rule reads
+// no kind. Before the editor asks the backend, only the feed's start of the
+// body keeps it away: it is no body to edit until the whole element has come
+// (Л2.1). What the backend refuses (a collection page, Л2.5; in iCloud,
+// read-only, gone) the editor learns from `begin_note_edit`; the reading mode
+// stays then, and the tab's notice says why when there is something to say
+// (Л2.8).
 
 /** Why a body stays in the reading mode before the backend is asked. */
 export type ReadingReason =
-  /** A collection page: never edited (Л2.5). */
-  | "collection_page"
   /** The feed's start of the body: the editor waits for the whole element
    *  (Л2.1). */
   | "body_not_read"
@@ -28,22 +25,18 @@ export type NoteSurface =
 
 /** What the rule reads of the open element. */
 export interface NoteSurfaceElement {
-  element_kind: ElementKind;
   /** The hash of the whole body read from the file; `null` or absent while
    *  the element is the feed's light one (Л2.1). */
   body_hash?: string | null;
 }
 
 /**
- * The surface of the body of `element`. Every element's body opens in the editor
- * (Л2.1: an article, a link with text, a post, a media element with text, a
- * note of Obsidian without properties), except a collection page's. An element
- * without a body to show (a link page, a lone picture, a file) has none to
- * draw in either surface; the open element does not ask.
+ * The surface of the body of `element`: the editor once the whole body has
+ * come, for every element. A collection page asks too, and the backend's
+ * refusal keeps it in the reading mode (Л2.5).
  */
 export function noteSurface(element: NoteSurfaceElement, editingOn = true): NoteSurface {
   if (!editingOn) return { kind: "reading", reason: "editing_off" };
-  if (element.element_kind === "channel") return { kind: "reading", reason: "collection_page" };
   if (!element.body_hash) return { kind: "reading", reason: "body_not_read" };
   return { kind: "editor" };
 }

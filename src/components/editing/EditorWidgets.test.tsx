@@ -134,7 +134,6 @@ async function renderBoth(kinds: Array<keyof typeof EDITOR_BLOCKS>) {
       image={TestImage}
       onOpenNote={vi.fn()}
       onSaved={vi.fn()}
-      omittedEmbed={null}
       fallback={null}
     />,
   );
@@ -177,7 +176,7 @@ describe("editor block widgets (SPEC_EDITING.md, Л8)", () => {
     const props = { sourceSlug: SLUG, vaultPath: "/vault", thumbsRootPath: "/thumbs", noteEmbeds: lookups, image: TestImage, onOpenNote: vi.fn() };
     const reading = render(<ArticleMarkdown body={body} tasks={PRESSABLE_BOXES} {...props} />).container;
     const editing = render(
-      <NoteEditor slug={SLUG} body={body} bodyHash="hash-0" fileName="Post.md" {...props} onSaved={vi.fn()} omittedEmbed={null} fallback={null} />,
+      <NoteEditor slug={SLUG} body={body} bodyHash="hash-0" fileName="Post.md" {...props} onSaved={vi.fn()} fallback={null} />,
     ).container;
     const sources = (container: Element) => [...container.querySelectorAll("[data-test-image]")].map((image) => image.getAttribute("src"));
     expect(sources(reading)).toHaveLength(2);

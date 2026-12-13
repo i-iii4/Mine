@@ -2,7 +2,9 @@
 // media file as an embed instead of the `file` property, a YouTube video as a
 // line of the text.
 //
-// Contract: SPEC_NOTE_BODY_CONTENT.md, МТ1.2, МТ9.2, МТ11.6, МТ11.9.
+// Contract: SPEC_NOTE_BODY_CONTENT.md, МТ1.2, МТ9.2, МТ11.6, МТ11.9;
+// SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5 (where the parts of the earlier form
+// stand in the open element before the note is converted).
 //
 // This module places the embed, tells which notes are still in the earlier
 // form, and converts the text of one such note. It reads no file: which notes
@@ -127,6 +129,71 @@ pub fn is_legacy_note_format(element: &ElementFile) -> bool {
     !pending_note_format(element).is_empty()
 }
 
+/// Where МТ1.2 puts a leading embed in `body`, in bytes: the end of the line
+/// of the first-level heading the text starts with (after leading blank
+/// lines), before that line's break; otherwise 0. [`body_with_leading_embed`]
+/// places its embed by this offset, so the open element shows a part of the
+/// earlier form where the conversion will write it (SPEC_OPEN_ELEMENT_UNIFIED.md,
+/// ОЭ5).
+#[must_use]
+pub fn leading_embed_offset(body: &str) -> usize {
+    let text = body.trim_start_matches(['\n', '\r']);
+    let first_line = text.lines().next().unwrap_or_default();
+    if extract_first_markdown_h1(first_line).is_none() {
+        return 0;
+    }
+    (body.len() - text.len()) + first_line.len()
+}
+
+/// A part of the earlier form of a note that its text does not show yet
+/// (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PendingPart {
+    /// The line of the video of the note's `url` ([`missing_youtube_line`]).
+    YoutubeLine(YoutubeSource),
+    /// The value of the `file` property, which no embed of the text names.
+    File(String),
+}
+
+/// Where a [`PendingPart`] stands: `offset` bytes into the note's text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingPartPlace {
+    pub offset: usize,
+    pub part: PendingPart,
+}
+
+/// The parts of the earlier form the text does not show yet, in the order
+/// they stand: the video's line above the file, both at one offset, the one
+/// [`leading_embed_offset`] gives (the order of [`in_current_form`]). Any
+/// `file` that no embed outside code names counts, a name `![[…]]` cannot
+/// hold included (МТ1.5): such a note is never converted, and it still shows
+/// its file in its text where the conversion would put it. A collection page
+/// has none.
+///
+/// The open element draws the parts at their place without writing the note
+/// (ОЭ5, ОВ3); the list is not [`pending_note_format`], which is empty for a
+/// name an embed cannot hold.
+#[must_use]
+pub fn pending_part_places(element: &ElementFile) -> Vec<PendingPartPlace> {
+    if element.frontmatter.frontmatter_type == FrontmatterType::Channel {
+        return Vec::new();
+    }
+    let offset = leading_embed_offset(&element.body);
+    let mut places = Vec::new();
+    if let Some(video) = missing_youtube_line(element) {
+        places.push(PendingPartPlace { offset, part: PendingPart::YoutubeLine(video) });
+    }
+    if let Some(file) = element.frontmatter.file.as_deref().filter(|file| !file.trim().is_empty()) {
+        let embedded = inline_media_spans_outside_code(&element.body)
+            .iter()
+            .any(|span| names_same_media_file(file, &span.reference.source));
+        if !embedded {
+            places.push(PendingPartPlace { offset, part: PendingPart::File(file.to_string()) });
+        }
+    }
+    places
+}
+
 /// Put `embed` where an element's leading media stands in its text (МТ1.2):
 /// under the first-level heading the text starts with, a blank line between
 /// them; first when there is no such heading. A blank line and the rest of
@@ -138,16 +205,17 @@ pub fn is_legacy_note_format(element: &ElementFile) -> bool {
 /// `"\n"` or `"\r\n"`.
 #[must_use]
 pub fn body_with_leading_embed(body: &str, embed: &str, newline: &str) -> String {
-    let text = body.trim_start_matches(['\n', '\r']);
-    let first_line = text.lines().next().unwrap_or_default();
-    if extract_first_markdown_h1(first_line).is_none() {
+    let offset = leading_embed_offset(body);
+    if offset == 0 {
+        let text = body.trim_start_matches(['\n', '\r']);
         return if text.trim().is_empty() {
             format!("{embed}{newline}")
         } else {
             format!("{embed}{newline}{newline}{text}")
         };
     }
-    let rest = text[first_line.len()..].trim_start_matches(['\n', '\r']);
+    let first_line = body[..offset].trim_start_matches(['\n', '\r']);
+    let rest = body[offset..].trim_start_matches(['\n', '\r']);
     if rest.trim().is_empty() {
         format!("{first_line}{newline}{newline}{embed}{newline}")
     } else {
@@ -797,5 +865,145 @@ mod tests {
     fn an_article_with_videos_in_its_text_is_not_touched() {
         let source = "---\nurl: https://example.com/post\nsaved_at: 2026-01-01\n---\n# Post\n\n![](https://youtu.be/dQw4w9WgXcQ)\n\nText\n\n![](https://www.youtube.com/embed/9KDDhAOyv9k)\n";
         assert_eq!(convert_note_format("Note", source), Ok(None));
+    }
+
+    // ── ОЭ5: where the parts of the earlier form stand ──────────────────
+
+    /// The embed text of a pending part as the conversion writes it.
+    fn written(part: &PendingPart) -> String {
+        match part {
+            PendingPart::YoutubeLine(video) => youtube_video_line(&video.video_id),
+            PendingPart::File(name) => format!("![[{name}]]"),
+        }
+    }
+
+    /// The parts put at their offset in the text as it is, each its own
+    /// paragraph, and the blank lines around them tidied by МТ1.2: blank lines
+    /// before the text and around the parts are not kept, one blank line
+    /// parts them from the text, and a text the parts end closes with one
+    /// line break. The text's other bytes are not touched.
+    fn placed_and_tidied(body: &str, places: &[PendingPartPlace], newline: &str) -> String {
+        let offset = places[0].offset;
+        assert!(places.iter().all(|place| place.offset == offset), "the parts stand at one offset");
+        let parts: Vec<String> = places.iter().map(|place| written(&place.part)).collect();
+        let parts = parts.join(&format!("{newline}{newline}"));
+        let before = body[..offset].trim_start_matches(['\n', '\r']);
+        let after = body[offset..].trim_start_matches(['\n', '\r']);
+        let mut text = String::new();
+        if !before.is_empty() {
+            text.push_str(before);
+            text.push_str(newline);
+            text.push_str(newline);
+        }
+        text.push_str(&parts);
+        text.push_str(newline);
+        if !after.trim().is_empty() {
+            text.push_str(newline);
+            text.push_str(after);
+        }
+        text
+    }
+
+    #[test]
+    fn the_leading_embed_offset_is_the_end_of_the_leading_heading_line_or_zero() {
+        assert_eq!(leading_embed_offset(""), 0);
+        assert_eq!(leading_embed_offset("Text only"), 0);
+        assert_eq!(leading_embed_offset("## Section\n\nText"), 0);
+        assert_eq!(leading_embed_offset("#tag text"), 0);
+        assert_eq!(leading_embed_offset("Text\n\n# Later heading"), 0);
+        assert_eq!(leading_embed_offset("# Title"), "# Title".len());
+        assert_eq!(leading_embed_offset("# Title\n\nText"), "# Title".len());
+        assert_eq!(leading_embed_offset("\n\n# Title\n\nText"), "\n\n# Title".len());
+        assert_eq!(leading_embed_offset("# Title\r\n\r\nText"), "# Title".len());
+        assert_eq!(leading_embed_offset("# Заголовок\nТекст"), "# Заголовок".len());
+    }
+
+    #[test]
+    fn a_part_placed_at_its_offset_reads_as_the_converted_text() {
+        let cases: &[(&str, &str)] = &[
+            ("file: \"[[a.jpg]]\"\n", ""),
+            ("file: \"[[a.jpg]]\"\n", "\n"),
+            ("file: \"[[a.jpg]]\"\n", "# Title"),
+            ("file: \"[[a.jpg]]\"\n", "# Title\n"),
+            ("file: \"[[a.jpg]]\"\n", "# Title\n\nText"),
+            ("file: \"[[a.jpg]]\"\n", "# Title\nText\n"),
+            ("file: \"[[a.jpg]]\"\n", "\n\n# Title\n\nText"),
+            ("file: \"[[a.jpg]]\"\n", "Text only"),
+            ("file: \"[[a.jpg]]\"\n", "\nText only\n"),
+            ("file: \"[[a.jpg]]\"\n", "## Section\n\nText"),
+            ("url: https://youtu.be/E_Mqf-Guuik\n", "# Film\n\nTranscript\n"),
+            ("url: https://youtu.be/E_Mqf-Guuik\n", ""),
+            ("url: https://youtu.be/E_Mqf-Guuik\nfile: \"[[Film.jpg]]\"\n", "# Film\n"),
+            ("url: https://youtu.be/E_Mqf-Guuik\nfile: \"[[Film.jpg]]\"\n", "Notes on the film\n"),
+        ];
+        for (properties, body) in cases {
+            let element = read(&format!("---\n{properties}saved_at: 2026-01-01\n---\n{body}"));
+            let places = pending_part_places(&element);
+            assert!(!places.is_empty(), "{properties:?} {body:?}");
+            assert_eq!(
+                placed_and_tidied(&element.body, &places, "\n"),
+                in_current_form(&element, "\n").body,
+                "{properties:?} {body:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_part_placed_at_its_offset_keeps_windows_line_breaks() {
+        let mut element = read("---\nfile: \"[[a.jpg]]\"\nsaved_at: 2026-01-01\n---\n");
+        element.body = "# Title\r\n\r\nText\r\n".to_string();
+        let places = pending_part_places(&element);
+        assert_eq!(places[0].offset, "# Title".len());
+        assert_eq!(
+            placed_and_tidied(&element.body, &places, "\r\n"),
+            in_current_form(&element, "\r\n").body
+        );
+    }
+
+    #[test]
+    fn the_video_line_stands_above_the_file_at_one_offset() {
+        let element = read("---\nurl: https://youtu.be/E_Mqf-Guuik\nfile: \"[[Film.jpg]]\"\nsaved_at: 2026-01-01\n---\n# Film\n\nText\n");
+        assert_eq!(
+            pending_part_places(&element),
+            [
+                PendingPartPlace {
+                    offset: "# Film".len(),
+                    part: PendingPart::YoutubeLine(YoutubeSource { video_id: "E_Mqf-Guuik".to_string() }),
+                },
+                PendingPartPlace { offset: "# Film".len(), part: PendingPart::File("Film.jpg".to_string()) },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_name_no_embed_can_hold_still_gets_a_place() {
+        let element = read("---\nfile: a]]b.jpg\nsaved_at: 2026-01-01\n---\n# Title\n");
+        assert!(pending_note_format(&element).is_empty());
+        assert_eq!(
+            pending_part_places(&element),
+            [PendingPartPlace { offset: "# Title".len(), part: PendingPart::File("a]]b.jpg".to_string()) }]
+        );
+    }
+
+    #[test]
+    fn a_file_the_text_embeds_and_a_note_in_the_current_form_have_no_part() {
+        let embedded = read("---\nfile: \"[[photo.jpg]]\"\nsaved_at: 2026-01-01\n---\nText\n\n![[photo.jpg]]\n");
+        assert_eq!(pending_part_places(&embedded), []);
+        let in_folder = read("---\nfile: \"[[Media/photo.jpg]]\"\nsaved_at: 2026-01-01\n---\n![[photo.jpg]]\n");
+        assert_eq!(pending_part_places(&in_folder), []);
+        let current = read("---\nsaved_at: 2026-01-01\n---\n![[photo.jpg]]\n");
+        assert_eq!(pending_part_places(&current), []);
+        let lined = read("---\nurl: https://youtu.be/E_Mqf-Guuik\nsaved_at: 2026-01-01\n---\n![](https://www.youtube.com/watch?v=E_Mqf-Guuik)\n");
+        assert_eq!(pending_part_places(&lined), []);
+        // An embed inside code is an example: it names nothing.
+        let coded = read("---\nfile: \"[[photo.jpg]]\"\nsaved_at: 2026-01-01\n---\n```\n![[photo.jpg]]\n```\n");
+        assert_eq!(pending_part_places(&coded), [PendingPartPlace { offset: 0, part: PendingPart::File("photo.jpg".to_string()) }]);
+    }
+
+    #[test]
+    fn a_collection_page_has_no_part() {
+        let page = read("---\ntype: channel\nurl: https://youtu.be/E_Mqf-Guuik\nfile: \"[[cover.jpg]]\"\nsaved_at: 2026-01-01\n---\n# Page\n");
+        assert_eq!(page.frontmatter.frontmatter_type, FrontmatterType::Channel);
+        assert_eq!(pending_part_places(&page), []);
     }
 }

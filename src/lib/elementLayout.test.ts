@@ -95,7 +95,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
       title: "AI 2027",
       url: "https://ai-2027.com/race",
     }));
-    expect(link.source).toBe("link");
     expect(link.media).toBeNull();
     expect(link.text.title).toBe("AI 2027");
   });
@@ -114,7 +113,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
         overflow_count: 0,
       }),
     }));
-    expect(link.source).toBe("link");
     expect(link.media?.paint).toEqual({ kind: "preview" });
     // The source's 1200x630 is never element geometry; an unmeasured artifact
     // stays unknown.
@@ -133,7 +131,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
         sourceHeight: 900,
       }),
     }));
-    expect(picture.source).toBe("image");
     expect(picture.media?.paint).toEqual({ kind: "preview" });
     expect(picture.media?.aspectRatio).toBeCloseTo(640 / 360);
   });
@@ -178,7 +175,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
       height: 1000,
       preview_manifest: readyImageManifest({ previewWidth: null, previewHeight: null }),
     }));
-    expect(picture.source).toBe("image");
     expect(picture.media?.aspectRatio).toBeNull();
   });
 
@@ -189,7 +185,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
       first_image: "cover.jpg",
       media_dimensions: "{\"cover.jpg\":[800,600]}",
     }));
-    expect(post.source).toBe("article");
     expect(post.media).toBeNull();
   });
 
@@ -259,7 +254,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
         overflow_count: 0,
       }),
     }));
-    expect(post.source).toBe("social");
     expect(post.text.title).toBe("");
     expect(post.media?.items).toHaveLength(1);
     expect(post.media?.paint).toEqual({ kind: "tile", item: post.media?.items[0] });
@@ -351,7 +345,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
         overflow_count: 0,
       }),
     }));
-    expect(video.source).toBe("video");
     expect(video.media?.paint).toEqual({ kind: "video" });
     expect(video.media?.items[0]?.isVideo).toBe(false);
     expect(video.media?.items[0]?.isVideoPoster).toBe(true);
@@ -363,7 +356,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
       body: "![[photo.jpg]]",
       media_file: "photo.jpg",
     }));
-    expect(post.source).toBe("article");
     expect(post.text.text).toBe("");
   });
 
@@ -375,7 +367,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
       height: 800,
       preview_manifest: readyImageManifest({ previewWidth: 600, previewHeight: 400 }),
     }));
-    expect(picture.source).toBe("image");
     expect(picture.media?.aspectRatio).toBeCloseTo(600 / 400);
   });
 
@@ -397,7 +388,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     for (const show of ["elements", "media", "media-only"] as const) {
       expect(deriveElementLayoutDescriptor(ofText, show)).toEqual(deriveElementLayoutDescriptor(ofProperty, show));
     }
-    expect(content(ofText).source).toBe(content(ofProperty).source);
+    expect(content(ofText).media).toEqual(content(ofProperty).media);
   });
 
   it("reads url-only media with a page picture as a link", () => {
@@ -413,7 +404,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
         overflow_count: 0,
       }),
     }));
-    expect(link.source).toBe("link");
     expect(link.media?.paint).toEqual({ kind: "preview" });
   });
 
@@ -423,7 +413,6 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
       title: "References",
       body: "Collection page",
     }));
-    expect(collection.source).toBe("channel");
     expect(collection.media).toBeNull();
     expect(collection.text.title).toBe("References");
   });

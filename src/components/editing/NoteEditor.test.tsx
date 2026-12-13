@@ -136,7 +136,6 @@ function renderRefused() {
         image={TestImage}
         onOpenNote={vi.fn()}
         onSaved={vi.fn()}
-        omittedEmbed={null}
         fallback={<p data-testid="reading">reading</p>}
       />
     </>,
@@ -159,7 +158,6 @@ function renderEditor(body = "# Title\n\nFirst paragraph.\n", onSaved = vi.fn())
         image={TestImage}
         onOpenNote={vi.fn()}
         onSaved={onSaved}
-        omittedEmbed={null}
         fallback={<p data-testid="reading">reading</p>}
       />
     </>,
@@ -219,7 +217,6 @@ describe("NoteEditor (SPEC_EDITING.md, Л2.8, Л3)", () => {
         image={TestImage}
         onOpenNote={vi.fn()}
         onSaved={vi.fn()}
-        omittedEmbed={null}
         fallback={<p data-testid="reading">reading</p>}
       />,
     );
@@ -566,7 +563,6 @@ describe("NoteEditor's accessibility (SPEC_EDITING.md, Л16)", () => {
         image={TestImage}
         onOpenNote={vi.fn()}
         onSaved={vi.fn()}
-        omittedEmbed={null}
         fallback={<p data-testid="reading">reading</p>}
       />
     );

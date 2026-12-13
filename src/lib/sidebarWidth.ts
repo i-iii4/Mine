@@ -6,8 +6,8 @@
 // value that changes on the root restyles every node of the page in every
 // such frame, the sidebar's thumbnails and the feed's elements with it. The
 // value stands on the root, and on each node that lays itself out by it:
-// the panel beside the feed, the top row's sidebar segment, the resize
-// handle's catches and the top row's second row.
+// the panel beside the feed, the top row's sidebar segment and the resize
+// handle's catches.
 //
 // The rows' columns take another width, `--sidebar-columns-width`: the
 // sidebar's width when open, which a collapse and leaving the row do not

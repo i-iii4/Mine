@@ -21,7 +21,6 @@ interface Options {
   interacted?: boolean;
   revealedEditorBlocks?: number[];
   missing?: string[];
-  omittedEmbed?: number | null;
 }
 
 /** The caret's place in a text of these tests. */
@@ -47,6 +46,7 @@ function present(text: string, options: Options = {}): string[] {
     editorBlocks: options.revealedEditorBlocks ?? [],
     pictures: [],
     waits: new Set(),
+    away: false,
   };
   const numbers = footnoteNumbers(tree, state.doc);
   const items = presentationItems({
@@ -57,7 +57,6 @@ function present(text: string, options: Options = {}): string[] {
     to: state.doc.length,
     linkMissing: (note) => (options.missing ?? []).includes(note),
     footnoteNumber: (label) => numbers.get(label.toLowerCase()) ?? null,
-    omittedEmbed: options.omittedEmbed ?? null,
   });
   return items.map((item) => summarize(item, state)).sort();
 }
@@ -279,8 +278,8 @@ describe("editor blocks (Л5.3, Л6)", () => {
     ]));
   });
 
-  it("keeps the source of the embed shown above the body (Л2.7)", () => {
-    expect(present("Text ![[clip.mp4]] more", { omittedEmbed: 5 })).toEqual(['mute "![[clip.mp4]]"']);
+  it("draws every embed of the text as its widget, the one of the element's own file too (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ7)", () => {
+    expect(present("Text ![[clip.mp4]] more")).toEqual(['widget {"kind":"media","source":"![[clip.mp4]]"} "![[clip.mp4]]"']);
     expect(present("Text ![[photo.png]] more")).toEqual(['widget {"kind":"media","source":"![[photo.png]]"} "![[photo.png]]"']);
   });
 });

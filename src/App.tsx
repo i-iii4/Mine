@@ -1848,7 +1848,6 @@ export function AppWithVault({
     isResizing: sidebarResizing,
     widthAnimating: sidebarWidthAnimating,
     widthTransition: sidebarWidthTransition,
-    widthPhase: sidebarWidthPhase,
     openWidth: sidebarOpenWidth,
     besideShown: sidebarBesideShown,
     besideOpenShown: sidebarBesideOpenShown,
@@ -5521,12 +5520,13 @@ export function AppWithVault({
           data-glass-row=""
         >
           {/* No traffic-light reserve: the window's buttons live in the tab
-              bar above this page (SPEC_TABS.md, В43). */}
-          <div className="relative flex h-full flex-1 items-center px-3" data-glass-row-pane="feed">
+              bar above this page (SPEC_TABS.md, В43). The pane is the row's
+              one part and takes the whole row (SPEC_GLASS_ROW.md, СР17). */}
+          <div className="relative flex h-full flex-1 items-center justify-end pl-3" data-glass-row-pane="feed" data-top-row-surface="">
             <span aria-hidden="true" data-glass-row-material="" />
+            {/* A tab's settings menu lives in its window's tab bar (В43). */}
+            {!tabPage && <AppSettingsMenu onSelectSection={handleOpenSettings} />}
           </div>
-          {/* A tab's settings menu lives in its window's tab bar (В43). */}
-          {!tabPage && <AppSettingsMenu onSelectSection={handleOpenSettings} />}
         </ChromeRow>
         <div className="flex min-h-0 flex-1 items-center justify-center">
           <p className="text-sm text-muted-foreground">Opening space…</p>
@@ -5592,7 +5592,9 @@ export function AppWithVault({
       />
       <div
         aria-hidden="true"
-        className="h-full w-px shrink-0 bg-border"
+        className="h-full w-px shrink-0"
+        // A line of the row (SPEC_GLASS_ROW.md, СР17).
+        data-top-row-line=""
         data-top-chrome-search-separator=""
       />
       <SidebarSearchDropTarget
@@ -5936,8 +5938,6 @@ export function AppWithVault({
       style={{ minWidth: APP_MIN_WIDTH_PX }}
       ref={topRowWrap.hostRef}
       data-top-row={topRowWrap.fit}
-      // The width's way, for the second row's left edge (global.css, С1).
-      data-sidebar-width-animating={sidebarWidthPhase ?? undefined}
       // The sidebar over the feed lies over the whole page, from the top row
       // to the window's bottom (SPEC_NARROW_WINDOW.md, У4).
       className="relative"
@@ -5970,12 +5970,11 @@ export function AppWithVault({
             ref={sidebarWidthHost}
             data-app-top-sidebar-segment=""
             data-glass-row-pane="sidebar"
-            className={cn(
-              "flex h-full shrink-0 items-center overflow-hidden",
-              // Its line parts space and place, and goes with the row it ends
-              // (11.10.2026): at rest collapsed the box is empty, 0 wide.
-              sidebarBesideOpenShown && "border-r border-sidebar-border",
-            )}
+            // Empty while it collapses, the segment is a part of the row
+            // itself; open, its row's parts and lines share it
+            // (SPEC_GLASS_ROW.md, СР17).
+            data-top-row-surface={sidebarBesideOpenShown ? undefined : ""}
+            className="flex h-full shrink-0 items-center overflow-hidden"
             style={{
               width: "var(--sidebar-width)",
               // The width animates only for a collapse or an opening, by the
@@ -5993,6 +5992,9 @@ export function AppWithVault({
                 the sidebar button live in the window's tab bar above this page
                 (SPEC_TABS.md, В43, РП6). */}
             {sidebarBesideOpenShown && renderSidebarFilterRow()}
+            {/* Its line parts space and place, and goes with the row it ends
+                (11.10.2026): at rest collapsed the box is empty, 0 wide. */}
+            {sidebarBesideOpenShown && <div aria-hidden="true" className="h-full w-px shrink-0" data-top-row-line="sidebar-edge" />}
             {/* The glass look's material (glassRow.css); none in the empty box. */}
             {sidebarBesideOpenShown && <span aria-hidden="true" data-glass-row-material="" />}
           </div>
@@ -6000,6 +6002,8 @@ export function AppWithVault({
         <div
           ref={topRowWrap.rowRef}
           data-glass-row-pane="feed"
+          // A part of the row (SPEC_GLASS_ROW.md, СР17).
+          data-top-row-surface=""
           data-motion-key={topRowsByKey ? "" : undefined}
           className="relative flex h-full min-w-0 flex-1 items-center"
         >
@@ -6478,10 +6482,12 @@ export function AppWithVault({
             <ChromeRow separator="bottom" data-top-row-surface="" data-glass-row="" {...overlayRowWindowDrag}>
               {/* Over the feed the space switcher lives here alone (У12). */}
               <div
-                className="flex h-full min-w-0 flex-1 items-center overflow-hidden border-r border-sidebar-border"
+                className="flex h-full min-w-0 flex-1 items-center overflow-hidden"
                 data-glass-row-pane="sidebar"
               >
                 {renderSidebarFilterRow()}
+                {/* The sidebar's own line, as beside the feed. */}
+                <div aria-hidden="true" className="h-full w-px shrink-0" data-top-row-line="sidebar-edge" />
                 <span aria-hidden="true" data-glass-row-material="" />
               </div>
             </ChromeRow>

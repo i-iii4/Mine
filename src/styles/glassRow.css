@@ -62,14 +62,28 @@
 }
 
 /* ── The row ─────────────────────────────────────────────────────────────────
-   The row's parts have no fill and no line of their own in this look: the
-   two values every part of the row is painted with (global.css, «The top
-   row's surface») are set here once, and no part is named. The material
-   below is all that lies between the row's content and what scrolls under
-   it, the row's line with it. */
+   The material only blurs; the colour is the row's own. Each part of the
+   row paints its fill and each line of the row paints itself, as in the
+   row's usual look, with the two values global.css paints them with («The
+   top row's surface»), and in this look each paints the row's line under
+   itself too. The parts and the lines share the row: every pixel of it and
+   of its line is painted by one of them (glass-row-audit.mjs). Here the two
+   values are set once, and no part and no line is named.
+
+   Outside a pane they are clear: the row itself lies under the material,
+   and the line after it is drawn by the parts above it. */
 :root[data-top-row-material="glass"] {
   --top-row-fill: transparent;
   --top-row-line: transparent;
+  /* СР7. The tint stands at 1 - t, so t of the material under it is seen. */
+  --glass-row-tint-share: calc((1 - var(--glass-row-through)) * 100%);
+  /* СР7. A mix of a colour with the turned surface under it at 1 : t,
+     brought back to the tint: (mix * (1 + t) - t) / (1 - t), channel by
+     channel. */
+  --glass-row-unmix:
+    calc((r * (1 + var(--glass-row-through)) - var(--glass-row-through)) / (1 - var(--glass-row-through)))
+    calc((g * (1 + var(--glass-row-through)) - var(--glass-row-through)) / (1 - var(--glass-row-through)))
+    calc((b * (1 + var(--glass-row-through)) - var(--glass-row-through)) / (1 - var(--glass-row-through)));
 }
 /* Over the surfaces that scroll under it, below the element's window (z-20),
    the sidebar over the feed (z-30) and the resize handle (z-40). */
@@ -77,52 +91,50 @@
   z-index: 15;
 }
 
+/* The tint (СР7, СР8). With `t` the share seen through, `own` the colour an
+   element of the row has in the usual look and `under` the surface it lies
+   over, the element over that plain surface is `t * under + (1 - t) * tint`,
+   and it is to be `own`: tint = (own - t * under) / (1 - t), channel by
+   channel in sRGB, where WebKit lays one layer over another. A colour is not
+   subtracted in CSS, so `under` is turned over (1 - channel), mixed with
+   `own` at 1 : t, and the mix is brought back: the mix holds
+   (own - t * under + t) / (1 + t).
+
+   Worked out on each part and each line, from its own colour: a part's
+   zone (`--surface`), a line's colour (`--top-row-line-color`) and, for the
+   row's line under it, the palette's line. `under` is the pane's surface,
+   unless the element lies over something else (`--glass-row-under`). */
+:root[data-top-row-material="glass"] [data-glass-row] :is([data-top-row-surface], [data-top-row-line]) {
+  --glass-row-under-turned: color(from var(--glass-row-under, var(--glass-row-pane-color)) srgb calc(1 - r) calc(1 - g) calc(1 - b));
+  --glass-row-mix: color-mix(in srgb, var(--surface) calc(100% / (1 + var(--glass-row-through))), var(--glass-row-under-turned));
+  --glass-row-line-mix: color-mix(in srgb, var(--top-row-line-color, var(--border)) calc(100% / (1 + var(--glass-row-through))), var(--glass-row-under-turned));
+  --glass-row-row-line-mix: color-mix(in srgb, var(--border) calc(100% / (1 + var(--glass-row-through))), var(--glass-row-under-turned));
+  --top-row-fill: color-mix(in srgb, color(from var(--glass-row-mix) srgb var(--glass-row-unmix)) var(--glass-row-tint-share), transparent);
+  --top-row-line: color-mix(in srgb, color(from var(--glass-row-line-mix) srgb var(--glass-row-unmix)) var(--glass-row-tint-share), transparent);
+  --glass-row-row-line: color-mix(in srgb, color(from var(--glass-row-row-line-mix) srgb var(--glass-row-unmix)) var(--glass-row-tint-share), transparent);
+  /* The row's line under the element, where the line after the row stands. */
+  box-shadow: 0 1px var(--glass-row-row-line);
+}
+
 /* A pane of the row: the part over one scrolling surface, the sidebar's or
    the feed's. Each draws its own material, as each pane of a split view has
-   one scroll edge effect of its own.
-
-   The tint's colour (СР7). With `t` the share seen through, `row` the row's
-   own colour (the pane's `--surface`) and `under` the surface the pane lies
-   over, the material over that plain surface is `t * under + (1 - t) *
-   tint`, and it is to be `row`: tint = (row - t * under) / (1 - t), channel
-   by channel in sRGB, where WebKit lays one layer over another. A colour is
-   not subtracted in CSS, so `under` is turned over (1 - channel), mixed
-   with `row` at 1 : t, and the mix is brought back: the mix holds
-   (row - t * under + t) / (1 + t). The row's line is tinted the same way
-   from the line's own colour (СР8). */
+   one scroll edge effect of its own. */
 :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane] {
   position: relative;
   /* How far the material runs below the pane: through the row's line. */
   --glass-row-reach: 1px;
-  --glass-row-under-turned: color(from var(--glass-row-pane-color) srgb calc(1 - r) calc(1 - g) calc(1 - b));
-  --glass-row-mix: color-mix(in srgb, var(--surface) calc(100% / (1 + var(--glass-row-through))), var(--glass-row-under-turned));
-  --glass-row-tint: color(
-    from var(--glass-row-mix) srgb
-    calc((r * (1 + var(--glass-row-through)) - var(--glass-row-through)) / (1 - var(--glass-row-through)))
-    calc((g * (1 + var(--glass-row-through)) - var(--glass-row-through)) / (1 - var(--glass-row-through)))
-    calc((b * (1 + var(--glass-row-through)) - var(--glass-row-through)) / (1 - var(--glass-row-through)))
-  );
-  --glass-row-line-mix: color-mix(in srgb, var(--border) calc(100% / (1 + var(--glass-row-through))), var(--glass-row-under-turned));
-  --glass-row-line-tint: color(
-    from var(--glass-row-line-mix) srgb
-    calc((r * (1 + var(--glass-row-through)) - var(--glass-row-through)) / (1 - var(--glass-row-through)))
-    calc((g * (1 + var(--glass-row-through)) - var(--glass-row-through)) / (1 - var(--glass-row-through)))
-    calc((b * (1 + var(--glass-row-through)) - var(--glass-row-through)) / (1 - var(--glass-row-through)))
-  );
-  /* With `s` the smaller of `t` and `--glass-row-sharp`: the tint's layer is
-     seen at 1 - s and the tint stands in it at (1 - t) / (1 - s), so the
-     tint's share of the whole is 1 - t. */
-  --glass-row-layer-share: calc(1 - min(var(--glass-row-through), var(--glass-row-sharp)));
-  --glass-row-tint-share: calc((1 - var(--glass-row-through)) / (1 - min(var(--glass-row-through), var(--glass-row-sharp))) * 100%);
-  --glass-row-fill: color-mix(in srgb, var(--glass-row-tint) var(--glass-row-tint-share), transparent);
-  --glass-row-line-fill: color-mix(in srgb, var(--glass-row-line-tint) var(--glass-row-tint-share), transparent);
+  /* СР7. With `s` the smaller of `t` and `--glass-row-sharp`: of the t seen
+     through the tint, s is the content under the blur of СР6 and t - s the
+     content spread wide, so the wide blur is seen at (t - s) / t over the
+     blur of СР6. At t = 0 nothing is seen, and the share is 0. */
+  --glass-row-wide-share: calc((var(--glass-row-through) - min(var(--glass-row-through), var(--glass-row-sharp))) / max(var(--glass-row-through), 0.001));
 }
 :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane][data-glass-row-pane="feed"] {
   --glass-row-pane-color: var(--background);
 }
 :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane][data-glass-row-pane="sidebar"] {
   --glass-row-pane-color: var(--sidebar);
-  /* The material runs under the row's line below the pane; the pane still
+  /* The material and the row's line run below the pane; the pane still
      clips sideways, as its width's motion needs. */
   overflow-x: clip;
   overflow-y: visible;
@@ -132,10 +144,10 @@
    ones below it show. Lowest, the least blur over the whole of it, so
    nothing under the row stays sharp. Over it the material's element, whose
    two steps of stronger blur fade downward, each under one plain gradient
-   on the layer itself. On top the tint: it spreads wide what is under it,
-   lays the tint over and, in its last pixel, the row's line. Over a plain
-   surface no blur and no saturation changes anything, so the tint alone
-   decides the colour there. */
+   on the layer itself. On top the wide blur, seen at its share. The parts
+   and the lines of the row lay their tints over it. Over a plain surface no
+   blur and no saturation changes anything, so the tints alone decide the
+   colour there. */
 :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane]::before,
 :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane]::after,
 :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane] > [data-glass-row-material],
@@ -174,11 +186,7 @@
 }
 :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane]::before {
   z-index: -1;
-  opacity: var(--glass-row-layer-share);
-  /* The row's line in the last pixel, the tint over the rest. */
-  background:
-    linear-gradient(var(--glass-row-line-fill), var(--glass-row-line-fill)) left bottom / 100% 1px no-repeat,
-    linear-gradient(var(--glass-row-fill), var(--glass-row-fill)) left top / 100% calc(100% - 1px) no-repeat;
+  opacity: var(--glass-row-wide-share);
   -webkit-backdrop-filter: blur(var(--glass-row-wide-blur));
   backdrop-filter: blur(var(--glass-row-wide-blur));
 }
@@ -186,7 +194,7 @@
 /* The selection's commands in a second row (SPEC_NARROW_WINDOW.md, У10): one
    material over the feed for both rows, as one zone of the system's effect.
    The feed's pane draws it down through the row's line, the second row and
-   that row's line. */
+   that row's line; the second row tints itself and its line as a part. */
 :root[data-top-row-material="glass"] [data-top-row="two"]:not([data-top-row-try]) [data-glass-row] [data-glass-row-pane="feed"] {
   --glass-row-reach: calc(1px + var(--top-second-row-height));
   --glass-row-blur: var(--glass-row-blur-two);
@@ -194,14 +202,6 @@
   --glass-row-fade-step: var(--glass-row-fade-step-two);
   --glass-row-fade-top: var(--glass-row-fade-top-two);
 }
-:root[data-top-row-material="glass"] [data-top-row="two"]:not([data-top-row-try]) [data-glass-row] [data-glass-row-pane="feed"]::before {
-  background:
-    linear-gradient(var(--glass-row-line-fill), var(--glass-row-line-fill)) left bottom / 100% 1px no-repeat,
-    linear-gradient(var(--glass-row-fill), var(--glass-row-fill)) left bottom 1px / 100% calc(var(--top-second-row-height) - 1px) no-repeat,
-    linear-gradient(var(--glass-row-line-fill), var(--glass-row-line-fill)) left bottom var(--top-second-row-height) / 100% 1px no-repeat,
-    linear-gradient(var(--glass-row-fill), var(--glass-row-fill)) left top / 100% calc(100% - 1px - var(--top-second-row-height)) no-repeat;
-}
-
 /* ── What scrolls under the row ──────────────────────────────────────────────
    `--top-row-cover` is the height of the rows that lie over a surface: one
    step of the row over the sidebar, one or two over the feed. A surface
@@ -214,6 +214,14 @@
 }
 :root[data-top-row-material="glass"] [data-glass-row] ~ * > main[data-below-top-row] {
   padding-top: var(--top-row-cover);
+}
+/* The sidebar's edge stops at the row: the row carries it through itself as
+   a line of its own (СР8), and an edge left under the row would show through
+   the parts there, the row's whole height at the window's edge while the
+   sidebar is collapsed. The panel is cut out of its edge's column for the
+   rows' height; the list stays inside the edge and is not cut. */
+:root[data-top-row-material="glass"] [data-glass-row] ~ * > [data-sidebar-panel] {
+  clip-path: polygon(0 0, calc(100% - 1px) 0, calc(100% - 1px) var(--top-row-cover), 100% var(--top-row-cover), 100% 100%, 0 100%);
 }
 :root[data-top-row-material="glass"] [data-top-row="two"] > [data-glass-row] ~ * > main[data-below-top-row] {
   --top-row-cover: calc(var(--sidebar-row-height) + var(--top-second-row-height));
@@ -245,6 +253,9 @@
    row's usual look, and the material is not drawn. The content still passes
    under the row, unseen.
 
+   The parts and the lines take their tints and the row's line under them
+   back as well.
+
    «Reduce transparency» comes two ways with one look: the root's mark the
    backend's reading sets (reduceTransparency.ts), since the system WebKit
    does not answer the media query, and the media query for when it does.
@@ -253,6 +264,11 @@
 :root[data-top-row-material="glass"][data-reduce-transparency] {
   --top-row-fill: initial;
   --top-row-line: initial;
+}
+:root[data-top-row-material="glass"][data-reduce-transparency] [data-glass-row] :is([data-top-row-surface], [data-top-row-line]) {
+  --top-row-fill: initial;
+  --top-row-line: initial;
+  box-shadow: none;
 }
 :root[data-top-row-material="glass"][data-reduce-transparency] [data-glass-row] [data-glass-row-pane]::before,
 :root[data-top-row-material="glass"][data-reduce-transparency] [data-glass-row] [data-glass-row-pane]::after {
@@ -265,6 +281,11 @@
   :root[data-top-row-material="glass"] {
     --top-row-fill: initial;
     --top-row-line: initial;
+  }
+  :root[data-top-row-material="glass"] [data-glass-row] :is([data-top-row-surface], [data-top-row-line]) {
+    --top-row-fill: initial;
+    --top-row-line: initial;
+    box-shadow: none;
   }
   :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane]::before,
   :root[data-top-row-material="glass"] [data-glass-row] [data-glass-row-pane]::after {

@@ -153,6 +153,17 @@ describe("the `[[` menu in the editor (Л10.2)", () => {
     view.destroy();
   });
 
+  it("leaves Escape to the text while the query after a keystroke waits with no menu on screen (Л16)", async () => {
+    const view = makeView("Текст", async () => NOTES);
+    typeText(view, "a");
+    // Within the 100 ms after a keystroke the query waits: nothing is on screen.
+    expect(completionStatus(view.state)).toBe("pending");
+    expect(view.dom.querySelector(".mine-link-menu")).toBeNull();
+    expect(press(view, "Escape")).toBe(false);
+    expect(completionStatus(view.state)).toBeNull();
+    view.destroy();
+  });
+
   it("asks for headings and editor blocks of the note before `#` and `^`", async () => {
     const suggest = vi.fn(async (query: LinkQuery): Promise<LinkSuggestion[]> => (query.kind === "headings"
       ? [{ label: "Раздел", detail: "H2", target: "Пример заметки#Раздел", slug: "Elements/Пример заметки", matches: [] }]

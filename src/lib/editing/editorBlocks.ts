@@ -78,6 +78,56 @@ export function isMediaParagraph(node: SyntaxNode, doc: Text): boolean {
   return media > 0 && !/\S/.test(doc.sliceString(position, node.to));
 }
 
+/** The runs of lines of only media in a paragraph that also holds other
+ *  lines, each from the start of its first line to the end of its last
+ *  (SPEC_READING_MODE.md, Ч15.6): a line of text written right under a
+ *  picture joins its paragraph in Markdown, and the picture still stands as
+ *  media. A paragraph of only media, or with none, has no run. The reading
+ *  pipeline cuts the same lines (`remarkMediaLines.ts`). */
+export function mediaLineRuns(node: SyntaxNode, doc: Text): { from: number; to: number }[] {
+  const first = doc.lineAt(node.from).number;
+  const last = doc.lineAt(node.to).number;
+  if (first === last) return [];
+  const children: SyntaxNode[] = [];
+  for (let child = node.firstChild; child; child = child.nextSibling) children.push(child);
+  const runs: { from: number; to: number }[] = [];
+  let open: { from: number; to: number } | null = null;
+  let textLines = 0;
+  for (let number = first; number <= last; number += 1) {
+    const line = doc.line(number);
+    const from = Math.max(line.from, node.from);
+    const to = Math.min(line.to, node.to);
+    let media = 0;
+    let other = false;
+    let position = from;
+    for (const child of children) {
+      if (child.to <= from || child.from >= to) continue;
+      const isMedia = child.name === "Image" || child.name === NODE.WikilinkEmbed;
+      if (child.from >= from && /\S/.test(doc.sliceString(position, child.from))) other = true;
+      // A hard break ends its line: it takes the line break with it.
+      if (child.name === "HardBreak" && child.from >= from) {
+        position = Math.max(position, Math.min(child.to, to));
+        continue;
+      }
+      if (child.from < from || child.to > to) other = true;
+      else if (isMedia) media += 1;
+      else if (child.name !== "QuoteMark") other = true;
+      position = Math.max(position, child.to);
+    }
+    if (!other && /\S/.test(doc.sliceString(position, to))) other = true;
+    if (media > 0 && !other) {
+      if (open) open.to = line.to;
+      else open = { from: line.from, to: line.to };
+    } else {
+      if (open) runs.push(open);
+      open = null;
+      textLines += 1;
+    }
+  }
+  if (open) runs.push(open);
+  return textLines > 0 ? runs : [];
+}
+
 /** The kind of widget an editor block node is drawn as, or `null` for lines. */
 function editorBlockKind(node: SyntaxNode, doc: Text): EditorBlockKind | null {
   switch (node.name) {
@@ -175,6 +225,12 @@ function collectIn(
       const startsItem = parent.name === "ListItem" && doc.lineAt(parent.from).from === start;
       editorBlocks.push({ kind, from: start, to: doc.lineAt(end.to).to, containers, startsItem });
       if (end !== node) node = end;
+      continue;
+    }
+    // Lines of only media among lines of text stand as media; whatever
+    // stands in a list item keeps the item's own rules (Ч15.1, Ч15.6).
+    if (node.name === "Paragraph" && !containers.some((container) => container.kind === "item")) {
+      for (const run of mediaLineRuns(node, doc)) editorBlocks.push({ kind: "media", from: run.from, to: run.to, containers, startsItem: false });
       continue;
     }
     if (node.name === "Blockquote") {

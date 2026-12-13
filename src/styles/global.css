@@ -151,6 +151,14 @@ select,
   margin-block: 0 16px;
 }
 
+/* A file's plate is a row of its paragraph of media like a picture
+   (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ6). */
+[data-article-media-stack] > [data-detail-file-plate] {
+  width: fit-content;
+  margin-inline: auto;
+  margin-block-end: 16px;
+}
+
 /* The player of a YouTube line of the text is a row of its paragraph of
    media like any other, at the column's width: the width the player keeps
    over the text (SPEC_FRONTEND.md, Р1; SPEC_NOTE_BODY_CONTENT.md, МТ11.3). */
@@ -158,7 +166,7 @@ select,
   width: 100%;
 }
 
-[data-article-media-stack] > :is([data-detail-media-action-frame], [data-note-embed]):last-child {
+[data-article-media-stack] > :is([data-detail-media-action-frame], [data-note-embed], [data-detail-file-plate]):last-child {
   margin-block-end: 0;
 }
 
@@ -1780,12 +1788,17 @@ body {
 
 /* The top row's surface (SPEC_GLASS_ROW.md, СР17). A part of the page's row
    under the tab bar names the zone it is, the chrome or, with a value of
-   `sidebar`, the sidebar's, and is painted with it here and nowhere else.
+   `sidebar`, the sidebar's, and is painted with it here and nowhere else; a
+   line of the row is marked as one and painted here too.
    `--top-row-fill` and `--top-row-line` are not set in the row's usual look,
-   so the part's own zone and the palette's line paint it; a look of the row
-   sets the two values once and every part follows, a part added later too.
-   The zone stays the part's surface in every look: what stands in the row
-   lifts from it as before. */
+   so the part's own zone and the line's own colour paint them; a look of the
+   row sets the two values once and every part and line follows, one added
+   later too. The zone stays the part's surface in every look: what stands
+   in the row lifts from it as before. No part has a border: a line of the
+   row is an element of its own, or a shadow below the part (the second
+   row's), so no fill is clipped short of its box. WebKit snaps a box's fill
+   to whole pixels of the screen, but not a fill clipped to its padding box,
+   and two such fills meeting between pixels would leave a seam. */
 [data-top-row-surface] {
   --surface: var(--chrome);
   background-color: var(--top-row-fill, var(--surface));
@@ -1793,6 +1806,22 @@ body {
 }
 [data-top-row-surface="sidebar"] {
   --surface: var(--sidebar);
+}
+/* A line of the row: the palette's line, unless the line names another. */
+[data-top-row-line] {
+  background-color: var(--top-row-line, var(--top-row-line-color, var(--border)));
+}
+/* The sidebar's segment ends with the sidebar's own line, the one its panel
+   ends with below the row. In the glass look the panel runs up under the
+   row but its edge stops at the row (glassRow.css), so under this line lies
+   what the panel lies on: the window's background beside the feed, the
+   panel's own surface over the feed (SPEC_GLASS_ROW.md, СР8). */
+[data-top-row-line="sidebar-edge"] {
+  --top-row-line-color: var(--sidebar-border);
+  --glass-row-under: var(--background);
+}
+[data-sidebar-overlay-panel] [data-top-row-line="sidebar-edge"] {
+  --glass-row-under: var(--sidebar);
 }
 /* The element a pane of the row holds for the glass look's material
    (glassRow.css): nothing in the row's usual look. */
@@ -2539,15 +2568,19 @@ body {
   position: absolute;
   z-index: 10;
   top: calc(100% + 1px);
-  /* The feed's left edge: the sidebar's width, 0 while it is collapsed. */
-  left: var(--sidebar-width);
+  /* The feed's edges: the row's half over the feed is the box the second
+     row is placed in, so it starts where the feed does and moves with it
+     as the sidebar collapses, opens or is dragged. */
+  left: 0;
   right: 0;
-  height: var(--top-second-row-height);
+  /* The row, its line below it: one step of a chrome row. */
+  height: calc(var(--top-second-row-height) - 1px);
   margin-left: 0;
   border-left-width: 0;
   /* The row's fill and line, as the row's own parts take them
-     (`[data-top-row-surface]` above). */
-  border-bottom: 1px solid var(--top-row-line, var(--border));
+     (`[data-top-row-surface]` above). The line is a shadow under the row,
+     not a border, so the fill is never clipped short of the box. */
+  box-shadow: 0 1px var(--top-row-line, var(--border));
   background-color: var(--top-row-fill, var(--chrome));
 }
 [data-top-row="two"] [data-below-top-row] {
@@ -2559,17 +2592,6 @@ body {
    15.11.2026). A try of one row gives the commands their half back. */
 [data-top-row="two"]:not([data-top-row-try]) [data-top-collection-switcher-slot]:not([data-overlay]) {
   max-width: none;
-}
-/* The second row's left edge follows the sidebar's as it collapses or
-   opens, with the sidebar's own motion (useSidebarResize.ts): Поверхность,
-   the opening on --motion-surface-enter, the collapse on
-   --motion-surface-exit (SPEC_MOTION_LEVELS.md, С1, РД1). Off and a key
-   never animate. */
-[data-sidebar-width-animating] [data-top-row-bar] {
-  transition: left var(--motion-surface-exit) var(--motion-surface-ease);
-}
-[data-sidebar-width-animating="enter"] [data-top-row-bar] {
-  transition-duration: var(--motion-surface-enter);
 }
 .chrome-control {
   height: var(--chrome-row-content-height);

@@ -50,6 +50,7 @@ import {
   revealEditorBlockEffect,
   revealField,
   revealWaitEffect,
+  textLeftEffect,
   type RevealWait,
 } from "./reveal";
 import { toggleTaskSpec } from "./lists";
@@ -85,7 +86,10 @@ export type HostedWidget =
   }
   | { type: "task"; checked: boolean; labelledBy: string }
   | { type: "math"; source: string }
-  | { type: "media"; source: string };
+  | { type: "media"; source: string }
+  /** The parts of the earlier form the text does not show yet: the host
+   *  draws them (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5). */
+  | { type: "lead" };
 
 /** The editor's side that draws widgets: the React portals of
  *  `EditorWidgets`. */
@@ -148,15 +152,95 @@ export const counterSink = Facet.define<PresentationCounters, PresentationCounte
 /** The links of the window got their answers: draw again. */
 const linksAnswered = StateEffect.define<null>();
 
-/** Where the embed shown above the body starts (Л2.7), carried through
- *  edits; `null` when there is none. */
-export const omittedEmbedField = StateField.define<number | null>({
+/** The parts of the earlier form a note's text does not show yet, where the
+ *  conversion will write them (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5): `at` is 0,
+ *  before the first line, or a position of the line of the first-level heading
+ *  the text starts with, after which they stand; `key` names the parts, so
+ *  the same parts read again keep their place. They are no text: the caret
+ *  passes them as it passes a line. */
+export interface LeadParts {
+  at: number;
+  key: string;
+}
+
+/** The parts of the earlier form changed: drawn anew, or gone once the
+ *  conversion wrote them into the text (Л4). */
+export const setLeadParts = StateEffect.define<LeadParts | null>();
+
+export const leadPartsField = StateField.define<LeadParts | null>({
   create: () => null,
   update(value, tr) {
-    if (value === null || !tr.docChanged) return value;
-    return tr.changes.mapPos(value, 1);
+    for (const effect of tr.effects) {
+      if (effect.is(setLeadParts)) return effect.value;
+    }
+    if (value === null || value.at === 0 || !tr.docChanged) return value;
+    // A line begun at the end of the heading stands above the parts, as it
+    // would above their embeds.
+    return { ...value, at: tr.changes.mapPos(value.at, 1) };
   },
 });
+
+/** What stands between the parts and the line next to them: nothing, or the
+ *  distance of a paragraph of media (`my-5`). */
+type LeadSpace = "none" | "space";
+
+/** The widget of the parts of the earlier form: what the host draws in it,
+ *  and the distance it keeps, as a widget of pictures keeps it (Л8.6): the
+ *  converted note and the reading mode stand them where it does. */
+class LeadPartsWidget extends WidgetType {
+  constructor(readonly key: string, readonly above: LeadSpace, readonly below: LeadSpace) {
+    super();
+  }
+
+  eq(other: LeadPartsWidget): boolean {
+    return other.key === this.key && other.above === this.above && other.below === this.below;
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const dom = document.createElement("div");
+    dom.className = "cm-md-lead";
+    dom.setAttribute("data-lead-above", this.above);
+    dom.setAttribute("data-lead-below", this.below);
+    mountHosted(view, dom, { type: "lead" });
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(() => view.requestMeasure());
+      observer.observe(dom);
+      resizeObservers.set(dom, observer);
+    }
+    return dom;
+  }
+
+  ignoreEvent(): boolean {
+    return true;
+  }
+
+  destroy(dom: HTMLElement): void {
+    unmountHosted(dom);
+  }
+}
+
+/** The space the parts keep from the line under them: none past the end of
+ *  the text or from a blank line that parts them from the next Markdown block, the
+ *  paragraph's distance otherwise, the blank last line included. */
+function leadSpaceBelow(doc: Text, number: number): LeadSpace {
+  if (number > doc.lines || partingBlankLine(doc, number)) return "none";
+  return "space";
+}
+
+/** The widget of the parts of the earlier form, before the first line or
+ *  under the heading's line. */
+function leadDecorations(state: EditorState): DecorationSet {
+  const lead = state.field(leadPartsField);
+  if (lead === null) return Decoration.none;
+  const { doc } = state;
+  if (lead.at === 0) {
+    const widget = new LeadPartsWidget(lead.key, "none", leadSpaceBelow(doc, 1));
+    return Decoration.set([Decoration.widget({ widget, block: true, side: -1 }).range(0)]);
+  }
+  const line = doc.lineAt(Math.min(lead.at, doc.length));
+  const widget = new LeadPartsWidget(lead.key, "space", leadSpaceBelow(doc, line.number + 1));
+  return Decoration.set([Decoration.widget({ widget, block: true, side: 1 }).range(line.to)]);
+}
 
 /** A measured editor block: its height, and what it says of the editor blocks of its
  *  kind. */
@@ -281,7 +365,12 @@ function sameNumbers(left: readonly number[], right: readonly number[]): boolean
  *  Ч15; SPEC_EDITING.md, Л8.6). Lines have no margins, a blank line is what
  *  parts editor blocks: a widget keeps the distance of a paragraph of media,
  *  `my-5`, from a line above or below it that is not blank, once between
- *  two such widgets, and shows the marker of the list item it starts. */
+ *  two such widgets, and shows the marker of the list item it starts, so it
+ *  stands where the reading mode stands it. The blank last line of the
+ *  note parts nothing: it is where the text goes on, and the widget above it
+ *  keeps its distance from it too, so the first letter under a lone picture
+ *  moves nothing (SPEC_OPEN_ELEMENT_UNIFIED.md, «Расстояния у
+ *  виджета медиа»). */
 export interface MediaPlacement {
   spaceBefore: boolean;
   spaceAfter: boolean;
@@ -296,11 +385,22 @@ function blankLine(doc: Text, number: number): boolean {
   return /^[ \t>\r]*$/.test(doc.line(number).text);
 }
 
+/** Whether line `number` of `doc` is a blank line that parts two Markdown blocks:
+ *  any blank line but the last line of the note. The last line, blank, is
+ *  where the text goes on: a widget keeps its distance from it as from a
+ *  line of text. Enter there leaves the caret where it stood: the line it
+ *  leaves turns a parting blank line, and the widget's distance becomes its
+ *  height. */
+function partingBlankLine(doc: Text, number: number): boolean {
+  return number < doc.lines && blankLine(doc, number);
+}
+
 /**
  * Where a widget of pictures `editorBlock` keeps its distance (Л8.6): above,
  * unless it starts the note, the line above is blank or its source shows
- * above it; below, unless it ends the note, the line below is blank or
- * starts another widget of pictures, which keeps the distance itself.
+ * above it; below, unless it ends the note, the line below is a blank line
+ * that parts it from the next Markdown block or starts another widget of pictures,
+ * which keeps the distance itself.
  * `widgetOfPicturesAt` tells whether a widget of pictures drawn as one
  * starts at a position.
  */
@@ -314,7 +414,7 @@ export function mediaPlacement(
   const first = doc.lineAt(editorBlock.from).number;
   const last = doc.lineAt(editorBlock.to).number;
   const spaceBefore = !revealed && first > 1 && !blankLine(doc, first - 1);
-  const spaceAfter = last < doc.lines && !blankLine(doc, last + 1) && !widgetOfPicturesAt(doc.line(last + 1).from);
+  const spaceAfter = last < doc.lines && !partingBlankLine(doc, last + 1) && !widgetOfPicturesAt(doc.line(last + 1).from);
   // A revealed item shows its marker in its source line.
   return { spaceBefore, spaceAfter, listItem: editorBlock.startsItem && !revealed };
 }
@@ -827,7 +927,6 @@ class PresentationView {
         numbers ??= footnoteNumbers(tree, state.doc);
         return numbers.get(label.toLowerCase()) ?? null;
       },
-      omittedEmbed: state.field(omittedEmbedField),
     });
     const built = itemsToDecorations(items, state);
     countDecorations(this.decorations, built.decorations, state.facet(counterSink));
@@ -1168,11 +1267,40 @@ const safeMoments = EditorView.domEventHandlers({
   },
 });
 
+/**
+ * The caret leaves the text with the focus (SPEC_EDITING.md, Л16): what it
+ * revealed hides, as when it leaves the line (Л5.3), and shows again when
+ * the focus comes back to the selection the editor kept. The window losing
+ * the focus (another app, a system dialog) keeps the caret in the text, and
+ * so does a focus that moves into the editor itself (a table's cell). The
+ * reveal changes in a microtask: a blur may come while the view updates.
+ */
+const revealFollowsFocus = EditorView.domEventHandlers({
+  blur(event, view) {
+    const to = event.relatedTarget;
+    if (to instanceof Node && view.dom.contains(to)) return false;
+    // Asked once the focus has landed: while it moves the document may say
+    // it has none.
+    queueMicrotask(() => {
+      if (!view.dom.isConnected || !view.dom.ownerDocument.hasFocus() || view.hasFocus) return;
+      if (!view.state.field(revealField).away) view.dispatch({ effects: textLeftEffect.of(true) });
+    });
+    return false;
+  },
+  focus(_event, view) {
+    queueMicrotask(() => {
+      if (view.dom.isConnected && view.state.field(revealField).away) view.dispatch({ effects: textLeftEffect.of(false) });
+    });
+    return false;
+  },
+});
+
 /** Live Preview: reveal, editor blocks, presentation, wrappers and their keys. */
 export function livePreview(): Extension {
   return [
     revealField,
-    omittedEmbedField,
+    leadPartsField,
+    EditorView.decorations.compute([leadPartsField, "doc"], leadDecorations),
     editorBlockField,
     presentationPlugin,
     EditorView.blockWrappers.of((view) => view.plugin(presentationPlugin)?.wrappers ?? RangeSet.empty),
@@ -1180,6 +1308,7 @@ export function livePreview(): Extension {
     selectedEditorBlockMarker,
     columnWidthTracker,
     safeMoments,
+    revealFollowsFocus,
     Prec.high(keymap.of(editorBlockKeymap)),
     tableEditor(),
   ];

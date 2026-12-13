@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Detail, detailContentFullWidth } from "./Detail";
+import { Detail } from "./Detail";
 import { DETAIL_CONTENT_MAX_WIDTH_PX } from "@/lib/detailLayout";
 import { cancelSourceVideoDownload, getElement, resolveNoteLink, sourceVideoDownloadStatus, startSourceVideoDownload, youtubePlayerUrl } from "@/lib/commands";
 import { indexedElement } from "@/test/elements";
@@ -117,17 +117,24 @@ beforeEach(() => {
 });
 
 describe("the main media file named by the text (МТ2.5, МТ2.6, МТ-Т10)", () => {
-  const pictureOfProperty = element({ element_kind: "media", media_file: "Media/photo.jpg", media_file_origin: "property", body: "" });
-  const pictureOfText = element({ element_kind: "media", media_file: "Media/photo.jpg", media_file_origin: "body", body: "![[photo.jpg]]\n" });
+  // The index's preview of the picture, as both forms of the note have it.
+  const photoManifest = JSON.stringify({
+    kind: "image",
+    primary_preview_path: "Elements/Note.jpg",
+    tiles: [{ source_path: "Media/photo.jpg", preview_path: "Elements/Note.preview-1.jpg", width: 800, height: 600, is_video: false, is_video_poster: false }],
+    overflow_count: 0,
+  });
+  const pictureOfProperty = element({ element_kind: "media", media_file: "Media/photo.jpg", media_file_origin: "property", body: "", preview_manifest: photoManifest });
+  const pictureOfText = element({ element_kind: "media", media_file: "Media/photo.jpg", media_file_origin: "body", body: "![[photo.jpg]]\n", preview_manifest: photoManifest });
 
-  it("draws a picture named by the text's only embed once, as the picture of the `file` property", () => {
+  it("draws a picture named by the text's only embed once, as the picture of the `file` property, in the text (ОЭ5)", () => {
     const before = open(pictureOfProperty);
     const beforeSources = [...before.container.querySelectorAll("img")].map((image) => image.getAttribute("src"));
     before.unmount();
     const { container } = open(pictureOfText);
     expect([...container.querySelectorAll("img")].map((image) => image.getAttribute("src"))).toEqual(beforeSources);
     expect(container.querySelectorAll("[data-detail-image]")).toHaveLength(1);
-    expect(container.querySelector("[data-article-body]")).toBeNull();
+    expect(container.querySelector("[data-article-body]")!.contains(container.querySelector("[data-detail-image]"))).toBe(true);
   });
 
   it("addresses the picture's actions to the `file` property in a note of the form before", async () => {
@@ -145,17 +152,19 @@ describe("the main media file named by the text (МТ2.5, МТ2.6, МТ-Т10)", 
     expect(asset).toEqual(expect.objectContaining({ reference_kind: "body_embed", occurrence_index: 1 }));
   });
 
-  it("draws the player of a YouTube line under the picture, and the picture once (МТ2.9, МТ11.3)", () => {
+  it("draws the player of a YouTube line and the picture once each, where their lines stand (МТ2.9, МТ11.3; SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ1)", () => {
     const note = { ...pictureOfText, width: 400, height: 300, body: `![](${FILM_URL})\n\n![[photo.jpg]]\n` };
     const { container } = open(note);
     expect(container.querySelectorAll("[data-detail-image]")).toHaveLength(1);
     const [player] = players(container);
     expect(players(container)).toHaveLength(1);
-    expect(container.querySelector("[data-article-body]")!.contains(player!)).toBe(true);
-    expect(container.querySelector("[data-detail-image]")!.compareDocumentPosition(player!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // With the player under it the picture keeps the reading column (Р1).
-    expect(detailContentFullWidth(note, 1000)).toBe(DETAIL_CONTENT_MAX_WIDTH_PX);
-    expect(detailContentFullWidth({ ...note, body: "![[photo.jpg]]\n" }, 1000)).toBe(400);
+    const article = container.querySelector("[data-article-body]")!;
+    expect(article.contains(player!)).toBe(true);
+    expect(article.contains(container.querySelector("[data-detail-image]"))).toBe(true);
+    // The player's line stands first in the text: the player stands above the picture.
+    expect(player!.compareDocumentPosition(container.querySelector("[data-detail-image]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The column is the text's for every element (Р1, ОВ1).
+    expect(container.querySelector("[data-detail-content-width]")).toHaveAttribute("data-detail-content-width", String(DETAIL_CONTENT_MAX_WIDTH_PX));
   });
 
   const clipManifest = JSON.stringify({
@@ -164,14 +173,12 @@ describe("the main media file named by the text (МТ2.5, МТ2.6, МТ-Т10)", 
     overflow_count: 0,
   });
 
-  it("draws a video named by the text's only embed once, with no text under it", () => {
+  it("draws a video named by the text's only embed once, in the text, in the reading column (ОЭ1, ОВ1)", () => {
     const clip = element({ element_kind: "media", media_file: "Media/clip.mp4", media_file_origin: "body", body: "![[clip.mp4]]\n", preview_manifest: clipManifest });
     const { container } = open(clip);
     expect(container.querySelectorAll("[data-detail-video] video")).toHaveLength(1);
-    expect(container.querySelector("[data-article-body]")).toBeNull();
-    // Alone, it takes its own frame's width, not the reading column (Р1).
-    expect(detailContentFullWidth(clip, 1000)).toBeLessThan(DETAIL_CONTENT_MAX_WIDTH_PX);
-    expect(detailContentFullWidth(clip, 1000)).toBe(detailContentFullWidth({ ...clip, media_file_origin: "property", body: "" }, 1000));
+    expect(container.querySelector("[data-article-body]")!.contains(container.querySelector("[data-detail-video]"))).toBe(true);
+    expect(container.querySelector("[data-detail-content-width]")).toHaveAttribute("data-detail-content-width", String(DETAIL_CONTENT_MAX_WIDTH_PX));
   });
 
   it("addresses the video's actions to the embed of the text", async () => {
@@ -180,11 +187,13 @@ describe("the main media file named by the text (МТ2.5, МТ2.6, МТ-Т10)", 
     expect(asset).toEqual(expect.objectContaining({ media_ref: "Media/clip.mp4", media_kind: "video", reference_kind: "body_embed", occurrence_index: 0 }));
   });
 
-  it("draws a video named by `file` and by the same embed once, and addresses the property (МТ6.3)", async () => {
+  it("draws a video named by `file` and by the same embed once, by its embed, and addresses the embed (МТ6.3; ОЭ5)", async () => {
     const clip = element({ element_kind: "media", media_file: "Media/clip.mp4", media_file_origin: "property", body: "![[clip.mp4]]\n", preview_manifest: clipManifest });
     const { asset, view } = await removedAsset(clip);
     expect(view.container.querySelectorAll("[data-detail-video] video")).toHaveLength(1);
-    expect(asset).toEqual(expect.objectContaining({ media_ref: "Media/clip.mp4", reference_kind: "frontmatter_file" }));
+    expect(view.container.querySelector("[data-pending-part]")).toBeNull();
+    // The core takes the property with the last embed of its file.
+    expect(asset).toEqual(expect.objectContaining({ media_ref: "Media/clip.mp4", reference_kind: "body_embed", occurrence_index: 0 }));
   });
 
   // A ten-minute 1080p video named by the text's only embed, as the note
@@ -336,19 +345,23 @@ describe("a YouTube line of the text (МТ11.3, МТ-Т17)", () => {
     expect(all[0]).toHaveAttribute("data-youtube-player-placement", "body");
   });
 
-  it("draws the player over the text for a note of the form before, whose text has no line", () => {
+  it("draws the player of a note of the form before, whose text has no line, under its heading, where the conversion puts the line (ОЭ5)", () => {
     const { container } = open(element({ url: FILM_URL, thumbnail: "Media/film.jpg", body: "# Film\n\n**0:04** · Transcript." }));
     const all = players(container);
     expect(all).toHaveLength(1);
-    expect(container.querySelector("[data-article-body]")!.contains(all[0]!)).toBe(false);
-    expect(all[0]).toHaveAttribute("data-youtube-player-placement", "lead");
-    expect(all[0]).toHaveClass("mb-6");
+    const article = container.querySelector<HTMLElement>("[data-article-body]")!;
+    expect(article.contains(all[0]!)).toBe(true);
+    expect(all[0]!.closest("[data-pending-part='youtube_line']")).not.toBeNull();
+    const heading = within(article).getByRole("heading", { level: 1, name: "Film" });
+    expect(heading.compareDocumentPosition(all[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(all[0]!.compareDocumentPosition(within(article).getByText("0:04")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(all[0]).toHaveAttribute("data-youtube-player-placement", "body");
   });
 
-  it("keeps the player of `url` over the text when the text's line is another video", () => {
+  it("draws the player of `url` first in the text when the text's line is another video (ОЭ5)", () => {
     const { container } = open(element({ url: FILM_URL, body: `Text.\n\n![](${TALK_URL})` }));
     expect(players(container).map((player) => [player.dataset.youtubeSourcePlayer, player.dataset.youtubePlayerPlacement]))
-      .toEqual([[FILM, "lead"], [TALK, "body"]]);
+      .toEqual([[FILM, "body"], [TALK, "body"]]);
   });
 
   it("draws the player of a link whose text is the line alone, and nothing else of the link's page", () => {

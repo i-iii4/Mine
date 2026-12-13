@@ -24,7 +24,7 @@ function createTransforms() {
 const trees = new TextCache<Root>();
 
 /** The tree the pipeline draws of `processedBody`, a body after
- *  `preprocessWikilinks`: its syntax, then callouts and note embeds. Made
+ *  `preprocessWikilinks`: its syntax, then callouts, note embeds and lines of media. Made
  *  once while the text is kept; read only. */
 export function readingTree(processedBody: string): Root {
   return trees.get(processedBody, (text) => {
@@ -35,7 +35,7 @@ export function readingTree(processedBody: string): Root {
   });
 }
 
-/** Runs the pipeline's transforms, callouts and note embeds, over `tree`,
+/** Runs the pipeline's transforms, callouts, note embeds and lines of media, over `tree`,
  *  the syntax tree of `text`, in place: a part of an article drawn in parts
  *  is made this way, with the places of its own text (Ч0.7). */
 export function transformReadingTree(tree: Root, text: string): Root {

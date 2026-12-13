@@ -7123,6 +7123,38 @@
     },
     {
       "paths": [
+        "scripts/open-element-kind-readers.mjs",
+        "scripts/open-element-kind-readers.test.mjs"
+      ],
+      "requirement": "SPEC_OPEN_ELEMENT_UNIFIED.md### ОЭ9. Проверки",
+      "tests": [
+        "scripts/open-element-kind-readers.test.mjs"
+      ],
+      "command": "test:scripts"
+    },
+    {
+      "paths": [
+        "src/components/Detail.unified.test.tsx"
+      ],
+      "requirement": "SPEC_OPEN_ELEMENT_UNIFIED.md### ОЭ9. Проверки",
+      "tests": [
+        "src/components/Detail.unified.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src/lib/reading/remarkMediaLines.ts",
+        "src/lib/reading/remarkMediaLines.test.ts"
+      ],
+      "requirement": "SPEC_READING_MODE.md### Ч15. Медиа в пунктах списков, в цитатах и через перенос строки",
+      "tests": [
+        "src/lib/reading/remarkMediaLines.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "scripts/primary-media-readers.mjs",
         "scripts/primary-media-readers.test.mjs"
       ],

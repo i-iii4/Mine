@@ -81,6 +81,10 @@ interface ArticleState {
   tasks: TaskBoxes | null;
   Image: ComponentType<ComponentProps<"img"> & ExtraProps>;
   onOpenNote: (slug: string, place?: OpenPlace) => void;
+  /** The line of the heading the host's lead stands under, and the lead;
+   *  `null` when it stands first or there is none (`ArticleLead`). */
+  leadUnderLine: number | null;
+  lead: ReactNode;
 }
 
 const ArticleContext = createContext<ArticleState | null>(null);
@@ -160,7 +164,7 @@ function startsWithMediaParagraph(node: Element | undefined): boolean {
 
 /** The classes of media on rows of their own: centred in the column, with
  *  the vertical margins of a paragraph of media, `my-5` (Р5). */
-const MEDIA_STACK_CLASSES = "not-prose my-5 leading-none";
+export const MEDIA_STACK_CLASSES = "not-prose my-5 leading-none";
 
 function Paragraph({ node, className, ...props }: TagProps<"p">) {
   const layout = paragraphMediaLayout(node);
@@ -307,6 +311,22 @@ function heading(Tag: "h1" | "h2" | "h3" | "h4" | "h5" | "h6", classes: string) 
   };
 }
 
+const ArticleHeading = heading("h1", ARTICLE_H1_CLASSES);
+
+/** A first-level heading; the one the text starts with has the host's lead
+ *  under it, when the lead stands there (`ArticleLead`). */
+function FirstLevelHeading(props: TagProps<"h1">) {
+  const article = useArticle();
+  const line = props.node?.position?.start.line;
+  if (article.leadUnderLine === null || line !== article.leadUnderLine) return <ArticleHeading {...props} />;
+  return (
+    <>
+      <ArticleHeading {...props} />
+      {article.lead}
+    </>
+  );
+}
+
 /** The node an in-article link points to: the sanitizer gave every `id`
  *  the `user-content-` prefix, which a link's `#…` does not carry. */
 function inArticleTarget(root: HTMLElement, fragment: string): HTMLElement | null {
@@ -451,7 +471,7 @@ const ARTICLE_COMPONENTS: Components = {
   li: ListItem,
   input: Input,
   blockquote: Blockquote,
-  h1: heading("h1", ARTICLE_H1_CLASSES),
+  h1: FirstLevelHeading,
   h2: heading("h2", ARTICLE_SECTION_HEADING_CLASSES),
   h3: heading("h3", ARTICLE_SECTION_HEADING_CLASSES),
   h4: heading("h4", ARTICLE_SECTION_HEADING_CLASSES),
@@ -467,6 +487,17 @@ const ARTICLE_COMPONENTS: Components = {
   summary: Summary,
   table: Table,
 };
+
+/** What the host draws among the Markdown blocks of the body without it being
+ *  in the body: the parts of the earlier form of a note, where the
+ *  conversion will write them (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5). */
+export interface ArticleLead {
+  /** Where it stands in the body as written: 0, before the first Markdown
+   *  Markdown block, or the end of the line of the first-level heading the body
+   *  starts with, under that heading. */
+  offset: number;
+  node: ReactNode;
+}
 
 export interface ArticleMarkdownProps extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
   /** The body as written, wikilinks and all. */
@@ -490,6 +521,8 @@ export interface ArticleMarkdownProps extends Omit<HTMLAttributes<HTMLDivElement
   components?: Components;
   /** Drawn after the article, inside its root. */
   children?: ReactNode;
+  /** Drawn before the article or under its leading heading. */
+  lead?: ArticleLead | null;
   /** Told whether the article shows its whole body, each time that changes:
    *  a long body is drawn in parts, and the rest of it comes in the frames
    *  after its start (Ч0.7). */
@@ -623,6 +656,29 @@ function useDrawnParts(
   return count;
 }
 
+/** A text that takes every step of the reading of a note: a heading, an embed
+ *  on a line of its own, a line of words with a link to a note under it. */
+const WARM_READING_BODY = "# Note\n\n![[picture.png]]\nWords with [[Note]] and *more*.\n";
+
+/** Reads `WARM_READING_BODY` through the whole pipeline an article part takes,
+ *  parse, transforms and the tree of elements, and drops the result: the
+ *  engine compiles the pipeline's functions when they first run, so the first
+ *  article drawn does not pay for it (SPEC_READING_MODE.md, Ч0.6). React
+ *  draws nothing of it: `ReactMarkdown` is a function of its options without
+ *  hooks, and the elements it returns are never mounted. */
+export function warmArticleReading(): void {
+  const part = readingParts(WARM_READING_BODY).part(0);
+  if (!part) return;
+  ReactMarkdown({
+    children: part.text,
+    remarkPlugins: part.plugins,
+    remarkRehypeOptions: READING_REMARK_REHYPE_OPTIONS,
+    rehypePlugins: READING_REHYPE_PLUGINS,
+    urlTransform: safeMarkdownUrl,
+    components: ARTICLE_COMPONENTS,
+  });
+}
+
 /**
  * An article body drawn by the reading pipeline (SPEC_READING_MODE.md, Ч0,
  * Ч13): wikilinks outside code, math and HTML, GFM, highlights, math,
@@ -648,13 +704,18 @@ export function ArticleMarkdown({
   className,
   children,
   onWholeChange,
+  lead = null,
   ...props
 }: ArticleMarkdownProps) {
   const parts = useMemo(() => readingParts(body), [body]);
   const elements = useMemo(() => (components ? { ...ARTICLE_COMPONENTS, ...components } : ARTICLE_COMPONENTS), [components]);
+  // The heading's line: the body's line breaks before the lead's offset. The
+  // pre-processing of wikilinks keeps lines, so the heading's node starts on it.
+  const leadUnderLine = lead === null || lead.offset === 0 ? null : body.slice(0, lead.offset).split("\n").length;
+  const leadNode = lead?.node ?? null;
   const state = useMemo<ArticleState>(
-    () => ({ body, sourceSlug, vaultPath, thumbsRootPath, noteEmbeds, tasks, Image: image, onOpenNote }),
-    [body, image, noteEmbeds, onOpenNote, sourceSlug, tasks, thumbsRootPath, vaultPath],
+    () => ({ body, sourceSlug, vaultPath, thumbsRootPath, noteEmbeds, tasks, Image: image, onOpenNote, leadUnderLine, lead: leadNode }),
+    [body, image, leadNode, leadUnderLine, noteEmbeds, onOpenNote, sourceSlug, tasks, thumbsRootPath, vaultPath],
   );
   // The root is the host's too (`rootRef`) and the parts' own.
   const ownRoot = useRef<HTMLDivElement | null>(null);
@@ -672,7 +733,10 @@ export function ArticleMarkdown({
   }
   return (
     <div {...props} ref={setRoot} className={cn(ARTICLE_ROOT_CLASSES, className)}>
-      <ArticleContext.Provider value={state}>{shown}</ArticleContext.Provider>
+      <ArticleContext.Provider value={state}>
+        {lead !== null && lead.offset === 0 ? lead.node : null}
+        {shown}
+      </ArticleContext.Provider>
       {children}
     </div>
   );

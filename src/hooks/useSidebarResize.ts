@@ -17,7 +17,7 @@ import { SIDEBAR_RESIZING_CLASS } from "@/lib/sidebarLook";
 /** Which way the width moves: an opening to the open width, a collapse and
  *  leaving the row to none. The width is Поверхность (SPEC_MOTION_LEVELS.md,
  *  С1, РД1): Full 200 ms both ways, Minimal 150 and 100 ms, the role's curve. */
-export type SidebarWidthPhase = "enter" | "exit";
+type SidebarWidthPhase = "enter" | "exit";
 
 /** One run of the width's motion: its way and its time, read from the level
  *  as it starts, so a level chosen meanwhile waits for the next run (УД11). */
@@ -35,9 +35,9 @@ function widthMotionFor(phase: SidebarWidthPhase, byKey: boolean): WidthMotion |
 
 /** The CSS transition of a run of the width's motion: one value for the
  *  panel beside the feed and its segment in the top row, so the segment's
- *  line follows the panel's (DESIGN_SYSTEM.md, «Движение верхних рядов»);
- *  global.css gives the second row's left edge the same role by the phase
- *  (`data-sidebar-width-animating`). */
+ *  line follows the panel's (DESIGN_SYSTEM.md, «Движение верхних рядов»).
+ *  The second row stands in the row's half over the feed and follows its
+ *  edge with it. */
 export function sidebarWidthTransition(motion: { ms: number }): string {
   return `width ${motion.ms}ms ${roleEasing("surface")}`;
 }
@@ -103,9 +103,6 @@ export interface UseSidebarResizeReturn {
   /** The CSS transition of the panel's width and its segment's in the top
    *  row: the level's for the run under way, "none" at rest (С1). */
   widthTransition: string;
-  /** The way the width moves while it animates, null at rest: the shell
-   *  names it for the second row's left edge (global.css). */
-  widthPhase: SidebarWidthPhase | null;
   /** The sidebar's width beside the feed when open, px, as its CSS gives it
    *  in the window now (`sidebarWidthCss`): the width a collapse leaves and
    *  an opening reaches. The list keeps this width's look while the width
@@ -350,7 +347,6 @@ export function useSidebarResize(
     isResizing,
     widthAnimating: widthMoving,
     widthTransition: runningMotion === null ? "none" : sidebarWidthTransition(runningMotion),
-    widthPhase: runningMotion?.phase ?? null,
     openWidth: sidebarWidthPx(storedWidth, window.innerWidth),
     besideShown,
     // A collapse keeps it for the width's motion to none; an opening shows it

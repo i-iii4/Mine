@@ -69,8 +69,6 @@ export interface PresentationContext {
   /** The number a footnote with this label is drawn with, `null` when it
    *  has no definition (GFM). */
   footnoteNumber(label: string): number | null;
-  /** Where the embed shown above the body starts (Л2.7): its source stays. */
-  omittedEmbed: number | null;
 }
 
 /** Inline HTML elements drawn by their pair of tags (Ч4). */
@@ -459,7 +457,7 @@ function presentNode(
       return undefined;
     case "Image":
     case NODE.WikilinkEmbed: {
-      if (cx.omittedEmbed === ref.from || isRevealed(cx.reveal, ref.from, ref.to)) {
+      if (isRevealed(cx.reveal, ref.from, ref.to)) {
         out.mute(ref.from, ref.to);
       } else {
         out.widget(ref.from, ref.to, { kind: "media", source: doc.sliceString(ref.from, ref.to) });

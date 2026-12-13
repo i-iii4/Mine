@@ -434,7 +434,6 @@ describe("useSidebarResize: the window's sidebar (SPEC_TABS.md, В56, В78)", ()
     expect(result.current.collapsed).toBe(true);
     expect(result.current.widthAnimating).toBe(false);
     expect(result.current.widthTransition).toBe("none");
-    expect(result.current.widthPhase).toBeNull();
     // What stood over it in the top row goes at once too.
     expect(result.current.besideOpenShown).toBe(false);
 
@@ -460,12 +459,10 @@ describe("useSidebarResize: the window's sidebar (SPEC_TABS.md, В56, В78)", ()
         expect(result.current.widthTransition).toBe("none");
         act(() => result.current.toggleCollapsed());
         expect(result.current.widthTransition).toBe(SIDEBAR_WIDTH_TRANSITION);
-        expect(result.current.widthPhase).toBe("exit");
         act(() => vi.advanceTimersByTime(SIDEBAR_WIDTH_MOTION_MS));
         expect(result.current.widthTransition).toBe("none");
         act(() => result.current.toggleCollapsed());
         expect(result.current.widthTransition).toBe(SIDEBAR_WIDTH_TRANSITION);
-        expect(result.current.widthPhase).toBe("enter");
       } finally {
         vi.useRealTimers();
       }
@@ -478,7 +475,6 @@ describe("useSidebarResize: the window's sidebar (SPEC_TABS.md, В56, В78)", ()
         const { result } = renderHook(() => useSidebarResize({ width_px: 480, collapsed: false }));
         act(() => result.current.toggleCollapsed());
         expect(result.current.widthTransition).toBe(minimalCollapse);
-        expect(result.current.widthPhase).toBe("exit");
         expect(result.current.besideOpenShown).toBe(true);
         act(() => vi.advanceTimersByTime(SIDEBAR_WIDTH_MOTION_MS - 1));
         expect(result.current.widthAnimating).toBe(true);
@@ -488,7 +484,6 @@ describe("useSidebarResize: the window's sidebar (SPEC_TABS.md, В56, В78)", ()
 
         act(() => result.current.toggleCollapsed());
         expect(result.current.widthTransition).toBe(minimalOpening);
-        expect(result.current.widthPhase).toBe("enter");
         act(() => vi.advanceTimersByTime(SIDEBAR_WIDTH_MOTION_MS - 1));
         expect(result.current.widthAnimating).toBe(true);
         act(() => vi.advanceTimersByTime(1));
@@ -552,7 +547,6 @@ describe("useSidebarResize: the window's sidebar (SPEC_TABS.md, В56, В78)", ()
         );
         rerender({ overlaid: true });
         expect(result.current.widthTransition).toBe(minimalCollapse);
-        expect(result.current.widthPhase).toBe("exit");
         act(() => vi.advanceTimersByTime(SIDEBAR_WIDTH_MOTION_MS - 1));
         expect(result.current.besideShown).toBe(true);
         act(() => vi.advanceTimersByTime(1));
@@ -560,7 +554,6 @@ describe("useSidebarResize: the window's sidebar (SPEC_TABS.md, В56, В78)", ()
 
         rerender({ overlaid: false });
         expect(result.current.widthTransition).toBe(minimalOpening);
-        expect(result.current.widthPhase).toBe("enter");
         act(() => vi.advanceTimersByTime(SIDEBAR_WIDTH_MOTION_MS - 1));
         expect(result.current.widthAnimating).toBe(true);
         act(() => vi.advanceTimersByTime(1));

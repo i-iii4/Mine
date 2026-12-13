@@ -7,12 +7,17 @@
 // the inset, the stacked panel sections are no
 // wider than the reading column and centred, body media stand centred in the
 // article's column, a video's box is its frame, a panel taller than the
-// window scrolls to its last section, a link's page picture stands in the one
-// media frame by its own proportion, and a picture whose record has a wrong
+// window scrolls to its last section, a picture whose record has a wrong
 // size takes its own, and the player of a YouTube line of the text is a row
 // of the text's media as wide as the column (SPEC_FRONTEND.md, «Медиа
-// элемента из текста заметки», М4). Real layout, which the jsdom tests of
-// Detail cannot measure.
+// элемента из текста заметки», М4). One rule for every element
+// (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ9): a lone picture and a lone video stand
+// at the top of the 680 column and take the caret under them by a click and
+// from the keyboard without moving, a file's plate stands centred 20 px from
+// the text, a note of the earlier form stands as it will after its
+// conversion, an empty element takes the caret by a click; these run on the
+// editing page `/__editing` with its made-up backend, on real events. Real
+// layout, which the jsdom tests of Detail cannot measure.
 // Starts and stops its own Vite.
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
@@ -42,18 +47,20 @@ const vite=await startAuditVite([{
       // The player listens to its page's events (the shell's report of a right
       // click in its frame): the page has a name, and no event ever comes.
       window.__TAURI_INTERNALS__={convertFileSrc:path=>sample?location.origin+'/media/'+encodeURIComponent(path.split('/').pop()):location.origin+'/image/'+(path.includes('thumbs')?'preview':'original'),invoke:async(command,args)=>{if(command==='get_element')return null;if(command==='youtube_player_url')return location.origin+'/player/'+new URL(args.sourceUrl).searchParams.get('v');if(command==='report_source_video_pointer')return null;if(command==='source_video_download_status')return null;if(command==='plugin:event|listen')return 0;if(command==='plugin:event|unlisten')return null;throw Error(command);},transformCallback:()=>0,metadata:{currentWindow:{label:'tab-1'},currentWebview:{windowLabel:'tab-1',label:'tab-1'}}};
+      // A row of the earlier form carries its \`file\` as a part at its place
+      // (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5): an empty text, offset 0.
+      const withPart=row=>({...row,media_file_origin:'property',pending_parts:[{at:0,kind:'file',value:row.media_file}]});
       const base={id:1,slug:'element',element_kind:'media',title:'Element',display_title:'Element',fallback_label:'Element',description:null,url:null,media_file:null,thumbnail:null,saved_at:'2026-09-19T00:00:00Z',source:null,width:null,height:null,author:null,body:'',preview_text:null,first_image:null,media_urls:null,media_dimensions:null,preview_manifest:null,feed_playback:null,thumb_format:null,thumb_mtime:0,related_notes:[],tags:[]};
       const text='A line of the article that is long enough to fill the reading column from its left edge to its right edge. '.repeat(6);
       const samples={
         article:{...base,element_kind:'article',url:'https://example.com/a',body:text+'\\n\\n![[tall.mp4]]\\n\\n'+text+'\\n\\n![[small.png]]\\n\\n'+text,preview_manifest:JSON.stringify({kind:'image',primary_preview_path:'element.jpg',tiles:[{source_path:'Media/tall.mp4',preview_path:'element.preview-1.jpg',width:1080,height:1920,is_video:true,is_video_poster:true},{source_path:'Media/small.png',preview_path:'element.preview-2.jpg',width:600,height:300,is_video:false,is_video_poster:false}]})},
-        image:{...base,media_file:'Media/photo.png',width:880,height:1100},
-        video:{...base,media_file:'Media/tall.mp4',width:1080,height:1920},
+        image:withPart({...base,media_file:'Media/photo.png',width:880,height:1100}),
+        video:withPart({...base,media_file:'Media/tall.mp4',width:1080,height:1920}),
         panel:{...base,element_kind:'article',url:'https://example.com/p',author:'Author',body:text,related_notes:Array.from({length:16},(_,index)=>'Note '+(index+1))},
-        link:{...base,element_kind:'link',url:'https://example.com/l',title:'Page',display_title:'Page',description:'The page description.',thumbnail:'Media/og.png',preview_manifest:JSON.stringify({kind:'image',primary_preview_path:'link.jpg',tiles:[{source_path:'Media/og.png',is_video:false,is_video_poster:false}]})},
-        wrong:{...base,media_file:'Media/wide.png',width:1077,height:1500},
+        wrong:withPart({...base,media_file:'Media/wide.png',width:1077,height:1500}),
         youtube:{...base,element_kind:'article',url:'https://example.com/y',body:text+'\\n\\n![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\\n\\n'+text+'\\n\\n![[small.png]]\\n\\n'+text,video_covers:{dQw4w9WgXcQ:'Media/cover.png'},preview_manifest:JSON.stringify({kind:'image',primary_preview_path:'element.jpg',tiles:[{source_path:'Media/small.png',preview_path:'element.preview-1.jpg',width:600,height:300,is_video:false,is_video_poster:false}]})},
       };
-      const element=sample?samples[sample]:{...base,slug:'image',title:'Image',display_title:'Image',fallback_label:'Image',media_file:'image.jpg',width:params.has('legacy')?null:width,height:params.has('legacy')?null:height};
+      const element=sample?samples[sample]:withPart({...base,slug:'image',title:'Image',display_title:'Image',fallback_label:'Image',media_file:'image.jpg',width:params.has('legacy')?null:width,height:params.has('legacy')?null:height});
       const noop=()=>{};
       const detail=React.createElement(Detail,{element:element,vaultPath:'/vault',thumbsRootPath:'/thumbs',tags:[],onClose:noop,onToggleTag:noop,onCreateAndAssign:noop,onRequestRename:noop,onRequestDelete:noop});
       const shell=sample?React.createElement('div',{style:{display:'flex',height:'100vh'}},React.createElement('aside',{'data-audit-sidebar':'',style:{width:'${SIDEBAR}px',flex:'none'}}),React.createElement('main',{style:{position:'relative',flex:'1',minWidth:0}},detail)):detail;
@@ -69,8 +76,8 @@ const vite=await startAuditVite([{
 /** Same within a pixel: Chromium lays out in fractions of one. */
 function near(actual,expected,message){assert(Math.abs(actual-expected)<=1,`${message}: ${actual} against ${expected}`);}
 
-/** The content's full width `W` (Р1): the reading column, or a lone
- *  medium's frame at its own width or at the height limit when narrower. */
+/** A medium's frame width in the reading column: its own width, or its width
+ *  at the height limit when narrower (Р6, Р7). */
 function contentWidth([width,height]){return Math.min(COLUMN,width,LIMIT*width/height);}
 
 /** The narrowest whole window width beside the panel (Р3): the open element
@@ -174,11 +181,9 @@ try{
   }
 
   // The layout. Each element at the last window width beside the panel and the
-  // first stacked one, computed from the page's pad (Р3): the reading
-  // column 680, a picture 880 × 1100 at the height limit, a portrait video
-  // 1080 × 1920 at the height limit. With pad 16 they are 1305, 1169 and
-  // 1008, the first whole pixel past 1007.5.
-  const images={'photo.png':[880,1100],'small.png':[600,300],'link.jpg':[400,300],'wide.png':[1920,1080]};
+  // first stacked one, computed from the page's pad (Р3) and the reading
+  // column 680 of every element (ОВ1): with pad 16, 1305 beside the sidebar.
+  const images={'photo.png':[880,1100],'small.png':[600,300],'wide.png':[1920,1080]};
   async function openElement(sample,width,height=HEIGHT){
     const page=await browser.newPage({viewport:{width,height}});
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -221,77 +226,52 @@ try{
     await page.close();
   }
 
+  // A lone picture and a lone video hold the reading column as any element
+  // does (ОВ1): the window stacks at the article's width, and the frame
+  // stands centred in the column at the top of the text.
   {
     const {page,errors,resize}=await openElement('image',1600);
     const content=contentWidth(images['photo.png']);
-    const beside=lastWidthBesidePanel((await resize(1600)).pad,content),stacked=beside-1;
+    const beside=lastWidthBesidePanel((await resize(1600)).pad,COLUMN),stacked=beside-1;
     for(const width of [1600,beside,stacked]){
       const geometry=await resize(width);
       const label=`picture at ${width}`;
       near(geometry.image.width,content,`${label}: frame width at the height limit`);
+      near(geometry.column.width,COLUMN,`${label}: the reading column`);
+      near(geometry.image.left-geometry.column.left,geometry.column.right-geometry.image.right,`${label}: frame centred in the column`);
+      near(geometry.image.top,geometry.scroll.top+geometry.pad,`${label}: frame at the top of the text, an inset under the scroll's edge`);
       if(width>=beside){
-        const margin=assertCentredBesidePanel(geometry,geometry.image,label);
+        const margin=assertCentredBesidePanel(geometry,geometry.column,label);
         if(width===beside)near(margin,geometry.pad,`${label}: margins at the inset`);
       }else{
-        assert(assertStacked(geometry,geometry.image,label),`${label}: panel sections held by the reading column`);
+        assert(assertStacked(geometry,geometry.column,label),`${label}: panel sections held by the reading column`);
       }
     }
     assert.deepEqual(errors,[]);
-    console.log(`PASS picture: ${content} wide, centred beside the panel at 1600 and ${beside}, stacked at ${stacked} with panel sections 680 wide and centred`);
+    console.log(`PASS picture: ${content} wide, centred in the 680 column at its top, beside the panel at 1600 and ${beside}, stacked at ${stacked}`);
     await page.close();
   }
 
   {
     const {page,errors,resize}=await openElement('video',1600);
-    const beside=lastWidthBesidePanel((await resize(1600)).pad,contentWidth([1080,1920])),stacked=beside-1;
+    const beside=lastWidthBesidePanel((await resize(1600)).pad,COLUMN),stacked=beside-1;
     for(const width of [1600,beside,stacked]){
       const geometry=await resize(width);
       const label=`video at ${width}`;
       assert.equal(geometry.videos.length,1,`${label}: the element's video`);
       const [video]=geometry.videos;
       assertVideoFillsFrame(video,1080/1920,label);
+      near(video.frame.left-geometry.column.left,geometry.column.right-video.frame.right,`${label}: frame centred in the column`);
+      near(video.frame.top,geometry.scroll.top+geometry.pad,`${label}: frame at the top of the text`);
       if(width>=beside){
-        const margin=assertCentredBesidePanel(geometry,video.frame,label);
+        const margin=assertCentredBesidePanel(geometry,geometry.column,label);
         if(width===beside)near(margin,geometry.pad,`${label}: margins at the inset`);
       }else{
-        assert(assertStacked(geometry,video.frame,label),`${label}: panel sections held by the reading column`);
+        assert(assertStacked(geometry,geometry.column,label),`${label}: panel sections held by the reading column`);
       }
     }
     assert.deepEqual(errors,[]);
-    console.log(`PASS video: box is its frame, centred beside the panel at 1600 and ${beside}, stacked at ${stacked} with panel sections 680 wide and centred`);
-    await page.close();
-  }
-
-  // A link's page picture (Р9): a 4:3 picture without a recorded size in the
-  // one media frame at its own size, centred in the reading column, the
-  // title under it, ⤢ at its corner; no 16:9 box.
-  {
-    const {page,errors}=await openElement('link',1600);
-    await page.waitForFunction(()=>document.querySelector('[data-detail-link-picture] [data-detail-image]')?.style.aspectRatio==='400 / 300',null,{timeout:COLD_START_MS});
-    await page.waitForTimeout(100);
-    const geometry=await page.evaluate(()=>{
-      const box=node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
-      const frame=document.querySelector('[data-detail-link-picture] [data-detail-image]');
-      return {
-        column:box(document.querySelector('[data-detail-article-column]')),
-        frame:box(frame),
-        image:box(frame.querySelector('img')),
-        controls:box(document.querySelector('[data-detail-link-picture] [data-detail-media-action-menu]')),
-        heading:box(document.querySelector('[data-detail-article-column] h2')),
-        boxes:document.querySelectorAll('[data-detail-article-column] .aspect-video').length,
-      };
-    });
-    assert.equal(geometry.boxes,0,'link: no 16:9 box');
-    near(geometry.column.width,COLUMN,'link: holds the reading column');
-    near(geometry.frame.width,400,'link: frame at the picture\'s own width');
-    near(geometry.frame.height,300,'link: frame in the picture\'s own proportion');
-    for(const side of ['left','top','width','height'])near(geometry.image[side],geometry.frame[side],`link: picture ${side} equals its frame`);
-    near(geometry.frame.left-geometry.column.left,geometry.column.right-geometry.frame.right,'link: picture centred in the column');
-    near(geometry.controls.right,geometry.frame.right-8,'link: ⤢ at the picture\'s right edge');
-    near(geometry.controls.top,geometry.frame.top+8,'link: ⤢ at the picture\'s top edge');
-    assert(geometry.heading.top>=geometry.frame.bottom-0.5,'link: the title under the picture');
-    assert.deepEqual(errors,[]);
-    console.log('PASS link: page picture 400 × 300 in its own frame, centred in the 680 column, ⤢ at its corner, title under it, no 16:9 box');
+    console.log(`PASS video: box is its frame, centred in the 680 column at its top, beside the panel at 1600 and ${beside}, stacked at ${stacked}`);
     await page.close();
   }
 
@@ -305,9 +285,9 @@ try{
     await page.waitForTimeout(150);
     const geometry=await measure(page);
     const controls=await page.evaluate(()=>{const r=document.querySelector('[data-detail-media-action-menu]').getBoundingClientRect();return {right:r.right,top:r.top};});
-    near(geometry.image.width,COLUMN,'wrong size: frame as wide as the corrected content');
+    near(geometry.image.width,COLUMN,'wrong size: frame as wide as the column');
     assert(Math.abs(geometry.image.width/geometry.image.height-1920/1080)<0.01,'wrong size: frame in the picture\'s own proportion');
-    assertCentredBesidePanel(geometry,geometry.image,'wrong size at 1600');
+    assertCentredBesidePanel(geometry,geometry.column,'wrong size at 1600');
     near(controls.right,geometry.image.right-8,'wrong size: controls at the picture\'s right edge');
     near(controls.top,geometry.image.top+8,'wrong size: controls at the picture\'s top edge');
     assert.deepEqual(errors,[]);
@@ -412,6 +392,184 @@ try{
     }),'panel: the pointer reaches the last section');
     assert.deepEqual(errors,[]);
     console.log(`PASS panel: at 1600 × ${SHORT} the column is the open element's height and scrolls under the pointer to its last section`);
+    await page.close();
+  }
+
+  // One rule for every element (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ9), on the
+  // editing page with its made-up backend: the element opens straight in the
+  // editor, as in the app. A landscape picture and video, so the place under
+  // them stays in the window.
+  const OPEN_IMAGES={'A photo.jpg':[4000,3000]};
+  async function openNote(query){
+    const page=await browser.newPage({viewport:{width:1600,height:HEIGHT}});
+    const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    await page.route('**/media/*',async route=>{
+      const name=decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop());
+      // No video and no PDF is served: the frame comes from the record.
+      if(/\.(?:mp4|pdf)$/.test(name))return route.fulfill({status:404,body:''});
+      const [w,h]=OPEN_IMAGES[name]??[64,64];
+      await route.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="orange"/></svg>`});
+    });
+    await page.goto(new URL(`/__editing?${query}`,vite.origin).href,{waitUntil:'domcontentloaded',timeout:COLD_START_MS});
+    await page.waitForSelector('[data-detail-layout-mode]',{timeout:COLD_START_MS});
+    if(!query.includes('editing=off'))await page.waitForSelector('.mine-note-editor .cm-content',{timeout:COLD_START_MS});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForTimeout(300);
+    const state=()=>page.evaluate(async()=>({
+      text:await window.__editing.editor.text(),
+      selection:await window.__editing.editor.selection(),
+      inText:document.activeElement?.closest('.cm-content')!==null&&document.activeElement?.closest('.cm-content')!==undefined,
+    }));
+    const frameOf=selector=>page.evaluate(selector=>{const node=document.querySelector(selector);if(!node)return null;const r=node.getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height};},selector);
+    return {page,errors,state,frameOf};
+  }
+  function sameBox(actual,expected,label){
+    assert(actual&&expected,`${label}: the frame stands`);
+    for(const side of ['left','top','width','height'])near(actual[side],expected[side],`${label}: ${side}`);
+  }
+
+  // A lone picture and a lone video: the 680 column, the frame at the top of
+  // the text; a click under the frame puts the caret on the empty last line
+  // under it, and neither five letters nor their erasing move the frame or
+  // that line (ОЭ3, ОЭ4, Л8.6). Escape at once after the letters takes the
+  // caret out of the text (Л16): the query the editor waits on after a
+  // keystroke does not keep the key.
+  for(const [body,selector,embed] of [['lone-picture','[data-detail-image]','![[A photo.jpg]]'],['lone-video','[data-detail-video]','![[A clip.mp4]]']]){
+    const {page,errors,state,frameOf}=await openNote(`body=${body}`);
+    const geometry=await measure(page);
+    const frame=await frameOf(selector);
+    near(geometry.column.width,COLUMN,`${body}: the reading column`);
+    near(frame.top,geometry.scroll.top+geometry.pad,`${body}: the frame at the top of the text, an inset under the scroll's edge`);
+    near(frame.left-geometry.column.left,geometry.column.left+geometry.column.width-(frame.left+frame.width),`${body}: the frame centred in the column`);
+    assert.equal((await state()).inText,false,`${body}: the element opens with no caret (СК4)`);
+    await page.mouse.click(geometry.column.left+geometry.column.width/2,frame.top+frame.height+60);
+    const clicked=await state();
+    assert(clicked.inText,`${body}: a click under the frame puts the caret in the text`);
+    assert.equal(clicked.selection.head,clicked.text.length,`${body}: the caret at the end of the text, the empty line under the frame`);
+    const lastLine=()=>frameOf('.cm-content > .cm-line:last-child');
+    const line=await lastLine();
+    near(line.top-(frame.top+frame.height),20,`${body}: the empty last line 20 px under the frame`);
+    for(const letter of 'Hello'){
+      await page.keyboard.type(letter);
+      await page.waitForTimeout(30);
+      sameBox(await frameOf(selector),frame,`${body}: the frame after "${letter}"`);
+      near((await lastLine()).top,line.top,`${body}: the line after "${letter}"`);
+    }
+    assert.equal((await state()).text,`${embed}\nHello`,`${body}: the letters stand under the embed`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(50);
+    assert.equal((await state()).inText,false,`${body}: Escape at once after the letters takes the caret out of the text`);
+    await page.mouse.click(geometry.column.left+geometry.column.width/2,frame.top+frame.height+60);
+    for(let index=0;index<5;index+=1){
+      await page.keyboard.press('Backspace');
+      await page.waitForTimeout(30);
+      sameBox(await frameOf(selector),frame,`${body}: the frame after erasing letter ${index+1}`);
+      near((await lastLine()).top,line.top,`${body}: the line after erasing letter ${index+1}`);
+    }
+    assert.equal((await state()).text,`${embed}\n`,`${body}: the text as it was`);
+    assert.deepEqual(errors,[]);
+    console.log(`PASS ${body}: column ${COLUMN}, frame at the top of the text and centred, a click under it gives the caret, five letters and their erasing move neither the frame nor the line, Escape right after them leaves the text`);
+    await page.close();
+  }
+
+  // From the keyboard (ОЭ4): Tab from the root into the text at the start of
+  // the picture's line, End to its end, where the picture's record stands over
+  // it and the picture goes down a line (ОЭ3, row 8; Л5.3), Escape out of the
+  // text, where the caret leaves the line, the record hides and the picture
+  // stands where it opened (Л5.3, Л16); Tab back in after CodeMirror's two
+  // seconds of Tab moving the focus, the caret on the picture's line again
+  // with its record, Enter and letters on a line of their own under the
+  // picture, which stands where it opened.
+  {
+    const {page,errors,state,frameOf}=await openNote('body=lone-picture');
+    const frame=await frameOf('[data-detail-image]');
+    await page.keyboard.press('Tab');
+    const tabbed=await state();
+    assert(tabbed.inText,'keyboard: Tab from the root goes into the text');
+    assert.equal(tabbed.selection.head,0,'keyboard: the caret at the start of the picture\'s line');
+    await page.keyboard.press('End');
+    assert.equal((await state()).selection.head,'![[A photo.jpg]]'.length,'keyboard: End at the end of the picture\'s line');
+    await page.waitForTimeout(100);
+    const revealed=await frameOf('[data-detail-image]');
+    const record=await page.evaluate(()=>{const line=document.querySelector('.cm-content > .cm-line');const r=line.getBoundingClientRect();return {text:line.textContent,top:r.top,height:r.height};});
+    assert.equal(record.text,'![[A photo.jpg]]','keyboard: the picture\'s record over it with the caret on its line');
+    near(record.top,frame.top,'keyboard: the record where the picture stood');
+    sameBox(revealed,{...frame,top:frame.top+record.height},'keyboard: the picture a line lower under its record');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+    assert.equal((await state()).inText,false,'keyboard: Escape takes the caret out of the text');
+    assert(await page.evaluate(()=>document.activeElement?.hasAttribute('data-detail-scroll')),'keyboard: the element\'s root holds the focus');
+    const recordShown=()=>page.evaluate(()=>[...document.querySelectorAll('.cm-content > .cm-line')].some(line=>line.textContent==='![[A photo.jpg]]'));
+    assert.equal(await recordShown(),false,'keyboard: the record hides on Escape');
+    sameBox(await frameOf('[data-detail-image]'),frame,'keyboard: the picture where it opened after Escape');
+    await page.waitForTimeout(2100);
+    await page.keyboard.press('Tab');
+    assert((await state()).inText,'keyboard: Tab from the root goes back into the text');
+    await page.waitForTimeout(100);
+    assert.equal(await recordShown(),true,'keyboard: the caret back on the picture\'s line shows its record');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Hi');
+    assert.equal((await state()).text,'![[A photo.jpg]]\nHi\n','keyboard: the letters on a line of their own under the picture');
+    sameBox(await frameOf('[data-detail-image]'),frame,'keyboard: the picture where it stood after the letters');
+    assert.deepEqual(errors,[]);
+    console.log('PASS keyboard: Tab into the text, End shows the record, Escape out hides it with the picture back in place, Tab back, Enter and letters under the picture');
+    await page.close();
+  }
+
+  // A file in the text (ОЭ6): its plate centred in the column, 20 px from the
+  // text in the reading mode and in the editor, where the blank lines round
+  // it are that distance (Л8.6).
+  for(const [query,space] of [['body=pdf-in-text&editing=off',20],['body=pdf-in-text',20]]){
+    const {page,errors}=await openNote(query);
+    const geometry=await measure(page);
+    const plate=await page.evaluate(()=>{
+      const box=node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};};
+      const plate=document.querySelector('[data-detail-file-plate]');
+      const lines=[...document.querySelectorAll('.cm-line, [data-article-body] p')].filter(line=>line.textContent.trim().length>0).map(box);
+      return {plate:box(plate),lines};
+    });
+    near(plate.plate.left-geometry.column.left,geometry.column.right-plate.plate.right,`${query}: the plate centred in the column`);
+    const over=plate.lines.filter(line=>line.bottom<=plate.plate.top+0.5).at(-1),under=plate.lines.find(line=>line.top>=plate.plate.bottom-0.5);
+    near(plate.plate.top-over.bottom,space,`${query}: the space over the plate`);
+    near(under.top-plate.plate.bottom,space,`${query}: the space under the plate`);
+    assert.deepEqual(errors,[]);
+    console.log(`PASS ${query}: the plate centred, ${space} px from the text over and under it`);
+    await page.close();
+  }
+
+  // A note of the earlier form stands as the same note after its conversion
+  // (ОЭ5), and in the editor as in the reading mode, which it replaces as the
+  // element opens (Л1.2, Л8.6): the picture's frame and the first line of the
+  // text in one place.
+  {
+    const boxes=async query=>{
+      const {page,errors,frameOf}=await openNote(query);
+      const line=await page.evaluate(()=>{const node=[...document.querySelectorAll('.cm-line, [data-article-body] p')].find(line=>line.textContent.includes('Текст под картинкой'));const range=document.createRange();range.selectNodeContents(node);const r=range.getClientRects()[0];return {left:r.left,top:r.top,width:0,height:r.height};});
+      const frame=await frameOf('[data-detail-image]');
+      assert.deepEqual(errors,[]);
+      await page.close();
+      return {frame,line};
+    };
+    const converted=await boxes('body=picture-and-text'),earlier=await boxes('body=picture-and-text&form=earlier'),reading=await boxes('body=picture-and-text&form=earlier&editing=off');
+    sameBox(earlier.frame,converted.frame,'earlier form: the picture\'s frame');
+    sameBox(earlier.line,converted.line,'earlier form: the first line of the text');
+    sameBox(earlier.frame,reading.frame,'earlier form: the picture\'s frame in the editor and the reading mode');
+    near(earlier.line.top,reading.line.top,'earlier form: the first line of the text in the editor and the reading mode');
+    console.log('PASS earlier form: the picture of the `file` property and the text under it stand where the converted note has them, and where the reading mode has them');
+  }
+
+  // An empty element: a click in the middle of the column puts the caret in
+  // its one line (ОЭ4).
+  {
+    const {page,errors,state}=await openNote('body=empty');
+    const geometry=await measure(page);
+    await page.mouse.click(geometry.column.left+geometry.column.width/2,(geometry.scroll.top+geometry.scroll.bottom)/2);
+    const clicked=await state();
+    assert(clicked.inText,'empty: a click in the middle of the column puts the caret in the text');
+    assert.equal(clicked.text,'','empty: the text is empty');
+    assert.deepEqual(errors,[]);
+    console.log('PASS empty: a click in the middle of the column gives the caret');
     await page.close();
   }
 }finally{await browser?.close();await vite.close();}

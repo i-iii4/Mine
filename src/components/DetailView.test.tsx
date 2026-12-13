@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const detail = vi.hoisted(() => ({
   preloadNoteEditor: vi.fn(() => Promise.resolve()),
+  warmReading: vi.fn(),
 }));
 
 vi.mock("./Detail", () => ({
   Detail: ({ element }: { element: { slug: string } }) => <div data-testid="open-element">{element.slug}</div>,
   preloadNoteEditor: detail.preloadNoteEditor,
+  warmReading: detail.warmReading,
 }));
 
 const { DetailView, preloadDetail } = await import("./DetailView");
@@ -35,9 +37,10 @@ describe("DetailView", () => {
     expect(screen.getByTestId("open-element")).toHaveTextContent("element");
   });
 
-  it("loads the module and its editor ahead of the first element", async () => {
+  it("loads the module and its editor ahead of the first element and reads a text once", async () => {
     await preloadDetail();
     expect(detail.preloadNoteEditor).toHaveBeenCalledTimes(1);
+    expect(detail.warmReading).toHaveBeenCalledTimes(1);
   });
 });
 

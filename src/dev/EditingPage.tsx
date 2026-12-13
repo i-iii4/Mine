@@ -13,10 +13,15 @@
 // starts with the editor turned off (the reading surface, for comparison),
 // `?open=off` with no element open, `?refuse=in_cloud|read_only|source_not_found|not_an_element`
 // makes `begin_note_edit` refuse the note (Л2.8), `?element=collection` makes
-// the element a collection page (Л2.5). `?rows=on` gives the element a source,
+// the element a collection page, which `begin_note_edit` refuses as `not_an_element` (Л2.5). `?rows=on` gives the element a source,
 // Related notes and a list of the same author's elements, `?frame=rail|stacked`
 // shows it in a box of the element's window with that layout instead of the
 // full page (SPEC_KEYBOARD.md, «Списки элементов открытого элемента»).
+// `?body=lone-picture|lone-video|picture-and-text|pdf-in-text|empty` gives the
+// notes of SPEC_OPEN_ELEMENT_UNIFIED.md (ОЭ9), `?body=pictures-and-paragraph`
+// two pictures with a paragraph between them, blank lines round it (Л8.6), and `?form=earlier` gives such a
+// note in the earlier form: its leading embed is its `file` property, which
+// the row carries as a part of the earlier form at its place (ОЭ5).
 
 import { useContext, useSyncExternalStore, type ReactNode } from "react";
 import { DndContext } from "@dnd-kit/core";
@@ -67,9 +72,65 @@ function fixtureBody(): string {
       return body.replace(/\n+$/, "");
     case "short":
       return SHORT_BODY;
+    case "lone-picture":
+      return `![[${OPEN_PICTURE}]]\n`;
+    case "lone-video":
+      return `![[${OPEN_VIDEO}]]\n`;
+    case "picture-and-text":
+      return `![[${OPEN_PICTURE}]]\n\nТекст под картинкой.\n`;
+    case "pdf-in-text":
+      return `Текст над файлом.\n\n![[${OPEN_PDF}]]\n\nТекст под файлом.\n`;
+    case "pictures-and-paragraph":
+      return "![[shape 1.png]]\n\nАбзац между картинками.\n\n![[shape 2.png]]\n";
+    case "empty":
+      return "";
     default:
       return body;
   }
+}
+
+/** The files of the notes of the open element's check (ОЭ9): their names in
+ *  the space's `Media` folder, and the sizes their records hold. */
+const OPEN_PICTURE = "A photo.jpg";
+const OPEN_VIDEO = "A clip.mp4";
+const OPEN_PDF = "Report.pdf";
+const OPEN_MEDIA_SIZES: Record<string, { width: number; height: number; video: boolean }> = {
+  [OPEN_PICTURE]: { width: 4000, height: 3000, video: false },
+  [OPEN_VIDEO]: { width: 1920, height: 1080, video: true },
+};
+
+/** What the index gives of a note of the open element's check: the size of
+ *  its leading file, and, in the earlier form (`?form=earlier`), the note
+ *  without its leading embed, the `file` property in its place and the part
+ *  the row carries at offset 0 (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5). */
+function openElementRecord(body: string): Partial<IndexedElement> {
+  const leading = /^!\[\[([^\]]+)\]\]\n(?:\n)?/.exec(body);
+  const name = leading?.[1];
+  const size = name === undefined ? undefined : OPEN_MEDIA_SIZES[name];
+  if (name === undefined || size === undefined) return {};
+  const file = `Media/${name}`;
+  const recorded = {
+    width: size.width,
+    height: size.height,
+    preview_manifest: JSON.stringify({
+      kind: size.video ? "video_poster" : "image",
+      primary_preview_path: null,
+      width: size.width,
+      height: size.height,
+      tiles: [{ source_path: file, width: size.width, height: size.height, is_video: size.video, is_video_poster: false }],
+      overflow_count: 0,
+    }),
+  };
+  if (new URLSearchParams(window.location.search).get("form") !== "earlier") {
+    return { ...recorded, media_file: file, media_file_origin: "body" };
+  }
+  return {
+    ...recorded,
+    media_file: file,
+    media_file_origin: "property",
+    body: body.slice(leading![0].length),
+    pending_parts: [{ at: 0, kind: "file", value: file }],
+  };
 }
 
 /** A note of two paragraphs: the element's lists stand in view as it opens. */
@@ -250,8 +311,10 @@ function installBackend(initialBody: string): EditingRecord {
   if (target.__editing) return target.__editing.record;
   const record: EditingRecord = { writes: [], sessions: [], calls: [], clipboard: [], extractions: [], focusReports: [], opened: [], closes: 0, links: [] };
   const query = new URLSearchParams(window.location.search);
-  const refusal = refusalOf(query.get("refuse"));
   const collection = query.get("element") === "collection";
+  // The backend refuses a collection page as `not_an_element` (Л2.5): every
+  // element asks it (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ2).
+  const refusal = refusalOf(query.get("refuse") ?? (collection ? "not_an_element" : null));
   const rows = query.get("rows") === "on";
   let element: IndexedElement = {
     ...NEUTRAL_ELEMENT,
@@ -263,6 +326,7 @@ function installBackend(initialBody: string): EditingRecord {
     fallback_label: "Проверка просмотрщика",
     body: initialBody,
     body_hash: nextHash(),
+    ...openElementRecord(initialBody),
   };
   const embedded: IndexedElement = {
     ...NEUTRAL_ELEMENT,

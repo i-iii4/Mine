@@ -7,7 +7,6 @@ import {
   Detail,
   computeHoverPreviewPosition,
   deleteMediaFileDescription,
-  detailContentFullWidth,
   hoverPreviewBounds,
 } from "./Detail";
 import { DETAIL_CONTENT_MAX_WIDTH_PX, detailLayout } from "@/lib/detailLayout";
@@ -492,7 +491,8 @@ describe("Detail", () => {
 
   it.each([
     [{ slug: "Elements/Шуховская башня", media_file: null }, "Шуховская башня.md", "Elements/Шуховская башня.md"],
-    [{ slug: "Elements/Amelia", media_file: "Media/Amelia Watt.jpg" }, "Amelia Watt.jpg", "Media/Amelia Watt.jpg"],
+    // The note's name, whatever file it shows (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ7).
+    [{ slug: "Elements/Amelia", media_file: "Media/Amelia Watt.jpg" }, "Amelia.md", "Elements/Amelia.md"],
     [{ slug: "Flat element", media_file: null }, "Flat element.md", "Flat element.md"],
   ])("names the file in the header and keeps its folder for the hint: %o", (overrides, name, path) => {
     const { container } = render(<Detail
@@ -581,7 +581,7 @@ describe("Detail", () => {
     expect(screen.queryByTestId("article-audio-controls")).not.toBeInTheDocument();
   });
 
-  it("names the detail dialog with the active filename", () => {
+  it("names the detail dialog with the note's file name, not its media's (ОЭ7)", () => {
     render(
       <Detail
         element={element({ media_file: "article-cover.jpg" })}
@@ -599,7 +599,7 @@ describe("Detail", () => {
       />,
     );
 
-    expect(screen.getByRole("dialog", { name: "article-cover.jpg" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "test-element.md" })).toBeInTheDocument();
   });
 
   it("keeps classic top chrome mounted and entered when switching active elements", async () => {
@@ -632,7 +632,7 @@ describe("Detail", () => {
     });
 
     const topMenu = container.querySelector('[data-detail-top-menu="classic"]');
-    expect(topMenu).toHaveTextContent("first-element.jpg");
+    expect(topMenu).toHaveTextContent("first-element.md");
 
     rerender(
       <Detail
@@ -642,7 +642,7 @@ describe("Detail", () => {
     );
 
     await waitFor(() => {
-      expect(topMenu).toHaveTextContent("second-element.jpg");
+      expect(topMenu).toHaveTextContent("second-element.md");
     });
     expect(container.querySelector('[data-detail-top-menu="classic"]')).toBe(topMenu);
     expect(topMenu).toHaveAttribute("data-entered", "true");
@@ -1184,10 +1184,10 @@ describe("Detail", () => {
     expect(container.querySelector("[data-detail-metadata-spacer]")).toBeNull();
   });
 
-  it("holds the stacked panel's sections to the reading column, not to a narrower picture (Р4)", async () => {
-    // A picture 880 × 1100 under the 85vh limit is narrower than the column,
-    // so it stacks below 3 × 32 + its width + 320.
-    setViewportWidth(900);
+  it("gives a lone picture the reading column and the stacking rule of any element (Р4; ОВ1)", async () => {
+    // A picture 880 × 1100 under the 85vh limit is narrower than the column;
+    // the column stays 680, so it stacks below 4 × 16 + 680 + 321 = 1065.
+    setViewportWidth(1000);
     const { container } = render(
       <Detail
         element={element({ element_kind: "media", media_file: "Media/p.jpg", url: null, width: 880, height: 1100 })}
@@ -1209,7 +1209,7 @@ describe("Detail", () => {
       expect(container.querySelector("[data-detail-layout-mode]")).toHaveAttribute("data-detail-layout-mode", "stacked");
     });
     const contentWidth = Number(container.querySelector("[data-detail-content-width]")?.getAttribute("data-detail-content-width"));
-    expect(contentWidth).toBeLessThan(DETAIL_CONTENT_MAX_WIDTH_PX);
+    expect(contentWidth).toBe(DETAIL_CONTENT_MAX_WIDTH_PX);
     const articleColumn = container.querySelector("[data-detail-article-column]") as HTMLElement;
     const stackedPanel = container.querySelector("[data-detail-stacked-panel]") as HTMLElement;
     expect(articleColumn.style.maxWidth).toBe(`${contentWidth}px`);
@@ -1237,44 +1237,11 @@ describe("Detail", () => {
     expect(container.querySelector("[data-detail-layout-mode]")).toHaveAttribute("data-detail-layout-mode", "rail");
   });
 
-  it("takes a lone picture's own size as the content's full width", () => {
-    const picture = element({ element_kind: "media", media_file: "Media/p.jpg", width: 880, height: 1100 });
-    // Natural width under the column, and short of the 85vh limit.
-    expect(detailContentFullWidth({ ...picture, width: 600, height: 400 }, 1000)).toBe(600);
-    // The 85vh limit: 0.85 × 800 × 880 / 1100 = 544.
-    expect(detailContentFullWidth(picture, 800)).toBe(544);
-    // Never wider than the reading column, 680 (user's decision of
-    // 16.10.2026: 680 instead of 768).
-    expect(detailContentFullWidth({ ...picture, width: 4000, height: 1000 }, 1000)).toBe(680);
-    // Text keeps the reading column whatever its size.
-    expect(detailContentFullWidth(element({ body: "Article body" }), 400)).toBe(680);
-    // The stacking rule: 4 × pad + content + line + 320.
-    expect(detailLayout(4 * 16 + 544 + 321, 16, 544).mode).toBe("rail");
-    expect(detailLayout(4 * 16 + 544 + 320, 16, 544).mode).toBe("stacked");
-  });
-
-  it("takes a lone video's frame width as the content's full width, and keeps the column for a video with text", () => {
-    const clip = element({ element_kind: "media", url: null, media_file: "Media/clip.mp4", width: 1080, height: 1920 });
-    // Portrait at the height limit: 0.85 × 800 × 1080 / 1920 = 382.5.
-    expect(detailContentFullWidth(clip, 800)).toBe(383);
-    // Its tile in the manifest is the video's size.
-    const tiled = {
-      ...clip,
-      width: null,
-      height: null,
-      preview_manifest: JSON.stringify({
-        kind: "video_poster",
-        primary_preview_path: "Elements/clip.jpg",
-        tiles: [{ source_path: "Media/clip.mp4", preview_path: "Elements/clip.jpg", width: 720, height: 720, is_video: true, is_video_poster: true }],
-      }),
-    };
-    expect(detailContentFullWidth(tiled, 800)).toBe(680);
-    // Text under the video: the reading column.
-    expect(detailContentFullWidth({ ...clip, body: "A caption under the clip." }, 800)).toBe(680);
-    // Without a recorded size: the column, the frame learns the size inside it.
-    expect(detailContentFullWidth({ ...clip, width: null, height: null }, 800)).toBe(680);
-    // The YouTube player keeps its column.
-    expect(detailContentFullWidth(element({ element_kind: "media", url: "https://www.youtube.com/watch?v=9KDDhAOyv9k", width: 1080, height: 1920 }), 800)).toBe(680);
+  it("stacks the panel under the reading column by one rule for every element (Р3)", () => {
+    // The stacking rule: 4 × pad + the column of 680 + line + 320
+    // (SPEC_OPEN_ELEMENT_UNIFIED.md, ОВ1: 1065 px for any element).
+    expect(detailLayout(4 * 16 + 680 + 321, 16, 680).mode).toBe("rail");
+    expect(detailLayout(4 * 16 + 680 + 320, 16, 680).mode).toBe("stacked");
   });
 
   it("keeps a related note's element preview inside the open element's area", () => {
@@ -1903,7 +1870,7 @@ describe("Detail", () => {
     expect(video).toHaveAttribute("loop");
   });
 
-  it("renders media detail from element_kind, not from the body", () => {
+  it("draws the `file` property's picture at its place in the text, the text with it (ОЭ1, ОЭ5)", () => {
     const b = element({
       element_kind: "media",
       title: "Photo",
@@ -1933,10 +1900,14 @@ describe("Detail", () => {
       img.getAttribute("src"),
     );
     expect(sources).toContain("asset://localhost//tmp/test-vault/photo.jpg");
-    expect(container.querySelector("[data-article-body]")).toBeNull();
+    const article = container.querySelector("[data-article-body]")!;
+    const part = article.querySelector("[data-pending-part='file']")!;
+    expect(part.querySelector("[data-detail-image]")).not.toBeNull();
+    // No heading: the picture stands first, the text under it.
+    expect(part.compareDocumentPosition(screen.getByText("This markdown body must not drive media rendering.")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("renders metadata-only link without a faux media panel", () => {
+  it("opens a link with no picture and no text as an empty text, its title in the top row only (ОВ4)", () => {
     const b = element({
       element_kind: "link",
       title: "AI 2027",
@@ -1971,7 +1942,8 @@ describe("Detail", () => {
     );
 
     expect(container.querySelector(".aspect-video")).toBeNull();
-    expect(screen.getAllByText("AI 2027").length).toBeGreaterThan(0);
+    expect(container.querySelector("[data-article-body]")).not.toBeNull();
+    expect(container.querySelector("[data-detail-article-column]")).not.toHaveTextContent("AI 2027");
     // The type taxonomy is gone (decision 044): no Type row in metadata.
     expect(screen.queryByText("Link")).toBeNull();
   });
@@ -2744,22 +2716,17 @@ describe("Detail", () => {
       expect(sources[1]).toContain("video 2");
     });
 
-    // SPEC_READING_MODE.md, Ч0.5: what the body holds besides the lead video
-    // is read from the tree the article draws, so whatever the article would
-    // show under the player counts: a note's element, a formula, a footnote's
-    // number. A body of the video alone shows no article.
+    // The video is drawn by its embed in the text, whatever else the text
+    // holds or does not (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ1, ОЭ2).
     it.each([
-      ["a note's element", "![[Other note]]", true],
-      ["a formula", "$x^2$", true],
-      ["a formula on its own lines", "$$\nx^2\n$$", true],
-      ["a footnote's number", "[^1]\n\n[^1]: The note.", true],
-      ["code", "`code`", true],
-      ["nothing", "", false],
-      ["an HTML comment", "<!-- nothing to show -->", false],
-    ])("shows the body under the lead video when it holds %s", (_what, rest, shown) => {
+      ["a note's element", "![[Other note]]"],
+      ["a formula", "$x^2$"],
+      ["nothing", ""],
+      ["an HTML comment", "<!-- nothing to show -->"],
+    ])("draws the video once in the text when the text holds %s", (_what, rest) => {
       const { container } = renderPost(`![[Post (video 1).mp4]]\n\n${rest}`, ["Media/Post (video 1).mp4"]);
       expect(detailVideos()).toHaveLength(1);
-      expect(container.querySelector("[data-article-body]") !== null).toBe(shown);
+      expect(container.querySelector("[data-article-body]")!.contains(detailVideos()[0]!)).toBe(true);
     });
   });
 
@@ -2797,7 +2764,7 @@ describe("Detail", () => {
     expect(within(menu).getByText("Delete Media")).toBeInTheDocument();
   });
 
-  it("renders non-image media files as a file shell even with article legacy type", () => {
+  it("draws a file of the `file` property as its plate after the heading, the text with it (ОЭ5, ОЭ6)", () => {
     const b = element({
       element_kind: "media",
       title: "Report",
@@ -2824,7 +2791,9 @@ describe("Detail", () => {
 
     expect(screen.getByText("PDF")).toBeInTheDocument();
     expect(screen.getAllByText("report.pdf").length).toBeGreaterThanOrEqual(1);
-    expect(container.querySelector("[data-article-body]")).toBeNull();
+    const heading = screen.getByRole("heading", { name: "Report body" });
+    const plate = container.querySelector("[data-pending-part='file'] [data-detail-file-plate]")!;
+    expect(heading.compareDocumentPosition(plate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("renders article headings with design-system typography instead of prose defaults", () => {
@@ -3308,7 +3277,8 @@ describe("Detail", () => {
     props.element.width = 1600;
     props.element.height = 1200;
     const { container, rerender } = render(<Detail {...props} />);
-    rerender(<Detail {...props} element={{ ...props.element, media_file: 'portrait.jpg', width: 1200, height: 1600 }} />);
+    // The row read again names another file: its parts name it too.
+    rerender(<Detail {...props} element={lightElement({ ...props.element, media_file: 'portrait.jpg', width: 1200, height: 1600, pending_parts: undefined })} />);
     const frame = container.querySelector('[data-detail-image]') as HTMLElement;
     expect(frame.style.aspectRatio).toBe('1200 / 1600');
     expect(frame.querySelector('[data-detail-preview-backing]')).not.toBeNull();
@@ -4281,7 +4251,7 @@ describe("an open element's media frame", () => {
     expect(frame.style.aspectRatio).toBe("1080 / 1920");
   });
 
-  it("centres the article's lead video, its space under it outside the frame", () => {
+  it("draws the `file` video of an article first in its text, playing as any video of the text (ОЭ5; «Что изменится на вид», 9)", () => {
     const { container } = renderElement(element({
       url: "https://www.youtube.com/watch?v=9KDDhAOyv9k",
       media_file: "Media/film.mp4",
@@ -4289,130 +4259,80 @@ describe("an open element's media frame", () => {
       height: 720,
       body: "Transcript.",
     }));
-    const lead = container.querySelector<HTMLElement>("[data-detail-lead-video]")!;
-    expect(lead).toHaveClass("mb-6", "flex", "justify-center");
-    const frame = lead.querySelector<HTMLElement>("[data-detail-video]")!;
+    expect(container.querySelector("[data-detail-lead-video]")).toBeNull();
+    const part = container.querySelector<HTMLElement>("[data-article-body] [data-pending-part='file']")!;
+    expect(part).toHaveAttribute("data-article-media-stack");
+    const frame = part.querySelector<HTMLElement>("[data-detail-video]")!;
     expect(frame.style.aspectRatio).toBe("1280 / 720");
-    expect(frame.querySelector("video")).not.toHaveClass("mb-6");
+    const video = frame.querySelector("video")!;
+    expect(video).toHaveAttribute("autoplay");
+    expect(video.muted).toBe(true);
+    // Its own video: no player of the `url` (МТ11.9).
+    expect(container.querySelector("[data-youtube-source-player]")).toBeNull();
   });
 });
 
-// A link's page picture in the one media frame, one path for the link element
-// and a media element that shows a link (SPEC_FRONTEND.md, «Раскладка открытого
-// элемента», Р9; user's decision of 16.10.2026). It is no media asset, so ⤢
-// and a click are its only controls (SPEC_MEDIA_ASSET_ACTIONS.md,
-// «Картинка страницы у ссылки»).
-describe("an open link element's page picture", () => {
-  const PREVIEW_SRC = "asset://localhost//tmp/thumbs/test-element.jpg";
-
+// A link is a note like any other (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ1): its
+// page picture stands in its text where its embed stands (МТ3.1), and there is
+// no page of the link with the picture, the title and the description over the
+// text (ОВ4; «Что изменится на вид», 6).
+describe("an open link element", () => {
   beforeEach(() => {
     getElementMock.mockReset();
     getElementMock.mockResolvedValue(null);
   });
 
-  function pagePictureManifest(size: { width: number; height: number } | null) {
-    return JSON.stringify({
-      kind: "image",
-      primary_preview_path: "test-element.jpg",
-      width: size?.width ?? null,
-      height: size?.height ?? null,
-      tiles: [{ source_path: "Media/og.png", width: size?.width ?? null, height: size?.height ?? null, is_video: false, is_video_poster: false }],
-      overflow_count: 0,
-    });
-  }
-
-  function linkElement(elementKind: "link" | "media", size: { width: number; height: number } | null) {
-    return element({
-      element_kind: elementKind,
-      title: "Page Title",
-      description: "The page's description.",
-      url: "https://example.com/page",
-      media_file: null,
-      thumbnail: "Media/og.png",
-      body: "",
-      preview_manifest: pagePictureManifest(size),
-    });
-  }
-
-  function renderLink(b: IndexedElement, onOpenImagePreview = vi.fn()) {
+  function renderLink(b: IndexedElement) {
     return render(
       <Detail
         element={b}
         vaultPath="/tmp/test-vault" thumbsRootPath="/tmp/thumbs" tags={[]}
         onClose={vi.fn()} onNavigate={vi.fn()} onToggleTag={vi.fn()} onCreateAndAssign={vi.fn()}
         onTagsChanged={vi.fn()} onRequestRename={vi.fn()} onRequestDelete={vi.fn()} onOpenRelatedNote={vi.fn()}
-        onOpenImagePreview={onOpenImagePreview}
       />,
     );
   }
 
-  it.each(["link", "media"] as const)("draws a 3:1 page picture in a frame of its own proportion, without the grey 16:9 box (%s element)", (elementKind) => {
-    const { container } = renderLink(linkElement(elementKind, { width: 1200, height: 400 }));
-    const column = container.querySelector("[data-detail-article-column]")!;
-    expect(column.querySelector(".aspect-video")).toBeNull();
-    expect(column.querySelector(".bg-accent")).toBeNull();
-    const picture = column.querySelector<HTMLElement>("[data-detail-link-picture]")!;
-    expect(picture).toHaveClass("flex", "justify-center");
-    const frame = picture.querySelector<HTMLElement>("[data-detail-image]")!;
-    expect(frame.style.aspectRatio).toBe("1200 / 400");
-    expect(frame.style.width).toBe("min(1200px, calc(var(--detail-media-max-height) * 1200 / 400))");
-    expect(frame.style.maxWidth).toBe("100%");
-    const image = frame.querySelector("img")!;
-    expect(image).toHaveAttribute("src", PREVIEW_SRC);
-    expect(image).toHaveClass("absolute", "inset-0", "size-full", "object-contain");
-    // The title and the description stay under the picture.
-    expect(within(column as HTMLElement).getByRole("heading", { name: "Page Title" })).toBeInTheDocument();
-    expect(within(column as HTMLElement).getByText("The page's description.")).toBeInTheDocument();
-    expect(picture.compareDocumentPosition(within(column as HTMLElement).getByRole("heading", { name: "Page Title" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // A link holds the reading column (Р1).
-    expect(container.querySelector("[data-detail-layout-mode]")).toHaveAttribute("data-detail-content-width", String(DETAIL_CONTENT_MAX_WIDTH_PX));
+  const page = {
+    element_kind: "link" as const,
+    title: "Page Title",
+    description: "The page's description.",
+    url: "https://example.com/page",
+    media_file: null,
+    thumbnail: "Media/og.png",
+  };
+
+  it("draws the page picture of its text at its place, with the media actions of any picture", () => {
+    const { container } = renderLink(element({ ...page, body: "# Page Title\n\n![[og.png]]\n\nWhat the page says.\n" }));
+    const column = container.querySelector<HTMLElement>("[data-detail-article-column]")!;
+    expect(column.querySelector("[data-detail-link-picture]")).toBeNull();
+    const heading = within(column).getByRole("heading", { name: "Page Title" });
+    const frame = column.querySelector<HTMLElement>("[data-article-body] [data-detail-image]")!;
+    expect(heading.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(column).not.toHaveTextContent("The page's description.");
   });
 
-  it("frames a page picture without a recorded size by the size it loads with", () => {
-    const { container } = renderLink(linkElement("link", null));
-    const frame = container.querySelector<HTMLElement>("[data-detail-link-picture] [data-detail-image]")!;
-    expect(frame.style.aspectRatio).toBe("");
-    const image = frame.querySelector("img")!;
-    Object.defineProperties(image, { naturalWidth: { value: 600 }, naturalHeight: { value: 800 } });
-    fireEvent.load(image);
-    expect(frame.style.aspectRatio).toBe("600 / 800");
-    expect(image).toHaveClass("absolute", "inset-0", "size-full");
+  it("draws a picture its `file` gives by an address on the web from that address", () => {
+    const { container } = renderLink(element({
+      ...page,
+      element_kind: "media",
+      media_file: "https://example.com/photo.jpg",
+      media_file_origin: "property",
+      body: "",
+    }));
+    const frame = container.querySelector<HTMLElement>("[data-detail-article-column] [data-pending-part='file'] [data-detail-image]");
+    expect(frame).not.toBeNull();
+    const sources = [...frame!.querySelectorAll("img")].map((image) => image.getAttribute("src"));
+    expect(sources).toContain("https://example.com/photo.jpg");
   });
 
-  it("gives the page picture ⤢ and a click into the viewer, without the media menu", async () => {
-    const onOpenImagePreview = vi.fn();
-    const { container } = renderLink(linkElement("link", { width: 1200, height: 400 }), onOpenImagePreview);
-    const picture = container.querySelector<HTMLElement>("[data-detail-link-picture]")!;
-    const controls = picture.querySelector("[data-detail-media-action-menu]")!;
-    expect(controls).toHaveClass("right-2", "top-2", "opacity-0", "group-hover/detail-media:opacity-100");
-    expect(controls.parentElement).toHaveAttribute("data-detail-media-action-frame");
-    expect(controls.parentElement).toHaveClass("group/detail-media", "inline-flex", "max-h-[var(--detail-media-max-height)]");
-    expect(picture.querySelector("[data-detail-media-more-button]")).toBeNull();
-    expect(picture.querySelector("[data-media-asset-ref]")).toBeNull();
-
-    const frame = picture.querySelector("[data-detail-media-action-frame]");
-    fireEvent.click(picture.querySelector("[data-detail-image] img")!, { detail: 1 });
-    expect(onOpenImagePreview).toHaveBeenCalledTimes(1);
-    expect(onOpenImagePreview).toHaveBeenLastCalledWith({ src: PREVIEW_SRC, mediaRef: null, source: frame, openedBy: "pointer" });
-
-    const expand = controls.querySelector("[data-detail-media-expand-button]")!;
-    expect(expand).toHaveAttribute("aria-label", "Expand image");
-    fireEvent.click(expand);
-    expect(onOpenImagePreview).toHaveBeenCalledTimes(2);
-    expect(onOpenImagePreview).toHaveBeenLastCalledWith({ src: PREVIEW_SRC, mediaRef: null, source: frame, openedBy: "keyboard" });
-
-    fireEvent.contextMenu(picture.querySelector("[data-detail-image] img")!, { clientX: 120, clientY: 80 });
-    await act(async () => {});
-    expect(screen.queryByText("Rename Media...")).toBeNull();
-    expect(screen.queryByText("Create Element")).toBeNull();
-  });
-
-  it("removes the page picture with its frame and controls when it will not load", () => {
-    const { container } = renderLink(linkElement("link", { width: 1200, height: 400 }));
-    fireEvent.error(container.querySelector("[data-detail-link-picture] [data-detail-image] img")!);
-    expect(container.querySelector("[data-detail-link-picture]")).toBeNull();
-    expect(container.querySelector("[data-detail-media-expand-button]")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Page Title" })).toBeInTheDocument();
+  it("shows no picture, title or description that only its properties hold", () => {
+    const { container } = renderLink(element({ ...page, body: "" }));
+    const column = container.querySelector<HTMLElement>("[data-detail-article-column]")!;
+    expect(column.querySelector("[data-detail-image]")).toBeNull();
+    expect(column).not.toHaveTextContent("Page Title");
+    expect(column).not.toHaveTextContent("The page's description.");
+    expect(column.querySelector("[data-article-body]")).not.toBeNull();
   });
 });
 
@@ -4458,7 +4378,7 @@ describe("an open element's picture whose record has a wrong size", () => {
     const stored = pictureElement(1077, 1500);
     const { frame, preview, original, container, contentWidth } = renderPicture(stored);
     expect(frame.style.aspectRatio).toBe("1077 / 1500");
-    expect(contentWidth()).toBe(String(detailContentFullWidth(stored, window.innerHeight)));
+    expect(contentWidth()).toBe(String(DETAIL_CONTENT_MAX_WIDTH_PX));
     // The preview's sides are rounded: it never corrects the frame.
     loadAt(preview, 640, 360);
     expect(frame.style.aspectRatio).toBe("1077 / 1500");

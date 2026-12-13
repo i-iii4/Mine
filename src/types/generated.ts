@@ -855,7 +855,13 @@ media_file_origin: PrimaryMediaOrigin | null;
  * identifier to the path from the space root (МТ11.5). The cover of the
  * video of `url` is `thumbnail` and is not repeated here.
  */
-video_covers: Partial<{ [key in string]: string }>; thumbnail: string | null; saved_at: string; source: string | null; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null; thumb_format: ThumbFormat | null; thumb_mtime: number; related_notes: string[]; body_hash: string | null; origin: string | null; index_warning: string | null; tags: string[] }
+video_covers: Partial<{ [key in string]: string }>; thumbnail: string | null; saved_at: string; source: string | null; width: number | null; height: number | null; author: string | null; body: string; preview_text: string | null; first_image: string | null; media_urls: string | null; media_dimensions: string | null; preview_manifest: string | null; feed_playback: string | null; thumb_format: ThumbFormat | null; thumb_mtime: number; related_notes: string[]; body_hash: string | null; origin: string | null; index_warning: string | null; tags: string[];
+/**
+ * The parts of the earlier form the text does not show yet, where the
+ * open element draws them (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5). Absent
+ * in an element a page made up (a test, a stand): none.
+ */
+pending_parts?: PendingPartRow[] }
 
 /**
  * One address the body shows, with every place that shows it: a repeated
@@ -985,7 +991,13 @@ preview_unreadable?: boolean;
  * It travels with the row so an element's row of collections and its
  * previews show them without another read.
  */
-collections: string[]; search_match: SearchMatch | null }
+collections: string[]; search_match: SearchMatch | null;
+/**
+ * The parts of the earlier form the text does not show yet
+ * (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5): the open element's first frame
+ * draws them at their place.
+ */
+pending_parts?: PendingPartRow[] }
 
 /**
  * How the feed is laid out.
@@ -1992,6 +2004,31 @@ export type PageFilesRequest = {
  * The page of the clip, as the snapshot took it.
  */
 document_url: string; body?: string | null; image_url?: string | null; video_posters?: VideoPosterRef[] | null }
+
+/**
+ * What a part of the earlier form of a note is (SPEC_OPEN_ELEMENT_UNIFIED.md,
+ * ОЭ5): the line of the video of `url`, or the file of the `file` property.
+ */
+export type PendingPartKind = "youtube_line" | "file"
+
+/**
+ * A part of the earlier form of a note that its text does not show yet,
+ * and where the open element draws it (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5).
+ * Read from the row by the core's rule (`pending_part_places`) every time
+ * the row is read: derived, never stored.
+ */
+export type PendingPartRow = {
+/**
+ * Where the part stands in the element's whole text, in UTF-16 code
+ * units, the offsets of the page's strings: 0, or the end of the line
+ * of the first-level heading the text starts with (МТ1.2).
+ */
+at: number; kind: PendingPartKind;
+/**
+ * The video's identifier, or the file of `file` as a path from the
+ * space root, the row's `media_file`.
+ */
+value: string }
 
 /**
  * What the hover preview window holds (С7.11, С7.12).

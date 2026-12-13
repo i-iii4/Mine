@@ -33,6 +33,10 @@ export interface RevealState {
   pictures: readonly number[];
   /** Why the shown set waits now. */
   waits: ReadonlySet<RevealWait>;
+  /** Whether the caret left the text with the focus (Л16): the editor keeps
+   *  its selection for the focus coming back, and reveals nothing by it
+   *  meanwhile (Л5.3: the caret left the line, the source hides). */
+  away: boolean;
 }
 
 /** Show the editor block that starts at this position as source. */
@@ -41,6 +45,8 @@ export const revealEditorBlockEffect = StateEffect.define<number>({ map: (value,
 export const concealEditorBlockEffect = StateEffect.define<number>({ map: (value, mapping) => mapping.mapPos(value, -1) });
 /** A reason to wait started or ended (Л5.5). */
 export const revealWaitEffect = StateEffect.define<{ reason: RevealWait; waiting: boolean }>();
+/** The caret left the text with the focus (`true`), or came back with it. */
+export const textLeftEffect = StateEffect.define<boolean>();
 
 const NO_WAITS: ReadonlySet<RevealWait> = new Set();
 
@@ -94,7 +100,7 @@ function sameStarts(left: readonly number[], right: readonly number[]): boolean 
 /** The reveal state of the editor. */
 export const revealField = StateField.define<RevealState>({
   create(state) {
-    return { interacted: false, selection: state.selection, editorBlocks: [], pictures: [], waits: NO_WAITS };
+    return { interacted: false, selection: state.selection, editorBlocks: [], pictures: [], waits: NO_WAITS, away: false };
   },
   update(value, tr) {
     let waits = value.waits;
@@ -105,8 +111,10 @@ export const revealField = StateField.define<RevealState>({
       ? [...new Set(value.pictures.map((start) => tr.changes.mapPos(start, -1)))]
       : value.pictures;
     let explicit = false;
+    let away = value.away;
     for (const effect of tr.effects) {
-      if (effect.is(revealWaitEffect)) {
+      if (effect.is(textLeftEffect)) away = effect.value;
+      else if (effect.is(revealWaitEffect)) {
         const next = new Set(waits);
         if (effect.value.waiting) next.add(effect.value.reason);
         else next.delete(effect.value.reason);
@@ -126,7 +134,9 @@ export const revealField = StateField.define<RevealState>({
       const kept = editorBlocksKeptBy(tr.state, editorBlocks, selection);
       if (!sameStarts(kept, editorBlocks)) editorBlocks = kept;
     }
-    if (!waiting && interacted) {
+    if (away) {
+      if (pictures.length > 0) pictures = [];
+    } else if (!waiting && interacted) {
       const under = picturesUnder(tr.state, selection);
       if (!sameStarts(under, pictures)) pictures = under;
     }
@@ -136,10 +146,11 @@ export const revealField = StateField.define<RevealState>({
       && sameStarts(editorBlocks, value.editorBlocks)
       && sameStarts(pictures, value.pictures)
       && waits === value.waits
+      && away === value.away
     ) {
       return value;
     }
-    return { interacted, selection, editorBlocks, pictures, waits };
+    return { interacted, selection, editorBlocks, pictures, waits, away };
   },
 });
 
@@ -153,7 +164,7 @@ export type RevealReach =
 
 /** Whether the part from `from` to `to` shows its source (Л5.2). */
 export function isRevealed(reveal: RevealState, from: number, to: number, reach: RevealReach = "touch"): boolean {
-  if (!reveal.interacted) return false;
+  if (!reveal.interacted || reveal.away) return false;
   return reveal.selection.ranges.some((range) => {
     if (range.empty) {
       return reach === "touch" ? from <= range.head && range.head <= to : from < range.head && range.head < to;

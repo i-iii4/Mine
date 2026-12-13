@@ -125,8 +125,6 @@ const sidebarResizeState = vi.hoisted(() => ({
   collapsed: false,
   isResizing: false,
   widthAnimating: false,
-  // The way of the width's run while it animates (SPEC_MOTION_LEVELS.md, С1).
-  widthPhase: "enter" as "enter" | "exit",
   toggleCollapsed: vi.fn(),
   // The window's sidebar the app handed the hook last (SPEC_TABS.md, В56).
   windowSidebar: undefined as { width_px: number; collapsed: boolean } | null | undefined,
@@ -272,7 +270,6 @@ vi.mock("@/hooks/useSidebarResize", async (importOriginal) => {
       isResizing: sidebarResizeState.isResizing,
       widthAnimating: sidebarResizeState.widthAnimating,
       widthTransition: sidebarResizeState.widthAnimating ? actual.sidebarWidthTransition({ ms: MOTION_SURFACE_MS }) : "none",
-      widthPhase: sidebarResizeState.widthAnimating ? sidebarResizeState.widthPhase : null,
       besideShown: !overlaid,
       // As the hook has it: open, or for the motion of a collapse.
       besideOpenShown: !overlaid && (!collapsed || sidebarResizeState.widthAnimating),
@@ -929,7 +926,6 @@ describe("AppWithVault", () => {
     sidebarResizeState.collapsed = false;
     sidebarResizeState.isResizing = false;
     sidebarResizeState.widthAnimating = false;
-    sidebarResizeState.widthPhase = "enter";
     sidebarResizeState.windowSidebar = undefined;
     clipboardWriteText.mockResolvedValue(undefined);
     webClipboardWriteText.mockResolvedValue(undefined);
@@ -3351,7 +3347,8 @@ describe("AppWithVault", () => {
     const topSidebarSegment = document.querySelector("[data-app-top-sidebar-segment]") as HTMLElement | null;
     expect(topSidebarSegment?.parentElement).toHaveAttribute("data-top-row-surface", "");
     expect(topSidebarSegment).toHaveStyle({ width: "var(--sidebar-width)" });
-    expect(topSidebarSegment).toHaveClass("border-r", "border-sidebar-border");
+    // The segment ends with the sidebar's edge, a line of the row (SPEC_GLASS_ROW.md, СР8).
+    expect(topSidebarSegment?.querySelector(':scope > [data-top-row-line="sidebar-edge"]')).toBeInTheDocument();
     const spaceSwitcher = topSidebarSegment?.querySelector("[data-vault-switcher]") as HTMLElement | null;
     expect(spaceSwitcher).toHaveAttribute("data-vault-switcher-surface", "topChrome");
     expect(spaceSwitcher).toHaveTextContent("vault");
@@ -4758,7 +4755,7 @@ describe("AppWithVault", () => {
       const contentSegment = () =>
         document.querySelector("[data-main-secondary-top-bar-content-segment]") as HTMLElement;
       const detailLayer = () => document.querySelector<HTMLElement>("[data-secondary-detail-top-menu]");
-      const pathLines = () => header().querySelectorAll(".border-sidebar-border");
+      const pathLines = () => header().querySelectorAll('[data-top-row-line="sidebar-edge"]');
       const renderAt = async (collapsed: boolean, path = "/", grid = "__all__:2") => {
         sidebarResizeState.width = collapsed ? 0 : 300;
         sidebarResizeState.collapsed = collapsed;
@@ -4794,7 +4791,7 @@ describe("AppWithVault", () => {
         // The box stays at the sidebar's width, 0 collapsed, so an opening
         // moves it in from none; it holds nothing and draws no line.
         expect(box).toBeEmptyDOMElement();
-        expect(box).not.toHaveClass("border-r");
+        expect(box.querySelector("[data-top-row-line]")).toBeNull();
         expect(box).toHaveStyle({ width: "var(--sidebar-width)" });
         expect(box).toHaveAttribute("inert");
         expect(header().querySelector("[data-vault-switcher]")).toBeNull();
@@ -4811,7 +4808,7 @@ describe("AppWithVault", () => {
       it("beside the open sidebar: the space's segment, its line, then the place's name", async () => {
         await renderAt(false);
         const box = segment() as HTMLElement;
-        expect(box).toHaveClass("border-r", "border-sidebar-border");
+        expect(box.querySelector(':scope > [data-top-row-line="sidebar-edge"]')).toBeInTheDocument();
         expect(box).not.toHaveAttribute("inert");
         expect(box).toHaveStyle({ width: "var(--sidebar-width)" });
         expect(within(box).getByRole("button", { name: "vault" })).toHaveAttribute("data-vault-switcher-surface", "topChrome");
@@ -4969,11 +4966,10 @@ describe("AppWithVault", () => {
       return view;
     };
 
-    it("moves its width and the second row's edge only while the sidebar collapses or opens", async () => {
+    it("moves its width only while the sidebar collapses or opens; the second row stands in the feed's half and goes with it", async () => {
       sidebarResizeState.widthAnimating = true;
       const { rerender } = await renderFeed();
       const shell = document.querySelector("[data-chrome-shell]");
-      expect(shell).toHaveAttribute("data-sidebar-width-animating", "enter");
       // One row until the row is measured to cut something.
       expect(shell).toHaveAttribute("data-top-row", "one");
       expect(segment()).toHaveStyle({ transition: SIDEBAR_WIDTH_TRANSITION, width: "var(--sidebar-width)" });
@@ -4983,6 +4979,9 @@ describe("AppWithVault", () => {
       expect(segment()).not.toHaveAttribute("inert");
       expect(document.querySelector("main")).toHaveAttribute("data-below-top-row", "");
       expect(shell?.querySelector("header [data-top-row-bar]")).not.toBeNull();
+      // The second row is placed in the row's half over the feed, which starts
+      // where the feed does (SPEC_NARROW_WINDOW.md, У10).
+      expect(shell?.querySelector("[data-top-row-bar]")?.parentElement).toHaveAttribute("data-glass-row-pane", "feed");
 
       // A window's resize squeezes it at once (SPEC_NARROW_WINDOW.md, У1).
       sidebarResizeState.widthAnimating = false;
@@ -4998,10 +4997,8 @@ describe("AppWithVault", () => {
       sidebarResizeState.collapsed = true;
       sidebarResizeState.width = 0;
       sidebarResizeState.widthAnimating = true;
-      sidebarResizeState.widthPhase = "exit";
       const { rerender } = await renderFeed();
-      expect(document.querySelector("[data-chrome-shell]")).toHaveAttribute("data-sidebar-width-animating", "exit");
-      expect(segment()).toHaveClass("border-r", "border-sidebar-border");
+      expect(segment().querySelector(':scope > [data-top-row-line="sidebar-edge"]')).toBeInTheDocument();
       expect(segment()).toHaveAttribute("inert");
       expect(segment()).toHaveStyle({ transition: SIDEBAR_WIDTH_TRANSITION, width: "var(--sidebar-width)" });
       // The row as it was open, its width going to none: no collapsed form.
@@ -5019,7 +5016,7 @@ describe("AppWithVault", () => {
         </MemoryRouter>,
       );
       expect(segment()).toBeEmptyDOMElement();
-      expect(segment()).not.toHaveClass("border-r");
+      expect(segment().querySelector("[data-top-row-line]")).toBeNull();
       expect(document.querySelector("header [data-vault-switcher]")).toBeNull();
       expect(topPlace("Everything")).toBeInTheDocument();
     });
@@ -8323,7 +8320,7 @@ describe("AppWithVault", () => {
         expect(document.querySelector("[data-app-top-sidebar-segment]")).toBeNull();
         expect(rowStart()).toBe(topPlace("alpha").closest("[data-top-collection-switcher-slot]"));
         expect(header().querySelector("[data-vault-switcher]")).toBeNull();
-        expect(header().querySelectorAll(".border-sidebar-border")).toHaveLength(0);
+        expect(header().querySelectorAll('[data-top-row-line="sidebar-edge"]')).toHaveLength(0);
 
         // Open over the feed: the switcher in the panel, the row under it the same.
         act(() => send("sidebar-overlay-command", { kind: "toggle" }));

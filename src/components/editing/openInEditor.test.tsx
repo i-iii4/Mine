@@ -154,20 +154,28 @@ describe("which element opens in the editor (Л1, Л2)", () => {
     expect(beginNoteEdit).toHaveBeenCalledWith(SLUG);
   });
 
-  it("never opens a collection page in the editor and never asks the backend (Л2.5)", async () => {
+  // The answer of `begin_note_edit` decides, not the element's kind
+  // (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ1, ОЭ9).
+  it("asks the backend for a collection page and keeps it in the reading mode, silent, on its refusal (Л2.5)", async () => {
+    vi.mocked(beginNoteEdit).mockRejectedValue({ kind: "not_an_element", source_slug: SLUG } satisfies NoteEditError);
     const { container } = openElement(whole({ element_kind: "channel" }));
+    await waitFor(() => expect(beginNoteEdit).toHaveBeenCalledWith(SLUG));
     await settle();
     expect(container.querySelector("[data-article-body]")).not.toBeNull();
     expect(container.querySelector(".mine-note-editor")).toBeNull();
-    expect(beginNoteEdit).not.toHaveBeenCalled();
     expect(failures).toEqual([]);
   });
 
-  it("asks nothing for a link element, whose page has no body to edit", async () => {
-    const { container } = openElement(whole({ element_kind: "link", url: "https://example.com", body: "" }));
-    await settle();
-    expect(container.querySelector(".mine-note-editor")).toBeNull();
-    expect(beginNoteEdit).not.toHaveBeenCalled();
+  it.each([
+    ["a lone picture", { element_kind: "media" as const, media_file: "Media/photo.jpg", media_file_origin: "body" as const, body: "![[photo.jpg]]\n" }],
+    ["a file", { element_kind: "media" as const, media_file: "Media/report.pdf", media_file_origin: "body" as const, body: "![[report.pdf]]\n" }],
+    ["a link", { element_kind: "link" as const, url: "https://example.com", body: "" }],
+  ])("opens %s in the editor", async (_what, overrides) => {
+    const note = whole(overrides);
+    vi.mocked(beginNoteEdit).mockResolvedValue(note);
+    const { container } = openElement(note);
+    await editorIn(container);
+    expect(beginNoteEdit).toHaveBeenCalledWith(SLUG);
   });
 
   it("waits for a note in iCloud in the reading mode, says it is downloading, and opens the editor once it has arrived (Л2.8)", async () => {

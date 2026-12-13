@@ -15,7 +15,10 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::domain::element::{ElementFile, InlineMediaReference, InlineMediaSyntax};
+use crate::domain::element::{
+    DateTime, ElementFile, ElementKind, Frontmatter, FrontmatterType, InlineMediaReference, InlineMediaSyntax,
+};
+use crate::storage::index::{PendingPartKind, PendingPartRow};
 use crate::storage::media_refs::MediaResolver;
 
 pub use mine_core::domain::element::{primary_media, PrimaryMedia, PrimaryMediaOrigin};
@@ -106,6 +109,74 @@ pub fn property_of_row(media_file: Option<&str>, origin: Option<PrimaryMediaOrig
         Some(PrimaryMediaOrigin::Property) => media_file.map(str::to_string),
         Some(PrimaryMediaOrigin::Body) | None => None,
     }
+}
+
+/// The parts of the earlier form a row's note does not show in its text yet
+/// (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5), by the core's rule
+/// (`note_format::pending_part_places`) on the note built back from the row:
+/// its kind, `url`, the `file` property ([`property_of_row`]) and its whole
+/// text. A note with neither a `file` property nor a YouTube `url` has none,
+/// and its text is not read.
+#[must_use]
+pub fn pending_parts_of_row(
+    element_kind: ElementKind,
+    url: Option<&str>,
+    media_file: Option<&str>,
+    origin: Option<PrimaryMediaOrigin>,
+    body: &str,
+) -> Vec<PendingPartRow> {
+    use mine_core::domain::note_format::{pending_part_places, PendingPart};
+    let file = property_of_row(media_file, origin);
+    let youtube = url.and_then(mine_core::domain::video_source::parse_youtube_source).is_some();
+    if file.is_none() && !youtube {
+        return Vec::new();
+    }
+    // Only the type that is a marker of the file matters to the rule: a
+    // collection page has no parts.
+    let frontmatter_type = if element_kind == ElementKind::Channel {
+        FrontmatterType::Channel
+    } else {
+        FrontmatterType::Article
+    };
+    let Ok(saved_at) = DateTime::new("1970-01-01T00:00:00Z") else {
+        return Vec::new();
+    };
+    let note = ElementFile {
+        slug: String::new(),
+        frontmatter: Frontmatter {
+            frontmatter_type,
+            title: None,
+            description: None,
+            url: url.map(str::to_string),
+            file,
+            thumbnail: None,
+            video_covers: Vec::new(),
+            tags: Vec::new(),
+            related_notes: Vec::new(),
+            source_media: None,
+            saved_at,
+            source: None,
+            width: None,
+            height: None,
+            author: None,
+            position: None,
+            color: None,
+            icon: None,
+        },
+        body: body.to_string(),
+    };
+    pending_part_places(&note)
+        .into_iter()
+        .map(|place| {
+            // The offset is a char boundary of the text: the end of a line or 0.
+            let at = body.get(..place.offset).map_or(0, |before| before.encode_utf16().count());
+            let (kind, value) = match place.part {
+                PendingPart::YoutubeLine(video) => (PendingPartKind::YoutubeLine, video.video_id),
+                PendingPart::File(name) => (PendingPartKind::File, name),
+            };
+            PendingPartRow { at: u32::try_from(at).unwrap_or(u32::MAX), kind, value }
+        })
+        .collect()
 }
 
 /// The files of `Mine Video Covers` as paths from the space root, in the

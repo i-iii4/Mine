@@ -14,6 +14,9 @@ import {
   autocompletion,
   closeBrackets,
   closeBracketsKeymap,
+  closeCompletion,
+  completionStatus,
+  currentCompletions,
   type Completion,
   type CompletionContext,
   type CompletionResult,
@@ -197,10 +200,26 @@ const menuWidthRole = ViewPlugin.fromClass(class {
   }
 });
 
+/**
+ * Escape with no menu on screen (SPEC_EDITING.md, Л16): the query the editor
+ * waits on after every keystroke (`activateOnTyping`, 100 ms) ends, and the
+ * key goes on to leave the text. Without this the completion's own Escape
+ * took the key while the query waited, and the first Escape within 100 ms
+ * of typing kept the caret in the text. A menu on screen closes first, by
+ * the completion's own Escape.
+ */
+export function escapeWithoutMenu(view: EditorView): boolean {
+  if (completionStatus(view.state) === null || currentCompletions(view.state).length > 0) return false;
+  closeCompletion(view);
+  return false;
+}
+
 /** The `[[` menu and closing brackets for `[`, `(` and `{` only: quotes are
  *  the text's apostrophes (Л10.2). */
 export function linkSuggestions(): Extension {
   return [
+    // Before the completion's keymap, which is of the same precedence.
+    Prec.highest(keymap.of([{ key: "Escape", run: escapeWithoutMenu }])),
     autocompletion({
       override: [wikilinkCompletions],
       activateOnTyping: true,

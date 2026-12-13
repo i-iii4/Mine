@@ -16,11 +16,6 @@ import { parseYoutubeSource } from "@/lib/youtubeSource";
 // title is only a real heading, an X post has none); the element's look never
 // reads it (Е1).
 
-/// The kind of record an element's content is read from (Е3). The feed element does
-/// not look at it; the open element (Detail) does, to play a video or show a
-/// link's page.
-export type ElementSourceKind = "image" | "video" | "file" | "link" | "article" | "social" | "channel";
-
 export interface ElementLayoutMediaItem {
   sourcePath: string;
   previewPath: string | null;
@@ -88,7 +83,6 @@ export interface ElementShownText {
 
 /// An element's content, read from its record (Е3).
 export interface ElementContentParts {
-  source: ElementSourceKind;
   media: ElementLayoutMedia | null;
   text: ElementLayoutText;
 }
@@ -492,7 +486,6 @@ function mediaRecordContent(
     // The poster's shape, clamped like any media; the artifact, or nothing:
     // the source file's size is never read (SPEC_ELEMENT_MEDIA_GEOMETRY.md).
     return {
-      source: "video",
       media: {
         items,
         aspectRatio: singleArtifactAspectRatio(previewManifest, items),
@@ -508,7 +501,6 @@ function mediaRecordContent(
   if (hasImageMediaSignal(element, previewManifest)) {
     const artifactAspect = imageSurfaceAspectRatio(previewManifest);
     return {
-      source: "image",
       media: {
         items,
         // Null means the artifact has not been produced yet, and stays null:
@@ -525,12 +517,11 @@ function mediaRecordContent(
 
   if (element.media_file) {
     // A file the preview generator made no picture of.
-    return { source: "file", media: null, text };
+    return { media: null, text };
   }
 
   if (element.url) {
     return {
-      source: "link",
       media: previewManifest?.primaryPreviewPath && previewManifest.kind !== "text"
         ? previewPictureMedia(previewManifest)
         : null,
@@ -538,7 +529,7 @@ function mediaRecordContent(
     };
   }
 
-  return { source: "file", media: null, text };
+  return { media: null, text };
 }
 
 /// A saved page: its page picture, its title and its description.
@@ -551,7 +542,6 @@ function linkContent(
     && previewManifest.kind !== "text"
     && previewManifest.primaryPreviewPath !== null;
   return {
-    source: "link",
     media: hasPagePicture ? previewPictureMedia(previewManifest) : null,
     text: {
       title: getDisplayTitle(element) ?? "",
@@ -575,12 +565,11 @@ function socialContent(
   };
   const items = previewManifest ? mediaItemsFromManifestTiles(previewManifest.tiles) : [];
   if (items.length === 0) {
-    return { source: "social", media: null, text };
+    return { media: null, text };
   }
   if (items.length === 1) {
     const item = items[0]!;
     return {
-      source: "social",
       media: {
         items,
         // The shape of the image the element paints, clamped like every single
@@ -596,7 +585,6 @@ function socialContent(
   }
   const totalCount = items.length + (previewManifest?.overflowCount ?? 0);
   return {
-    source: "social",
     media: {
       items,
       aspectRatio: galleryAspectRatio(Math.min(4, totalCount)),
@@ -623,7 +611,7 @@ function articleContent(
   };
   const hasVisualPreview = previewManifest !== null && previewManifest.kind !== "text";
   if (!hasVisualPreview) {
-    return { source: "article", media: null, text };
+    return { media: null, text };
   }
   const items = mediaItemsFromManifestTiles(previewManifest.tiles);
   const totalCount = items.length + previewManifest.overflowCount;
@@ -643,7 +631,6 @@ function articleContent(
       ? { kind: "video" }
       : { kind: "tile", item: items[0] ?? null };
   return {
-    source: "article",
     media: { items, aspectRatio, declaredAspectRatio: null, visibleCount: items.length, totalCount, paint },
     text,
   };
@@ -690,7 +677,6 @@ function readRecordContent(element: LayoutElement): RecordContent {
       return linkContent(element, previewManifest, indexedPreviewText);
     case "channel":
       return {
-        source: "channel",
         media: null,
         text: {
           title: getDisplayTitle(element) ?? "",

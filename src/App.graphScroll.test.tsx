@@ -198,7 +198,9 @@ async function expectReported(view: TabView) {
 function switchTo(mode: "Grid" | "Graph") {
   const switcher = document.querySelector<HTMLElement>("[data-main-view-mode-switcher]");
   if (!switcher) throw new Error("The Grid | Graph switch is not on the page");
-  fireEvent.mouseDown(within(switcher).getByRole("tab", { name: mode }), { button: 0 });
+  // A segment chooses on its click, not on its press: the row moves the
+  // window (MainSecondaryChrome.tsx, SPEC_TABS.md, В88).
+  fireEvent.click(within(switcher).getByRole("tab", { name: mode }));
 }
 
 /// Scroll the feed so the anchor's element stands at its top (null: the feed's

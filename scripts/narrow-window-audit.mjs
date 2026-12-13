@@ -80,8 +80,7 @@ const vite = await startAuditVite([{
           channelPreviews:new Map(),totalElements:8,isDropDragging:false,isCreatingChannel:false,
           onSetCreatingChannel:noop,onDeleteTag:noop,onRenameTag:noop,onCreateChannel:noop,
           onNavClick:overlay.close,onScrollToTop:overlay.close});
-        return h(ChromeShell,{topEdge:false,className:"relative",style:{minWidth:APP_MIN_WIDTH_PX},"data-audit-place":location.pathname,
-            "data-sidebar-width-animating":resize.widthPhase??undefined},
+        return h(ChromeShell,{topEdge:false,className:"relative",style:{minWidth:APP_MIN_WIDTH_PX},"data-audit-place":location.pathname},
           h(ChromeRow,{as:"header",separator:"bottom",className:"bg-chrome",inert:overlay.open},
             // As App.tsx has it: as wide as the sidebar, 0 collapsed; its
             // row and line while the sidebar stands open or leaves.

@@ -288,6 +288,31 @@ describe("editor blocks (Л5.3, Л8)", () => {
     view.destroy();
   });
 
+  it("hides the source of the pictures when the caret leaves the text with the focus, and shows it again when the focus comes back (Л5.3, Л16)", async () => {
+    const doc = "![[photo.png]]\n";
+    const { view } = makeView(doc);
+    const lines = "![[photo.png]]";
+    // jsdom focuses an editable node only with a tab index.
+    view.contentDOM.tabIndex = 0;
+    view.contentDOM.focus();
+    view.dispatch({ selection: EditorSelection.cursor(lines.length), userEvent: "select" });
+    expect(view.state.field(revealField).pictures).toEqual([0]);
+    expect(pictureWidget(view)).toEqual({ from: lines.length, to: lines.length });
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    outside.focus();
+    await Promise.resolve();
+    expect(view.state.field(revealField).pictures).toEqual([]);
+    expect(pictureWidget(view)).toEqual({ from: 0, to: lines.length });
+    // The editor kept the caret: the focus back shows the source again.
+    expect(view.state.selection.main.head).toBe(lines.length);
+    view.contentDOM.focus();
+    await Promise.resolve();
+    expect(view.state.field(revealField).pictures).toEqual([0]);
+    outside.remove();
+    view.destroy();
+  });
+
   it("puts the caret on the line of pictures in a list item at a click beside them, and leaves it where it was when the picture opens (Л5.3, Л11.1)", () => {
     const doc = "- Над\n- ![[photo.png]]\n- Под";
     const { view, host } = makeView(doc);
@@ -365,6 +390,31 @@ describe("pictures among lines (SPEC_EDITING.md, Л8.6; SPEC_READING_MODE.md, Ч
     const next = view.state.doc.line(3).from;
     view.dispatch({ changes: { from: next, insert: "\n" }, userEvent: "input" });
     expect(placements(view)).toEqual([[true, false, false]]);
+    view.destroy();
+  });
+
+  it("keeps the space under a lone picture the same while its last blank line gets its first letter and loses it", () => {
+    const { view } = makeView("![[a.png]]\n");
+    expect(placements(view)).toEqual([[false, true, false]]);
+    const end = view.state.doc.length;
+    view.dispatch({ changes: { from: end, insert: "H" }, selection: EditorSelection.cursor(end + 1), userEvent: "input" });
+    expect(placements(view)).toEqual([[false, true, false]]);
+    view.dispatch({ changes: { from: end, to: end + 1 }, selection: EditorSelection.cursor(end), userEvent: "delete" });
+    expect(placements(view)).toEqual([[false, true, false]]);
+    view.destroy();
+  });
+
+  it("keeps its space from the blank last line, and Enter there leaves the caret's line where it stood", () => {
+    const { view } = makeView("Text\n\n![[a.png]]\n");
+    expect(placements(view)).toEqual([[false, true, false]]);
+    // Enter on the last line: the line it leaves parts the picture from the
+    // new last line, as tall as the space was.
+    const end = view.state.doc.length;
+    view.dispatch({ changes: { from: end, insert: "\n" }, selection: EditorSelection.cursor(end + 1), userEvent: "input" });
+    expect(placements(view)).toEqual([[false, false, false]]);
+    // A letter on the new last line changes nothing under the picture.
+    view.dispatch({ changes: { from: end + 1, insert: "H" }, selection: EditorSelection.cursor(end + 2), userEvent: "input" });
+    expect(placements(view)).toEqual([[false, false, false]]);
     view.destroy();
   });
 

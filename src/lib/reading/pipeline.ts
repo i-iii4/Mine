@@ -2,7 +2,8 @@
 // and a future editor (SPEC_READING_MODE.md, Ч0.1, Ч13):
 //
 // 1. `preprocessWikilinks` (markdownWikilinks.ts), outside code, math and HTML;
-// 2. remark: the syntax (`syntax.ts`), then the callouts and the note embeds,
+// 2. remark: the syntax (`syntax.ts`), then the callouts, the note embeds and
+//    the lines of only media (`remarkMediaLines.ts`),
 //    made once and kept as the tree the article draws (`tree.ts`, Ч0.5);
 // 3. remark-rehype with raw HTML kept and no clobber prefix of its own;
 // 4. rehype: `rehype-raw`, then `rehype-sanitize` with the schema below;
@@ -31,12 +32,15 @@ import {
   NOTE_EMBED_PROPERTY,
   remarkNoteEmbeds,
 } from "./remarkNoteEmbeds";
+import { remarkMediaLines } from "./remarkMediaLines";
 import { READING_SYNTAX_PLUGINS } from "./syntax";
 
-/** The transforms of the parsed tree, in their order. */
+/** The transforms of the parsed tree, in their order: lines of only media
+ *  are cut out after the note embeds are known. */
 export const READING_TREE_TRANSFORMS: PluggableList = [
   remarkObsidianCallouts,
   remarkNoteEmbeds,
+  remarkMediaLines,
 ];
 
 /** The remark plugins: the syntax, then the transforms of the tree. The

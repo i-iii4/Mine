@@ -32,9 +32,9 @@ const entry = "/glass-row-audit-entry.js";
 const route = "/__glass-row-audit";
 
 /** The material the specification records (СР6, СР7), the light theme's:
- *  the least blur, the two steps over it and the tint's wide blur, for one
- *  row and for the two rows. The tint's layer is seen at 1 - min(t, 0.2)
- *  and holds the tint at (1 - t) / that. */
+ *  the least blur, the two steps over it and the wide blur, for one row and
+ *  for the two rows. The wide blur is seen at (t - min(t, 0.2)) / t; the
+ *  row's parts and lines lay their tints over the material at 1 - t. */
 const blurs = (top) => ({ least: top * 0.247, step: top * 0.4347, top: top * 0.866 });
 /** A computed blur's radius, and whether the layer saturates too. */
 const blurOf = (filter) => ({ radius: Number(/^blur\(([\d.]+)px\)/.exec(filter)?.[1]), saturates: / saturate\(1\.2\)$/.test(filter) });
@@ -45,8 +45,8 @@ const WIDE_BLUR = "blur(23px)";
 const WIDE_BLUR_TWO = "blur(30px)";
 /** The share seen through the row (`--glass-row-through`). */
 const THROUGH = 0.392;
-const LAYER_SHARE = 1 - Math.min(THROUGH, 0.2);
-const TINT = (1 - THROUGH) / LAYER_SHARE;
+const WIDE_SHARE = (THROUGH - Math.min(THROUGH, 0.2)) / THROUGH;
+const TINT = 1 - THROUGH;
 /** The row's step: its content and its line (`--sidebar-row-height`). */
 const ROW_STEP = 40;
 
@@ -75,10 +75,12 @@ const vite = await startAuditVite([{
         React.useEffect(()=>{ window.auditRows=setRows; },[]);
         return h(TooltipProvider,null,h(ChromeShell,{topEdge:false,"data-top-row":rows},
           h(ChromeRow,{as:"header",separator:"bottom","data-top-row-surface":"","data-glass-row":""},
-            h("div",{"data-glass-row-pane":"sidebar",className:"h-full shrink-0 overflow-hidden border-r border-sidebar-border",style:{width:280}},
-              h("span",{"aria-hidden":"true","data-glass-row-material":""}),
-              h("span",{"data-audit-row-text":"",className:"text-muted-foreground"},"Find or create")),
-            h("div",{"data-glass-row-pane":"feed",className:"relative flex h-full min-w-0 flex-1 items-center"},
+            h("div",{"data-glass-row-pane":"sidebar",className:"flex h-full shrink-0 overflow-hidden",style:{width:280}},
+              h("div",{"data-top-row-surface":"","data-audit-sidebar-part":"",className:"flex h-full min-w-0 flex-1 items-center"},
+                h("span",{"data-audit-row-text":"",className:"text-muted-foreground"},"Find or create")),
+              h("div",{"data-top-row-line":"sidebar-edge",className:"h-full w-px shrink-0"}),
+              h("span",{"aria-hidden":"true","data-glass-row-material":""})),
+            h("div",{"data-glass-row-pane":"feed","data-top-row-surface":"",className:"relative flex h-full min-w-0 flex-1 items-center"},
               h("span",{"aria-hidden":"true","data-glass-row-material":""}))),
           h("div",{className:"relative flex min-h-0 flex-1"},
             h("aside",{"data-sidebar-panel":"",className:"relative flex shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar",style:{width:280}},
@@ -120,10 +122,10 @@ function read() {
     const fade = (layer) => layer.maskImage || layer.webkitMaskImage;
     return {
       wideBlur: blur(style),
-      layerShare: style.opacity,
+      wideShare: style.opacity,
       content: style.content,
       fills: style.backgroundImage,
-      fillSizes: style.backgroundSize,
+      fill: style.backgroundColor,
       top: style.top,
       bottom: style.bottom,
       order: [least.zIndex, getComputedStyle(holder).zIndex, style.zIndex],
@@ -146,6 +148,11 @@ function read() {
     header: box(one("header")),
     headerFill: getComputedStyle(one("header")).backgroundColor,
     dividerFill: getComputedStyle(one("header + [data-chrome-divider]")).backgroundColor,
+    // The row's parts and its line: each fill, and the row's line under it.
+    parts: ["[data-audit-sidebar-part]", '[data-glass-row-pane="feed"]', "[data-top-row-line]"].map((selector) => {
+      const style = getComputedStyle(one(selector));
+      return { selector, fill: style.backgroundColor, under: style.boxShadow };
+    }),
     feedScroll: box(scroll),
     feedScrollTop: scroll.scrollTop,
     feedScrollPadding: getComputedStyle(scroll).scrollPaddingTop,
@@ -228,19 +235,26 @@ try {
       assert.match(fade, /^linear-gradient\(/, `${name}: the ${step} step fades by one gradient`);
       assert.deepEqual(fadeEnds(fade), { first: 1, last: 0, falls: true }, `${name}: the ${step} step is whole at the top and gone at the lower edge`);
     }
-    assert.deepEqual(pane.order, ["-3", "-2", "-1"], `${name}: the least blur, the steps, the tint, bottom to top`);
+    assert.deepEqual(pane.order, ["-3", "-2", "-1"], `${name}: the least blur, the steps, the wide blur, bottom to top`);
     assert.notEqual(pane.holder, "none", `${name}: the material's element is drawn`);
     assert.equal(pane.wideBlur, WIDE_BLUR, `${name}: the wide blur`);
-    assert.ok(Math.abs(Number(pane.layerShare) - LAYER_SHARE) < 0.0005, `${name}: the tint's layer is seen at ${LAYER_SHARE}, got ${pane.layerShare}`);
-    const fills = [...pane.fills.matchAll(/linear-gradient\((.*?)\)(?=, linear-gradient|$)/g)].map((match) => match[1]);
-    assert.equal(fills.length, 2, `${name}: the line's pixel and the tint, got ${pane.fills}`);
-    for (const fill of fills) assert.ok(Math.abs(alphaOf(fill.split("), ")[0] + ")") - TINT) < 0.002, `${name}: the tint and the line stand at ${TINT}, got ${fill}`);
-    assert.match(pane.fillSizes, /^100% 1px, /, `${name}: the line is the material's last pixel`);
+    assert.ok(Math.abs(Number(pane.wideShare) - WIDE_SHARE) < 0.0005, `${name}: the wide blur is seen at ${WIDE_SHARE}, got ${pane.wideShare}`);
+    assert.equal(pane.fills, "none", `${name}: the material paints nothing of its own`);
+    assert.equal(alphaOf(pane.fill), 0, `${name}: the material paints nothing of its own`);
     assert.equal(pane.top, "0px", `${name}: the material starts at the row's top`);
     for (const bottom of [pane.bottom, pane.leastBottom, pane.holderBottom]) assert.equal(bottom, "-1px", `${name}: every layer runs through the line's pixel`);
   }
-  assert.equal(alphaOf(glass.headerFill), 0, "glass: the row has no fill of its own");
-  assert.equal(alphaOf(glass.dividerFill), 0, "glass: the row's line is the material's");
+  assert.equal(alphaOf(glass.headerFill), 0, "glass: the row under the material has no fill");
+  assert.equal(alphaOf(glass.dividerFill), 0, "glass: the line after the row is drawn by the parts over it");
+  for (const part of glass.parts) {
+    assert.ok(Math.abs(alphaOf(part.fill) - TINT) < 0.002, `glass: ${part.selector} lays its tint at ${TINT}, got ${part.fill}`);
+    const under = /^(.*\)) 0px 1px 0px 0px$/.exec(part.under);
+    assert.ok(under && Math.abs(alphaOf(under[1]) - TINT) < 0.002, `glass: ${part.selector} draws the row's line under itself at ${TINT}, got ${part.under}`);
+  }
+  for (const part of solid.parts) {
+    assert.equal(alphaOf(part.fill), 1, `solid: ${part.selector} is its own colour`);
+    assert.equal(part.under, "none", `solid: ${part.selector} draws no line under itself`);
+  }
   assert.equal(solid.feedPane.holder, "none", "solid: the material's element is not drawn");
   console.log(`PASS material: blurs of ${BLURS.least.toFixed(2)}, ${BLURS.step.toFixed(2)} and ${BLURS.top.toFixed(2)} px under ${WIDE_BLUR}, ${THROUGH} seen through in both panes`);
 
@@ -290,7 +304,7 @@ try {
   assert.notEqual(two.feedPane.topFade, glass.feedPane.topFade, "two rows: the curve of a zone of two rows");
   assert.equal(two.feedPane.leastBottom, `${-1 - ROW_STEP}px`, "two rows: every layer runs through the second row");
   assert.equal(two.feedPane.holderBottom, `${-1 - ROW_STEP}px`, "two rows: every layer runs through the second row");
-  assert.equal(two.feedPane.fills.match(/linear-gradient/g).length, 4, "two rows: two lines and the tint of two rows");
+  assert.equal(two.feedPane.fills, "none", "two rows: the material paints nothing of its own");
   assert.equal(two.feedPane.wideBlur, WIDE_BLUR_TWO, "two rows: the wide blur of a zone of two rows");
   assert.equal(two.sidebarPane.bottom, "-1px", "two rows: the sidebar's material keeps one row");
   console.log("PASS two rows: the feed is covered by two steps under one material");
@@ -304,6 +318,7 @@ try {
   assert.equal(reduced.sidebarPane.content, "none", "reduce transparency: no material over the sidebar");
   assert.equal(reduced.headerFill, solid.headerFill, "reduce transparency: the row's fill is the solid look's");
   assert.equal(reduced.dividerFill, solid.dividerFill, "reduce transparency: the row's line is the solid look's");
+  assert.deepEqual(reduced.parts, solid.parts, "reduce transparency: the parts and the line are the solid look's");
   assert.equal(reduced.feedScroll.top, reduced.header.top, "reduce transparency: the layout is the glass row's");
   await page.evaluate(() => document.documentElement.removeAttribute("data-reduce-transparency"));
   await settle();
@@ -320,6 +335,7 @@ try {
   assert.equal(contrast.feedPane.holder, "none", "more contrast: no steps of blur");
   assert.equal(contrast.headerFill, solid.headerFill, "more contrast: the row's fill is the solid look's");
   assert.equal(contrast.dividerFill, solid.dividerFill, "more contrast: the row's line is the solid look's");
+  assert.deepEqual(contrast.parts, solid.parts, "more contrast: the parts and the line are the solid look's");
   assert.equal(contrast.feedScroll.top, contrast.header.top, "more contrast: the layout is the glass row's");
   console.log("PASS more contrast: the row is solid");
 
@@ -331,11 +347,15 @@ try {
 
 // ── The app's own row ───────────────────────────────────────────────────────
 
-/** Every element of the page's rows that paints something of its own: the
- *  rows (`data-glass-row`), all they hold, the second row with them, and the
- *  line after each. `spans` marks what covers the row's height, a part of its
- *  surface, and the line across its width; a control stands inside the row
- *  with room around it, and an upright line is the row's content. */
+/** Every element of the page's rows that paints a share of the row: the rows
+ *  (`data-glass-row`), all they hold, the second row with them, and the line
+ *  after each. A part of the surface covers the row's height, a line of the
+ *  row is as tall and a pixel wide, the line after the row is a pixel tall
+ *  across it; a control stands inside the row with room around it and is
+ *  content laid over the row, not a share of it. In the glass look the
+ *  shares are counted pixel by pixel of the screen: every pixel of the row
+ *  and of its line, and of the second row and its line over the feed, is
+ *  painted by exactly one part or line (SPEC_GLASS_ROW.md, СР17). */
 function rowPaint() {
   const name = (el) => `${el.tagName.toLowerCase()}${[...el.attributes].filter((a) => a.name.startsWith("data-")).map((a) => `[${a.name}${a.value ? `=${a.value}` : ""}]`).join("")}`.slice(0, 160);
   const token = (value) => {
@@ -346,28 +366,112 @@ function rowPaint() {
     probe.remove();
     return color;
   };
+  const alpha = (color) => {
+    const slash = /\/\s*([\d.]+)(%?)\s*\)/.exec(color);
+    if (slash) return Number(slash[1]) / (slash[2] ? 100 : 1);
+    const rgba = /rgba\([^)]*,\s*([\d.]+)\s*\)/.exec(color);
+    return rgba ? Number(rgba[1]) : (color === "transparent" ? 0 : 1);
+  };
   const clear = token("transparent");
+  const scale = window.devicePixelRatio;
   const painted = [];
   const materials = [];
+  const cover = [];
   const rows = [...document.querySelectorAll("[data-glass-row]")].filter((row) => row.getBoundingClientRect().height > 0);
   for (const row of rows) {
     const rowBox = row.getBoundingClientRect();
     const nodes = [row, ...row.querySelectorAll("*")];
     const line = row.nextElementSibling;
     if (line?.hasAttribute("data-chrome-divider")) nodes.push(line);
+    // The row and its line; with the second row, that row and its line
+    // across the feed.
+    const zones = [{ left: rowBox.left, right: rowBox.right, top: rowBox.top, bottom: rowBox.bottom + 1 }];
+    const bar = row.querySelector("[data-top-row-bar]");
+    const second = bar !== null && getComputedStyle(bar).position === "absolute";
+    if (second) {
+      const feed = row.querySelector('[data-glass-row-pane="feed"]').getBoundingClientRect();
+      zones.push({ left: feed.left, right: rowBox.right, top: rowBox.bottom + 1, bottom: bar.getBoundingClientRect().bottom + 1 });
+    }
+    const shares = [];
     for (const el of nodes) {
       const box = el.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
       const style = getComputedStyle(el);
-      if (style.backgroundColor === clear && style.backgroundImage === "none") continue;
-      const surface = box.height >= rowBox.height - 1 && box.width > 1;
+      const surface = box.height >= rowBox.height - 1 && box.width >= 1;
       const across = box.height <= 1 && box.width >= rowBox.width - 1;
-      painted.push({ el: name(el), fill: style.backgroundColor, image: style.backgroundImage !== "none", spans: surface || across, line: across, marked: el.hasAttribute("data-top-row-surface") ? el.getAttribute("data-top-row-surface") : null, bar: el.hasAttribute("data-top-row-bar") });
+      const isBar = second && el === bar;
+      const spans = surface || across || isBar;
+      const fills = style.backgroundColor !== clear || style.backgroundImage !== "none";
+      if (fills) {
+        painted.push({
+          el: name(el), fill: style.backgroundColor, image: style.backgroundImage !== "none", spans, line: across,
+          upright: surface && box.width <= 1,
+          marked: el.hasAttribute("data-top-row-surface") ? el.getAttribute("data-top-row-surface") : null,
+          lineMark: el.hasAttribute("data-top-row-line") ? el.getAttribute("data-top-row-line") : null,
+          bar: isBar,
+        });
+      }
+      if (!spans) continue;
+      const width = (side) => Number.parseFloat(style[`border${side}Width`]);
+      const paints = (color) => alpha(color) > 0;
+      if (fills && paints(style.backgroundColor)) {
+        const inset = style.backgroundClip === "padding-box";
+        shares.push({ el: name(el), what: "fill", left: box.left + (inset ? width("Left") : 0), right: box.right - (inset ? width("Right") : 0), top: box.top + (inset ? width("Top") : 0), bottom: box.bottom - (inset ? width("Bottom") : 0) });
+      }
+      for (const side of ["Top", "Right", "Bottom", "Left"]) {
+        if (width(side) === 0 || !paints(style[`border${side}Color`])) continue;
+        const edge = { Top: { bottom: box.top + width("Top") }, Bottom: { top: box.bottom - width("Bottom") }, Left: { right: box.left + width("Left") }, Right: { left: box.right - width("Right") } }[side];
+        shares.push({ el: name(el), what: `border ${side}`, left: box.left, right: box.right, top: box.top, bottom: box.bottom, ...edge });
+      }
+      const shadow = /^(.*\)|[a-z]+) (-?[\d.]+)px (-?[\d.]+)px ([\d.]+)px (-?[\d.]+)px$/.exec(style.boxShadow);
+      if (style.boxShadow !== "none") {
+        if (!shadow || Number(shadow[4]) !== 0 || Number(shadow[5]) !== 0) {
+          shares.push({ el: name(el), what: `unread shadow ${style.boxShadow}`, left: box.left, right: box.right, top: box.top, bottom: box.bottom });
+        } else if (paints(shadow[1])) {
+          // A shadow is painted outside its box only: moved straight down,
+          // it is the strip under the box.
+          const dx = Number(shadow[2]);
+          const dy = Number(shadow[3]);
+          if (dx !== 0 || dy <= 0) shares.push({ el: name(el), what: `unread shadow ${style.boxShadow}`, left: box.left, right: box.right, top: box.top, bottom: box.bottom });
+          else shares.push({ el: name(el), what: "line under", left: box.left, right: box.right, top: box.bottom, bottom: box.bottom + dy });
+        }
+      }
+    }
+    // Pixel by pixel of the screen: each edge lands on the device pixel it
+    // rounds to, as WebKit snaps a box's edges.
+    const px = (value) => Math.round(value * scale);
+    for (const zone of zones) {
+      const x0 = px(zone.left);
+      const y0 = px(zone.top);
+      const w = px(zone.right) - x0;
+      const h = px(zone.bottom) - y0;
+      const count = new Uint8Array(w * h);
+      for (const share of shares) {
+        const left = Math.max(px(share.left), x0);
+        const right = Math.min(px(share.right), x0 + w);
+        const top = Math.max(px(share.top), y0);
+        const bottom = Math.min(px(share.bottom), y0 + h);
+        for (let y = top; y < bottom; y += 1) for (let x = left; x < right; x += 1) count[(y - y0) * w + (x - x0)] += 1;
+      }
+      const holes = [];
+      const doubles = [];
+      for (let i = 0; i < count.length; i += 1) {
+        if (count[i] === 1) continue;
+        const at = { x: (x0 + (i % w)) / scale, y: (y0 + Math.floor(i / w)) / scale };
+        (count[i] === 0 ? holes : doubles).push(at);
+      }
+      const owners = (at) => shares.filter((share) => px(share.left) <= at.x * scale && at.x * scale < px(share.right) && px(share.top) <= at.y * scale && at.y * scale < px(share.bottom)).map((share) => `${share.el} ${share.what}`);
+      cover.push({
+        zone, pixels: count.length, holes: holes.length, doubles: doubles.length,
+        firstHole: holes[0] ?? null,
+        firstDouble: doubles[0] ? { ...doubles[0], by: owners(doubles[0]) } : null,
+      });
     }
     for (const pane of row.querySelectorAll("[data-glass-row-pane]")) {
       if (pane.getBoundingClientRect().width === 0) continue;
       const under = getComputedStyle(pane, "::after");
-      materials.push({ pane: pane.getAttribute("data-glass-row-pane"), content: under.content, blur: under.backdropFilter || under.webkitBackdropFilter || "none" });
+      const wide = getComputedStyle(pane, "::before");
+      materials.push({ pane: pane.getAttribute("data-glass-row-pane"), content: under.content, blur: under.backdropFilter || under.webkitBackdropFilter || "none", paints: wide.backgroundImage !== "none" || wide.backgroundColor !== clear });
     }
   }
   const bar = document.querySelector("[data-top-row-bar]");
@@ -375,9 +479,21 @@ function rowPaint() {
     rows: rows.length,
     topRow: document.querySelector("[data-top-row]")?.getAttribute("data-top-row") ?? null,
     overlay: document.querySelector("[data-sidebar-overlay-panel]") !== null,
-    barLine: bar ? getComputedStyle(bar).borderBottomColor : null,
-    chrome: token("var(--chrome)"), sidebar: token("var(--sidebar)"), border: token("var(--border)"), clear,
-    painted, materials,
+    // The second row's line, the shadow under it.
+    barLine: bar ? (/^(.*\)|[a-z]+) 0px 1px 0px 0px$/.exec(getComputedStyle(bar).boxShadow)?.[1] ?? getComputedStyle(bar).boxShadow) : null,
+    // Where the second row stands against the feed and the window, and
+    // whether its commands are cut (SPEC_NARROW_WINDOW.md, У10).
+    barPlace: bar && getComputedStyle(bar).position === "absolute" ? (() => {
+      const box = bar.getBoundingClientRect();
+      const feed = document.querySelector("main[data-below-top-row]").getBoundingClientRect();
+      const cut = [...bar.querySelectorAll("[data-top-row-part]")].filter((part) => {
+        const own = part.getBoundingClientRect();
+        return own.width > 0 && (own.left < Math.max(box.left, 0) - 0.5 || own.right > Math.min(box.right, document.documentElement.clientWidth) + 0.5);
+      }).map((part) => part.textContent.trim());
+      return { left: box.left, right: box.right, feedLeft: feed.left, windowRight: document.documentElement.clientWidth, cut };
+    })() : null,
+    chrome: token("var(--chrome)"), sidebar: token("var(--sidebar)"), border: token("var(--border)"), sidebarBorder: token("var(--sidebar-border)"), clear,
+    painted, materials, cover,
   };
 }
 
@@ -388,6 +504,28 @@ const REST_LEVELS = 1;
 /** A collection whose name fills the half of the row a place may take. */
 const LONG_PLACE = "A collection with a name long enough to take its half of the row";
 
+/** Elements of a space whose place fills its half of the row. */
+const longPlaceElements = () => spaceElements().map((element) => ({ ...element, tags: ["Inbox", LONG_PLACE], collections: ["Inbox", LONG_PLACE] }));
+
+/** The sidebar's width as a drag or a collapse writes it in one frame:
+ *  on the root and on every node laid out by it (sidebarWidth.ts). */
+function setSidebarWidth(value) {
+  document.documentElement.style.setProperty("--sidebar-width", value);
+  for (const node of document.querySelectorAll("[style*='--sidebar-width']")) node.style.setProperty("--sidebar-width", value);
+}
+
+/** Pixels of two pictures of one size that differ, and by how much at most. */
+function differ(a, b) {
+  let pixels = 0;
+  let most = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    const d = Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2]));
+    if (d > 0) pixels += 1;
+    most = Math.max(most, d);
+  }
+  return { pixels, most, of: a.data.length / 4 };
+}
+
 const app = await serveBuiltApp({ name: "glass-row-audit" });
 let appBrowser;
 try {
@@ -396,142 +534,213 @@ try {
   const check = (ok, label, detail = "") => {
     if (!ok) failures.push(`${label}${detail ? ` (${detail})` : ""}`);
   };
-  // The row before anything scrolls under it, and after: its picture in the
-  // two looks, light and dark, the sidebar open beside the feed.
+
+  // WebKit without a window may open no more than 69 pages in one browser:
+  // on 13.12.2026, with the screen locked, the 70th never started loading,
+  // about:blank too, while the same day before it opened over 90. The check
+  // opens about a hundred, so it starts a new browser every 30 pages.
+  const PAGES_PER_BROWSER = 30;
+  let pagesOpened = 0;
+  /** A page of the app in one look, theme and scale, brought to a state. */
+  const open = async ({ material, theme, scale, width = 1200, opening = false }) => {
+    if (pagesOpened > 0 && pagesOpened % PAGES_PER_BROWSER === 0) {
+      await appBrowser.close();
+      appBrowser = await webkit.launch({ headless: true });
+    }
+    pagesOpened += 1;
+    const page = await appBrowser.newPage({ viewport: { width, height: 760 }, deviceScaleFactor: scale });
+    page.setDefaultTimeout(10_000);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript(installBackend, {
+      elements: longPlaceElements(),
+      collections: ["Design", LONG_PLACE],
+      storage: { "mine.motion": "off", theme, "mine.topRowMaterial": material },
+      // While the space opens: the backend never answers its opening.
+      relayed: opening ? ["open_vault"] : [],
+    });
+    if (opening) {
+      await page.addInitScript(() => { window.__auditRelay = () => new Promise(() => {}); });
+      await page.goto(`${app.origin}${PAGES.tab}`);
+      await page.waitForSelector("[data-glass-row]");
+    } else {
+      await page.goto(`${app.origin}${PAGES.tab}`);
+      await page.waitForSelector("[data-element-slug]", { timeout: 60_000 });
+    }
+    await painted(page, 4);
+    return { page, errors };
+  };
+  const field = (page) => page.getByRole("textbox", { name: "Find or create collection" });
+
+  /** The states of the row, each brought about on a page already open. */
+  const STATES = [
+    ["the sidebar beside the feed", async () => {}],
+    ["Find or create with a query", async (page) => { await field(page).fill("De"); }],
+    ["a drag's width between pixels", async (page) => { await page.evaluate(setSidebarWidth, "263.37px"); }],
+    ["the sidebar collapsed", async (page) => {
+      await page.keyboard.press("Meta+Control+s");
+      await page.waitForFunction(() => document.querySelector("[data-app-top-sidebar-segment]")?.getBoundingClientRect().width === 0);
+    }],
+    ["the selection's commands in a second row", async (page) => {
+      await page.locator(`[data-sidebar-row][data-sidebar-row-key="tag:${LONG_PLACE}"]`).first().click();
+      await page.waitForSelector("[data-element-slug]");
+      await painted(page, 4);
+      await page.locator("[data-element-slug]").first().click({ modifiers: ["Meta"] });
+      await page.locator("[data-element-slug]").nth(1).click({ modifiers: ["Meta"] });
+      await page.setViewportSize({ width: 700, height: 760 });
+      await page.waitForFunction(() => document.querySelector("[data-top-row]")?.getAttribute("data-top-row") === "two");
+    }],
+    ["the sidebar over the feed", async (page) => {
+      await page.setViewportSize({ width: 520, height: 760 });
+      await page.waitForFunction(() => document.querySelector("[data-app-top-sidebar-segment]") === null);
+      await page.keyboard.press("Meta+Shift+F");
+      await page.waitForSelector("[data-sidebar-overlay-panel] [data-glass-row]");
+    }],
+    ["the sidebar over the feed, a query", async (page) => {
+      await page.setViewportSize({ width: 520, height: 760 });
+      await page.waitForFunction(() => document.querySelector("[data-app-top-sidebar-segment]") === null);
+      await page.keyboard.press("Meta+Shift+F");
+      await page.waitForSelector("[data-sidebar-overlay-panel] [data-glass-row]");
+      await page.keyboard.type("De");
+    }],
+  ];
+
+  /** The rows' region on the screen: every row, its line and the second row. */
+  const rowsClip = (page) => page.evaluate(() => {
+    let bottom = 0;
+    for (const row of document.querySelectorAll("[data-glass-row]")) {
+      const box = row.getBoundingClientRect();
+      if (box.height > 0) bottom = Math.max(bottom, box.bottom + 1);
+    }
+    const bar = document.querySelector("[data-top-row-bar]");
+    if (bar && getComputedStyle(bar).position === "absolute") bottom = Math.max(bottom, bar.getBoundingClientRect().bottom + 1);
+    return { x: 0, y: 0, width: document.documentElement.clientWidth, height: Math.ceil(bottom) };
+  });
+
+  // Before anything scrolls under the row its picture is the same in both
+  // looks, in every state, light and dark, at 1x and 2x; the opening row too.
+  for (const theme of ["light", "dark"]) {
+    for (const scale of [1, 2]) {
+      for (const [label, reach] of [["the space opening", null], ...STATES]) {
+        const pictures = {};
+        for (const material of ["solid", "glass"]) {
+          const { page, errors } = await open({ material, theme, scale, opening: reach === null });
+          if (reach) await reach(page);
+          await painted(page, 4);
+          pictures[material] = PNG.sync.read(await page.screenshot({ clip: await rowsClip(page) }));
+          check(errors.length === 0, `${theme} ${scale}x, ${label}, ${material}: no page error`, errors.join("; "));
+          await page.close();
+        }
+        const same = pictures.solid.width === pictures.glass.width && pictures.solid.height === pictures.glass.height;
+        check(same, `${theme} ${scale}x, ${label}: the rows take the same place in both looks`);
+        if (!same) continue;
+        const rest = differ(pictures.solid, pictures.glass);
+        // One level of 255 at most: the engine lays one layer over another in
+        // 8 bits, and a tint laid over a plain colour comes out a level off for
+        // about half of the pairs of colours (SPEC_GLASS_ROW.md, СР7).
+        check(rest.most <= REST_LEVELS, `${theme} ${scale}x, ${label}: before anything scrolls under the row the two looks are one picture within ${REST_LEVELS} level`, JSON.stringify(rest));
+        console.log(`${theme} ${scale}x, ${label}: at rest ${rest.pixels} of ${rest.of} pixels differ (most ${rest.most})`);
+      }
+    }
+  }
+
+  // Scrolled, the glass shows what passes under the row; the solid row does not.
   for (const theme of ["light", "dark"]) {
     const pictures = {};
     for (const material of ["solid", "glass"]) {
-      const page = await appBrowser.newPage({ viewport: { width: 1200, height: 760 }, deviceScaleFactor: 2 });
-      page.setDefaultTimeout(10_000);
-      await page.addInitScript(installBackend, {
-        elements: spaceElements(),
-        collections: ["Design"],
-        storage: { "mine.motion": "off", theme, "mine.topRowMaterial": material },
-      });
-      await page.goto(`${app.origin}${PAGES.tab}`);
-      await page.waitForSelector("[data-element-slug]", { timeout: 60_000 });
-      await painted(page, 4);
-      const rowBox = await page.evaluate(() => {
-        const row = document.querySelector("[data-glass-row]").getBoundingClientRect();
-        return { x: 0, y: row.top, width: row.width, height: row.height + 1 };
-      });
-      const shot = async () => PNG.sync.read(await page.screenshot({ clip: rowBox }));
-      const rest = await shot();
+      const { page } = await open({ material, theme, scale: 2 });
+      const clip = await rowsClip(page);
+      const rest = PNG.sync.read(await page.screenshot({ clip }));
       await page.evaluate(() => {
         document.querySelector("[data-grid-scroll]").scrollTop = 300;
         document.querySelector("[data-sidebar-scroll]").scrollTop = 20;
       });
       await painted(page, 4);
-      pictures[material] = { rest, scrolled: await shot() };
+      pictures[material] = { rest, scrolled: PNG.sync.read(await page.screenshot({ clip })) };
       await page.close();
     }
-    const differ = (a, b) => {
-      let pixels = 0;
-      let most = 0;
-      for (let i = 0; i < a.data.length; i += 4) {
-        const d = Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2]));
-        if (d > 0) pixels += 1;
-        most = Math.max(most, d);
-      }
-      return { pixels, most, of: a.data.length / 4 };
-    };
-    const rest = differ(pictures.solid.rest, pictures.glass.rest);
     const scrolled = differ(pictures.solid.scrolled, pictures.glass.scrolled);
-    // One level of 255 at most: the engine lays one layer over another in 8
-    // bits, and a tint laid over a plain colour comes out a level off for
-    // about half of the pairs of colours (SPEC_GLASS_ROW.md, СР7).
-    check(rest.most <= REST_LEVELS, `${theme}: before anything scrolls under the row the two looks are one picture within ${REST_LEVELS} level`, JSON.stringify(rest));
     check(scrolled.most > 8 * REST_LEVELS, `${theme}: scrolled, the looks differ by far more than at rest`, JSON.stringify(scrolled));
     check(scrolled.pixels > 0, `${theme}: with content under the row the glass shows it`, JSON.stringify(scrolled));
     const solidMoved = differ(pictures.solid.rest, pictures.solid.scrolled);
     check(solidMoved.pixels === 0, `${theme}: the solid row shows nothing of what scrolls under it`, JSON.stringify(solidMoved));
-    console.log(`${theme}: at rest ${rest.pixels} of ${rest.of} pixels differ (most ${rest.most}); scrolled ${scrolled.pixels} differ (most ${scrolled.most})`);
+    console.log(`${theme}: scrolled ${scrolled.pixels} pixels differ (most ${scrolled.most})`);
   }
 
+  // Every element of the rows in every state, held to the look's rule.
   for (const material of ["solid", "glass"]) {
-    const page = await appBrowser.newPage({ viewport: { width: 1200, height: 760 }, deviceScaleFactor: 1 });
-    page.setDefaultTimeout(10_000);
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    await page.addInitScript(installBackend, {
-      elements: spaceElements().map((element) => ({ ...element, tags: ["Inbox", LONG_PLACE], collections: ["Inbox", LONG_PLACE] })),
-      collections: ["Design", LONG_PLACE],
-      storage: { "mine.motion": "off", theme: "light", "mine.topRowMaterial": material },
-    });
-    await page.goto(`${app.origin}${PAGES.tab}`);
-    await page.waitForSelector("[data-element-slug]", { timeout: 60_000 });
-    await painted(page, 4);
-    const field = () => page.getByRole("textbox", { name: "Find or create collection" });
-
-    /** One state of the row, read and held to the look's rule. */
-    const state = async (label, { query = false, rows = 1, two = false, overlay = false } = {}) => {
-      await painted(page, 4);
-      const read = await page.evaluate(rowPaint);
-      const where = `${material}, ${label}`;
-      check(read.rows === rows, `${where}: ${rows} row(s) on the page`, String(read.rows));
-      check((read.topRow === "two") === two, `${where}: the selection's commands ${two ? "stand in a second row" : "stand in the row"}`, String(read.topRow));
-      check(read.overlay === overlay, `${where}: the sidebar ${overlay ? "lies over the feed" : "stands beside the feed"}`);
-      const spanning = read.painted.filter((entry) => entry.spans);
-      if (material === "glass") {
-        check(spanning.length === 0, `${where}: no part of the row has a fill or a line of its own`, JSON.stringify(spanning));
-        check(read.materials.length > 0 && read.materials.every((entry) => entry.content !== "none" && entry.blur !== "none"), `${where}: every pane draws the material`, JSON.stringify(read.materials));
-        if (two) check(read.barLine === read.clear, `${where}: the second row has no line of its own`, String(read.barLine));
-      } else {
-        const expected = (entry) => (entry.line ? read.border : entry.marked === "sidebar" ? read.sidebar : read.chrome);
-        check(spanning.every((entry) => !entry.image && entry.fill === expected(entry) && (entry.line || entry.bar || entry.marked !== null)),
-          `${where}: every fill is the row's one value`, JSON.stringify(spanning));
-        const search = read.painted.filter((entry) => entry.el.includes("data-sidebar-top-search-surface"));
-        check(search.length === 1 && search.every((entry) => entry.fill === (query ? read.sidebar : read.chrome)),
-          `${where}: Find or create is ${query ? "the sidebar's surface" : "chrome"}`, JSON.stringify(search));
-        check(spanning.filter((entry) => entry.line).length === rows, `${where}: each row ends with the palette's line`);
-        check(read.materials.every((entry) => entry.content === "none"), `${where}: no material is drawn`);
-        if (two) check(read.barLine === read.border && spanning.some((entry) => entry.bar), `${where}: the second row is chrome with the palette's line`, String(read.barLine));
+    // The shares are counted at both scales the screen may have; the solid
+    // look's values do not depend on the scale.
+    for (const scale of material === "glass" ? [1, 2] : [1]) {
+      for (const [label, reach] of [["the space opening", null], ...STATES]) {
+        const { page, errors } = await open({ material, theme: "light", scale, opening: reach === null });
+        if (reach) await reach(page);
+        await painted(page, 4);
+        const read = await page.evaluate(rowPaint);
+        const where = `${material} ${scale}x, ${label}`;
+        const two = label.includes("second row");
+        const overlay = label.includes("over the feed");
+        const query = label.includes("query");
+        const rows = overlay ? 2 : 1;
+        check(read.rows === rows, `${where}: ${rows} row(s) on the page`, String(read.rows));
+        check((read.topRow === "two") === two, `${where}: the selection's commands ${two ? "stand in a second row" : "stand in the row"}`, String(read.topRow));
+        if (two) {
+          const place = read.barPlace;
+          check(place !== null && Math.abs(place.left - place.feedLeft) < 0.5 && Math.abs(place.right - place.windowRight) < 0.5 && place.cut.length === 0,
+            `${where}: the second row runs from the feed's left edge to the window's right edge, its commands whole`, JSON.stringify(place));
+        }
+        check(read.overlay === overlay, `${where}: the sidebar ${overlay ? "lies over the feed" : "stands beside the feed"}`);
+        const spanning = read.painted.filter((entry) => entry.spans);
+        // A share of the row is a part, a line of the row, the second row or
+        // the line after the row; nothing else spans it.
+        check(spanning.every((entry) => entry.marked !== null || entry.lineMark !== null || entry.bar || entry.line),
+          `${where}: every share of the row is a marked part or line`, JSON.stringify(spanning.filter((entry) => entry.marked === null && entry.lineMark === null && !entry.bar && !entry.line)));
+        if (material === "glass") {
+          for (const zone of read.cover) {
+            check(zone.holes === 0 && zone.doubles === 0, `${where}: every pixel of the row and its line is painted by one part or line`, JSON.stringify(zone));
+          }
+          check(spanning.every((entry) => entry.line ? alphaOf(entry.fill) === 0 : Math.abs(alphaOf(entry.fill) - (1 - THROUGH)) < 0.002),
+            `${where}: every part and line lays its tint at ${1 - THROUGH}, the line after the row is drawn by them`, JSON.stringify(spanning.map((entry) => [entry.el, entry.fill])));
+          check(read.materials.length > 0 && read.materials.every((entry) => entry.content !== "none" && entry.blur !== "none" && !entry.paints), `${where}: every pane draws the material, which paints nothing`, JSON.stringify(read.materials));
+          if (two) check(alphaOf(read.barLine) > 0 && alphaOf(read.barLine) < 1, `${where}: the second row's line is tinted as the row's lines`, String(read.barLine));
+        } else {
+          const expected = (entry) => (entry.line ? read.border
+            : entry.lineMark === "sidebar-edge" ? read.sidebarBorder
+              : entry.lineMark !== null ? read.border
+                : entry.marked === "sidebar" ? read.sidebar : read.chrome);
+          check(spanning.every((entry) => !entry.image && entry.fill === expected(entry)),
+            `${where}: every fill and line is the row's one value`, JSON.stringify(spanning));
+          const search = read.painted.filter((entry) => entry.el.includes("data-sidebar-top-search-surface"));
+          if (label !== "the space opening" && label !== "the sidebar collapsed") {
+            check(search.length === 1 && search.every((entry) => entry.fill === (query ? read.sidebar : read.chrome)),
+              `${where}: Find or create is ${query ? "the sidebar's surface" : "chrome"}`, JSON.stringify(search));
+          }
+          check(spanning.filter((entry) => entry.line).length === rows, `${where}: each row ends with the palette's line`);
+          check(read.materials.every((entry) => entry.content === "none"), `${where}: no material is drawn`);
+          if (two) check(read.barLine === read.border && spanning.some((entry) => entry.bar), `${where}: the second row is chrome with the palette's line`, String(read.barLine));
+        }
+        if (label === "the sidebar beside the feed") {
+          // A part and a line with fills of their own, past the row's values:
+          // the walk finds each, in either look.
+          for (const [stray, css] of [["part", "position:absolute;inset:0;background-color:var(--chrome)"], ["line", "position:absolute;top:0;bottom:0;left:40%;width:1px;background-color:var(--border)"]]) {
+            await page.evaluate(([kind, text]) => {
+              const node = document.createElement("div");
+              node.setAttribute("data-audit-stray", kind);
+              node.style.cssText = text;
+              document.querySelector('[data-glass-row] [data-glass-row-pane="feed"]').append(node);
+            }, [stray, css]);
+            const strayRead = await page.evaluate(rowPaint);
+            const found = strayRead.painted.some((entry) => entry.spans && entry.el.includes("data-audit-stray") && entry.marked === null && entry.lineMark === null)
+              && (material === "solid" || strayRead.cover.some((zone) => zone.doubles > 0));
+            check(found, `${material} ${scale}x: a ${stray} painted past the row's values is found`);
+            await page.evaluate(() => document.querySelector("[data-audit-stray]").remove());
+          }
+        }
+        check(errors.length === 0, `${where}: no page error`, errors.join("; "));
+        await page.close();
       }
-      return read;
-    };
-
-    await state("the sidebar beside the feed");
-    await field().fill("De");
-    await state("Find or create with a query", { query: true });
-    await field().fill("");
-
-    // A part with a fill of its own, past the row's one value: the walk
-    // finds it, in either look.
-    await page.evaluate(() => {
-      const part = document.createElement("div");
-      part.setAttribute("data-audit-stray-part", "");
-      part.style.cssText = "position:absolute;inset:0;background-color:var(--chrome)";
-      document.querySelector('[data-glass-row] [data-glass-row-pane="feed"]').append(part);
-    });
-    const stray = await page.evaluate(rowPaint);
-    check(stray.painted.some((entry) => entry.spans && entry.el.includes("data-audit-stray-part") && entry.marked === null),
-      `${material}: a part painted past the row's value is found`);
-    await page.evaluate(() => document.querySelector("[data-audit-stray-part]").remove());
-
-    // The selection's commands in a second row: a place whose name takes
-    // its half of the row, in a window that keeps the sidebar beside the feed.
-    await page.locator(`[data-sidebar-row][data-sidebar-row-key="tag:${LONG_PLACE}"]`).first().click();
-    await page.waitForSelector("[data-element-slug]");
-    await painted(page, 4);
-    await page.locator("[data-element-slug]").first().click({ modifiers: ["Meta"] });
-    await page.locator("[data-element-slug]").nth(1).click({ modifiers: ["Meta"] });
-    await page.setViewportSize({ width: 700, height: 760 });
-    await page.waitForFunction(() => document.querySelector("[data-top-row]")?.getAttribute("data-top-row") === "two");
-    await state("the selection's commands in a second row", { two: true });
-
-    // The sidebar over the feed, its row in its panel.
-    await page.keyboard.press("Escape");
-    await page.setViewportSize({ width: 520, height: 760 });
-    await page.waitForFunction(() => document.querySelector("[data-app-top-sidebar-segment]") === null);
-    await page.keyboard.press("Meta+Shift+F");
-    await page.waitForSelector("[data-sidebar-overlay-panel] [data-glass-row]");
-    await state("the sidebar over the feed", { rows: 2, overlay: true });
-    await page.keyboard.type("De");
-    await state("the sidebar over the feed, a query", { rows: 2, overlay: true, query: true });
-
-    check(errors.length === 0, `${material}: no page error`, errors.join("; "));
-    await page.close();
-    if (failures.length === 0) console.log(`PASS the app's row, ${material}: every part takes the row's one fill in each state`);
+    }
+    if (failures.length === 0) console.log(`PASS the app's row, ${material}: every part and line takes the row's values in each state`);
   }
   assert.deepEqual(failures, []);
 } finally {

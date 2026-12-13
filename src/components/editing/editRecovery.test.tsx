@@ -148,7 +148,6 @@ function editorProps(body: string, bodyHash: string) {
     image: TestImage,
     onOpenNote: vi.fn(),
     onSaved: vi.fn(),
-    omittedEmbed: null,
     fallback: <p data-testid="reading">reading</p>,
   };
 }

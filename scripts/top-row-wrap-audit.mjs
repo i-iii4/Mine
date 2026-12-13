@@ -75,7 +75,9 @@ const vite = await startAuditVite([{
         return h(TooltipProvider,null,h(ChromeShell,{ref:wrap.hostRef,"data-top-row":wrap.fit},
           h(ChromeRow,{as:"header",separator:"bottom",className:"bg-chrome"},
             narrow?null:h("div",{ref:sidebarWidthHost,"data-audit-sidebar-segment":"",className:"h-full shrink-0 overflow-hidden"+(beside?" border-r border-sidebar-border":""),style:{width:"var(--sidebar-width)"}}),
-            h("div",{ref:wrap.rowRef,className:"flex h-full min-w-0 flex-1 items-center"},
+            // As App.tsx has it: the feed's half of the row is the box its
+            // away switcher and the second row are placed in (relative).
+            h("div",{ref:wrap.rowRef,className:"relative flex h-full min-w-0 flex-1 items-center"},
               // As App.tsx has it: away, the switcher stays in the page, out
               // of the row's flow, faded out and inert.
               h(TopCollectionSwitcher,{shown:placeShown,overlay:!placeShown,currentTag:tag,onRename:async()=>undefined,
@@ -191,15 +193,18 @@ function readRow() {
   const barBox = box(bar);
   const cut = [...document.querySelectorAll("[data-top-row-part]")]
     .filter((part) => !part.closest('[data-entered="false"]'))
-    .filter((part) => box(part).left < barBox.left - 0.5 || box(part).right > barBox.right + 0.5)
+    // Cut by the half or by the window's edge.
+    .filter((part) => box(part).left < Math.max(barBox.left, 0) - 0.5 || box(part).right > Math.min(barBox.right, window.innerWidth) + 0.5)
     .map((part) => part.textContent.trim());
   return {
     fit: shell.getAttribute("data-top-row"),
     headerBottom: header.bottom,
-    bar: { top: barBox.top, bottom: barBox.bottom, left: barBox.left, right: barBox.right },
+    // Its line is the shadow under it (global.css): the bottom is the line's.
+    bar: { top: barBox.top, bottom: barBox.bottom + (/ 0px 1px 0px 0px$/.test(getComputedStyle(bar).boxShadow) ? 1 : 0), left: barBox.left, right: barBox.right },
     barInHeader: barBox.bottom <= header.bottom + 0.5,
-    sidebarRight: box(document.querySelector("[data-audit-sidebar]")).right,
+    sidebarRight: document.querySelector("[data-audit-sidebar]")?.getBoundingClientRect().right ?? null,
     mainTop: box(document.querySelector("main")).top,
+    mainLeft: box(document.querySelector("main")).left,
     cut,
   };
 }
@@ -494,6 +499,26 @@ try {
     if (width === 760) assert.deepEqual(row.cut, [], `${width}: the commands whole`);
     console.log(`PASS ${width}: two rows, the feed below them${row.cut.length ? "; the commands scroll in the second row" : ", the commands whole"}`);
   }
+
+  // The second row stands over the feed whatever the sidebar does
+  // (SPEC_NARROW_WINDOW.md, У10): collapsed, the feed and the row start at
+  // the window's edge; in a window too narrow for the sidebar beside the
+  // feed, the sidebar lies over it and the feed starts there too.
+  for (const [width, collapsed] of [[670, true], [480, false], [390, false]]) {
+    await page.evaluate((state) => window.auditCollapse(state), collapsed);
+    await page.setViewportSize({ width, height: 700 });
+    row = await read();
+    const where = `${width} ${collapsed ? "sidebar collapsed" : "sidebar over the feed"}`;
+    if (row.fit === "two") {
+      assert.equal(row.bar.left, row.mainLeft, `${where}: the second row starts at the feed`);
+      assert.equal(row.bar.right, width, `${where}: the second row runs to the window's edge`);
+      assert.equal(row.mainTop, row.bar.bottom, `${where}: the feed moves down by the second row`);
+    } else {
+      assert.equal(row.barInHeader, true, `${where}: the commands stay in the row`);
+    }
+    console.log(`PASS ${where}: ${row.fit === "two" ? `two rows, the second from the feed's edge at ${row.mainLeft} to the window's${row.cut.length ? ", the commands scroll in it" : ", the commands whole"}` : "one row, the commands fit"}`);
+  }
+  await page.evaluate(() => window.auditCollapse(false));
 
   // The chrome's one height (SPEC_TABS.md, В83): the second row steps as
   // the row, a sidebar table row with its line.

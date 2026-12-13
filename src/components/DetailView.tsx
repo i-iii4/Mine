@@ -31,10 +31,14 @@ const preloaded = new Promise<void>((resolve) => {
   markPreloaded = resolve;
 });
 
-/** Loads the open element's module and its editor's ahead of the first element. */
+/** Loads the open element's module and its editor's ahead of the first
+ *  element, and reads a text once with the module's reading (Ч0.6). */
 export function preloadDetail(): Promise<unknown> {
   return loadDetail()
-    .then((module) => module.preloadNoteEditor())
+    .then((module) => {
+      module.warmReading();
+      return module.preloadNoteEditor();
+    })
     .then(markPreloaded);
 }
 

@@ -346,8 +346,12 @@ function TableWidgetView({ view, dom, widget }: { view: EditorView; dom: HTMLEle
 
 /** One widget; a widget whose entry did not change is not drawn again when
  *  another one is, as a table is on every key typed in its cell. */
-const WidgetView = memo(function WidgetView({ view, dom, widget }: { view: EditorView; dom: HTMLElement; widget: HostedWidget }): ReactNode {
+const WidgetView = memo(function WidgetView({ view, dom, widget, lead }: { view: EditorView; dom: HTMLElement; widget: HostedWidget; lead: ReactNode }): ReactNode {
   switch (widget.type) {
+    case "lead":
+      // The host's parts of the earlier form, as its reading mode draws them
+      // (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5).
+      return <div className="mine-article">{lead}</div>;
     case "editorBlock":
       if (widget.kind === "table" && !widget.nested) return <TableWidgetView view={view} dom={dom} widget={widget} />;
       return <EditorBlockWidgetView view={view} dom={dom} widget={widget} />;
@@ -369,17 +373,20 @@ export function EditorWidgets({
   portals,
   view,
   host,
+  lead = null,
 }: {
   portals: WidgetPortals;
   view: EditorView | null;
   host: EditorArticleHost;
+  /** What the widget of the parts of the earlier form holds. */
+  lead?: ReactNode;
 }) {
   const entries = useSyncExternalStore(portals.subscribe, portals.current, portals.current);
   if (!view) return null;
   return (
     <ArticleHostContext.Provider value={host}>
       {entries.map(([dom, entry]) => createPortal(
-        <WidgetView view={view} dom={dom} widget={entry.widget} />,
+        <WidgetView view={view} dom={dom} widget={entry.widget} lead={entry.widget.type === "lead" ? lead : null} />,
         dom,
         String(entry.key),
       ))}

@@ -59,7 +59,7 @@ import {
 import { editorLinkHost, linkClicks } from "@/lib/editing/links";
 import { linkSuggestHost, linkSuggestions, type LinkQuery, type LinkSuggestion } from "@/lib/editing/linkSuggest";
 import { continueListMarkup, deleteListMarkup, indentListItem, outdentListItem } from "@/lib/editing/lists";
-import { editorEnvironment, livePreview, omittedEmbedField, type EditorEnvironment, type EditorLinkStatus } from "@/lib/editing/livePreview";
+import { editorEnvironment, leadPartsField, livePreview, setLeadParts, type EditorEnvironment, type EditorLinkStatus, type LeadParts } from "@/lib/editing/livePreview";
 import { editorHistory, runEditMenuCommand } from "@/lib/editing/menuCommands";
 import { externalChange, externalChangeSpec } from "@/lib/editing/reloadDiff";
 import { revealField } from "@/lib/editing/reveal";
@@ -186,9 +186,9 @@ export interface NoteEditorProps {
   /** A write went through: the element read anew, for the panel and the
    *  chrome (Л3.7). */
   onSaved: (element: IndexedElement) => void;
-  /** Where the embed shown above the body starts, as a position of the body
-   *  as written (Л2.7). */
-  omittedEmbed: number | null;
+  /** The parts of the earlier form the text does not show yet, drawn where
+   *  the conversion will write them (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5). */
+  lead?: EditorLead | null;
   /** The part after `#` of the link the element was opened by: the editor
    *  scrolls to that place (Л11.8). */
   scrollAnchor?: string | null;
@@ -197,6 +197,16 @@ export interface NoteEditorProps {
   /** Shown while the session opens, and when it cannot (Л2.8). */
   fallback: ReactNode;
   className?: string;
+}
+
+/** What the host draws between the lines of the text, and where. */
+export interface EditorLead {
+  /** Where the parts stand in the body as written: 0, or the end of the line
+   *  of the heading the text starts with. */
+  offset: number;
+  /** Names the parts: the same parts read again keep their place. */
+  key: string;
+  content: ReactNode;
 }
 
 function asNoteEditError(error: unknown): NoteEditError {
@@ -220,6 +230,12 @@ function documentPosition(doc: Text, offset: number, mode: LineEndingMode, bom: 
     consumed = lineEnd + 2;
   }
   return doc.length;
+}
+
+/** The parts of the earlier form at their place in `doc` (ОЭ5). */
+function leadParts(doc: Text, lead: EditorLead | null, mode: LineEndingMode, bom: boolean): LeadParts | null {
+  if (lead === null) return null;
+  return { at: lead.offset === 0 ? 0 : documentPosition(doc, lead.offset, mode, bom), key: lead.key };
 }
 
 /** The document position of the place an anchor names (Л11.8): a heading
@@ -668,7 +684,7 @@ function EditorSession({
           highlightSpecialChars({ specialChars: SPECIAL_CHARS }),
           EditorView.lineWrapping,
           livePreview(),
-          omittedEmbedField.init(() => latest.current.omittedEmbed),
+          leadPartsField.init((state) => leadParts(state.doc, latest.current.lead ?? null, loaded.mode, loaded.bom)),
           editorKeymap,
           linkSuggestions(),
           motionKeymap,
@@ -923,6 +939,18 @@ function EditorSession({
     sessionRef.current?.relabel(fileName);
   }, [fileName]);
 
+  // The parts of the earlier form changed (ОЭ5): other parts stand at the
+  // place the element's text gives them now; none once the conversion wrote
+  // them into the text, which the editor heard as an external change (Л4).
+  const leadKey = props.lead?.key ?? null;
+  useEffect(() => {
+    const session = sessionRef.current;
+    if (!view || !session) return;
+    const current = view.state.field(leadPartsField);
+    if ((current?.key ?? null) === leadKey) return;
+    view.dispatch({ effects: setLeadParts.of(leadParts(view.state.doc, latest.current.lead ?? null, session.mode, session.bom)) });
+  }, [leadKey, view]);
+
   // The place the element opened at (Л11.8), once per note and place: a body
   // written later keeps the reader where they are.
   const { scrollAnchor } = props;
@@ -962,7 +990,7 @@ function EditorSession({
   return (
     <>
       <div ref={parentRef} className={props.className} data-note-editor={sessionSlug} />
-      <EditorWidgets portals={portals} view={view} host={host} />
+      <EditorWidgets portals={portals} view={view} host={host} lead={props.lead?.content ?? null} />
     </>
   );
 }

@@ -36,6 +36,9 @@
 //   their pictures as far apart as in the reading mode, 20 between items
 //   and paragraphs, 16 in one paragraph, each item's marker beside its
 //   first row (Л8.6, SPEC_READING_MODE.md, Ч15);
+// - the clipper's list of 20 pictures and two pictures with a paragraph between them: every
+//   picture and paragraph at the same top in the editor and the reading
+//   mode, so the editor replacing the reading surface moves nothing (Л8.6);
 // - the keys between the text and the open element's lists of elements, in the
 //   full page and in the element's window, the list under the text and beside
 //   it, in Chromium and in WebKit, the engine of Mine's window, whose held
@@ -234,17 +237,19 @@ async function opensInEditor(label, page) {
  *  have passed. */
 async function readingWhenNotEditable(label, theme) {
   const cases = [
-    { query: '&refuse=read_only', name: 'a read-only note', title: 'Could not edit the note', line: '“Проверка просмотрщика.md” is read-only.', asks: true, waitMs: 600 },
-    { query: '&refuse=in_cloud', name: 'a note in iCloud not downloaded', title: 'Downloading from iCloud', line: '“Проверка просмотрщика.md” becomes editable when it arrives.', asks: true, waitMs: 2_200 },
-    { query: '&element=collection', name: 'a collection page', title: null, line: null, asks: false, waitMs: 600 },
+    { query: '&refuse=read_only', name: 'a read-only note', title: 'Could not edit the note', line: '“Проверка просмотрщика.md” is read-only.', waitMs: 600 },
+    { query: '&refuse=in_cloud', name: 'a note in iCloud not downloaded', title: 'Downloading from iCloud', line: '“Проверка просмотрщика.md” becomes editable when it arrives.', waitMs: 2_200 },
+    // Every element asks the backend; a collection page it refuses without a
+    // notice (Л2.5, SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ2).
+    { query: '&element=collection', name: 'a collection page', title: null, line: null, waitMs: 600 },
   ];
-  for (const { query, name, title, line, asks, waitMs } of cases) {
+  for (const { query, name, title, line, waitMs } of cases) {
     const page = await browser.newPage({ viewport: WIDE });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(`${vite.origin}${PAGE}?theme=${theme}${query}`, { waitUntil: 'domcontentloaded', timeout: COLD_START_MS });
     await page.waitForSelector('[data-article-body]', { timeout: COLD_START_MS });
-    if (asks) await page.waitForFunction(() => window.__editing.record.sessions.some((entry) => entry.startsWith('begin ')), null, { timeout: 10_000 });
+    await page.waitForFunction(() => window.__editing.record.sessions.some((entry) => entry.startsWith('begin ')), null, { timeout: 10_000 });
     await page.waitForTimeout(waitMs);
     const state = await page.evaluate(() => ({
       article: document.querySelector('[data-article-body]') !== null,
@@ -253,7 +258,7 @@ async function readingWhenNotEditable(label, theme) {
       notices: [...document.querySelectorAll('[data-notice-panel]')].map((panel) => panel.textContent),
     }));
     const said = line === null ? state.notices.length === 0 : state.notices.some((text) => text.includes(title) && text.includes(line));
-    check(label, `${name} stays in the reading mode${line ? ' and the notice says why' : ', the backend is not asked'} (Л2)`, state.article && !state.editor && (asks ? state.asked >= 1 : state.asked === 0) && said && errors.length === 0, JSON.stringify({ ...state, errors }));
+    check(label, `${name} stays in the reading mode${line ? ' and the notice says why' : ', the refusal shows no notice'} (Л2)`, state.article && !state.editor && state.asked >= 1 && said && errors.length === 0, JSON.stringify({ ...state, errors }));
     await page.close();
   }
 }
@@ -791,6 +796,80 @@ async function picturesInLists(label, theme) {
   }
 }
 
+/** The top of the line each of `snippets` starts in under `root`, from the
+ *  top of the open element's scroll, walking the note so the editor draws
+ *  every part of it. */
+async function textTops(page, root, snippets) {
+  return page.evaluate(async ([css, wanted]) => {
+    const scroller = document.querySelector('[data-detail-scroll]');
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+    const found = {};
+    for (let top = 0; top <= scroller.scrollHeight + scroller.clientHeight && Object.keys(found).length < wanted.length; top += scroller.clientHeight / 2) {
+      scroller.scrollTop = top;
+      await frame();
+      await frame();
+      const rootNode = document.querySelector(css);
+      if (!rootNode) continue;
+      const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        for (const snippet of wanted) {
+          const at = node.textContent.indexOf(snippet);
+          if (snippet in found || at < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + 1);
+          found[snippet] = Math.round(range.getBoundingClientRect().top + scroller.scrollTop);
+        }
+      }
+    }
+    scroller.scrollTop = 0;
+    return found;
+  }, [root, snippets]);
+}
+
+/** Л8.6, the user's decision of 19.10.2026: the editor stands every picture
+ *  and every paragraph where the reading mode stands them, blank lines
+ *  between them included, so the editor replacing the reading surface as an
+ *  element opens (Л1.2) moves nothing. Two pictures with a paragraph between
+ *  them, blank lines round it, and the 20 pictures of the clipper's list.
+ *  What stands under the list there (tables, HTML, a picture in a link) is
+ *  not the pictures' rule and is not judged here. */
+async function readingAndEditorAgree(label, theme) {
+  const notes = [
+    ['pictures-and-paragraph', ['Абзац между картинками'], null],
+    ['list-of-images', [], CLIPPER_LIST],
+  ];
+  for (const [note, snippets, only] of notes) {
+    const page = await browser.newPage({ viewport: WIDE });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await routePictures(page);
+    await page.goto(`${vite.origin}${PAGE}?theme=${theme}&body=${note}`, { waitUntil: 'domcontentloaded', timeout: COLD_START_MS });
+    await page.waitForSelector('.mine-note-editor .cm-content', { timeout: COLD_START_MS });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(400);
+    const editor = { pictures: await pictureBoxes(page, '.mine-note-editor .cm-content'), text: await textTops(page, '.mine-note-editor .cm-content', snippets) };
+    await page.evaluate(() => window.__editing.setEditing(false));
+    await page.waitForSelector('[data-article-body]');
+    await page.waitForTimeout(300);
+    const reading = { pictures: await pictureBoxes(page, '[data-article-body]'), text: await textTops(page, '[data-article-body]', snippets) };
+    const tops = (side) => ({
+      ...Object.fromEntries(Object.entries(side.pictures).filter(([name]) => !only || only.includes(name)).map(([name, box]) => [name, box.top])),
+      ...side.text,
+    });
+    const inEditor = tops(editor);
+    const inReading = tops(reading);
+    const names = [...new Set([...Object.keys(inEditor), ...Object.keys(inReading)])];
+    const moved = names.filter((name) => inEditor[name] === undefined || inReading[name] === undefined || Math.abs(inEditor[name] - inReading[name]) > 1);
+    const pictures = Object.keys(inReading).length - snippets.length;
+    check(label, `${note}: every picture (${pictures})${snippets.length ? ' and paragraph' : ''} stands in the editor where the reading mode stands it, within 1 px (Л8.6, Л1.2)`,
+      pictures > 0 && moved.length === 0 && errors.length === 0,
+      JSON.stringify({ moved: moved.slice(0, 6).map((name) => `${name}: editor ${inEditor[name]}, reading ${inReading[name]}`), errors }));
+    await page.close();
+  }
+}
+
 async function layoutChecks(label, page, requests) {
   const sideways = await page.evaluate(() => {
     const scroller = document.querySelector('[data-detail-scroll]');
@@ -829,6 +908,7 @@ try {
     for (const variant of Object.keys(VARIANTS)) await byteExact(label, theme, variant);
     await tables(label, theme);
     await picturesInLists(label, theme);
+    await readingAndEditorAgree(label, theme);
     await externalChanges(label, theme);
     await readingWhenNotEditable(label, theme);
 

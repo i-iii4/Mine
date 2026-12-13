@@ -135,6 +135,36 @@ pub struct IndexedElement {
     pub origin: Option<String>,
     pub index_warning: Option<String>,
     pub tags: Vec<String>,
+    /// The parts of the earlier form the text does not show yet, where the
+    /// open element draws them (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5). Absent
+    /// in an element a page made up (a test, a stand): none.
+    #[serde(default)]
+    pub pending_parts: Vec<PendingPartRow>,
+}
+
+/// What a part of the earlier form of a note is (SPEC_OPEN_ELEMENT_UNIFIED.md,
+/// ОЭ5): the line of the video of `url`, or the file of the `file` property.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PendingPartKind {
+    YoutubeLine,
+    File,
+}
+
+/// A part of the earlier form of a note that its text does not show yet,
+/// and where the open element draws it (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5).
+/// Read from the row by the core's rule (`pending_part_places`) every time
+/// the row is read: derived, never stored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct PendingPartRow {
+    /// Where the part stands in the element's whole text, in UTF-16 code
+    /// units, the offsets of the page's strings: 0, or the end of the line
+    /// of the first-level heading the text starts with (МТ1.2).
+    pub at: u32,
+    pub kind: PendingPartKind,
+    /// The video's identifier, or the file of `file` as a path from the
+    /// space root, the row's `media_file`.
+    pub value: String,
 }
 
 impl IndexedElement {
@@ -247,6 +277,11 @@ pub struct LightElement {
     /// previews show them without another read.
     pub collections: Vec<String>,
     pub search_match: Option<SearchMatch>,
+    /// The parts of the earlier form the text does not show yet
+    /// (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5): the open element's first frame
+    /// draws them at their place.
+    #[serde(default)]
+    pub pending_parts: Vec<PendingPartRow>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
