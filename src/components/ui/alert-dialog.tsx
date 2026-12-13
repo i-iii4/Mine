@@ -2,6 +2,7 @@ import * as React from "react"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { useMotionKeyRef } from "@/lib/motionInput"
+import { isMenuDismissPress } from "@/lib/openMenus"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,6 +19,12 @@ import {
 // A window that asks (DESIGN_SYSTEM.md, «Окна»): the same anatomy as Dialog,
 // without the close button, since Cancel is its way out. A question by
 // width, unless it shows what the action touches (a list, a preview).
+
+// A press on the scrim is the window's Cancel (user's decision of
+// 13.12.2026): the scrim presses the window's own Cancel button, so a Cancel
+// that is unavailable while the action runs keeps the window open.
+const AlertDialogCancelRefContext =
+  React.createContext<React.RefObject<HTMLButtonElement | null> | null>(null)
 
 function AlertDialog({
   ...props
@@ -61,6 +68,7 @@ function AlertDialogOverlay({
 
 function AlertDialogContent({
   className,
+  children,
   widthRole = "question",
   ref,
   ...props
@@ -68,16 +76,29 @@ function AlertDialogContent({
   widthRole?: ModalWidth
 }) {
   const keyRef = useMotionKeyRef(ref)
+  const cancelRef = React.useRef<HTMLButtonElement | null>(null)
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay />
+      <AlertDialogOverlay
+        onPointerDown={(event) => {
+          // The main button alone, as a press outside a Dialog; a press
+          // outside a menu open over the window closes the menu only.
+          if (event.button !== 0 || event.ctrlKey) return
+          if (isMenuDismissPress(event.nativeEvent)) return
+          cancelRef.current?.click()
+        }}
+      />
       <AlertDialogPrimitive.Content
         ref={keyRef}
         data-slot="alert-dialog-content"
         data-modal-width={widthRole}
         className={cn(MODAL_SURFACE_CLASS, MODAL_WIDTH_CLASS[widthRole], className)}
         {...props}
-      />
+      >
+        <AlertDialogCancelRefContext.Provider value={cancelRef}>
+          {children}
+        </AlertDialogCancelRefContext.Provider>
+      </AlertDialogPrimitive.Content>
     </AlertDialogPortal>
   )
 }
@@ -160,12 +181,24 @@ function AlertDialogCancel({
   className,
   variant = "secondary",
   size = "default",
+  ref,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Cancel> &
   Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
+  const cancelRef = React.useContext(AlertDialogCancelRefContext)
+  // The scrim's press finds the button here (`AlertDialogCancelRefContext`).
+  const setRef = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      if (cancelRef) cancelRef.current = node
+      if (typeof ref === "function") ref(node)
+      else if (ref) ref.current = node
+    },
+    [cancelRef, ref],
+  )
   return (
     <Button variant={variant} size={size} className={className} asChild>
       <AlertDialogPrimitive.Cancel
+        ref={setRef}
         data-slot="alert-dialog-cancel"
         {...props}
       />
