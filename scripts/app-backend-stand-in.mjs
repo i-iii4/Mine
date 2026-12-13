@@ -27,6 +27,13 @@ export function spaceElements({ count = 60, inCloud = [], thumbless = [] } = {})
       content_heading: null, description: null,
       url: kind === "link" ? `https://example.com/${i}` : null,
       media_file: kind === "image" ? `Media/picture-${i}.png` : null,
+      // A picture is a note of the earlier form: its file in the `file`
+      // property, its body without the embed. The backend gives such a row
+      // the part the text does not show yet, where the open element draws it
+      // (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5; `pending_part_places` in
+      // mine-core), and the open element draws nothing else of the file.
+      media_file_origin: kind === "image" ? "property" : null,
+      pending_parts: kind === "image" ? [{ at: 0, kind: "file", value: `Media/picture-${i}.png` }] : [],
       thumbnail: kind === "image" && !noThumb ? `/thumbs/${slug}.png` : null,
       saved_at: "2026-11-16T10:00:00Z", source: null,
       width: kind === "image" ? 800 : null, height: kind === "image" ? 600 : null,
