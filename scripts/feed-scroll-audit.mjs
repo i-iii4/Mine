@@ -20,6 +20,9 @@ const AUDIT_ROUTE = "/__feed-scroll-audit";
  *  performance tracks: over three times the work of a jump). */
 const GIVEN_AUDIT_URL = process.env.MINE_FEED_SCROLL_AUDIT_URL;
 let AUDIT_URL = GIVEN_AUDIT_URL;
+/** The scroll measured under the glass row (SPEC_GLASS_ROW.md, СР16): the
+ *  page's row stands over the feed and blurs what scrolls under it. */
+const GLASS_ROW = process.env.MINE_FEED_SCROLL_AUDIT_GLASS === "1";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const ENTRY = "virtual:feed-scroll-audit-entry";
 const RESOLVED_ENTRY = `\0${ENTRY}`;
@@ -353,6 +356,9 @@ async function runViewportAudit(browser, viewport) {
     viewport: { width: viewport.width, height: viewport.height },
     deviceScaleFactor: 1,
   });
+  if (GLASS_ROW) {
+    await page.addInitScript(() => localStorage.setItem("mine.topRowMaterial", "glass"));
+  }
   const consoleWarnings = [];
   const forbiddenSourceRequests = [];
   page.on("console", (message) => {
@@ -697,12 +703,14 @@ const entryPlugin = {
       import { applyTheme, getStoredTheme } from "/src/lib/themeMode.ts";
       import { installMotionLevel } from "/src/lib/motion.ts";
       import { applyElementRadius, getStoredElementRadius } from "/src/lib/elementRadius.ts";
+      import { applyTopRowMaterial, getStoredTopRowMaterial } from "/src/lib/topRowMaterial.ts";
       import { applyDensity, getStoredDensity } from "/src/lib/density.ts";
       import { applyContentFont, applyInterfaceFont, getStoredContentFont, getStoredInterfaceFont } from "/src/lib/fontChoice.ts";
       import { FeedScrollAuditRoute } from "/src/dev/FeedScrollAuditRoute.tsx";
       applyTheme(getStoredTheme());
       installMotionLevel();
       applyElementRadius(getStoredElementRadius());
+      applyTopRowMaterial(getStoredTopRowMaterial());
       applyDensity(getStoredDensity());
       applyInterfaceFont(getStoredInterfaceFont());
       applyContentFont(getStoredContentFont());

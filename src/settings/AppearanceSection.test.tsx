@@ -42,6 +42,42 @@ describe("AppearanceSection", () => {
     expect(screen.queryByRole("group", { name: "Spacing" })).not.toBeInTheDocument();
   });
 
+  describe("Blur content under the top row (SPEC_GLASS_ROW.md, СР12 to СР14)", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("stands after Element corners, off with no key stored, with its caption", () => {
+      vi.stubGlobal("CSS", { supports: () => true });
+      render(<AppearanceSection />);
+      const labels = [...document.querySelectorAll("p.text-base:not(.text-muted-foreground)")].map((label) => label.textContent);
+      expect(labels.indexOf("Blur content under the top row")).toBe(labels.indexOf("Element corners") + 1);
+      expect(screen.getByRole("checkbox", { name: "Blur content under the top row" })).not.toBeChecked();
+      expect(screen.getByText("The feed and the sidebar scroll under the row, as under a macOS toolbar")).toBeInTheDocument();
+    });
+
+    it("stores the glass row under its key, broadcasts it, and stores the default as no key", () => {
+      vi.stubGlobal("CSS", { supports: () => true });
+      render(<AppearanceSection />);
+      const checkbox = screen.getByRole("checkbox", { name: "Blur content under the top row" });
+
+      fireEvent.click(checkbox);
+      expect(localStorage.getItem("mine.topRowMaterial")).toBe("glass");
+      expect(checkbox).toBeChecked();
+      expect(emit).toHaveBeenCalledWith("settings-changed", expect.objectContaining({ key: "mine.topRowMaterial" }));
+
+      fireEvent.click(checkbox);
+      expect(localStorage.getItem("mine.topRowMaterial")).toBeNull();
+      expect(checkbox).not.toBeChecked();
+    });
+
+    it("is unavailable where WebKit cannot blur what lies under an element", () => {
+      vi.stubGlobal("CSS", { supports: () => false });
+      render(<AppearanceSection />);
+      expect(screen.getByRole("checkbox", { name: "Blur content under the top row" })).toBeDisabled();
+    });
+  });
+
   it("persists the bottom menu visibility flag and broadcasts its key", () => {
     render(<AppearanceSection />);
 

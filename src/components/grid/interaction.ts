@@ -416,10 +416,11 @@ export function scrollTopRevealing(
 export function scrollPositionIntoView(
   scrollNode: HTMLElement,
   position: MasonryPosition,
+  viewportHeight: number,
   topInset: number,
 ): void {
   const viewportTop = scrollNode.scrollTop;
-  const nextTop = scrollTopRevealing(position, viewportTop, scrollNode.clientHeight, topInset);
+  const nextTop = scrollTopRevealing(position, viewportTop, viewportHeight, topInset);
   if (nextTop !== viewportTop) {
     scrollNode.scrollTo({ top: nextTop, behavior: scrollBehavior({ answers: true }) });
   }

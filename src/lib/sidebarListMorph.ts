@@ -174,9 +174,12 @@ export function firstShownRow(layout: RowsLayout, scroll: number): number {
  *  screen scrolled to `scroll`, shows keeps its name where it is: the
  *  anchor. A list at its top stays at its top, the first row its anchor.
  *  Clamped to what `other` can scroll: at an end of the list the rows land
- *  at the nearest scroll it can take. */
-export function anchoredScroll(shown: RowsLayout, other: RowsLayout, scroll: number): number {
-  const anchor = firstShownRow(shown, scroll);
+ *  at the nearest scroll it can take. `cover` is the height of what lies
+ *  over the scrollport's top. */
+export function anchoredScroll(shown: RowsLayout, other: RowsLayout, scroll: number, cover = 0): number {
+  // Under the glass row the list's top `cover` px lie under the page's row
+  // (SPEC_GLASS_ROW.md, СР5): the anchor is the first row seen below it.
+  const anchor = firstShownRow(shown, scroll + cover);
   const target = scroll <= 0 || anchor < 0 || !other.rows[anchor]
     ? scroll
     : other.rows[anchor].anchor - shown.rows[anchor]!.anchor + scroll;
@@ -520,6 +523,10 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
   /** The scroll this module last set: its scroll event is not a person's. */
   let ownScroll: number | null = null;
 
+  /** What lies over the list's top: the page's row in its glass look, which
+   *  gives the list this scroll padding (glassRow.css); none otherwise. */
+  const topCover = () => Number.parseFloat(getComputedStyle(nav).scrollPaddingTop) || 0;
+
   const setScroll = (value: number) => {
     nav.scrollTop = value;
     ownScroll = nav.scrollTop;
@@ -587,7 +594,7 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
     nav.after(copy);
     try {
       const read = readLayout(copy);
-      copy.scrollTop = anchoredScroll(table.layout, read.layout, scroll);
+      copy.scrollTop = anchoredScroll(table.layout, read.layout, scroll, topCover());
       const remap = <T>(places: ReadonlyMap<Element, T>): Map<HTMLElement, T> => new Map(Array.from(places, ([part, place]) => [parts.get(part)!, place]));
       return {
         list: { ...read, rows: table.rows, boxes: remap(read.boxes), names: remap(read.names) },
@@ -1032,7 +1039,7 @@ export function observeSidebarListMorph(nav: HTMLElement): () => void {
       nav.setAttribute(FADE_ATTRIBUTE, "table");
       nav.toggleAttribute(MARKS_ATTRIBUTE, pseudo);
       table = readLayout();
-      setScroll(anchoredScroll(list.layout, table.layout, scroll));
+      setScroll(anchoredScroll(list.layout, table.layout, scroll, topCover()));
     } else {
       // The look keeps the table: its places are read where it stands, and
       // the List's beside it, with the scroll the List takes.

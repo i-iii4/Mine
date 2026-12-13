@@ -180,8 +180,16 @@ Settings и `Cmd+,` сохраняются. Прежняя условная те
 | Theme: System / Light / Dark | пилюля `Tabs` (size `panel`) | `theme` |
 | Motion: Full / Minimal / Off, без подписи | пилюля `Tabs` (size `panel`) | `mine.motion` |
 | Element corners: Square / 4 | пилюля `Tabs` (size `panel`) | `mine.elementRadius` |
+| Blur content under the top row | `Checkbox` + подпись `The feed and the sidebar scroll under the row, as under a macOS toolbar`, выключен по умолчанию | `mine.topRowMaterial` |
 | Hide bottom menu | `Checkbox` + подпись | `mine.bottomActionBarHidden` |
 | Menus beyond window edges | `Checkbox` + подпись `Menus can open past the edges of the Mine window`, включён по умолчанию | `mine.menus` |
+
+Строка `Blur content under the top row` (требование пользователя 13.12.2026;
+[SPEC_GLASS_ROW.md](SPEC_GLASS_ROW.md), СР12 по СР14) включает стеклянный вид
+ряда страницы под полосой вкладок: лента и список бокового меню проходят под
+рядом и размываются там. Нет ключа значит выключена; включение записывает
+`glass`, выключение убирает ключ. Выбор рассылается всем окнам и вкладкам.
+Если WebKit не умеет `backdrop-filter`, галочка недоступна.
 
 Строка `Menus beyond window edges` (решение пользователя 24.11.2026) выбирает,
 где рисуются меню всего приложения: включена значит в отдельном окне меню,

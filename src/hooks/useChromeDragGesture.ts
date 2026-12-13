@@ -1,30 +1,34 @@
 import {
   useCallback,
+  useEffect,
+  useId,
   useRef,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { chromeDoubleClick, startWindowDrag } from "@/lib/commands";
 import { usePressDragGesture } from "@/hooks/usePressDragGesture";
+import {
+  matchesWithin,
+  nodeInPlace,
+  pressMovesWindow,
+  registerWindowDragPlace,
+  TEXT_ENTRY_SELECTOR,
+  WINDOW_DRAG_PLACE_ATTRIBUTE,
+  type WindowDragPress,
+} from "@/lib/windowDragPlaces";
 
 interface UseChromeDragGestureOptions {
   disabled?: boolean;
   thresholdPx?: number;
-  /** Narrows the place: a press this refuses keeps only its own click. */
-  within?: (event: ReactPointerEvent<HTMLElement>) => boolean;
+  /** Narrows the place: a press this refuses keeps only its own click. It
+   *  reads the press a page hears and the point the native side asks about
+   *  alike, so it takes only what both have. */
+  within?: (press: WindowDragPress) => boolean;
   /** A double click on an empty part of the place does what a double click
    *  on a window's title bar does (SPEC_TABS.md, В88). */
   doubleClick?: boolean;
 }
-
-/** Where a press types or selects text: it never moves the window. */
-const TEXT_ENTRY_SELECTOR = [
-  "input",
-  "textarea",
-  "select",
-  "[contenteditable]:not([contenteditable='false'])",
-  ".cm-editor",
-].join(", ");
 
 /** What answers a click of its own: a double click there is two clicks of
  *  the control, not a double click on the window's chrome. */
@@ -39,19 +43,6 @@ const CONTROL_SELECTOR = [
   "[role='checkbox']",
   TEXT_ENTRY_SELECTOR,
 ].join(", ");
-
-/** The node of the place the event came from, or null when it came from
- *  outside it in the document: React hands a place the events of what its
- *  children portal elsewhere (a menu, a tooltip). */
-function nodeInPlace(target: EventTarget | null, place: HTMLElement): Element | null {
-  return target instanceof Element && place.contains(target) ? target : null;
-}
-
-/** Whether `node`, or something between it and the place, matches. */
-function matchesWithin(node: Element, place: HTMLElement, selector: string): boolean {
-  const found = node.closest(selector);
-  return found !== null && place.contains(found);
-}
 
 function dragWindow() {
   // The backend finds this tab's window: a tab page moved into another
@@ -73,7 +64,10 @@ function dragWindow() {
  * - a press that stays below the threshold is the control's own click;
  * - a press in a field or an editor never drags: there it selects text;
  * - a double click on an empty part asks the backend for the title bar's
- *   double click.
+ *   double click;
+ * - in a window that is not active the page hears no press at all (В85): the
+ *   place's node carries a key, and the native side asks the page whether a
+ *   press it saw lies on a place (windowDragPlaces.ts), by the same rule.
  */
 export function useChromeDragGesture({
   disabled = false,
@@ -84,13 +78,14 @@ export function useChromeDragGesture({
   const withinRef = useRef(within);
   withinRef.current = within;
 
-  const shouldStart = useCallback((event: ReactPointerEvent<HTMLElement>) => {
-    const place = event.currentTarget;
-    const node = nodeInPlace(event.target, place);
-    if (node === null) return false;
-    if (matchesWithin(node, place, TEXT_ENTRY_SELECTOR)) return false;
-    return withinRef.current?.(event) ?? true;
-  }, []);
+  const rule = useCallback((press: WindowDragPress) => withinRef.current?.(press) ?? true, []);
+  const shouldStart = useCallback(
+    (event: ReactPointerEvent<HTMLElement>) => pressMovesWindow(event.currentTarget, event, rule),
+    [rule],
+  );
+
+  const key = useId();
+  useEffect(() => (disabled ? undefined : registerWindowDragPlace(key, rule)), [disabled, key, rule]);
 
   const gesture = usePressDragGesture({ disabled, thresholdPx, shouldStart, onDragStart: dragWindow });
 
@@ -104,5 +99,9 @@ export function useChromeDragGesture({
     });
   }, [disabled, doubleClick]);
 
-  return { ...gesture, onDoubleClick: handleDoubleClick };
+  return {
+    ...gesture,
+    onDoubleClick: handleDoubleClick,
+    [WINDOW_DRAG_PLACE_ATTRIBUTE]: disabled ? undefined : key,
+  };
 }

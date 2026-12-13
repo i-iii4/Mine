@@ -5,6 +5,7 @@ import { applyTheme, getStoredTheme } from "@/lib/themeMode";
 import { installMotionLevel } from "@/lib/motion";
 import { installMotionInput } from "@/lib/motionInput";
 import { applyElementRadius, getStoredElementRadius } from "@/lib/elementRadius";
+import { installReduceTransparency } from "@/lib/reduceTransparency";
 import { applyDensity, getStoredDensity } from "@/lib/density";
 import {
   applyContentFont,
@@ -31,6 +32,8 @@ installMotionLevel();
 // What a key opened lands at once (SPEC_MOTION_LEVELS.md, УД4).
 installMotionInput();
 applyElementRadius(getStoredElementRadius());
+// «Reduce transparency» of the system, as every page has it (SPEC_GLASS_ROW.md, СР11).
+installReduceTransparency();
 applyDensity(getStoredDensity());
 applyInterfaceFont(getStoredInterfaceFont());
 applyContentFont(getStoredContentFont());

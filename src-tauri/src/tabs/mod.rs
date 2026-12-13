@@ -707,6 +707,7 @@ fn furnish_window(app: &AppHandle, window: &Window, saved: &SavedWindow) -> anyh
     let bar = WebviewBuilder::new(saved.id.bar_label(), WebviewUrl::App(TAB_BAR_PAGE.into()));
     let bar = window.add_child(bar, LogicalPosition::new(0.0, 0.0), LogicalSize::new(frame.width, BAR_HEIGHT))?;
     native::clear_page_background(&bar);
+    native::drag_from_first_press(&bar);
     let window_id = saved.id.clone();
     let handle = app.clone();
     window.on_window_event(move |event| on_window_event(&handle, &window_id, event));

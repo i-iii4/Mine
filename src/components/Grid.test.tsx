@@ -29,6 +29,7 @@ import { computeElementHeight } from "@/lib/elementHeight";
 import { reloadFeedDisplay, setFeedShow, setFeedTextPart } from "@/lib/feedDisplay";
 import { WITHOUT_NAME } from "@/test/textParts";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
+import { applyTopRowMaterial } from "@/lib/topRowMaterial";
 import { menuBadgeNodeOf } from "./ElementHoverMenu";
 import { commandById, setCommandOverrides } from "@/lib/commandRegistry";
 import { useOfferedBarCommands, type OfferedEntry } from "@/lib/barCommands";
@@ -4693,5 +4694,52 @@ describe("bottom-bar command availability", () => {
     await flushAsync();
     expect(barEntries()).toEqual(["element-menu", "navigate", "open-focused"]);
     expect(bar.entries.get("element-menu")?.command).toBe("element-menu");
+  });
+});
+
+describe("under the glass row (SPEC_GLASS_ROW.md, СР4, СР5)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    applyTopRowMaterial("solid");
+  });
+
+  it("places the elements' layer below the rows that cover the feed's top", async () => {
+    const element = makeElement(9801);
+    setElementHeight(element.id, 200);
+    render(<Grid {...BASE_PROPS} elements={[element]} />);
+    await flushAsync();
+
+    const layer = document.querySelector("[data-grid-items-layer]") as HTMLElement;
+    const layout = document.querySelector("[data-grid-layout]") as HTMLElement;
+    // The layer adds the cover to the inset the box in the flow has as its
+    // margin; with no glass row the cover is no length.
+    expect(layer.style.top).toBe(`calc(var(--top-row-cover, 0px) + ${Number.parseFloat(layout.style.marginTop)}px)`);
+  });
+
+  it("counts the feed's viewport without the cover and measures again when the material changes", async () => {
+    vi.stubGlobal("CSS", { supports: () => true });
+    render(<Grid {...BASE_PROPS} elements={[]} currentTag="empty" />);
+    await flushAsync();
+
+    const scrollEl = document.querySelector("[data-grid-scroll]") as HTMLElement;
+    Object.defineProperty(scrollEl, "clientHeight", { value: 600, configurable: true });
+    const placeholder = () => document.querySelector("[data-grid-empty-channel-placeholder]") as HTMLElement;
+
+    // glassRow.css gives the scrolling area the cover as its top padding.
+    scrollEl.style.paddingTop = "40px";
+    await act(async () => {
+      applyTopRowMaterial("glass");
+    });
+    expect(placeholder().style.minHeight).toBe("560px");
+
+    scrollEl.style.paddingTop = "";
+    await act(async () => {
+      applyTopRowMaterial("solid");
+    });
+    expect(placeholder().style.minHeight).toBe("600px");
   });
 });

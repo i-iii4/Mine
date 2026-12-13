@@ -161,6 +161,11 @@ import {
   getStoredElementRadius,
 } from "@/lib/elementRadius";
 import {
+  TOP_ROW_MATERIAL_STORAGE_KEY,
+  applyTopRowMaterial,
+  getStoredTopRowMaterial,
+} from "@/lib/topRowMaterial";
+import {
   useNativeWindowChromeSurface,
   type NativeWindowChromeSurfaceToken,
 } from "@/lib/nativeWindowChromeSurface";
@@ -3757,6 +3762,9 @@ export function AppWithVault({
         reloadGraphCollectionEntry();
       } else if (key === ELEMENT_RADIUS_STORAGE_KEY) {
         applyElementRadius(getStoredElementRadius());
+      } else if (key === TOP_ROW_MATERIAL_STORAGE_KEY) {
+        // The row's material chosen in Settings (SPEC_GLASS_ROW.md, СР13).
+        applyTopRowMaterial(getStoredTopRowMaterial());
       } else if (key === DENSITY_STORAGE_KEY) {
         applyDensity(getStoredDensity());
       } else if (key === FEED_SORT_STORAGE_KEY || key === FEED_SHOW_STORAGE_KEY || key === FEED_TEXT_STORAGE_KEY) {
@@ -5935,6 +5943,9 @@ export function AppWithVault({
         // The whole row moves the window, its controls included (В88).
         {...topRowWindowDrag}
         className={topChromeSurfaceClass}
+        // The row the feed and the sidebar's list scroll under in its glass
+        // look (SPEC_GLASS_ROW.md; glassRow.css).
+        data-glass-row=""
         // Under the scrim while the sidebar lies over the feed (У6).
         inert={sidebarOverlay.open}
       >
@@ -5951,6 +5962,7 @@ export function AppWithVault({
             // an opening move its width to none and back with the panel's.
             ref={sidebarWidthHost}
             data-app-top-sidebar-segment=""
+            data-glass-row-pane="sidebar"
             className={cn(
               "flex h-full shrink-0 items-center overflow-hidden",
               // Its line parts space and place, and goes with the row it ends
@@ -5978,6 +5990,7 @@ export function AppWithVault({
         )}
         <div
           ref={topRowWrap.rowRef}
+          data-glass-row-pane="feed"
           data-motion-key={topRowsByKey ? "" : undefined}
           className="relative flex h-full min-w-0 flex-1 items-center"
         >
@@ -6064,6 +6077,12 @@ export function AppWithVault({
         // Under the scrim while the sidebar lies over the feed (У6).
         inert={sidebarOverlay.open}
       >
+        {/* The right part below the rows. Under the glass row `main` itself
+            reaches up under them, and only the feed's scrolling area leaves
+            this box to pass there; the graph, the open element and what else
+            is placed in the right part keep their place (SPEC_GLASS_ROW.md,
+            СР3; glassRow.css). */}
+        <div className="relative h-full" data-main-below-rows="">
         {blockingError !== null && (
           <div className="flex h-full items-center justify-center p-8" data-feed-error-element="">
             <p className="text-sm text-destructive">{blockingError}</p>
@@ -6186,6 +6205,7 @@ export function AppWithVault({
           onCancel={() => answerPlacesAsked(false)}
           onConfirm={() => answerPlacesAsked(true)}
         />
+        </div>
       </main>
 
       {/* Dev button styles: which style a switch turned on. */}
@@ -6444,9 +6464,12 @@ export function AppWithVault({
           // hears it first.
           onClose={sidebarKeyboardFocus.rowKey !== null ? sidebarKeyboardFocus.unfocus : closeSidebarOverlay}
           header={(
-            <ChromeRow separator="bottom" className={topChromeSurfaceClass} {...overlayRowWindowDrag}>
+            <ChromeRow separator="bottom" className={topChromeSurfaceClass} data-glass-row="" {...overlayRowWindowDrag}>
               {/* Over the feed the space switcher lives here alone (У12). */}
-              <div className="flex h-full min-w-0 flex-1 items-center overflow-hidden border-r border-sidebar-border">
+              <div
+                className="flex h-full min-w-0 flex-1 items-center overflow-hidden border-r border-sidebar-border"
+                data-glass-row-pane="sidebar"
+              >
                 {renderSidebarFilterRow()}
               </div>
             </ChromeRow>

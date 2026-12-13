@@ -229,6 +229,7 @@ async function main() {
     await runAudit("scripts/selection-menu-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/sidebar-action-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/top-row-wrap-audit.mjs", {}, onAuditChildChange);
+    await runAudit("scripts/glass-row-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/detail-image-geometry-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/settings-menu-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/element-drag-scroll-audit.mjs", {}, onAuditChildChange);

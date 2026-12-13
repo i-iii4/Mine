@@ -177,6 +177,17 @@ describe("the rows' places", () => {
     expect(offsets[anchor + 3]).toBeCloseTo(extra - 16 * 3, 10);
   });
 
+  it("anchors on the first row seen below what covers the list's top (SPEC_GLASS_ROW.md, СР5)", () => {
+    const list = listLayout();
+    const table = tableLayout();
+    const tableScroll = 300;
+    const cover = 40;
+    const anchor = firstShownRow(table, tableScroll + cover);
+    expect(anchor).toBeGreaterThan(firstShownRow(table, tableScroll));
+    const listScroll = anchoredScroll(table, list, tableScroll, cover);
+    expect(rowOffsets(list, table, listScroll, tableScroll)[anchor]).toBeCloseTo(0, 10);
+  });
+
   it("with the List spacing probe at the table's step, only fades run in a scrolled list", () => {
     const list = listLayout(40);
     const table = tableLayout();

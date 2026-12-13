@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createPortal } from "react-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { windowDragPlaceAt } from "@/lib/windowDragPlaces";
 import { useChromeDragGesture } from "./useChromeDragGesture";
 import { DEFAULT_CHROME_DRAG_THRESHOLD_PX } from "./usePressDragGesture";
 
@@ -30,13 +31,15 @@ function Place({
   onName = () => undefined,
   within,
   doubleClick,
+  disabled,
 }: {
   onButton?: () => void;
   onName?: () => void;
   within?: () => boolean;
   doubleClick?: boolean;
+  disabled?: boolean;
 }) {
-  const place = useChromeDragGesture({ within, doubleClick });
+  const place = useChromeDragGesture({ within, doubleClick, disabled });
   return (
     <div data-testid="place" {...place}>
       <span data-testid="empty">room</span>
@@ -143,6 +146,55 @@ describe("a place the window is dragged by (В88)", () => {
     render(<Place doubleClick={false} />);
     fireEvent.doubleClick(screen.getByTestId("empty"));
     expect(commands.chromeDoubleClick).not.toHaveBeenCalled();
+  });
+});
+
+/** The page finds `node` at any point: jsdom has no layout. */
+function pointerOver(node: Element): void {
+  document.elementFromPoint = vi.fn(() => node);
+}
+
+describe("a place in a window that is not active (В88): what the native side is answered", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(document, "elementFromPoint");
+  });
+
+  it("answers yes on its empty room, its name and its button, as a press there drags", () => {
+    render(<Place />);
+    for (const node of [screen.getByTestId("empty"), screen.getByTestId("name"), screen.getByRole("button", { name: "Act" })]) {
+      pointerOver(node);
+      expect(window.__MINE_WINDOW_DRAG_PLACE_AT__?.(10, 10)).toBe(true);
+    }
+  });
+
+  it("answers no in a field, in an editor and on what its children show outside it", () => {
+    render(<Place />);
+    for (const node of [screen.getByRole("textbox", { name: "Field" }), screen.getByTestId("editor"), screen.getByTestId("menu")]) {
+      pointerOver(node);
+      expect(windowDragPlaceAt(10, 10)).toBe(false);
+    }
+  });
+
+  it("follows the place's own rule as it stands when asked", () => {
+    let inside = false;
+    render(<Place within={() => inside} />);
+    pointerOver(screen.getByTestId("empty"));
+    expect(windowDragPlaceAt(10, 10)).toBe(false);
+    inside = true;
+    expect(windowDragPlaceAt(10, 10)).toBe(true);
+  });
+
+  it("answers no for a place that is switched off, and for one that is gone", () => {
+    const { rerender, unmount } = render(<Place disabled />);
+    const room = screen.getByTestId("empty");
+    pointerOver(room);
+    expect(windowDragPlaceAt(10, 10)).toBe(false);
+    rerender(<Place />);
+    expect(windowDragPlaceAt(10, 10)).toBe(true);
+    unmount();
+    document.body.append(room);
+    expect(windowDragPlaceAt(10, 10)).toBe(false);
+    room.remove();
   });
 });
 

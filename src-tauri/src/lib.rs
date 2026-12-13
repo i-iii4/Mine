@@ -229,6 +229,7 @@ pub fn run() {
             commands::element_copy::copy_elements_here,
             commands::element_copy::copy_elements_to_space,
             commands::clipboard::read_clipboard_payload,
+            commands::display_options::display_reduce_transparency,
             commands::shortcuts::list_shortcut_overrides,
             commands::shortcuts::save_shortcut_overrides,
             commands::shortcuts::set_shortcut_capture_active,
@@ -328,6 +329,8 @@ pub fn run() {
                 log::warn!("reads of files in iCloud follow the inherited policy: {error}");
             }
             updater::initialize(app.handle());
+            // «Reduce transparency» reaches every page (SPEC_GLASS_ROW.md, СР11).
+            commands::display_options::watch(app.handle());
             // The lock is keyed by the build's identifier: a side instance
             // (`bun run dev:side`, identifier `com.mine.app.dev`) runs next to
             // the installed app with its own lock and its own data directory.

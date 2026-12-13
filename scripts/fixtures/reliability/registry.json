@@ -2275,6 +2275,8 @@
         "src/components/grid/interaction.test.ts",
         "src/hooks/useChromeDragGesture.ts",
         "src/hooks/useChromeDragGesture.test.tsx",
+        "src/lib/windowDragPlaces.ts",
+        "src/lib/windowDragPlaces.test.ts",
         "src/hooks/useSidebarResize.ts",
         "src/hooks/useSidebarResize.test.tsx",
         "src/components/SidebarResizeHandle.tsx",
@@ -2320,6 +2322,7 @@
         "src/lib/nativeWindowChromeSurface.test.ts",
         "src/components/DropZone.test.tsx",
         "src/hooks/useChromeDragGesture.test.tsx",
+        "src/lib/windowDragPlaces.test.ts",
         "src/components/ChromeRow.test.tsx",
         "src/components/VaultSwitcher.test.tsx",
         "src/components/grid/interaction.test.ts",
@@ -7176,6 +7179,62 @@
         "src/components/FeedElement.test.tsx"
       ],
       "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src/lib/topRowMaterial.ts",
+        "src/lib/topRowMaterial.test.ts",
+        "src/settings/AppearanceSection.tsx",
+        "src/settings/AppearanceSection.test.tsx"
+      ],
+      "requirement": "SPEC_GLASS_ROW.md#### Настройка",
+      "tests": [
+        "src/lib/topRowMaterial.test.ts",
+        "src/settings/AppearanceSection.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src/styles/glassRow.css",
+        "src/styles/glassRow.test.ts"
+      ],
+      "requirement": "SPEC_GLASS_ROW.md#### Материал",
+      "tests": [
+        "src/styles/glassRow.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/glass-row-audit.mjs"
+      ],
+      "requirement": "SPEC_GLASS_ROW.md#### Раскладка",
+      "tests": [
+        "scripts/glass-row-audit.mjs"
+      ],
+      "command": "test:glass-row"
+    },
+    {
+      "paths": [
+        "src/lib/reduceTransparency.ts",
+        "src/lib/reduceTransparency.test.ts"
+      ],
+      "requirement": "SPEC_GLASS_ROW.md#### Доступность",
+      "tests": [
+        "src/lib/reduceTransparency.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src-tauri/src/commands/display_options.rs"
+      ],
+      "requirement": "SPEC_GLASS_ROW.md#### Доступность",
+      "tests": [
+        "src-tauri/src/commands/display_options.rs"
+      ],
+      "command": "test:rust"
     }
   ],
   "release": null

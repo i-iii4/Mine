@@ -8,6 +8,8 @@ import { installMotionInput } from "@/lib/motionInput";
 import { installFocusRingLog } from "@/lib/focusRingLog";
 import { followWindowLiveResize } from "@/lib/windowLiveResize";
 import { applyElementRadius, getStoredElementRadius } from "@/lib/elementRadius";
+import { applyTopRowMaterial, getStoredTopRowMaterial } from "@/lib/topRowMaterial";
+import { installReduceTransparency } from "@/lib/reduceTransparency";
 import { applyDensity, getStoredDensity } from "@/lib/density";
 import { followWindowButtonStyle } from "@/lib/buttonStyle";
 import {
@@ -65,6 +67,11 @@ installFocusRingLog();
 // on the spring at every level (SPEC_MOTION_LEVELS.md, С3).
 followWindowLiveResize();
 applyElementRadius(getStoredElementRadius());
+// The row's material before the first frame (SPEC_GLASS_ROW.md, СР13).
+applyTopRowMaterial(getStoredTopRowMaterial());
+// «Reduce transparency» of the system: the glass row is solid under it
+// (SPEC_GLASS_ROW.md, СР11).
+installReduceTransparency();
 applyDensity(getStoredDensity());
 applyInterfaceFont(getStoredInterfaceFont());
 applyContentFont(getStoredContentFont());

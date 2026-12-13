@@ -5,6 +5,8 @@
 @import "./buttons.css";
 /* The article's reading styles (SPEC_READING_MODE.md). */
 @import "./article.css";
+/* The glass row: the second look of the page's row (SPEC_GLASS_ROW.md). */
+@import "./glassRow.css";
 
 /* `dark:` follows Mine's theme, not only the system's: dark when the person
    chose Dark (`data-theme="dark"`), or chose System and macOS is dark. The

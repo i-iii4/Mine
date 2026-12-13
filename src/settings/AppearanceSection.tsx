@@ -29,6 +29,11 @@ import {
   type MotionLevel,
 } from "@/lib/motion";
 import { chooseMenuMode, menuMode } from "@/lib/menuMode";
+import {
+  chooseTopRowMaterial,
+  getStoredTopRowMaterial,
+  topRowGlassSupported,
+} from "@/lib/topRowMaterial";
 import { SettingRow } from "./SettingRow";
 
 const THEME_OPTIONS = [
@@ -58,6 +63,12 @@ export function AppearanceSection() {
   const [elementRadius, setElementRadius] = useState<ElementRadius>(getStoredElementRadius);
   // On means the menus' own window, off the page (SPEC_MENU_WINDOW.md, МО33).
   const [menusBeyondEdges, setMenusBeyondEdges] = useState(() => menuMode() === "window");
+  // On means the glass row, where this WebKit can draw it
+  // (SPEC_GLASS_ROW.md, СР13, СР14).
+  const [glassSupported] = useState(topRowGlassSupported);
+  const [topRowGlass, setTopRowGlass] = useState(
+    () => glassSupported && getStoredTopRowMaterial() === "glass",
+  );
   // The level in force, the system's choice included, heard as it changes
   // (НС1, НС3).
   const motion = useMotionLevel();
@@ -88,6 +99,11 @@ export function AppearanceSection() {
   const handleMenusBeyondEdgesChange = (checked: boolean) => {
     setMenusBeyondEdges(checked);
     chooseMenuMode(checked ? "window" : "web");
+  };
+
+  const handleTopRowGlassChange = (checked: boolean) => {
+    setTopRowGlass(checked);
+    chooseTopRowMaterial(checked ? "glass" : "solid");
   };
 
   const handleElementRadiusChange = (raw: string) => {
@@ -132,6 +148,18 @@ export function AppearanceSection() {
             ))}
           </TabsList>
         </Tabs>
+      </SettingRow>
+
+      <SettingRow
+        label="Blur content under the top row"
+        caption="The feed and the sidebar scroll under the row, as under a macOS toolbar"
+      >
+        <Checkbox
+          aria-label="Blur content under the top row"
+          checked={topRowGlass}
+          disabled={!glassSupported}
+          onCheckedChange={(checked) => handleTopRowGlassChange(checked === true)}
+        />
       </SettingRow>
 
       <SettingRow

@@ -1,7 +1,9 @@
 //! What Tauri does not offer for tab pages on macOS (SPEC_TABS.md, В5, В25,
 //! В26, В83): the layer order of two pages, a page without its own
-//! background, the window's background colour, the title bar's height; and
-//! the system's action of a stock Edit menu item (SPEC_EDITING.md, Л12).
+//! background, the window's background colour, the title bar's height, the
+//! pointer in a window that is not active (В85) and that window's move by a
+//! place it is dragged by (В88); and the system's action of a stock Edit
+//! menu item (SPEC_EDITING.md, Л12).
 
 use tauri::{AppHandle, Webview, Window};
 
@@ -93,6 +95,219 @@ pub fn title_double_click(setting: Option<&str>) -> TitleDoubleClick {
         Some("Minimize") => TitleDoubleClick::Minimize,
         Some("None") => TitleDoubleClick::Nothing,
         _ => TitleDoubleClick::Zoom,
+    }
+}
+
+/// What the page answers a first press with (`src/lib/windowDragPlaces.ts`).
+#[cfg(any(target_os = "macos", test))]
+const WINDOW_DRAG_QUESTION: &str = "__MINE_WINDOW_DRAG_PLACE_AT__";
+
+/// The script that asks a page whether a place the window is dragged by
+/// stands at this point, in CSS pixels (SPEC_TABS.md, В88). A page without
+/// the function answers no.
+#[cfg(any(target_os = "macos", test))]
+pub fn window_drag_question(x: f64, y: f64) -> String {
+    format!("window.{WINDOW_DRAG_QUESTION}?.({x}, {y}) === true")
+}
+
+/// A press `AppKit` asked a page to accept as the first one: a press on a
+/// window that is not key, or on any window while Mine is not the active app.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FirstPress {
+    /// The page takes the press itself (the menu's window does).
+    pub accepted: bool,
+    /// The left button went down.
+    pub left_button: bool,
+    /// The window is full screen.
+    pub full_screen: bool,
+    /// The press, in points down from the window's top edge.
+    pub from_top: f64,
+    /// The height of the window's title bar zone, in points.
+    pub title_bar: f64,
+}
+
+/// Whether the page under a first press is asked if the press lies on a
+/// place the window is dragged by (SPEC_TABS.md, В88, «Окно без фокуса»).
+/// A press the page accepts is the page's own. A full-screen window does
+/// not move. In the title bar zone `AppKit` moves the window itself when
+/// the page refuses the press (measured 13.12.2026, macOS 27.3): the tab
+/// bar lies there, and a second drag beside the system's would fight it.
+/// Everywhere else nothing moves the window unless Mine does.
+#[cfg(any(target_os = "macos", test))]
+pub fn first_press_asks_page(press: FirstPress) -> bool {
+    !press.accepted && press.left_button && !press.full_screen && press.from_top >= press.title_bar
+}
+
+/// What stands when the page's answer to a first press arrives.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FirstPressAnswer {
+    /// The page found a place the window is dragged by at the press.
+    pub on_place: bool,
+    /// No press came after the one the answer is for.
+    pub latest: bool,
+    /// The left button is still down.
+    pub held: bool,
+    /// The window is full screen now.
+    pub full_screen: bool,
+}
+
+/// Whether the answer starts the window's move. A button already let go
+/// was a press that only made the window active, as on the tab bar; an
+/// answer to an earlier press moves nothing.
+#[cfg(any(target_os = "macos", test))]
+pub fn first_press_moves_window(answer: FirstPressAnswer) -> bool {
+    answer.on_place && answer.latest && answer.held && !answer.full_screen
+}
+
+#[cfg(target_os = "macos")]
+mod first_press {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::OnceLock;
+
+    use block2::RcBlock;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
+    use objc2::{class, msg_send, sel};
+    use objc2_foundation::{NSPoint, NSRect, NSString};
+
+    use super::{first_press_asks_page, first_press_moves_window, window_drag_question, FirstPress, FirstPressAnswer};
+    use crate::frame_context_menu::css_point;
+
+    /// `-[NSView acceptsFirstMouse:]`.
+    type AcceptsFirstMouse = unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> Bool;
+
+    /// The answer Mine's stands in front of, taken from the class before
+    /// the hook went in: wry's own (`WryWebView`).
+    struct Original {
+        class: usize,
+        accepts: Imp,
+    }
+
+    static ORIGINAL: OnceLock<Option<Original>> = OnceLock::new();
+
+    /// The number of the last first press a page was asked about: the
+    /// page's answer names its press, so a late one cannot move the window
+    /// for the next.
+    static LAST_PRESS: AtomicU64 = AtomicU64::new(0);
+
+    /// `NSEventTypeLeftMouseDown`.
+    const LEFT_MOUSE_DOWN: usize = 1;
+    /// `NSWindowStyleMaskFullScreen`.
+    const STYLE_FULL_SCREEN: usize = 1 << 14;
+    /// The left button in `+[NSEvent pressedMouseButtons]`.
+    const LEFT_BUTTON: usize = 1 << 0;
+
+    /// Mine's answer: the page's own, unchanged. A press the page refuses
+    /// is one it will never hear (SPEC_TABS.md, В85), so the page is asked
+    /// here whether the press lies on a place the window is dragged by.
+    unsafe extern "C-unwind" fn accepts_first_mouse(this: &AnyObject, cmd: Sel, event: *mut AnyObject) -> Bool {
+        let Some(original) = ORIGINAL.get().and_then(Option::as_ref) else {
+            return Bool::NO;
+        };
+        // SAFETY: the implementation this one replaced, with the same
+        // signature, on the thread AppKit asks on.
+        let accepted = std::mem::transmute::<Imp, AcceptsFirstMouse>(original.accepts)(this, cmd, event);
+        if let Some(event) = event.as_ref() {
+            ask_page(this, event, accepted.as_bool());
+        }
+        accepted
+    }
+
+    /// Ask `page` whether the press of `event` lies on a place its window
+    /// is dragged by, and move the window when it says yes while the button
+    /// is still down. The move is the one `AppKit` starts itself for a
+    /// refused press in the title bar zone: `performWindowDragWithEvent:`
+    /// with the press. No window, a script error and a page without places
+    /// all leave the press what it was: the one that made the window active.
+    ///
+    /// # Safety
+    /// `page` is a live `WKWebView` and `event` a live mouse event, on the
+    /// main thread.
+    unsafe fn ask_page(page: &AnyObject, event: &AnyObject, accepted: bool) {
+        let window: *mut AnyObject = msg_send![page, window];
+        let Some(window) = Retained::retain(window) else {
+            return;
+        };
+        let kind: usize = msg_send![event, type];
+        let style: usize = msg_send![&*window, styleMask];
+        let frame: NSRect = msg_send![&*window, frame];
+        let layout: NSRect = msg_send![&*window, contentLayoutRect];
+        let at: NSPoint = msg_send![event, locationInWindow];
+        let press = FirstPress {
+            accepted,
+            left_button: kind == LEFT_MOUSE_DOWN,
+            full_screen: style & STYLE_FULL_SCREEN != 0,
+            from_top: frame.size.height - at.y,
+            title_bar: frame.size.height - layout.size.height,
+        };
+        if !first_press_asks_page(press) {
+            return;
+        }
+        let Some(event) = Retained::retain(std::ptr::from_ref(event).cast_mut()) else {
+            return;
+        };
+        let nothing: *const AnyObject = std::ptr::null();
+        let point: NSPoint = msg_send![page, convertPoint: at, fromView: nothing];
+        let bounds: NSRect = msg_send![page, bounds];
+        let flipped: bool = msg_send![page, isFlipped];
+        let zoom: f64 = msg_send![page, pageZoom];
+        let point = css_point(point.x, point.y, bounds.size.height, flipped, zoom);
+        let script = NSString::from_str(&window_drag_question(point.x, point.y));
+        let number = LAST_PRESS.fetch_add(1, Ordering::Relaxed) + 1;
+        let answered = RcBlock::new(move |result: *mut AnyObject, _error: *mut AnyObject| {
+            // SAFETY: WebKit hands a live object or nil. The script's value
+            // is always a boolean, an `NSNumber` here; an error leaves nil.
+            // The window and the press are kept alive by this closure.
+            unsafe {
+                let held: usize = msg_send![class!(NSEvent), pressedMouseButtons];
+                let style: usize = msg_send![&*window, styleMask];
+                let answer = FirstPressAnswer {
+                    on_place: result.as_ref().is_some_and(|result| msg_send![result, boolValue]),
+                    latest: LAST_PRESS.load(Ordering::Relaxed) == number,
+                    held: held & LEFT_BUTTON != 0,
+                    full_screen: style & STYLE_FULL_SCREEN != 0,
+                };
+                if first_press_moves_window(answer) {
+                    let () = msg_send![&*window, performWindowDragWithEvent: &*event];
+                }
+            }
+        });
+        // WebKit copies the closure and calls it once on the main thread, so
+        // it needs no `Send`.
+        let () = msg_send![page, evaluateJavaScript: &*script, completionHandler: &*answered];
+    }
+
+    /// Put Mine's answer in front of `class`'s `acceptsFirstMouse:`, once
+    /// per process. True when `class` has it, now or from before.
+    pub fn install(class: &AnyClass) -> bool {
+        let target = std::ptr::from_ref(class).cast_mut();
+        let mut first = false;
+        // The original is saved before the hook goes in: the hook never
+        // runs without the answer it passes on.
+        let installed = ORIGINAL.get_or_init(|| {
+            first = true;
+            Some(Original {
+                class: target as usize,
+                accepts: class.instance_method(sel!(acceptsFirstMouse:))?.implementation(),
+            })
+        });
+        if first && installed.is_some() {
+            // SAFETY: the replacement has the selector's signature and the
+            // encoding of the method it replaces, and calls the
+            // implementation saved above.
+            unsafe {
+                let hook = std::mem::transmute::<AcceptsFirstMouse, Imp>(accepts_first_mouse);
+                if let Some(method) = class.instance_method(sel!(acceptsFirstMouse:)) {
+                    let types = objc2::ffi::method_getTypeEncoding(method);
+                    objc2::ffi::class_replaceMethod(target, sel!(acceptsFirstMouse:), hook, types);
+                }
+            }
+        }
+        installed
+            .as_ref()
+            .is_some_and(|original| original.class == target as usize)
     }
 }
 
@@ -364,6 +579,29 @@ mod imp {
         if !super::tracking::install(class) {
             log::warn!("pointer tracking hook is on another class; pages show hover only in the key window");
         }
+    }
+
+    /// Let a first press on a place the window is dragged by move the
+    /// window (SPEC_TABS.md, В88, «Окно без фокуса»). The hook goes on the
+    /// class of `page`, wry's `WryWebView`, which exists only once wry made
+    /// its first page; it is every page's class, so one call covers the
+    /// pages of every window, and a call for each new window changes nothing.
+    pub fn drag_from_first_press(page: &Webview) {
+        let _ = page.with_webview(|view| {
+            let ptr = view.inner() as usize;
+            // SAFETY: a live WKWebView on the main thread. `-class` names
+            // the view's own class, where the runtime's class of an observed
+            // object is a private subclass of it.
+            let class: *const AnyClass = unsafe {
+                let object: &AnyObject = &*(ptr as *const AnyObject);
+                objc2::msg_send![object, class]
+            };
+            // SAFETY: a registered class lives as long as the process.
+            let hooked = unsafe { class.as_ref() }.is_some_and(super::first_press::install);
+            if !hooked {
+                log::warn!("first press hook is on another class; a window that is not active moves by its tab bar only");
+            }
+        });
     }
 
     /// Put `lower` right under `upper` in their window: the page being shown
@@ -647,12 +885,20 @@ mod imp {
     pub fn set_compact_title_bar(_window: &Window) {}
     pub fn hide_toolbar_in_full_screen(_window: &Window) {}
     pub fn hover_in_background() {}
+    pub fn drag_from_first_press(_page: &Webview) {}
 }
 
 /// Let the pages of every window answer the pointer when their window is
 /// not key or Mine is not the active app. Runs once, before any page.
 pub fn hover_in_background() {
     imp::hover_in_background();
+}
+
+/// Let a press on a window that is not active move the window by every
+/// place it is dragged by, as its tab bar does. `page` is any page of the
+/// app: the rule goes on the class all of them share.
+pub fn drag_from_first_press(page: &Webview) {
+    imp::drag_from_first_press(page);
 }
 
 /// See the platform implementation.
@@ -709,7 +955,8 @@ pub fn set_window_background(window: &Window, hex: &str) {
 #[cfg(test)]
 mod tests {
     use super::{
-        background_tracking_options, full_screen_presentation, parse_hex_color, title_double_click, TitleDoubleClick,
+        background_tracking_options, first_press_asks_page, first_press_moves_window, full_screen_presentation,
+        parse_hex_color, title_double_click, window_drag_question, FirstPress, FirstPressAnswer, TitleDoubleClick,
         PRESENTATION_AUTO_HIDE_TOOLBAR, PRESENTATION_FULL_SCREEN, TRACKING_ACTIVE_ALWAYS, TRACKING_ACTIVE_ANY, TRACKING_ACTIVE_IN_ACTIVE_APP,
         TRACKING_ACTIVE_IN_KEY_WINDOW, TRACKING_MOUSE_MOVED,
     };
@@ -1004,6 +1251,150 @@ mod tests {
             let on_view = area(WEBKIT_PAGE_AREA, &owner);
             pointer_events(substitute_on(&view, &on_view));
             assert_eq!(take_events(), ["owner entered", "owner moved", "owner exited"]);
+        }
+    }
+
+    /// A press on a page's place below the 40 point title bar of a window
+    /// that is not active.
+    const REFUSED_PRESS: FirstPress = FirstPress {
+        accepted: false,
+        left_button: true,
+        full_screen: false,
+        from_top: 60.0,
+        title_bar: 40.0,
+    };
+
+    #[test]
+    fn the_window_drag_question_names_the_point_and_tolerates_a_page_without_the_function() {
+        assert_eq!(
+            window_drag_question(120.5, 80.0),
+            "window.__MINE_WINDOW_DRAG_PLACE_AT__?.(120.5, 80) === true",
+        );
+    }
+
+    #[test]
+    fn a_refused_first_press_below_the_title_bar_asks_the_page() {
+        assert!(first_press_asks_page(REFUSED_PRESS));
+        // The first point under the title bar zone is the page's.
+        assert!(first_press_asks_page(FirstPress {
+            from_top: 40.0,
+            ..REFUSED_PRESS
+        }));
+    }
+
+    #[test]
+    fn the_title_bar_zone_is_left_to_the_system() {
+        for from_top in [0.0, 20.0, 39.5] {
+            assert!(!first_press_asks_page(FirstPress {
+                from_top,
+                ..REFUSED_PRESS
+            }));
+        }
+    }
+
+    #[test]
+    fn an_accepted_press_another_button_and_full_screen_ask_nothing() {
+        assert!(!first_press_asks_page(FirstPress {
+            accepted: true,
+            ..REFUSED_PRESS
+        }));
+        assert!(!first_press_asks_page(FirstPress {
+            left_button: false,
+            ..REFUSED_PRESS
+        }));
+        assert!(!first_press_asks_page(FirstPress {
+            full_screen: true,
+            ..REFUSED_PRESS
+        }));
+    }
+
+    #[test]
+    fn the_answer_moves_the_window_only_for_a_held_press_on_a_place() {
+        let yes = FirstPressAnswer {
+            on_place: true,
+            latest: true,
+            held: true,
+            full_screen: false,
+        };
+        assert!(first_press_moves_window(yes));
+        // Off a place: the press only made the window active (В85).
+        assert!(!first_press_moves_window(FirstPressAnswer { on_place: false, ..yes }));
+        // Let go before the answer: a press without a move, as on the tab bar.
+        assert!(!first_press_moves_window(FirstPressAnswer { held: false, ..yes }));
+        // An answer to an earlier press.
+        assert!(!first_press_moves_window(FirstPressAnswer { latest: false, ..yes }));
+        assert!(!first_press_moves_window(FirstPressAnswer {
+            full_screen: true,
+            ..yes
+        }));
+    }
+
+    #[cfg(target_os = "macos")]
+    mod first_press_hook {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        use objc2::rc::Retained;
+        use objc2::runtime::{AnyObject, Bool, NSObject};
+        use objc2::{define_class, msg_send, ClassType};
+
+        /// What the page's own `acceptsFirstMouse:` answers.
+        static ACCEPTS: AtomicBool = AtomicBool::new(false);
+        /// How many scripts the page was handed.
+        static ASKED: AtomicUsize = AtomicUsize::new(0);
+
+        define_class!(
+            // SAFETY: NSObject has no subclassing requirements; the methods
+            // read and write statics only. A page in no window, as a page
+            // being moved between windows is.
+            #[unsafe(super(NSObject))]
+            #[name = "MineFirstPressPage"]
+            struct Page;
+
+            impl Page {
+                #[unsafe(method(acceptsFirstMouse:))]
+                fn accepts_first_mouse(&self, _event: *mut AnyObject) -> Bool {
+                    Bool::new(ACCEPTS.load(Ordering::Relaxed))
+                }
+
+                #[unsafe(method(window))]
+                fn window(&self) -> *mut AnyObject {
+                    std::ptr::null_mut()
+                }
+
+                #[unsafe(method(evaluateJavaScript:completionHandler:))]
+                fn evaluate(&self, _script: *mut AnyObject, _handler: *mut AnyObject) {
+                    ASKED.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        );
+
+        define_class!(
+            // SAFETY: as above.
+            #[unsafe(super(NSObject))]
+            #[name = "MineFirstPressOther"]
+            struct Other;
+        );
+
+        #[test]
+        fn the_hook_keeps_the_page_s_answer_and_asks_no_page_without_a_window() {
+            assert!(crate::tabs::native::first_press::install(Page::class()));
+            // A second install, on the same class or another, changes nothing.
+            assert!(crate::tabs::native::first_press::install(Page::class()));
+            assert!(!crate::tabs::native::first_press::install(Other::class()));
+
+            let page: Retained<Page> = unsafe { msg_send![Page::class(), new] };
+            let event = NSObject::new();
+            for accepts in [false, true] {
+                ACCEPTS.store(accepts, Ordering::Relaxed);
+                // SAFETY: the hooked method; the page has no window, so the
+                // event is never read.
+                let answer: bool = unsafe { msg_send![&*page, acceptsFirstMouse: &*event] };
+                assert_eq!(answer, accepts);
+                let nothing: *const AnyObject = std::ptr::null();
+                let answer: bool = unsafe { msg_send![&*page, acceptsFirstMouse: nothing] };
+                assert_eq!(answer, accepts);
+            }
+            assert_eq!(ASKED.load(Ordering::Relaxed), 0);
         }
     }
 

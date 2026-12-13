@@ -1,5 +1,7 @@
 import { useEffect, useMemo } from "react";
+import { ChromeRow, ChromeShell } from "@/components/ChromeRow";
 import { Grid } from "@/components/Grid";
+import { appliedTopRowMaterial } from "@/lib/topRowMaterial";
 import type { LightElement } from "@/types";
 
 declare global {
@@ -283,7 +285,8 @@ function noop() {
   return undefined;
 }
 
-export function FeedScrollAuditRoute() {
+/** The audit's feed: the production grid over the generated elements. */
+export function FeedScrollAuditGrid() {
   const elements = useMemo(
     () => Array.from({ length: AUDIT_ELEMENT_COUNT }, (_, index) => makeAuditElement(index)),
     [],
@@ -300,31 +303,56 @@ export function FeedScrollAuditRoute() {
   }, [elements.length]);
 
   return (
+    <Grid
+      elements={elements}
+      vaultPath={AUDIT_VAULT_PATH}
+      thumbsRootPath=""
+      tags={[]}
+      currentTag={undefined}
+      scrollToTop={0}
+      keyboardNavigationDisabled
+      heightDriftAuditMode
+      onElementClick={noop}
+      onToggleTag={noop}
+      onCreateAndAssign={noop}
+      onLoadElementTags={async () => new Map()}
+      onBatchSetTag={noop}
+      onCreateAndAssignBatch={noop}
+      onPrepareDeleteSelectedElements={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
+      onDeleteSelectedElements={async () => undefined}
+      onMergeSelectedElements={noop}
+      onRequestRename={noop}
+      onRequestDelete={noop}
+    />
+  );
+}
+
+export function FeedScrollAuditRoute() {
+  // Under the glass row the feed scrolls under the page's row, as in the app
+  // (SPEC_GLASS_ROW.md, СР16): the route stands the row over it, with the
+  // app's markup (App.tsx), when the page draws that material.
+  if (appliedTopRowMaterial() === "glass") {
+    return (
+      <ChromeShell topEdge={false} data-feed-scroll-audit-route="">
+        <ChromeRow as="header" separator="bottom" className="bg-chrome" data-glass-row="">
+          <div className="relative flex h-full min-w-0 flex-1 items-center" data-glass-row-pane="feed" />
+        </ChromeRow>
+        <div className="relative flex min-h-0 flex-1">
+          <main className="relative isolate min-h-0 flex-1 overflow-hidden" data-below-top-row="">
+            <div className="relative h-full" data-main-below-rows="">
+              <FeedScrollAuditGrid />
+            </div>
+          </main>
+        </div>
+      </ChromeShell>
+    );
+  }
+  return (
     <main
       className="h-screen w-screen overflow-hidden bg-background text-foreground"
       data-feed-scroll-audit-route=""
     >
-      <Grid
-        elements={elements}
-        vaultPath={AUDIT_VAULT_PATH}
-        thumbsRootPath=""
-        tags={[]}
-        currentTag={undefined}
-        scrollToTop={0}
-        keyboardNavigationDisabled
-        heightDriftAuditMode
-        onElementClick={noop}
-        onToggleTag={noop}
-        onCreateAndAssign={noop}
-        onLoadElementTags={async () => new Map()}
-        onBatchSetTag={noop}
-        onCreateAndAssignBatch={noop}
-        onPrepareDeleteSelectedElements={async (slugs) => ({ slugs, markdown_files: [], unused_media: [], shared_media: [] })}
-        onDeleteSelectedElements={async () => undefined}
-        onMergeSelectedElements={noop}
-        onRequestRename={noop}
-        onRequestDelete={noop}
-      />
+      <FeedScrollAuditGrid />
     </main>
   );
 }

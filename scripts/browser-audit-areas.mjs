@@ -27,6 +27,7 @@ export const AUDIT_PAGES = {
   'scripts/selection-menu-audit.mjs': [],
   'scripts/sidebar-action-audit.mjs': [],
   'scripts/top-row-wrap-audit.mjs': [],
+  'scripts/glass-row-audit.mjs': [],
   'scripts/detail-image-geometry-audit.mjs': [],
   'scripts/settings-menu-audit.mjs': [],
   // The root page of its own Vite: the whole app.

@@ -7328,10 +7328,8 @@ mod tests {
         // The merged element took the name `Playground`: the pictures under
         // that name are its own, made from both parts (checked above).
         assert_eq!(mutation.result.merged_slug, "Playground");
-        for slug in ["Post"] {
-            let left: Vec<_> = source_pictures(slug).into_iter().filter(|path| path.exists()).collect();
-            assert!(left.is_empty(), "pictures of merged {slug} stayed: {left:?}");
-        }
+        let left: Vec<_> = source_pictures("Post").into_iter().filter(|path| path.exists()).collect();
+        assert!(left.is_empty(), "pictures of merged Post stayed: {left:?}");
     }
 
     #[test]

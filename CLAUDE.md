@@ -66,6 +66,7 @@
 - `SPEC_ONBOARDING.md` — онбординг: расширение как самостоятельная точка входа, установка расширения без терминала, первый запуск, пустая лента, импорт Are.na
 - `SPEC_VAULT_LIFECYCLE.md` — жизненный цикл пространства: раскладка трёх папок и настраиваемые целевые папки, детерминированное правило дублей, перемещения, недоступное пространство, удаление и уборка
 - [SPEC_NARROW_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NARROW_WINDOW.md>): узкое окно и выдвижное боковое меню: лента сужается первой, потом меню, потом меню ложится поверх ленты с полосой 40 px, наименьшая ширина окна равна наименьшей ширине меню плюс 40 px, возврат к ширине последнего перетаскивания; требования 15.10.2026, реализация в Phase 47
+- [SPEC_GLASS_ROW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_GLASS_ROW.md>): стеклянный ряд страницы, настройка `Blur content under the top row`: лента и список бокового меню проходят под рядом и размываются, как под панелью инструментов macOS 26; эталон это эффект, который система ставит под панелью сама, он снят с живого окна на macOS 27.3; параметры материала подобраны по его снимкам.
 - [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>): окно открытого элемента над правой частью (вид «Peek» группы «Element view»): размытие ленты под окном, поля 40 px, плашка по наведению, рост окна из элемента и сжатие обратно на пружине стопки, содержимое как в полном виде; требования 23.10.2026, функция продукта по решению пользователя 15.11.2026
 - [SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_KEYBOARD.md>): полная карта клавиатурных команд Mine.
 - [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>): уровни движения Full, Minimal и Off: строка `Motion` в `Appearance`, ключ `mine.motion`, системная настройка выбирает Minimal, с клавиатуры всё сразу на всех уровнях, поведение каждой анимации по уровням, окно элемента и просмотр в Minimal, граф и клиппер вне настройки; роли движения (Отклик, Поверхность, Перемещение, Пружина) и их токены, единственный источник времени и кривой; мигание выбранного пункта меню; требования 11.11.2026, решения 12.11.2026 и 13.11.2026, реализация в PLAN 50.86 и 50.88
@@ -185,7 +186,7 @@ local-arena/
 │   │   ├── frame_context_menu.rs # Системное меню WebKit: только текстовые команды по белому списку; правый клик по проигрывателю (страница сообщает, что указатель над рамкой) открывает меню Mine во вкладке, где щёлкнули
 │   │   ├── tabs/               # Окна вкладок (SPEC_TABS.md): TabShell, восстановление из windows.json, полоса и страницы вкладок
 │   │   │   ├── mod.rs          # Создание окон и страниц, переключение, выгрузка, ведущая вкладка, vault_path, Finder и настройки
-│   │   │   ├── native.rs       # objc2: порядок слоёв страниц, фон окна, страница без своего фона, сигнал нехватки памяти, наведение в окне без фокуса
+│   │   │   ├── native.rs       # objc2: порядок слоёв страниц, фон окна, страница без своего фона, сигнал нехватки памяти, наведение в окне без фокуса, перетаскивание окна без фокуса за места страницы
 │   │   │   ├── drag.rs         # Отрыв вкладки в новое окно и присоединение к другому: слежение за указателем, Escape; элементы между окнами и вне окон Mine (новое окно)
 │   │   │   └── file_drag.rs    # Медиа открытого элемента за краем окна уходит файлом: системный сеанс перетаскивания AppKit (SPEC_MEDIA_ASSET_ACTIONS.md, «Медиа наружу»)
 │   │   ├── source_video_download.rs # Download Media: yt-dlp, склейка, прогресс, отмена
@@ -257,6 +258,7 @@ local-arena/
 │   │   └── commands/           # Tauri commands (тонкий слой, без логики)
 │   │       ├── mod.rs
 │   │       ├── state.rs        # AppState, VaultState, CommandError (composition root)
+│   │       ├── display_options.rs # «Уменьшить прозрачность» системы для страниц: чтение NSWorkspace, событие display-options-changed (SPEC_GLASS_ROW.md, СР11)
 │   │       ├── spaces.rs       # SpaceHost, OpenSpace, аренды пространств, привязка вкладок к пространствам
 │   │       ├── space_events.rs # Адресация событий: вкладки пространства, ведущая вкладка, окно настроек
 │   │       ├── effects.rs      # Перечень команд по действию на пространство, vault-changed другим вкладкам
@@ -360,7 +362,7 @@ local-arena/
 │   ├── components/editing/     # Редактор заметки (SPEC_EDITING.md): NoteEditor, EditorWidgets (блоки Markdown через элементы чтения), TableEditor, сообщения правки
 │   ├── lib/editing/            # Модули редактора без React: переводы строк и BOM, синтаксис Obsidian на Lezer, блоки Markdown, показ разметки, живой просмотр, списки, очередь записи, внешние изменения, ссылки и меню `[[`, модель и редактор таблиц, правило «в правке или в чтении» (noteSurface)
 │   ├── test/                   # Vitest setup, readingPipeline.ts (деревья конвейера чтения для тестов), sidebarStrip.ts (ширина лент миниатюр в JSDOM), namedElements.ts (элементы с именем файла из решения 05.12.2026), textParts.ts и wordWidths.ts (части текста и ширины слов без строки имени для тестов прежних строк, SPEC_FEED_DISPLAY.md, Д32)
-│   └── styles/                 # global.css (токены единственной палитры, SPEC_COLOR_RULES.md), buttons.css (лицо кнопки и три стиля краёв: macOS, Retro, Linear) и article.css (стили статьи по классу mine-article, SPEC_READING_MODE.md)
+│   └── styles/                 # global.css (токены единственной палитры, SPEC_COLOR_RULES.md), buttons.css (лицо кнопки и три стиля краёв: macOS, Retro, Linear), glassRow.css (стеклянный ряд страницы, SPEC_GLASS_ROW.md) и article.css (стили статьи по классу mine-article, SPEC_READING_MODE.md)
 ├── scripts/
 │   ├── browser-audits.mjs      # Оркестратор test:browser: фикстура холодного пространства, свой Vite, браузерные проверки по списку, teardown
 │   ├── verify-commands.mjs     # Какие проверки запускает verify и verify:built-app; список проверок вне сводных команд с причиной (NOT_RUN)
@@ -376,7 +378,7 @@ local-arena/
 │   ├── cold-space-browser-audit.mjs # First/settled/deep cold Grid acceptance
 │   ├── edge-states-audit.mjs   # Витрина краевых состояний: варианты, контексты, обрезка, невидимый текст
 │   ├── audit-vite.mjs          # Свой Vite браузерной проверки: свободный порт, кэш зависимостей во временной папке
-│   ├── selection-menu-audit.mjs, sidebar-action-audit.mjs, detail-image-geometry-audit.mjs, top-row-wrap-audit.mjs, narrow-window-audit.mjs, reading-mode-audit.mjs, paste-feed-audit.mjs, feed-arrow-hold-audit.mjs, element-drag-scroll-audit.mjs # Самостоятельные браузерные проверки на audit-vite.mjs
+│   ├── selection-menu-audit.mjs, sidebar-action-audit.mjs, detail-image-geometry-audit.mjs, top-row-wrap-audit.mjs, glass-row-audit.mjs, narrow-window-audit.mjs, reading-mode-audit.mjs, paste-feed-audit.mjs, feed-arrow-hold-audit.mjs, element-drag-scroll-audit.mjs # Самостоятельные браузерные проверки на audit-vite.mjs
 │   ├── sidebar-strip-audit.mjs # Лента миниатюр меню: своя сборка для продакшена, перетаскивание края, полное чтение (SPEC_SIDEBAR_STRIP.md)
 │   ├── element-open-audit.mjs     # Открытие элемента со статьёй 100 КБ в WebKit: страница src/dev/ElementOpenAuditRoute.tsx, собранная для продакшена, время от щелчка до кадра с целой статьёй (SPEC_READING_MODE.md, Ч14)
 │   ├── fixtures/reading-mode.md # Заметка проверки режима чтения: код, Mermaid, таблицы, выноски, формулы, HTML, сноски, вставки, задачи

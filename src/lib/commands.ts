@@ -359,6 +359,11 @@ export const createElementFile = (params: CreateElementParams) =>
 export const readClipboardPayload = () =>
   invoke<ClipboardPayload>("read_clipboard_payload");
 
+/** Whether «Reduce transparency» of the system's display options is on
+ *  (SPEC_GLASS_ROW.md, СР11). */
+export const displayReduceTransparency = () =>
+  invoke<boolean>("display_reduce_transparency");
+
 export const listShortcutOverrides = () =>
   invoke<Record<string, ShortcutBinding>>("list_shortcut_overrides");
 

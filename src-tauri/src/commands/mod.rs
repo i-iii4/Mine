@@ -13,6 +13,7 @@ pub mod app_open;
 pub mod element_associations;
 pub mod channels;
 pub mod clipboard;
+pub mod display_options;
 pub mod clipper_setup;
 pub mod collection_order;
 pub mod cloud_recommendation;
