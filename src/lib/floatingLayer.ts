@@ -25,8 +25,10 @@ export const MENU_PLATE_GAP_PX = 4;
 /// system menu (user's decision of 15.11.2026; SPEC_MENU_WINDOW.md, МО10).
 export const MENU_POINT_OFFSET_PX = 0;
 
-/** What a menu stands at: the plate of its button, or the point of a click. */
-export type MenuAnchor = "plate" | "point";
+/** What a menu stands at: the plate of its button, the point of a click, or
+ *  the place the backend laid it out on the screen (the menu window's page:
+ *  a trigger of no size `MENU_PLATE_GAP_PX` off the menu's edge). */
+export type MenuAnchor = "plate" | "point" | "placed";
 
 export type MenuSide = "top" | "right" | "bottom" | "left";
 

@@ -105,6 +105,10 @@ pub struct MenuPanelOpenRequest {
     /// When the input that opened the menu came, epoch milliseconds; none
     /// when no input's event was at hand, and the measure starts at `sent_at`.
     pub event_at: Option<f64>,
+    /// When the page's first listener of that input ran, epoch milliseconds:
+    /// up to it the input waited for the page, after it the page's handlers
+    /// worked. None when the page did not see the input's first listener.
+    pub handled_at: Option<f64>,
     /// When the tab sent this request.
     pub sent_at: f64,
 }
@@ -473,6 +477,7 @@ struct OpenMenu {
     menu: u32,
     window: String,
     event_at: Option<f64>,
+    handled_at: Option<f64>,
     sent_at: f64,
     opened_at: f64,
     shown_at: f64,
@@ -591,6 +596,7 @@ impl PanelBook {
             menu: request.menu,
             window: window.to_string(),
             event_at: request.event_at,
+            handled_at: request.handled_at,
             sent_at: request.sent_at,
             opened_at,
             shown_at,
@@ -738,6 +744,11 @@ struct Steps {
     /// From the input to the tab's request: the tab's own work. None when
     /// the tab had no input's event at hand.
     tab: Option<f64>,
+    /// `tab` in two, when the tab saw the input's first listener: the input
+    /// waiting for the page, busy with an earlier task, and the page's
+    /// handlers up to the request.
+    tab_wait: Option<f64>,
+    tab_handler: Option<f64>,
     /// From the request to the backend.
     to_backend: f64,
     /// The backend's layout, the panel's move and the keyboard.
@@ -757,6 +768,8 @@ struct Steps {
 fn steps(menu: &OpenMenu, paint: &MenuPanelPaint) -> Steps {
     Steps {
         tab: menu.event_at.map(|event_at| menu.sent_at - event_at),
+        tab_wait: menu.event_at.zip(menu.handled_at).map(|(event_at, handled_at)| handled_at - event_at),
+        tab_handler: menu.event_at.and(menu.handled_at).map(|handled_at| menu.sent_at - handled_at),
         to_backend: menu.opened_at - menu.sent_at,
         backend: menu.shown_at - menu.opened_at,
         to_panel: paint.received_at - menu.shown_at,
@@ -1353,8 +1366,10 @@ pub fn painted(app: &AppHandle, paint: &MenuPanelPaint) {
         Some(tab) => ("event", format!("{tab:.1}")),
         None => ("request", "unknown".to_string()),
     };
+    let known = |step: Option<f64>| step.map_or_else(|| "unknown".to_string(), |ms| format!("{ms:.1}"));
+    let (wait_text, handler_text) = (known(time.tab_wait), known(time.tab_handler));
     log::info!(
-        "element menu panel opened: menu={} source={} {from}_to_frame_ms={:.1} tab_ms={tab_text} to_backend_ms={:.1} backend_ms={:.1} to_panel_ms={:.1} frame_wait_ms={:.1} render_ms={:.1} to_frame_ms={:.1} frame_changed={} size={}x{} measured={}x{} size_matches={size_matches} screen={} fullscreen={} split={} {look_text} open={still_open}",
+        "element menu panel opened: menu={} source={} {from}_to_frame_ms={:.1} tab_ms={tab_text} tab_wait_ms={wait_text} tab_handler_ms={handler_text} to_backend_ms={:.1} backend_ms={:.1} to_panel_ms={:.1} frame_wait_ms={:.1} render_ms={:.1} to_frame_ms={:.1} frame_changed={} size={}x{} measured={}x{} size_matches={size_matches} screen={} fullscreen={} split={} {look_text} open={still_open}",
         paint.menu,
         paint.source,
         time.total,
@@ -1417,6 +1432,7 @@ mod tests {
             size: MenuPanelSize { width: 240.0, height: 325.0 },
             submenus: Vec::new(),
             event_at: Some(1.0),
+            handled_at: Some(1.5),
             sent_at: 2.0,
         }
     }
@@ -1654,6 +1670,7 @@ mod tests {
         let mut book = ready_book();
         let mut asked = request(1);
         asked.event_at = Some(100.0);
+        asked.handled_at = Some(100.25);
         asked.sent_at = 101.0;
         book.begin("tab-a", "window-a", &asked, Shown::default(), 103.0, 104.5);
         let menu = book.painted("tab-a", 1).unwrap();
@@ -1668,10 +1685,22 @@ mod tests {
         };
         assert_eq!(
             steps(&menu, &paint),
-            Steps { tab: Some(1.0), to_backend: 2.0, backend: 1.5, to_panel: 1.5, frame_wait: 1.0, render: 3.0, to_frame: 2.0, total: 12.0 },
+            Steps {
+                tab: Some(1.0),
+                tab_wait: Some(0.25),
+                tab_handler: Some(0.75),
+                to_backend: 2.0,
+                backend: 1.5,
+                to_panel: 1.5,
+                frame_wait: 1.0,
+                render: 3.0,
+                to_frame: 2.0,
+                total: 12.0,
+            },
         );
-        // The parts add up to the whole.
+        // The parts add up to the whole, and the tab's two to the tab's.
         let parts = steps(&menu, &paint);
+        assert_eq!(parts.tab_wait.unwrap() + parts.tab_handler.unwrap(), parts.tab.unwrap());
         assert_eq!(
             parts.tab.unwrap() + parts.to_backend + parts.backend + parts.to_panel + parts.frame_wait + parts.render + parts.to_frame,
             parts.total,
@@ -1683,6 +1712,7 @@ mod tests {
         let mut book = ready_book();
         let mut asked = request(1);
         asked.event_at = None;
+        asked.handled_at = None;
         asked.sent_at = 101.0;
         book.begin("tab-a", "window-a", &asked, Shown::default(), 103.0, 104.5);
         let menu = book.painted("tab-a", 1).unwrap();
@@ -1696,7 +1726,29 @@ mod tests {
             measured: MenuPanelSize { width: 240.0, height: 325.0 },
         };
         let time = steps(&menu, &paint);
-        assert_eq!((time.tab, time.total), (None, 11.0));
+        assert_eq!((time.tab, time.tab_wait, time.tab_handler, time.total), (None, None, None, 11.0));
+    }
+
+    #[test]
+    fn a_tab_that_did_not_see_the_inputs_first_listener_keeps_its_part_whole() {
+        let mut book = ready_book();
+        let mut asked = request(1);
+        asked.event_at = Some(100.0);
+        asked.handled_at = None;
+        asked.sent_at = 101.0;
+        book.begin("tab-a", "window-a", &asked, Shown::default(), 103.0, 104.5);
+        let menu = book.painted("tab-a", 1).unwrap();
+        let paint = MenuPanelPaint {
+            source: "tab-a".to_string(),
+            menu: 1,
+            received_at: 106.0,
+            sized_at: 106.0,
+            drawn_at: 110.0,
+            frame_at: 112.0,
+            measured: MenuPanelSize { width: 240.0, height: 325.0 },
+        };
+        let time = steps(&menu, &paint);
+        assert_eq!((time.tab, time.tab_wait, time.tab_handler), (Some(1.0), None, None));
     }
 
     #[test]

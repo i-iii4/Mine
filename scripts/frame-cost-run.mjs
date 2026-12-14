@@ -64,6 +64,7 @@ export function summary(done, records) {
   } else if (done.material) {
     out.push("", `Копия возвращена как была: вид «${LOOK_NAMES[done.material] ?? done.material}», лента на прежнем месте, окна и меню закрыты.`);
   }
+  if (done.focusNote) out.push("", done.focusNote);
   if (done.error) out.push("", `Прогон не закончен: ${done.error}.`);
   if (typeof done.seconds === "number") out.push("", `Прогон шёл ${done.seconds} с.`);
   return { text: out.join("\n"), code: done.ok ? 0 : 1 };

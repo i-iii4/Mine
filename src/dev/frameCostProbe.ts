@@ -105,13 +105,25 @@ const LONGEST_MS = 4000;
 /** The page's state is read every this many frames. */
 const STATE_EVERY = 3;
 
-/** The steps of `gaps`, intervals between frames in ms. */
-export function frameStats(gaps: readonly number[]): FrameStats {
+/** Records this long or longer teach the page its own step: in them the
+ *  ordinary steps outnumber the held ones. */
+export const STEP_TEACHER_FRAMES = 20;
+/** How many of the last such records the page's step is taken from. */
+const STEP_TEACHERS_KEPT = 25;
+
+/**
+ * The steps of `gaps`, intervals between frames in ms. `pageStepMs` is the
+ * page's own step learned from its earlier records: in a record where most
+ * steps are held, half the median is itself a held step, and the record's
+ * own estimate would count none of them long.
+ */
+export function frameStats(gaps: readonly number[], pageStepMs: number | null = null): FrameStats {
   if (gaps.length === 0) return { frames: 0, meanMs: 0, maxMs: 0, longFrames: 0, nominalMs: 0 };
   const sorted = [...gaps].sort((a, b) => a - b);
   const median = sorted[Math.floor((sorted.length - 1) / 2)] ?? 0;
   const steady = sorted.filter((gap) => gap >= median / 2);
-  const nominalMs = steady[Math.floor((steady.length - 1) * 0.1)] ?? 0;
+  const ownMs = steady[Math.floor((steady.length - 1) * 0.1)] ?? 0;
+  const nominalMs = pageStepMs !== null && pageStepMs > 0 ? Math.min(ownMs, pageStepMs) : ownMs;
   const maxMs = sorted[sorted.length - 1] ?? 0;
   const sum = gaps.reduce((total, gap) => total + gap, 0);
   return {
@@ -151,6 +163,10 @@ export function scrollAction(target: Element): FrameCostAction | null {
   if (target.closest("[data-grid-scroll]")) return "feed-scroll";
   if (target.closest("[data-sidebar-scroll]")) return "sidebar-scroll";
   if (target.closest("[data-detail-scroll]")) {
+    // The full view is the element's window standing as the full page
+    // (ElementPeek.tsx, `data-element-full-page`): its scroll is the open
+    // element's, though it runs inside the window's surface.
+    if (target.closest("[data-element-full-page]")) return "element-scroll";
     return target.closest("[data-element-peek-surface]") ? "element-window-scroll" : "element-scroll";
   }
   return null;
@@ -275,6 +291,10 @@ export function installFrameCostProbe(
   let stopped = false;
   let started = false;
   let autoPaused = false;
+  /** The page's own step: the median of its longer records' own steps
+   *  (`frameStats`), the last ones kept. */
+  let pageStepMs: number | null = null;
+  const taught: number[] = [];
   const removers: Array<() => void> = [];
 
   const finish = (current: Session, now: number, failed = false) => {
@@ -296,8 +316,14 @@ export function installFrameCostProbe(
       height: view.innerHeight,
       scale: view.devicePixelRatio,
       durationMs: Math.round(now - current.startedAt),
-      ...frameStats(current.gaps),
+      ...frameStats(current.gaps, pageStepMs),
     };
+    if (current.gaps.length >= STEP_TEACHER_FRAMES && record.nominalMs > 0) {
+      taught.push(record.nominalMs);
+      if (taught.length > STEP_TEACHERS_KEPT) taught.shift();
+      const sorted = [...taught].sort((a, b) => a - b);
+      pageStepMs = sorted[Math.floor((sorted.length - 1) / 2)] ?? null;
+    }
     hot.send(`${EVENT}:end`, { id: current.id, record });
     current.settle?.(record);
   };

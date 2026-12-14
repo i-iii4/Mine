@@ -6,7 +6,9 @@
 // renders the bar's entries again and nothing else of the page. While the
 // page itself held the keyboard's place, each such move rendered the whole
 // page, some 1800 components, in the frame the menu was to appear in
-// (SPEC_MENU_WINDOW.md, МО71а).
+// (SPEC_MENU_WINDOW.md, МО71а). The entries the bar has no room for are read
+// here as well: the page measures the bar and keeps the result in a store it
+// does not read, so a new set renders the entries alone (PLAN.md, 51.128).
 
 import { useLayoutEffect } from "react";
 import { ActionButton } from "@/components/ActionButton";
@@ -21,6 +23,7 @@ import {
   type OfferedEntry,
 } from "@/lib/barCommands";
 import { commandById } from "@/lib/commandRegistry";
+import { useStoreValue, type ValueStore } from "@/lib/valueStore";
 
 export interface BottomBarEntriesProps {
   /** The page's own commands, given where the keyboard stands: the same
@@ -34,7 +37,7 @@ export interface BottomBarEntriesProps {
   sidebarNarrow: boolean;
   hasSelection: boolean;
   /** The entries the narrow bar hides by priority (src/lib/bottomBarOverflow.ts). */
-  hiddenBarEntries: ReadonlySet<string>;
+  hiddenBarEntries: ValueStore<ReadonlySet<string>>;
   onToggleSidebar: () => void;
   onFindElements: () => void;
   onOpenSettings: () => void;
@@ -51,12 +54,13 @@ export function BottomBarEntries({
   sidebarShown,
   sidebarNarrow,
   hasSelection,
-  hiddenBarEntries,
+  hiddenBarEntries: hiddenBarEntriesStore,
   onToggleSidebar,
   onFindElements,
   onOpenSettings,
   onEntriesDrawn,
 }: BottomBarEntriesProps) {
+  const hiddenBarEntries = useStoreValue(hiddenBarEntriesStore);
   // The entries the feed, the open element and its panel offer, and where the
   // keyboard stands for the page's own.
   const offeredBarCommands = useOfferedBarCommands();

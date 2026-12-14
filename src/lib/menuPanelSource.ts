@@ -67,6 +67,20 @@ function now(): number {
   return performance.timeOrigin + performance.now();
 }
 
+/** The inputs a menu opens on. */
+const INPUTS = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "contextmenu", "keydown"] as const;
+/** When this page's first listener of the latest input ran. */
+let firstListener: { event: Event; at: number } | null = null;
+/** The input `currentInputAt` named last, and when its first listener ran:
+ *  the request of a menu opened by it splits the tab's time in two, the
+ *  input waiting for the page and the page's handlers (SPEC_MENU_WINDOW.md,
+ *  МО72). */
+let lastInput: { at: number; handledAt: number | null } | null = null;
+
+function noteFirstListener(event: Event): void {
+  firstListener = { event, at: now() };
+}
+
 /**
  * When the input being handled right now came, in epoch milliseconds, or
  * null outside an input's handler: the opening is then measured from its
@@ -76,7 +90,10 @@ function now(): number {
 export function currentInputAt(): number | null {
   // The event whose listeners run now; the one browser API that names it.
   const event = window.event;
-  return event === undefined ? null : performance.timeOrigin + event.timeStamp;
+  if (event === undefined) return null;
+  const at = performance.timeOrigin + event.timeStamp;
+  lastInput = { at, handledAt: firstListener?.event === event ? firstListener.at : null };
+  return at;
 }
 
 /** Whether a menu opening now goes to the panel. */
@@ -111,6 +128,8 @@ async function dispose(): Promise<void> {
 export function followMenuPanel(): void {
   if (following) return;
   following = true;
+  // Before any listener of the page's own: the window's capture runs first.
+  for (const type of INPUTS) window.addEventListener(type, noteFirstListener, { capture: true });
   watchSessions();
   void listenPage<MenuPanelStatus>(MENU_PANEL_STATUS_EVENT, (event) => {
     panelReady = event.payload.ready;
@@ -433,6 +452,7 @@ export function openMenuPanel(
     size,
     submenus,
     event_at: options.eventAt,
+    handled_at: options.eventAt !== null && lastInput?.at === options.eventAt ? lastInput.handledAt : null,
     sent_at: now(),
   }).then(
     () => shown(session),

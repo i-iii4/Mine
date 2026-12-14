@@ -1302,6 +1302,12 @@ submenus: SubmenuSize[];
  */
 event_at: number | null;
 /**
+ * When the page's first listener of that input ran, epoch milliseconds:
+ * up to it the input waited for the page, after it the page's handlers
+ * worked. None when the page did not see the input's first listener.
+ */
+handled_at: number | null;
+/**
  * When the tab sent this request.
  */
 sent_at: number }

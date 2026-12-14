@@ -298,6 +298,8 @@ pub fn run() {
             commands::menu_panel::menu_panel_close,
             commands::menu_panel::menu_panel_request,
             commands::menu_panel::menu_panel_painted,
+            #[cfg(debug_assertions)]
+            commands::frame_cost::frame_cost_focus,
             commands::menu_panel::menu_panel_progress,
             commands::menu_panel::menu_panel_glass,
             commands::outside_window::outside_window_prepare,

@@ -272,6 +272,9 @@ async function main() {
     // WebKit, the built tab page: the full page laid out unseen on the
     // window's way to it is the one shown, not built again in the handover.
     await runAudit("scripts/element-full-page-handover-audit.mjs", {}, onAuditChildChange);
+    // WebKit, the built tab page, every frame: the window's header goes with
+    // its edges and the top row shows one row where it takes the element.
+    await runAudit("scripts/element-full-page-rows-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/tooltip-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
     await runAudit("scripts/swipe-scroller-audit.mjs", {}, onAuditChildChange);
     // WebKit: the search overlay's answers to typed and erased text, and its

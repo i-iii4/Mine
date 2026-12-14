@@ -65,7 +65,7 @@ const STAND_PAGE = `
   let sequence=0;
   function Stand(){
     const areaRef=React.useRef(null);
-    const [state,setState]=React.useState({element:null,opening:null,exit:'return',place:'one',full:null,handover:null});
+    const [state,setState]=React.useState({element:null,view:'peek',opening:null,exit:'return',place:'one'});
     const open=(slug)=>{
       sequence+=1;
       setState((s)=>({...s,element:{slug,id:sequence},opening:{sequence,slug,from:peekOpeningFrom(lastPeekInput(),slug,performance.now()),restored:false},exit:'return'}));
@@ -81,28 +81,21 @@ const STAND_PAGE = `
     window.__switchPlace=()=>flushSync(()=>setState((s)=>({...s,element:null,exit:'switch',place:s.place==='one'?'two':'one'})));
     window.__hideElements=()=>{for(const frame of document.querySelectorAll('[data-feed-element-frame]'))frame.style.display='none';};
     // The page's side of the way to the full page and back (App.tsx, О17):
-    // the full page laid out unseen until the window hands it over, and
-    // shown until the window comes to take it.
-    window.__expand=()=>flushSync(()=>setState((s)=>({...s,full:s.element,element:null,exit:'expand',handover:'toFull'})));
-    window.__collapse=()=>flushSync(()=>setState((s)=>{
-      sequence+=1;
-      const slug=s.full.slug;
-      return {...s,element:s.full,opening:{sequence,slug,from:'full',restored:false},exit:'return',full:null,handover:'toWindow'};
-    }));
-    const handOver=()=>setState((s)=>({...s,handover:null}));
-    const content=(element,id)=>h('div',{'data-detail-root':'',id,style:{padding:24,height:'100%',boxSizing:'border-box'}},
-      h('button',{id:id?undefined:'close',onClick:close,style:{width:32,height:32}},'×'),
+    // the element's view changes, and the window, the element's one holder,
+    // goes by its edges and stands as the full page.
+    window.__expand=()=>flushSync(()=>setState((s)=>({...s,view:'full'})));
+    window.__collapse=()=>flushSync(()=>setState((s)=>({...s,view:'peek'})));
+    const content=(element)=>h('div',{'data-detail-root':'',style:{padding:24,height:'100%',boxSizing:'border-box',background:'white'}},
+      h('button',{id:'close',onClick:close,style:{width:32,height:32}},'×'),
       h('h1',{style:{fontSize:24}},element.slug),
       h('p',null,'The element in its window.'));
-    const fullElement=state.full??(state.handover==='toWindow'?state.element:null);
     return h('div',{style:{display:'flex',height:'100vh',background:'#eef2f7'}},
       h('main',{ref:areaRef,style:{position:'relative',flex:'1',minWidth:0,overflow:'hidden'}},
-        fullElement&&h('div',{'data-full-page':'',style:{position:'absolute',inset:0,zIndex:5,background:'white',visibility:state.handover==='toFull'?'hidden':'visible'}},content(fullElement,'full-root')),
         h('div',{'data-grid-scroll':'',id:'feed','data-place':state.place,style:{position:'absolute',inset:0}},
           SLUGS.map((slug,index)=>h('div',{key:slug,'data-feed-element-frame':'','data-element-slug':slug,id:'element-'+index,onClick:()=>open(slug),
             style:{position:'absolute',left:80+index*300,top:220,width:240,height:180,borderRadius:4,background:'#c9d6ea',border:'1px solid #9fb1c9'}},slug))),
-        h(ElementPeek,{element:state.element,opening:state.opening,exit:state.exit,placeReady:true,areaRef,onClose:close,onReopen:(element)=>open(element.slug),onHandOver:handOver},
-          (element)=>content(element,undefined))));
+        h(ElementPeek,{element:state.element,view:state.view,opening:state.opening,exit:state.exit,placeReady:true,areaRef,onClose:close,onReopen:(element)=>open(element.slug)},
+          (element)=>content(element))));
   }
   createRoot(document.getElementById('root')).render(h(Stand));
 `;
@@ -126,19 +119,20 @@ function installRecorder() {
     const content = document.querySelector("[data-element-peek-content]");
     const anchor = document.querySelector("[data-element-peek-window]");
     const tile = document.querySelector("#element-0");
-    const full = document.querySelector("[data-full-page]");
-    const fullRoot = full?.querySelector("[data-detail-root]");
     const boxOf = (element) => {
       const box = element.getBoundingClientRect();
       return { x: box.left, y: box.top, width: box.width, height: box.height };
     };
-    const fullPage = full && getComputedStyle(full).visibility !== "hidden" ? boxOf(fullRoot) : null;
-    if (!nudge || !scrim || !surface || !anchor) return { present: false, fullPage };
+    const root = document.querySelector("[data-element-peek-content] [data-detail-root]");
+    // The element is one on the way (О17, п. 5): how many the page holds, and
+    // whether it is the one it held when the way was asked for.
+    const one = { roots: document.querySelectorAll("[data-detail-root]").length, sameRoot: window.__root ? root === window.__root : null };
+    if (document.querySelector("[data-element-full-page]")) return { present: false, fullPage: root ? boxOf(root) : null, ...one };
+    if (!nudge || !scrim || !surface || !anchor) return { present: false, fullPage: null, ...one };
     const weight = (selector) => {
       const element = anchor.querySelector(selector);
       return element ? Number(getComputedStyle(element).opacity) : null;
     };
-    const root = document.querySelector("[data-element-peek-content] [data-detail-root]");
     const style = getComputedStyle(nudge);
     const matrix = /^matrix\(([^)]+)\)$/.exec(style.transform);
     const values = matrix ? matrix[1].split(",").map(Number) : [1, 0, 0, 1, 0, 0];
@@ -164,7 +158,8 @@ function installRecorder() {
       corner: weight('[data-peek-piece="cornerTopLeft"] [data-peek-weight="window"]'),
       contentBox: root ? boxOf(root) : null,
       area: boxOf(document.querySelector("main")),
-      fullPage,
+      fullPage: null,
+      ...one,
     };
   };
   // A frame's time on the clock the animations run by, the document
@@ -575,6 +570,7 @@ try {
     await record(page);
     await frames(page, 3);
     await page.evaluate(() => {
+      window.__root = document.querySelector("[data-detail-root]");
       window.__clicks.push(window.__frames.length);
       window.__expand();
     });
@@ -589,6 +585,7 @@ try {
     assert(holds(firstOut.surface, place), `${motionName}: the first frame holds the window's place`);
     for (const [index, frame] of out.entries()) {
       assert(shownWindow(frame) || frame.fullPage, `${motionName}: frame ${index} shows neither the window nor the full page`);
+      assert(frame.roots === 1 && frame.sameRoot === true, `${motionName}: the one element the window held, in frame ${index} (${frame.roots} elements, the same: ${frame.sameRoot})`);
       if (!frame.present) continue;
       near(frame.opacity, 1, `${motionName}: the window does not fade (frame ${index})`, 1e-3);
       near(frame.y, 0, `${motionName}: the window does not move down (frame ${index})`, 1e-3);
@@ -614,6 +611,7 @@ try {
     await record(page);
     await frames(page, 3);
     await page.evaluate(() => {
+      window.__root = document.querySelector("[data-detail-root]");
       window.__clicks.push(window.__frames.length);
       window.__collapse();
     });
@@ -623,6 +621,7 @@ try {
     assert(backWindow.length >= 4, `${motionName}: the way back has frames (${backWindow.length})`);
     for (const [index, frame] of back.entries()) {
       assert(shownWindow(frame) || frame.fullPage, `${motionName}: frame ${index} of the way back shows neither`);
+      assert(frame.roots === 1 && frame.sameRoot === true, `${motionName}: the one element the full page held, in frame ${index} of the way back (${frame.roots} elements, the same: ${frame.sameRoot})`);
       if (shownWindow(frame)) assert(frame.fullPage === null, `${motionName}: the full page gone once the window shows (frame ${index})`);
     }
     const firstBack = backWindow[0];
@@ -652,20 +651,24 @@ try {
     const place = (await page.evaluate(() => window.__read())).surface;
     await record(page);
     await page.evaluate(() => {
+      window.__root = document.querySelector("[data-detail-root]");
       window.__clicks.push(window.__frames.length);
       window.__expand();
     });
     await frames(page, 3);
     const out = fromTrigger(await recorded(page));
     assert(out[0] && !out[0].present && out[0].fullPage, "Off: the full page in the first frame, no window");
+    assert(out.every((frame) => frame.roots === 1 && frame.sameRoot === true), "Off: the one element the window held stands as the full page");
     await record(page);
     await page.evaluate(() => {
+      window.__root = document.querySelector("[data-detail-root]");
       window.__clicks.push(window.__frames.length);
       window.__collapse();
     });
     await frames(page, 3);
     const back = fromTrigger(await recorded(page));
     assert(back[0] && shownWindow(back[0]) && back[0].fullPage === null, "Off: the window in the first frame, no full page");
+    assert(back.every((frame) => frame.roots === 1 && frame.sameRoot === true), "Off: the one element the full page held stands in the window");
     boxNear(back[0].surface, place, "Off: the window at its place at once");
     assert.deepEqual(errors, [], "Off: page errors");
     passed("Off: the full page and the window each stand in one frame");

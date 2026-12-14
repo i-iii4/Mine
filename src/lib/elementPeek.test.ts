@@ -51,6 +51,7 @@ import {
   peekMediaTransforms,
   peekOpeningFrom,
   peekOpeningKind,
+  peekViewWayKind,
   peekRideOpacity,
   mainPeekTile,
   pairPeekGallery,
@@ -450,8 +451,8 @@ describe("element peek opening and closing (О10, О11; SPEC_MOTION_LEVELS.md)",
     expect(peekInputByKey(null, 1010)).toBe(false);
   });
 
-  it("opens by the table of events on each level: a key and the tab at once everywhere, the full page by the way back from it", () => {
-    const open = (from: PeekOpeningFrom, level: MotionLevel, restored = false, byKey = false) => peekOpeningKind({ from, restored, level, byKey });
+  it("opens by the table of events on each level: a key and the tab at once everywhere", () => {
+    const open = (from: PeekOpeningFrom, level: MotionLevel, restored = false) => peekOpeningKind({ from, restored, level });
     // Full: out of the element or the centre (О10).
     expect(open("element", "full")).toBe("element");
     expect(open("elsewhere", "full")).toBe("center");
@@ -464,14 +465,18 @@ describe("element peek opening and closing (О10, О11; SPEC_MOTION_LEVELS.md)",
     for (const level of ["full", "minimal", "off"] as const) {
       expect(open("keyboard", level)).toBe("instant");
       expect(open("element", level, true)).toBe("instant");
-      // From the full page by a key (⌃⌘S across `R_min`) at once (ОУ7).
-      expect(open("full", level, false, true)).toBe("instant");
     }
-    // From the full page: the way back from it on Full and Minimal, at once
-    // at Off (О17, ОУ7; user's decision of 12.11.2026).
-    expect(open("full", "full")).toBe("expand");
-    expect(open("full", "minimal")).toBe("expand");
-    expect(open("full", "off")).toBe("instant");
+  });
+
+  // О17, ОУ7 (user's decision of 12.11.2026): between the window and the full
+  // page by the edges on Full and Minimal, at once at Off and by a key.
+  it("goes between the window and the full page by its edges, at once at Off and by a key", () => {
+    expect(peekViewWayKind({ level: "full", byKey: false })).toBe("expand");
+    expect(peekViewWayKind({ level: "minimal", byKey: false })).toBe("expand");
+    expect(peekViewWayKind({ level: "off", byKey: false })).toBe("instant");
+    for (const level of ["full", "minimal", "off"] as const) {
+      expect(peekViewWayKind({ level, byKey: true })).toBe("instant");
+    }
   });
 
   // О16 (user's decision of 30.10.2026): the window's place, the right part
@@ -488,7 +493,6 @@ describe("element peek opening and closing (О10, О11; SPEC_MOTION_LEVELS.md)",
   it("closes in Full the way it came, to the centre when its element is gone", () => {
     const close = (overrides: Partial<Parameters<typeof peekClosingKind>[0]>) => peekClosingKind({
       openedAs: "element",
-      exit: "return",
       level: "full",
       elementOnScreen: true,
       ...overrides,
@@ -497,21 +501,13 @@ describe("element peek opening and closing (О10, О11; SPEC_MOTION_LEVELS.md)",
     expect(close({ elementOnScreen: false })).toBe("center");
     expect(close({ openedAs: "center" })).toBe("center");
     expect(close({ openedAs: "fade" })).toBe("fade");
-    // To the full page: its edges to the right part's, never a fade (О17);
-    // at once when a key started it (ОУ7).
-    expect(close({ exit: "expand" })).toBe("expand");
-    expect(close({ exit: "expand", openedAs: "fade" })).toBe("expand");
-    expect(close({ exit: "expand", byKey: true })).toBe("instant");
   });
 
-  it("sinks away in Minimal however it opened, goes to the full page by its edges, and closes at once at Off (ОУ3, ОУ7, ОУ8)", () => {
+  it("sinks away in Minimal however it opened, and closes at once at Off (ОУ3, ОУ8)", () => {
     for (const openedAs of ["element", "center", "fade", "instant", "rise", "expand"] as const) {
       for (const elementOnScreen of [true, false]) {
-        expect(peekClosingKind({ openedAs, exit: "return", level: "minimal", elementOnScreen })).toBe("sink");
-        expect(peekClosingKind({ openedAs, exit: "expand", level: "minimal", elementOnScreen })).toBe("expand");
-        expect(peekClosingKind({ openedAs, exit: "expand", level: "minimal", elementOnScreen, byKey: true })).toBe("instant");
-        expect(peekClosingKind({ openedAs, exit: "return", level: "off", elementOnScreen })).toBe("instant");
-        expect(peekClosingKind({ openedAs, exit: "expand", level: "off", elementOnScreen })).toBe("instant");
+        expect(peekClosingKind({ openedAs, level: "minimal", elementOnScreen })).toBe("sink");
+        expect(peekClosingKind({ openedAs, level: "off", elementOnScreen })).toBe("instant");
       }
     }
   });

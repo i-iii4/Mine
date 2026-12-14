@@ -458,7 +458,7 @@ describe("the element's window at rest (SPEC_ELEMENT_PEEK.md, О11)", () => {
       <TooltipProvider>
         <DndContext>
           <NoteEditingSwitch.Provider value={true}>
-            <ElementPeek element={element} opening={peek} exit="return" areaRef={areaRef} onClose={onClose} onReopen={vi.fn()}>
+            <ElementPeek element={element} view="peek" opening={peek} exit="return" areaRef={areaRef} onClose={onClose} onReopen={vi.fn()}>
               {() => (
                 <Detail
                   element={element}

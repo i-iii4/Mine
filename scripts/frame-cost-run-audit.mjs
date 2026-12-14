@@ -22,6 +22,8 @@ import { frameCostPlugin, RUN_HEADER, RUN_PATH } from "./frame-cost-dev-server.m
 import { ACTION_NAMES } from "./frame-cost-report.mjs";
 import { lines } from "./frame-cost-run.mjs";
 
+const CHECK_STARTED_AT = Date.now();
+
 const HOST = "127.0.0.1";
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** Where the feed stands before the run: off its top, so a scroll not given
@@ -52,7 +54,12 @@ const port = await freePort();
 const vite = await createServer({
   root,
   cacheDir,
-  plugins: [frameCostPlugin({ enabled: true })],
+  plugins: [frameCostPlugin({
+      enabled: true,
+      // No app here: the check's own process stands for the copy, launched
+      // as the check started, so the run waits only for the page to load.
+      findCopy: () => ({ pid: process.pid, at: CHECK_STARTED_AT }),
+    })],
   // Every module of the app is crawled for its dependencies before the
   // page loads: a dependency found only when the run first opens a view
   // would make the dev server reload the page in the middle of the run.
@@ -76,6 +83,9 @@ try {
   await page.addInitScript(installBackend, {
     elements: elements(),
     storage: { "mine.detail.elementView": "peek" },
+    // The backend's hold of the activity answers as the copy's does when
+    // the system made it active and gave the activity back.
+    answers: { frame_cost_focus: { active: true, held: true, given_back: true } },
   });
   await page.goto(`${origin}/`, { waitUntil: "domcontentloaded", timeout: COLD_START_MS });
   await page.waitForSelector("[data-feed-grid-item-slug] [data-element-slug]", { timeout: COLD_START_MS });
@@ -100,6 +110,12 @@ try {
     feedTop: document.querySelector("[data-grid-scroll]")?.scrollTop ?? null,
     sidebarTop: document.querySelector("[data-sidebar-scroll]")?.scrollTop ?? null,
   }));
+
+  // The menu window's page: the run waits for it to greet when menus go
+  // to the menu window, as in the copy.
+  const menuPage = await browser.newPage({ viewport: { width: 400, height: 600 } });
+  await menuPage.addInitScript(installBackend, { elements: [], label: "menu-panel" });
+  await menuPage.goto(`${origin}/menu-panel.html`, { waitUntil: "domcontentloaded", timeout: COLD_START_MS });
 
   page.on("framenavigated", (navigated) => consoleLines.push(`${new Date().toISOString()} navigated ${navigated.url()}`));
   page.on("crash", () => consoleLines.push(`${new Date().toISOString()} crash`));
@@ -155,6 +171,13 @@ try {
     "the look and the scroll are as before",
   );
   assert.equal(after.open, false, "no element is open");
+  // The run took the activity first and gave it back last; the page with
+  // no menu window opened the menu on the page and said why.
+  const focusAsked = await page.evaluate(() => window.__auditCommands.filter((call) => call.command === "frame_cost_focus").map((call) => call.args.request));
+  assert.equal(focusAsked[0], "take", `the run takes the activity first: ${focusAsked}`);
+  assert.equal(focusAsked.at(-1), "give_back", `the run gives the activity back last: ${focusAsked}`);
+  assert.match(done.focusNote, /Фокус возвращён/);
+  assert.ok(done.excluded.some((item) => item.action === "menu-open" && /окно меню отказало/.test(item.reason)), "the menu window's opening is left out with its reason");
   assert.equal(after.menus, 0, "no menu is open");
   assert.deepEqual(errors, [], "the page threw nothing");
 

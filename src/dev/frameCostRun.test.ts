@@ -1,7 +1,7 @@
 // The run of the frame cost in the debug copy (SPEC_GLASS_ROW.md, СР19): it
 // refuses where the measurement would not be honest, presses as a person's
 // press reaches the app's handlers, and balances the looks over time.
-import { LOOK_ORDER, press, refusals } from "./frameCostRun";
+import { LOOK_ORDER, describeFocusBack, press, refusals } from "./frameCostRun";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -63,4 +63,11 @@ it("gives each look the same mean place in the run", () => {
   };
   expect(LOOK_ORDER.filter((look) => look === "glass")).toHaveLength(2);
   expect(place("glass")).toBe(place("solid"));
+});
+
+it("says where the app's activity went after the run", () => {
+  expect(describeFocusBack({ active: false, held: false, given_back: true })).toMatch(/возвращён/);
+  expect(describeFocusBack({ active: true, held: false, given_back: false })).toMatch(/остаётся у копии/);
+  expect(describeFocusBack({ active: false, held: false, given_back: false })).toMatch(/у другого приложения/);
+  expect(describeFocusBack(null)).toMatch(/не ответил/);
 });

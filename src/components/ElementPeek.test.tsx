@@ -62,6 +62,7 @@ function peek(props: Partial<ElementPeekProps> & { element: LightElement | null 
   const onClose = vi.fn();
   const element = (next: Partial<ElementPeekProps> & { element: LightElement | null }) => (
     <ElementPeek
+      view="peek"
       opening={null}
       exit="return"
       areaRef={areaRef}
@@ -229,25 +230,56 @@ describe("ElementPeek", () => {
     return shares;
   };
 
-  it("takes an element back from its full page by the way back from it, the page told in the window's first frame (О17)", () => {
+  /** The view changes as the page changes it: the way starts in the task of
+   *  the change, once its commit is over. */
+  const changeView = async (view: ReturnType<typeof peek>, next: Partial<ElementPeekProps> & { element: LightElement | null }) => {
+    await act(async () => {
+      view.rerenderWith(next);
+    });
+  };
+
+  it("stands as the full page from its first commit, with no window's frame, and is gone at once when it closes (О17)", () => {
+    const onHandOver = vi.fn();
+    const view = peek({ element, view: "full", opening: null, onHandOver });
+    const root = view.container.querySelector<HTMLElement>("[data-element-peek]")!;
+    expect(root).toHaveAttribute("data-element-full-page");
+    expect(root).not.toHaveAttribute("data-element-peek-stance");
+    expect(root).not.toHaveAttribute("inert");
+    expect(view.container.querySelector("[data-element-peek-preparing]")).toBeNull();
+    expect(view.container.querySelector("[data-peek-piece]")).toBeNull();
+    expect(view.container.querySelector("[data-element-peek-scrim]")).toBeNull();
+    // Laid out as the full page stands; the surface keeps only its box and
+    // lets the press through to the element's own.
+    const window = view.container.querySelector<HTMLElement>("[data-element-peek-window]")!;
+    expect(window.style.top).toBe(`-${FRAME_LINE_PX}px`);
+    const surface = view.container.querySelector<HTMLElement>("[data-element-peek-surface]")!;
+    expect(surface).toHaveClass("border-transparent", "pointer-events-none");
+    expect(surface).not.toHaveClass("shadow-lg");
+    expect(surface.style.borderRadius).toBe("0px");
+    expect(view.getByTestId("content")).toHaveTextContent(element.slug);
+    view.rerenderWith({ element: null, view: "full", opening: null, onHandOver });
+    expect(view.container.querySelector("[data-element-peek]")).toBeNull();
+    expect(onHandOver).not.toHaveBeenCalled();
+  });
+
+  it("gives the element back to its window by the way back from the full page, the same element, the page told in the window's first frame (О17)", async () => {
     const frames = handFrames();
     const onHandOver = vi.fn();
     try {
-      const view = peek({ element, opening: { sequence: 1, slug: element.slug, from: "full", restored: false }, onHandOver });
-      // Unseen while it prepares: the page still shows the full page.
-      expect(view.container.querySelector("[data-element-peek-preparing]")).not.toBeNull();
-      expect(onHandOver).not.toHaveBeenCalled();
-      let started = false;
-      for (let frame = 0; frame < 20 && !started; frame += 1) {
-        frames.run(() => null);
-        started = onHandOver.mock.calls.length > 0;
-      }
+      const view = peek({ element, view: "full", opening: null, onHandOver });
+      const content = view.getByTestId("content");
+      await changeView(view, { element, view: "peek", opening: null, onHandOver });
+      // In the task of the change: told, standing in the window's stance at
+      // the full page's place, its frame in pieces, nothing prepared.
       expect(onHandOver).toHaveBeenCalledTimes(1);
       expect(onHandOver).toHaveBeenCalledWith("window");
-      // The window's frame in pieces, at the full page's place first, its
-      // scrim coming in with the window's share; never faded.
+      expect(view.container.querySelector("[data-element-peek-preparing]")).toBeNull();
       expect(view.container.querySelector("[data-peek-piece]")).not.toBeNull();
       expect(view.container.querySelector("[data-element-peek-stance=\"window\"]")).not.toBeNull();
+      expect(view.container.querySelector("[data-element-full-page]")).toBeNull();
+      // The element is the full page's own, not built again.
+      expect(view.getByTestId("content")).toBe(content);
+      // The scrim comes in with the window's share; the window never fades.
       const shares = scrimShares(view, frames);
       expect(shares[0]).toBeLessThan(0.2);
       for (let index = 1; index < shares.length; index += 1) expect(shares[index]!).toBeGreaterThanOrEqual(shares[index - 1]!);
@@ -255,9 +287,10 @@ describe("ElementPeek", () => {
       for (let frame = 0; frame < 10; frame += 1) frames.run(() => null);
       expect(view.container.querySelector("[data-peek-piece]")).toBeNull();
       expect(getPeekHiddenSlug()).toBeNull();
+      expect(view.getByTestId("content")).toBe(content);
       // Closed by its ×, it fades in place, as a window the full page stood
       // did before (О9, О11).
-      view.rerenderWith({ element: null, opening: null, onHandOver });
+      view.rerenderWith({ element: null, view: "peek", opening: null, onHandOver });
       const opacities: string[] = [];
       for (let frame = 0; frame < 120 && view.container.querySelector("[data-element-peek]"); frame += 1) {
         opacities.push(frames.run(() => view.container.querySelector<HTMLElement>("[data-element-peek-window]")?.style.opacity ?? ""));
@@ -278,46 +311,54 @@ describe("ElementPeek", () => {
     view.unmount();
   });
 
-  it("stands at once from the full page at Off and after a key, the page told in that commit (ОУ7)", () => {
+  it("stands at once from the full page at Off and after a key, the page told in that commit (ОУ7)", async () => {
     for (const byKey of [false, true]) {
       setMotionLevel(byKey ? "full" : "off");
-      if (byKey) recordPeekInput({ kind: "key", at: performance.now(), feedElementSlug: null, onGraph: false });
       const onHandOver = vi.fn();
-      const view = peek({ element, opening: { sequence: 1, slug: element.slug, from: "full", restored: false }, onHandOver });
+      const view = peek({ element, view: "full", opening: null, onHandOver });
+      const content = view.getByTestId("content");
+      if (byKey) recordPeekInput({ kind: "key", at: performance.now(), feedElementSlug: null, onGraph: false });
+      await changeView(view, { element, view: "peek", opening: null, onHandOver });
       expect(view.container.querySelector("[data-element-peek-preparing]")).toBeNull();
       expect(view.container.querySelector("[data-peek-piece]")).toBeNull();
+      expect(view.container.querySelector("[data-element-peek-stance=\"window\"]")).not.toBeNull();
+      expect(view.container.querySelector<HTMLElement>("[data-element-peek-scrim]")!.style.opacity).toBe("");
+      expect(view.getByTestId("content")).toBe(content);
       expect(onHandOver).toHaveBeenCalledWith("window");
       view.unmount();
       recordPeekInput({ kind: "pointer", at: performance.now(), feedElementSlug: null, onGraph: false });
     }
   });
 
-  it.each(["full", "minimal"] as const)("goes to the full page at %s by its edges, laid out as the full page, and hands it over at its end (О17)", (level) => {
+  it.each(["full", "minimal"] as const)("goes to the full page at %s by its edges, laid out as the full page, and stands as it at its end, the same element (О17)", async (level) => {
     setMotionLevel(level);
     const frames = handFrames();
     const onHandOver = vi.fn();
     try {
-      const view = peek({ element, opening: restored, onHandOver });
-      view.rerenderWith({ element: null, opening: restored, exit: "expand", onHandOver });
+      const view = peek({ element, view: "peek", opening: restored, onHandOver });
+      const content = view.getByTestId("content");
+      await changeView(view, { element, view: "full", opening: restored, onHandOver });
       // Laid out over the whole right part, a pixel past each edge, in the
-      // frame the way starts; nothing in it takes a press.
+      // frame the way starts; the element in it stays in reach.
       const window = view.container.querySelector<HTMLElement>("[data-element-peek-window]")!;
       expect(window.style.top).toBe(`-${FRAME_LINE_PX}px`);
       expect(window.style.left).toBe(`-${FRAME_LINE_PX}px`);
       expect(view.container.querySelector("[data-element-peek-stance=\"full\"]")).not.toBeNull();
-      expect(view.container.querySelector("[data-element-peek]")).toHaveAttribute("inert");
+      expect(view.container.querySelector("[data-element-peek]")).not.toHaveAttribute("inert");
       expect(view.container.querySelector("[data-peek-piece]")).not.toBeNull();
       // Frame by frame: the scrim's share, and whether the page was told yet.
       const shares: number[] = [];
       const toldWhileShown: boolean[] = [];
-      for (let frame = 0; frame < 60 && view.container.querySelector("[data-element-peek]"); frame += 1) {
-        const opacity = frames.run(() => view.container.querySelector<HTMLElement>("[data-element-peek-scrim]")?.style.opacity ?? null);
+      for (let frame = 0; frame < 60 && !view.container.querySelector("[data-element-full-page]"); frame += 1) {
+        const opacity = frames.run(() => (view.container.querySelector("[data-element-full-page]")
+          ? null
+          : view.container.querySelector<HTMLElement>("[data-element-peek-scrim]")?.style.opacity ?? null));
         if (opacity === null) break;
         shares.push(Number(opacity));
         toldWhileShown.push(onHandOver.mock.calls.length > 0);
       }
       expect(shares.length).toBeGreaterThan(level === "minimal" ? 4 : 10);
-      // Told only once the window has gone: never while it shows.
+      // Told only once the window's frame has gone: never while it shows.
       expect(toldWhileShown.every((told) => !told)).toBe(true);
       // The scrim, the line and the shadow go with the window's share; the
       // window itself never fades.
@@ -326,7 +367,15 @@ describe("ElementPeek", () => {
       expect(window.style.opacity === "" || window.style.opacity === "1").toBe(true);
       // Minimal: Перемещение's 200 ms, twelve frames of 16.7 ms (ОУ7).
       if (level === "minimal") expect(shares.length).toBeLessThanOrEqual(Math.ceil(MOTION_SPRING_MOVE_MS / 16.7) + 2);
-      expect(view.container.querySelector("[data-element-peek]")).toBeNull();
+      // Standing as the full page: no frame, no scrim, in reach, the same
+      // element.
+      const root = view.container.querySelector("[data-element-peek]")!;
+      expect(root).toHaveAttribute("data-element-full-page");
+      expect(root).not.toHaveAttribute("inert");
+      expect(view.container.querySelector("[data-peek-piece]")).toBeNull();
+      expect(view.container.querySelector("[data-element-peek-scrim]")).toBeNull();
+      expect(window.style.transform).toBe("");
+      expect(view.getByTestId("content")).toBe(content);
       expect(onHandOver).toHaveBeenCalledTimes(1);
       expect(onHandOver).toHaveBeenCalledWith("full");
     } finally {
@@ -334,26 +383,29 @@ describe("ElementPeek", () => {
     }
   });
 
-  it("goes to the full page at once at Off and after a key, the page told in that commit (ОУ7)", () => {
+  it("goes to the full page at once at Off and after a key, the page told in that commit (ОУ7)", async () => {
     for (const byKey of [false, true]) {
       setMotionLevel(byKey ? "minimal" : "off");
       const onHandOver = vi.fn();
-      const view = peek({ element, opening: restored, onHandOver });
+      const view = peek({ element, view: "peek", opening: restored, onHandOver });
+      const content = view.getByTestId("content");
       if (byKey) recordPeekInput({ kind: "key", at: performance.now(), feedElementSlug: null, onGraph: false });
-      view.rerenderWith({ element: null, opening: restored, exit: "expand", onHandOver });
-      expect(view.container.querySelector("[data-element-peek]")).toBeNull();
+      await changeView(view, { element, view: "full", opening: restored, onHandOver });
+      expect(view.container.querySelector("[data-element-full-page]")).not.toBeNull();
+      expect(view.container.querySelector("[data-peek-piece]")).toBeNull();
+      expect(view.getByTestId("content")).toBe(content);
       expect(onHandOver).toHaveBeenCalledWith("full");
       view.unmount();
       recordPeekInput({ kind: "pointer", at: performance.now(), feedElementSlug: null, onGraph: false });
     }
   });
 
-  it("turns the way to the full page round from where it stands when the full page gives the element back (О17, п. 6)", () => {
+  it("turns the way to the full page round from where it stands when the view goes back (О17, п. 6)", async () => {
     const frames = handFrames();
     const onHandOver = vi.fn();
     try {
-      const view = peek({ element, opening: restored, onHandOver });
-      view.rerenderWith({ element: null, opening: restored, exit: "expand", onHandOver });
+      const view = peek({ element, view: "peek", opening: restored, onHandOver });
+      await changeView(view, { element, view: "full", opening: restored, onHandOver });
       let share = 1;
       for (let frame = 0; frame < 6; frame += 1) {
         share = Number(frames.run(() => view.container.querySelector<HTMLElement>("[data-element-peek-scrim]")?.style.opacity ?? "1"));
@@ -361,7 +413,7 @@ describe("ElementPeek", () => {
       expect(share).toBeGreaterThan(0);
       expect(share).toBeLessThan(1);
       // The right part widens again before the way ends.
-      view.rerenderWith({ element, opening: { sequence: 2, slug: element.slug, from: "full", restored: false }, exit: "return", onHandOver });
+      await changeView(view, { element, view: "peek", opening: restored, onHandOver });
       expect(onHandOver).toHaveBeenCalledWith("window");
       expect(view.container.querySelector("[data-element-peek-stance=\"window\"]")).not.toBeNull();
       const next = Number(frames.run(() => view.container.querySelector<HTMLElement>("[data-element-peek-scrim]")?.style.opacity ?? "1"));
@@ -370,6 +422,7 @@ describe("ElementPeek", () => {
       for (let index = 1; index < shares.length; index += 1) expect(shares[index]!).toBeGreaterThanOrEqual(shares[index - 1]! - 1e-6);
       for (let frame = 0; frame < 10; frame += 1) frames.run(() => null);
       expect(view.container.querySelector("[data-element-peek]")).not.toBeNull();
+      expect(view.container.querySelector("[data-element-full-page]")).toBeNull();
       expect(onHandOver).not.toHaveBeenCalledWith("full");
     } finally {
       vi.restoreAllMocks();
@@ -1517,7 +1570,7 @@ describe("ElementPeek", () => {
       const areaRef = createRef<HTMLElement>();
       Object.assign(areaRef, { current: area });
       const view = render(
-        <ElementPeek element={element} opening={restored} exit="return" areaRef={areaRef} onClose={vi.fn()} onReopen={vi.fn()}>
+        <ElementPeek element={element} view="peek" opening={restored} exit="return" areaRef={areaRef} onClose={vi.fn()} onReopen={vi.fn()}>
           {() => <TellingElement width={400} />}
         </ElementPeek>,
       );
@@ -1829,11 +1882,13 @@ describe("ElementPeek", () => {
       expect(heard[0]!.animation.cancel).not.toHaveBeenCalled();
     });
 
-    it("goes to the full page by its edges, with no pose of its own: no fade, no move down, no scale (ОУ7)", () => {
+    it("goes to the full page by its edges, with no pose of its own: no fade, no move down, no scale (ОУ7)", async () => {
       setMotionLevel("minimal");
       const heard = hearMotions();
       const view = peek({ element, opening: restored });
-      view.rerenderWith({ element: null, opening: null, exit: "expand" });
+      await act(async () => {
+        view.rerenderWith({ element, view: "full", opening: restored });
+      });
       expect(heard).toHaveLength(0);
       expect(of(view, "[data-element-peek-stance=\"full\"]")).not.toBeNull();
       expect(of(view, "[data-peek-piece]")).not.toBeNull();
@@ -1973,6 +2028,7 @@ describe("ElementPeekPlate", () => {
           onRenameFile={vi.fn(async () => {})}
           onCheckFileName={vi.fn(async () => null)}
           onExpand={onExpand}
+          fullPageOffersWindow
           onClose={onClose}
           menuOpenRequestSequence={sequence}
         />

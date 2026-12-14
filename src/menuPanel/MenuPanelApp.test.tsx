@@ -8,7 +8,15 @@ import { displayChoice, displaySpec } from "@/lib/displayMenu";
 import { mediaAssetSpec } from "@/lib/openElementMenus";
 import type { MenuPanelPageRequest, MenuPanelProgress, MenuPanelToPage, MenuSpec } from "@/types";
 import { setCommandOverrides } from "@/lib/commandRegistry";
+import { menuPlateOffsets } from "@/lib/floatingLayer";
 import { MenuPanelApp } from "./MenuPanelApp";
+
+// The page's own measure of a menu's offsets off its button's plate: the
+// menu window's page must not take it (SPEC_MENU_WINDOW.md, МО7).
+vi.mock("@/lib/floatingLayer", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/floatingLayer")>();
+  return { ...actual, menuPlateOffsets: vi.fn(actual.menuPlateOffsets) };
+});
 
 const PICKER: ElementMenuPicker = { element: "element", selected: [], tags: [{ tag: "Web", count: 1 }], currentTag: null };
 const SPEC: MenuSpec = elementMenuSpec({ hasUrl: false, disconnectFrom: null, tableCommands: [], picker: PICKER });
@@ -117,6 +125,17 @@ describe("the menu panel's page", () => {
     ]);
     const [{ progress }] = invokes("menu_panel_progress") as [{ progress: MenuPanelProgress }];
     expect([progress.source, progress.menu]).toEqual([SOURCE, 1]);
+  });
+
+  it("draws a menu where the backend laid it out without measuring a plate off the trigger (МО7)", () => {
+    vi.mocked(menuPlateOffsets).mockClear();
+    render(<MenuPanelApp />);
+    toPage(1, 1, opening());
+    expect(screen.getByText("Reveal in Finder")).toBeTruthy();
+    const surface = document.querySelector<HTMLElement>("[data-menu-panel-surface]");
+    // The backend's side and edge, the plate's gap off a trigger of no size.
+    expect([surface?.dataset.side, surface?.dataset.align]).toEqual(["bottom", "end"]);
+    expect(menuPlateOffsets).not.toHaveBeenCalled();
   });
 
   it("tells each step of a menu that waits for its frame, the sizes it saw among them", () => {

@@ -1,4 +1,9 @@
-@import "tailwindcss";
+/* Utilities come from the app's sources only (src). Scanning the whole
+   repository made a utility of every class-like word in the documents:
+   `space-y-2` from DEVLOG.md was such a word, and its rule
+   `:where(.space-y-2 > :not(:last-child))` made WebKit restyle the app's
+   whole root each time a menu joined <body> (SPEC_MENU_WINDOW.md, МО71а). */
+@import "tailwindcss" source("..");
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 /* The button with depth: its face and the edges of its styles. */
@@ -2661,12 +2666,16 @@ body {
    (12px utilities there), every menu with its submenus and what it holds,
    and the sidebar's collection list (14px utilities there). The size only:
    each place keeps the line box its utility gives, so no row changes height.
-   A runtime variable, unlike the theme's inlined text sizes. */
+   A runtime variable, unlike the theme's inlined text sizes. The element
+   window's header is set as the top row it becomes on its way to the full
+   page (SPEC_ELEMENT_PEEK.md, О9, О17): only the window's edges move, so its
+   text is the row's text. */
 :root {
   --text-interface: 13px;
 }
 
 header.chrome-row .text-sm,
+header[data-element-peek-plate] .text-sm,
 [data-slot="dropdown-menu-content"] .text-base,
 [data-slot="dropdown-menu-sub-content"] .text-base,
 [data-sidebar-scroll] .text-base {

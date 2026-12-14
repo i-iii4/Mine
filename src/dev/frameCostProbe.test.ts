@@ -40,6 +40,17 @@ it("takes no catch-up step after a held frame for the page's own step", () => {
   expect(stats.longFrames).toBe(1);
 });
 
+it("counts held steps long by the page's own step where they are most of a record", () => {
+  // Three held steps of four: half the median is itself held, and the
+  // record's own estimate would call the page's step 40 ms.
+  expect(frameStats([16.6, 40, 40, 40]).longFrames).toBe(0);
+  const stats = frameStats([16.6, 40, 40, 40], 16.6);
+  expect(stats.nominalMs).toBe(16.6);
+  expect(stats.longFrames).toBe(3);
+  // The page's step never makes a record's ordinary steps long.
+  expect(frameStats(Array.from({ length: 20 }, () => 16.6), 16.6).longFrames).toBe(0);
+});
+
 it("names the gesture's action by the first change it made", () => {
   expect(gestureAction(state({}), state({ peek: "window" }))).toBe("element-window-open");
   expect(gestureAction(state({ peek: "window" }), state({}))).toBe("element-window-close");
@@ -56,13 +67,16 @@ it("names the scroll by its area", () => {
     <div data-grid-scroll><i id="feed"></i></div>
     <div data-sidebar-scroll><i id="sidebar"></i></div>
     <div data-detail-scroll><i id="page"></i></div>
-    <div data-element-peek-surface><div data-detail-scroll><i id="window"></i></div></div>
+    <div data-element-peek data-element-peek-stance="window"><div data-element-peek-surface><div data-detail-scroll><i id="window"></i></div></div></div>
+    <div data-element-peek data-element-full-page><div data-element-peek-surface><div data-detail-scroll><i id="full"></i></div></div></div>
     <div><i id="other"></i></div>`;
   const at = (id: string) => scrollAction(document.getElementById(id) as Element);
   expect(at("feed")).toBe("feed-scroll");
   expect(at("sidebar")).toBe("sidebar-scroll");
   expect(at("page")).toBe("element-scroll");
   expect(at("window")).toBe("element-window-scroll");
+  // The window standing as the full page scrolls as the open element.
+  expect(at("full")).toBe("element-scroll");
   expect(at("other")).toBeNull();
 });
 

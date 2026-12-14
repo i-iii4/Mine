@@ -12,6 +12,9 @@
 // setting and given back, with the windows, the menus and the scroll
 // positions, whether the run ends or fails at any step.
 
+import { invoke } from "@tauri-apps/api/core";
+import { getName } from "@tauri-apps/api/app";
+import { appLogDir } from "@tauri-apps/api/path";
 import { pageLook, readPageState, type FrameCostAction, type FrameCostController, type FrameCostLook, RUN_MARK_KEY } from "./frameCostProbe";
 import { menuMode } from "@/lib/menuMode";
 import { getElementView } from "@/lib/elementView";
@@ -60,6 +63,9 @@ const WAIT_MS = 4000;
 const CONTENT_WAIT_MS = 5000;
 
 export interface RunMeta {
+  /** The debug copy's log (tauri-plugin-log, «LogDir»): the dev server
+   *  reads the menu window's step times from it. */
+  logFile: string | null;
   theme: string;
   motion: string;
   width: number;
@@ -86,6 +92,8 @@ let running: Running | null = null;
 interface RunMark {
   runId: string;
   material: TopRowMaterial;
+  /** The run took the app's activity and owes it back. */
+  focus?: boolean;
 }
 
 function writeMark(mark: RunMark | null): void {
@@ -106,7 +114,8 @@ function readMark(): RunMark | null {
     if (typeof value !== "object" || value === null) return null;
     const runId = "runId" in value && typeof value.runId === "string" ? value.runId : "";
     const material = "material" in value && typeof value.material === "string" ? parseTopRowMaterial(value.material) : "solid";
-    return { runId, material };
+    const focus = "focus" in value && value.focus === true;
+    return { runId, material, focus };
   } catch {
     return null;
   }
@@ -179,9 +188,20 @@ export function refusals(doc: Document = document): string[] {
   return reasons;
 }
 
-function meta(): RunMeta {
+/** Where the debug copy writes its log: its log folder and its name. */
+async function logFile(): Promise<string | null> {
+  try {
+    const [folder, name] = await Promise.all([appLogDir(), getName()]);
+    return typeof folder === "string" && typeof name === "string" && folder && name ? `${folder.replace(/\/$/, "")}/${name}.log` : null;
+  } catch {
+    return null;
+  }
+}
+
+function meta(log: string | null = null): RunMeta {
   const root = document.documentElement;
   return {
+    logFile: log,
     theme: root.getAttribute("data-theme") ?? "system",
     motion: root.getAttribute("data-motion") ?? "",
     width: window.innerWidth,
@@ -442,16 +462,16 @@ async function menuOpenAndClose(
     exclude("menu-open-page", "у открытого элемента нет кнопки меню");
     return;
   }
-  // On the page the opening shows here and is measured here; in the menu
-  // window this page sees nothing change and the window's own page records
-  // it (frameCostProbe.ts, «menu-window»).
+  // The press a person makes on the button: the button's own handler asks
+  // the backend for the menu window, or opens the menu on the page. On the
+  // page the opening shows here and is measured here; in the menu window
+  // this page sees nothing change and the window's own page records it
+  // (frameCostProbe.ts, «menu-window»).
   const onPage = await controller.measure("menu-open-page", () => pressVisible("кнопка меню элемента", trigger), { expectChange: true });
-  // The menu window takes no menu while Mine is not the active app
-  // (SPEC_MENU_WINDOW.md, МО61), and the run's copy is not: the terminal
-  // that started it is. The menu then opens on the page, and the opening a
-  // person sees in the menu window goes unmeasured.
-  if (onPage !== null && menuMode() === "window") {
-    exclude("menu-open", "Mine не активно, пока прогон идёт из терминала: окно меню не принимает меню (МО61), и меню открывалось на странице");
+  if (menuMode() !== "window") {
+    exclude("menu-open", "в настройках меню открываются на странице («Web»), окна меню нет");
+  } else if (onPage !== null) {
+    exclude("menu-open", await whyOnPage());
   }
   await waitFor("меню открылось", () => trigger.getAttribute("data-state") === "open");
   await sleep(PAUSE_MS);
@@ -460,16 +480,66 @@ async function menuOpenAndClose(
   await sleep(PAUSE_MS);
 }
 
+// ── The app's activity ─────────────────────────────────────────────────────
+
+/** The backend's answer about the app's activity
+ *  (src-tauri/src/commands/frame_cost.rs). */
+export interface FocusState {
+  active: boolean;
+  held: boolean;
+  given_back: boolean;
+}
+
+/** How long the system may take to make the copy the active app. */
+const ACTIVATION_MS = 2000;
+
+async function focus(request: "take" | "state" | "give_back"): Promise<FocusState | null> {
+  try {
+    const answer = await invoke<unknown>("frame_cost_focus", { request });
+    if (typeof answer !== "object" || answer === null || !("active" in answer) || typeof answer.active !== "boolean") return null;
+    return {
+      active: answer.active,
+      held: "held" in answer && answer.held === true,
+      given_back: "given_back" in answer && answer.given_back === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Makes the copy the active app with its own window's focus, as a person's
+ *  click on it does: the menu window takes menus only then (МО61). Why it
+ *  did not, or null. */
+async function takeFocus(): Promise<string | null> {
+  const taken = await focus("take");
+  if (!taken) return "копия не может стать активной: бэкенд копии не знает команды `frame_cost_focus` (собран до неё) или отказал";
+  let state = taken;
+  const until = performance.now() + ACTIVATION_MS;
+  while (!state.active && performance.now() < until) {
+    await sleep(100);
+    state = (await focus("state")) ?? state;
+  }
+  return state.active ? null : `macOS не сделал копию активной за ${ACTIVATION_MS / 1000} с`;
+}
+
+/** Why the menu opened on the page though the menus are set to the menu
+ *  window. */
+async function whyOnPage(): Promise<string> {
+  const state = await focus("state");
+  if (state && !state.active) return "копия перестала быть активным приложением, и окно меню не принимает меню (МО61): меню открылось на странице";
+  return "окно меню отказало, и меню открылось на странице (причина в журнале копии, строка `menu panel`)";
+}
+
 // ── The run ─────────────────────────────────────────────────────────────────
 
 /** The answer to the dev server's question who can run: this page, when it
  *  is the one on screen and nothing keeps the measurement from being
  *  honest. */
-export function answerRunAsk(controller: FrameCostController, data: unknown): void {
+export async function answerRunAsk(controller: FrameCostController, data: unknown): Promise<void> {
   const runId = runIdOf(data);
   if (!runId) return;
   const reasons = running ? ["прогон уже идёт"] : refusals();
-  controller.send(`${EVENT}:run-answer`, { runId, ready: reasons.length === 0, reasons, meta: meta() });
+  controller.send(`${EVENT}:run-answer`, { runId, ready: reasons.length === 0, reasons, meta: meta(await logFile()) });
 }
 
 export function abortRun(): void {
@@ -494,7 +564,7 @@ export async function runScenario(controller: FrameCostController, data: unknown
   const material = getStoredTopRowMaterial();
   const feedTop = gridScroll()?.scrollTop ?? 0;
   const sidebarTop = sidebarScroll()?.scrollTop ?? 0;
-  writeMark({ runId, material });
+  writeMark({ runId, material, focus: true });
   controller.setAutoPaused(true);
 
   const excluded = new Map<string, Exclusion>();
@@ -508,7 +578,15 @@ export async function runScenario(controller: FrameCostController, data: unknown
   let error: string | null = null;
   const startedAt = performance.now();
   try {
-    controller.send(`${EVENT}:run-start`, { runId, meta: meta(), order: LOOK_ORDER, rounds: ROUNDS_PER_TURN });
+    // The copy is the active app for the run, as for a person using it.
+    const notActive = await takeFocus();
+    controller.send(`${EVENT}:run-start`, { runId, meta: meta(await logFile()), order: LOOK_ORDER, rounds: ROUNDS_PER_TURN });
+    // The start line went out before the page took the activity: the
+    // outcome is said here, by the page that knows it.
+    say(notActive ?? "копия стала активным приложением");
+    if (notActive !== null && menuMode() === "window") {
+      exclude("menu-open", `${notActive}, а окно меню принимает меню только у активного приложения (МО61)`);
+    }
     say("выбираю элемент: открываю и закрываю элементы ленты без замера");
     const slug = await pickElement();
     say(`элемент выбран`);
@@ -546,6 +624,7 @@ export async function runScenario(controller: FrameCostController, data: unknown
     if (Math.abs(node.scrollTop - top) > 1) problems.push(`${what}: прокрутка ${Math.round(node.scrollTop)} вместо ${Math.round(top)}`);
   }
   if (!isFeed()) problems.push("на экране не лента");
+  const focusNote = describeFocusBack(await focus("give_back"));
   controller.setAutoPaused(false);
   writeMark(null);
   running = null;
@@ -557,8 +636,17 @@ export async function runScenario(controller: FrameCostController, data: unknown
     excluded: [...excluded.values()],
     restored: problems,
     material,
+    focusNote,
     seconds: Math.round((performance.now() - startedAt) / 1000),
   });
+}
+
+/** What became of the app's activity after the run, for the person. */
+export function describeFocusBack(back: FocusState | null): string {
+  if (back === null) return "Бэкенд копии не ответил о фокусе: если копия стала активной, фокус остался у неё.";
+  if (back.given_back) return "Фокус возвращён приложению, которое было активно до прогона.";
+  if (!back.active) return "Фокус уже у другого приложения: копию сделали неактивной во время прогона.";
+  return "Фокус остаётся у копии: до прогона активным было само приложение, или macOS не дал вернуть фокус.";
 }
 
 /** A reload cut a run short: give the look back. The open element and the
@@ -568,6 +656,7 @@ export function recoverInterruptedRun(controller: FrameCostController): void {
   if (!mark) return;
   chooseTopRowMaterial(mark.material);
   applyTopRowMaterial(mark.material);
+  if (mark.focus) void focus("give_back");
   writeMark(null);
-  controller.send(`${EVENT}:run-progress`, { runId: mark.runId, line: "страница перезагрузилась посреди прогона: вид возвращён" });
+  controller.send(`${EVENT}:run-progress`, { runId: mark.runId, line: `страница перезагрузилась посреди прогона: вид возвращён${mark.focus ? ", фокус возвращается приложению, которое было активно до прогона" : ""}` });
 }

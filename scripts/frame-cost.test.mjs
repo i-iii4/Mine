@@ -4,9 +4,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EventEmitter } from "node:events";
-import { createRunHub, frameCostPlugin, gpuClients, gpuParties, gpuSpent } from "./frame-cost-dev-server.mjs";
+import { readFileSync } from "node:fs";
+import { QUIET_MS, copyLog, copyReadiness, createRunHub, frameCostPlugin, gpuClients, gpuParties, gpuSpent, panelSteps } from "./frame-cost-dev-server.mjs";
 import { lines, summary } from "./frame-cost-run.mjs";
-import { FEWEST, compare, parseRecords, quartiles, report } from "./frame-cost-report.mjs";
+import { FEWEST, compare, panelSummary, parseRecords, quartiles, report } from "./frame-cost-report.mjs";
 
 const REGISTRY = `+-o AGXAccelerator  <class AGXAccelerator>
   +-o AGXDeviceUserClient  <class AGXDeviceUserClient, id 0x1>
@@ -191,9 +192,63 @@ test("the page going away or the command stopping ends the run as failed", async
   hub.abandon();
   assert.equal(shown.sent.at(-1).event, "mine:frame-cost:run-abort");
   shown.socket.emit("close");
+  await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(answer.written.at(-1).type, "done");
   assert.equal(answer.written.at(-1).ok, false);
   assert.equal(hub.running, false);
+});
+
+test("a page that reloads in the run names the file saved just before", async () => {
+  const pages = new Map();
+  const hub = createRunHub({ pages, log: () => {}, askMs: 100, whyClosed: async () => "перед этим сохранены src/a.test.tsx" });
+  const written = [];
+  const shown = fakeClient((data) => hub.answer({ runId: data.runId, ready: true, reasons: [] }, shown));
+  pages.set(shown, "tab");
+  await hub.start({ write: (line) => written.push(line), end: () => {} });
+  shown.socket.emit("close", 1001);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.match(written.at(-1).error, /код 1001\): перед этим сохранены src\/a\.test\.tsx/);
+});
+
+test("the command waits for the copy to settle, then asks; a copy that never settles is refused", async () => {
+  const pages = new Map();
+  const waits = ["идёт сборка Rust: исходники новее запущенной копии", "идёт сборка Rust: исходники новее запущенной копии", "страницы копии загружаются", null];
+  const asked = [];
+  const hub = createRunHub({
+    pages, log: () => {}, askMs: 100, pollMs: 1,
+    notReady: async ({ menuWindow }) => (menuWindow ? null : waits.shift()),
+  });
+  const written = [];
+  const shown = fakeClient((data) => {
+    asked.push(waits.length);
+    hub.answer({ runId: data.runId, ready: true, reasons: [], meta: { menus: "window" } }, shown);
+  });
+  pages.set(shown, "tab");
+  assert.ok(await hub.start({ write: (line) => written.push(line), end: () => {} }));
+  assert.deepEqual(asked, [0], "asked once, after the copy settled");
+  assert.deepEqual(written.filter((line) => line.type === "progress").map((line) => line.line), [
+    "жду копию: идёт сборка Rust: исходники новее запущенной копии",
+    "жду копию: страницы копии загружаются",
+  ]);
+
+  const never = createRunHub({ pages: new Map(), log: () => {}, readyMs: 20, pollMs: 1, notReady: async () => "страница окна меню ещё не загрузилась" });
+  const refused = [];
+  assert.equal(await never.start({ write: (line) => refused.push(line), end: () => {} }), null);
+  assert.deepEqual(refused.at(-1), { type: "refused", reasons: ["копия не готова за 0 мин: страница окна меню ещё не загрузилась"] });
+});
+
+test("the copy is ready when its build runs the sources as saved and its pages loaded and went quiet", () => {
+  const launched = 1_000_000;
+  const base = { launched, sourcesAt: launched - 60_000, now: launched + 20_000, menuWindow: true };
+  const loaded = [{ page: "tab", at: launched + 5000 }, { page: "menu-window", at: launched + 5000 }];
+  assert.equal(copyReadiness({ ...base, greetings: loaded }), null);
+  assert.match(copyReadiness({ ...base, launched: null, greetings: loaded }), /не запущена/);
+  assert.match(copyReadiness({ ...base, sourcesAt: launched + 5000, greetings: loaded }), /сборка Rust/);
+  // Pages that greeted before the copy's launch are the old copy's.
+  assert.match(copyReadiness({ ...base, greetings: loaded.map((greeting) => ({ ...greeting, at: launched - 1 })) }), /вкладки/);
+  assert.match(copyReadiness({ ...base, greetings: loaded.slice(0, 1) }), /окна меню/);
+  assert.equal(copyReadiness({ ...base, menuWindow: false, greetings: loaded.slice(0, 1) }), null);
+  assert.match(copyReadiness({ ...base, now: launched + 5000 + QUIET_MS - 1, greetings: loaded }), /загружаются/);
 });
 
 test("the command reads the dev server's lines across chunks and sums the run up", async () => {
@@ -213,4 +268,60 @@ test("the command reads the dev server's lines across chunks and sums the run up
   assert.match(text, /Копия возвращена как была: вид «стекло»/);
   assert.match(text, /DevToolsSecurity -enable/);
   assert.equal(summary({ ...done, ok: false, restored: ["лента: прокрутка 0 вместо 140"] }, []).code, 1);
+});
+
+test("the menu window's step times come from the copy's own log line, and only from its log", () => {
+  const log = [
+    "[2026-12-14][09:38:17][mine_lib::menu_panel][INFO] element menu panel opened: menu=2 source=tab-1 event_to_frame_ms=99.0 tab_ms=9.0",
+    "[2026-12-14][09:38:18][mine_lib::menu_panel][INFO] element menu panel opened: menu=3 source=tab-1 event_to_frame_ms=25.0 tab_ms=10.0 to_backend_ms=1.7 backend_ms=0.6 to_panel_ms=-1.3 frame_wait_ms=1.0 render_ms=8.0 to_frame_ms=5.0 frame_changed=false size=240x758 app_active=true open=true",
+    "[2026-12-14][09:38:18][mine_lib::menu_panel][INFO] element menu panel: menu 3 closed",
+  ].join("\n");
+  assert.deepEqual(panelSteps(log), {
+    event_to_frame_ms: 25, tab_ms: 10, to_backend_ms: 1.7, backend_ms: 0.6, to_panel_ms: -1.3,
+    frame_wait_ms: 1, render_ms: 8, to_frame_ms: 5, app_active: true,
+  });
+  assert.equal(panelSteps("no menu here"), null);
+  assert.equal(copyLog("/home/x/Library/Logs/com.mine.app.dev/Mine.log", "/home/x"), "/home/x/Library/Logs/com.mine.app.dev/Mine.log");
+  assert.equal(copyLog("/home/x/Library/Logs/../.ssh/id.log", "/home/x"), null);
+  assert.equal(copyLog("/etc/passwd", "/home/x"), null);
+  assert.equal(copyLog("relative.log", "/home/x"), null);
+});
+
+test("the report lays out the menu window's steps by look: median and largest", () => {
+  const record = (look, total) => ({
+    action: "menu-open", look, frames: 20, longFrames: 0, meanMs: 16.6, maxMs: 20,
+    gpu: { spanMs: 500, windowServerMs: 10, appMs: 0, webkitGpuMs: 2 },
+    panel: { event_to_frame_ms: total, render_ms: 8 },
+  });
+  const records = [record("glass", 30), record("glass", 50), record("glass", 40), record("solid", 20), record("solid", 24)];
+  const [first] = panelSummary(records);
+  assert.equal(first.key, "event_to_frame_ms");
+  assert.deepEqual(first.glass, { count: 3, median: 40, max: 50 });
+  assert.deepEqual(first.solid, { count: 2, median: 22, max: 24 });
+  assert.match(report(records), /От нажатия до кадра меню +\| 22\.0 \/ 24\.0 +\| 40\.0 \/ 50\.0/);
+  assert.equal(panelSummary([{ action: "feed-scroll", look: "glass" }]).length, 0);
+});
+
+test("the run's end tells where the app's activity went", () => {
+  const { text } = summary({ ok: true, excluded: [], restored: [], material: "solid", focusNote: "Фокус возвращён приложению, которое было активно до прогона." }, []);
+  assert.match(text, /Фокус возвращён/);
+});
+
+test("the run asks the backend for the activity only in the requests the backend takes", () => {
+  const page = readFileSync(new URL("../src/dev/frameCostRun.ts", import.meta.url), "utf8");
+  const backend = readFileSync(new URL("../src-tauri/src/commands/frame_cost.rs", import.meta.url), "utf8");
+  const asked = /async function focus\(request: ([^)]+)\)/.exec(page)?.[1].match(/"(\w+)"/g).map((name) => name.slice(1, -1));
+  const taken = /pub enum FrameCostFocusRequest \{([^}]+)\}/.exec(backend)?.[1]
+    .split("\n").map((line) => line.trim()).filter((line) => /^[A-Z]\w*,$/.test(line))
+    .map((name) => name.slice(0, -1).replace(/[A-Z]/g, (letter, at) => `${at === 0 ? "" : "_"}${letter.toLowerCase()}`));
+  assert.deepEqual(asked?.sort(), taken?.sort());
+  assert.deepEqual(taken?.sort(), ["give_back", "state", "take"]);
+  // The answer's fields are the ones the page reads.
+  for (const field of ["active", "held", "given_back"]) assert.match(backend, new RegExp(`pub ${field}: bool`));
+  // Only the debug build has the module and the command
+  // (src-tauri/src/commands/effects.rs holds the lists to it).
+  const modules = readFileSync(new URL("../src-tauri/src/commands/mod.rs", import.meta.url), "utf8");
+  const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  assert.match(modules, /#\[cfg\(debug_assertions\)\]\npub mod frame_cost;/);
+  assert.match(lib, /#\[cfg\(debug_assertions\)\]\n\s*commands::frame_cost::frame_cost_focus,/);
 });

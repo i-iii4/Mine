@@ -199,6 +199,8 @@ pub const COMMAND_EFFECTS: &[(&str, Effect)] = &[
     ("outside_window_open_preview", Effect::Reads),
     ("outside_window_preview_step", Effect::Reads),
     ("outside_window_report", Effect::Reads),
+    #[cfg(debug_assertions)]
+    ("frame_cost_focus", Effect::Reads),
 ];
 
 /// The commands that run on the main thread, each with why it may: none of
@@ -277,6 +279,8 @@ pub const MAIN_THREAD_COMMANDS: &[(&str, &str)] = &[
     ("menu_panel_close", "hides the menu panel and gives the keyboard back"),
     ("menu_panel_request", "an event to the menu's page, hides the menu panel and gives the keyboard back"),
     ("menu_panel_painted", "reads the windows' state for the log"),
+    #[cfg(debug_assertions)]
+    ("frame_cost_focus", "the debug copy's run makes its window key and gives the activity back"),
     ("menu_panel_progress", "keeps the menu panel page's last step for the log"),
     ("menu_panel_glass", "lays the system's material under the menu panel's menu, in its window"),
     ("outside_window_prepare", "creates the outside window"),
@@ -622,17 +626,58 @@ mod tests {
         assert_eq!(runs_off_main_thread(&modules, "missing"), None);
     }
 
-    /// The commands the app registers, by their last path segment.
+    /// The commands the app registers in the build that runs the tests, by
+    /// their last path segment: an entry under `#[cfg(debug_assertions)]`
+    /// only in the debug build.
     fn registered() -> BTreeSet<String> {
+        registered_entries()
+            .into_iter()
+            .filter(|(_, debug_only)| cfg!(debug_assertions) || !debug_only)
+            .map(|(name, _)| name)
+            .collect()
+    }
+
+    /// Each entry of the handler list, and whether it stands under
+    /// `#[cfg(debug_assertions)]`.
+    fn registered_entries() -> Vec<(String, bool)> {
         let lib = source("src/lib.rs");
         let start = lib.find("generate_handler![").expect("a handler list");
         let element = &lib[start..lib[start..].find("])").map(|end| start + end).unwrap()];
-        element
-            .lines()
-            .map(str::trim)
-            .filter(|line| line.ends_with(',') && line.contains("::"))
-            .map(|line| line.trim_end_matches(',').rsplit("::").next().unwrap().to_string())
-            .collect()
+        let mut debug_only = false;
+        let mut entries = Vec::new();
+        for line in element.lines().map(str::trim) {
+            if line.starts_with("#[cfg(") {
+                debug_only = line == "#[cfg(debug_assertions)]";
+            } else if line.ends_with(',') && line.contains("::") {
+                entries.push((line.trim_end_matches(',').rsplit("::").next().unwrap().to_string(), debug_only));
+                debug_only = false;
+            }
+        }
+        entries
+    }
+
+    /// The commands only the debug build has: the frame cost run's
+    /// (SPEC_GLASS_ROW.md, СР19). The release build registers none of them,
+    /// and its lists name none of them.
+    const DEBUG_ONLY_COMMANDS: &[&str] = &["frame_cost_focus"];
+
+    #[test]
+    fn debug_only_commands_are_registered_in_the_debug_build_alone() {
+        let gated: BTreeSet<String> =
+            registered_entries().into_iter().filter(|(_, debug_only)| *debug_only).map(|(name, _)| name).collect();
+        let expected: BTreeSet<String> = DEBUG_ONLY_COMMANDS.iter().map(|name| name.to_string()).collect();
+        assert_eq!(gated, expected, "the handler list gates exactly these commands on the debug build");
+        // The module of the frame cost run is compiled into the debug build
+        // alone, so the release build cannot reach its command at all.
+        let modules = source("src/commands/mod.rs");
+        assert!(modules.contains("#[cfg(debug_assertions)]\npub mod frame_cost;"), "commands/mod.rs gates frame_cost");
+        let effects: BTreeSet<&str> = COMMAND_EFFECTS.iter().map(|(name, _)| *name).collect();
+        let main_thread: BTreeSet<&str> = MAIN_THREAD_COMMANDS.iter().map(|(name, _)| *name).collect();
+        for name in DEBUG_ONLY_COMMANDS {
+            assert_eq!(registered().contains(*name), cfg!(debug_assertions), "{name} is registered in this build");
+            assert_eq!(effects.contains(name), cfg!(debug_assertions), "{name} has an effect in this build");
+            assert_eq!(main_thread.contains(name), cfg!(debug_assertions), "{name} is listed for the main thread in this build");
+        }
     }
 
     #[test]

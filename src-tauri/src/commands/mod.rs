@@ -23,6 +23,10 @@ pub mod edit_recovery;
 pub mod edit_sessions;
 pub mod effects;
 pub mod feed_read_log;
+// The frame cost run is the debug copy's alone: the release build has
+// neither the module nor its command (SPEC_GLASS_ROW.md, СР19).
+#[cfg(debug_assertions)]
+pub mod frame_cost;
 pub mod freshness;
 pub mod graph;
 pub mod icloud_progress;

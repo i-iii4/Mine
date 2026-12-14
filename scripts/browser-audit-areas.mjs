@@ -59,6 +59,7 @@ export const AUDIT_PAGES = {
   'scripts/element-peek-motion-audit.mjs': [],
   'scripts/element-open-audit.mjs': [],
   'scripts/element-full-page-handover-audit.mjs': [],
+  'scripts/element-full-page-rows-audit.mjs': [],
   'scripts/tooltip-motion-audit.mjs': [],
   'scripts/swipe-scroller-audit.mjs': [],
   'scripts/search-overlay-audit.mjs': [],

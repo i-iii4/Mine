@@ -28,6 +28,38 @@ export const ACTION_NAMES = {
   "sidebar-scroll": "Прокрутка бокового меню",
 };
 
+/** The backend's steps of a menu window opening (`panel` of a record; the
+ *  line `element menu panel opened`, SPEC_MENU_WINDOW.md, МО72), in their
+ *  order. */
+export const PANEL_STEPS = {
+  event_to_frame_ms: "От нажатия до кадра меню",
+  request_to_frame_ms: "От запроса до кадра меню",
+  tab_ms: "Вкладка: от нажатия до запроса",
+  to_backend_ms: "Передача бэкенду",
+  backend_ms: "Бэкенд: показ окна меню",
+  to_panel_ms: "Передача странице окна меню",
+  frame_wait_ms: "Ожидание размера окна",
+  render_ms: "Отрисовка меню",
+  to_frame_ms: "От отрисовки до кадра",
+};
+
+/** Each step's median and largest in each look, over the records that
+ *  carry the steps. */
+export function panelSummary(records) {
+  const rows = [];
+  for (const [key, name] of Object.entries(PANEL_STEPS)) {
+    const of = (look) => records
+      .filter((record) => record.look === look && typeof record.panel?.[key] === "number")
+      .map((record) => record.panel[key]);
+    const glass = of("glass");
+    const solid = of("solid");
+    if (glass.length === 0 && solid.length === 0) continue;
+    const sum = (values) => (values.length === 0 ? null : { count: values.length, median: quartiles(values).median, max: Math.max(...values) });
+    rows.push({ key, name, glass: sum(glass), solid: sum(solid) });
+  }
+  return rows;
+}
+
 /** Records this few in either look say nothing of a difference. */
 export const FEWEST = 5;
 
@@ -127,12 +159,22 @@ export function report(records) {
       notes.push(`${name}: записей меньше ${FEWEST} в одном из видов, разницы по ним не видно.`);
     }
   }
+  const panel = panelSummary(records);
+  const panelText = [];
+  if (panel.length > 0) {
+    const cell = (value) => (value ? `${number(value.median)} / ${number(value.max)}` : "—");
+    const panelRows = [["Шаг открытия меню в окне меню", "Сплошной: медиана / наибольшее, мс", "Стекло: медиана / наибольшее, мс"]];
+    for (const row of panel) panelRows.push([row.name, cell(row.solid), cell(row.glass)]);
+    const counts = panel[0];
+    panelText.push("", table(panelRows), "", `Разложение по строке бэкенда «element menu panel opened»: записей ${counts.solid?.count ?? 0} в сплошном виде и ${counts.glass?.count ?? 0} в стеклянном.`);
+  }
   const between = quartiles(records.map((record) => (record.between?.spanMs > 0 ? (record.between.windowServerMs / record.between.spanMs) * 1000 : null)).filter((value) => value !== null));
   return [
     table(rows),
     "",
     `Между действиями WindowServer тратил ${spread(between)} мс GPU в секунду: это нагрузка экрана без замера, шум, на фоне которого стоят числа GPU.`,
     ...notes,
+    ...panelText,
   ].join("\n");
 }
 

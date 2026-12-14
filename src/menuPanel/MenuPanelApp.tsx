@@ -361,6 +361,7 @@ export function MenuPanelApp() {
           keeps it inside the panel by the shadow's field
           (src/lib/menuSpec.ts). The window has no shadow. */}
       <DropdownMenuContent
+        anchor="placed"
         side={drawn.layout.side}
         align={drawn.layout.align}
         collisionPadding={MENU_SHADOW_FIELD_PX}

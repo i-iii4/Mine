@@ -113,6 +113,8 @@ import { applyFeedPatch, feedPatchEnd } from "@/lib/feedPatch";
 import { APP_MAIN_MIN_WIDTH_PX, APP_MIN_WIDTH_PX } from "@/lib/appLayout";
 import { sidebarWidthHost } from "@/lib/sidebarWidth";
 import { topRowElement, topRowShowsPlace, type TopRowElementView } from "@/lib/topRowPath";
+import { createValueStore, sameEntries } from "@/lib/valueStore";
+import { SeenElementView, TopRowsSeen, seenElementViewOf, type ElementHandover } from "@/components/SeenElementView";
 import { ELEMENT_VIEW_STORAGE_KEY, PEEK_WIDTH_STORAGE_KEY, getElementView, offersPeekCollapse, openElementView, reloadElementView, reloadPeekWidth, setElementView, type ElementView } from "@/lib/elementView";
 import { ELEMENT_PEEK_PLATE_HEIGHT_PX, lastPeekInput, peekAreaHoldsWindow, peekOpeningFrom, type ElementPeekExit } from "@/lib/elementPeek";
 import { listenPeekInput } from "@/lib/elementPeekSource";
@@ -488,14 +490,17 @@ const GRID_PAGE_SIZE = 200;
 /// entries bounds the retries: a store that keeps failing leaves its error on
 /// screen instead of being polled forever (SPEC_AUDIT_FIXES.md, Г4.1, Д1.4).
 const FEED_READ_RETRY_DELAYS_MS = [1_000, 4_000, 15_000] as const;
-/// The full page held unseen while the element's window goes to it: laid out
-/// and loading, so it stands whole in the frame the window hands it over
-/// (SPEC_ELEMENT_PEEK.md, О17).
-const FULL_PAGE_HELD_STYLE: CSSProperties = { visibility: "hidden" };
 /// The element's window's header and the element under it: the header's
 /// height, which the element reaches up under in the glass look
 /// (glassRow.css, «What lies under the row»).
 const PEEK_PLATE_HOLDER_STYLE = { "--glass-row-height": `${ELEMENT_PEEK_PLATE_HEIGHT_PX}px` } as CSSProperties;
+/// The open element standing as the full page: the right part's box below
+/// the page's rows and the rows' cover over it, as `ElementPeekArea` reads
+/// them (SPEC_ELEMENT_PEEK.md, О17; SPEC_GLASS_ROW.md, СР3).
+const FULL_PAGE_BODY_STYLE = {
+  marginTop: "var(--element-peek-full-top)",
+  "--top-row-cover": "var(--element-peek-full-cover)",
+} as CSSProperties;
 /// How many further feed pages a restored tab reads to find the element it was
 /// scrolled to before it starts at the top instead (SPEC_TABS.md, В40):
 /// GRID_PAGE_SIZE elements each.
@@ -1145,7 +1150,9 @@ export function AppWithVault({
     bottomBarRef.current = node;
     setBottomBarNode(node);
   }, []);
-  const [hiddenBarEntries, setHiddenBarEntries] = useState<ReadonlySet<string>>(new Set());
+  // Read by the bar's entries alone (BottomBarEntries): a new set renders
+  // them and not the page.
+  const [hiddenBarEntries] = useState(() => createValueStore<ReadonlySet<string>>(new Set(), sameEntries));
   // Overflow is measured, not computed. An arithmetic guess at the free width
   // has to model padding, gaps, the spacer and every fixed child correctly, and
   // one wrong term leaves entries hanging off the edge of the window — which is
@@ -1164,7 +1171,7 @@ export function AppWithVault({
     // Show everything first, so a window that grew gets its entries back.
     for (const slot of slots) slot.style.display = "";
     if (bottomBarScrollsRef.current) {
-      setHiddenBarEntries((current) => (current.size === 0 ? current : new Set()));
+      hiddenBarEntries.set(new Set());
       return;
     }
     const byPriority = [...slots].sort((a, b) => (
@@ -1180,13 +1187,8 @@ export function AppWithVault({
       hidden.add(id);
     }
 
-    setHiddenBarEntries((current) => {
-      if (current.size === hidden.size && [...hidden].every((id) => current.has(id))) {
-        return current;
-      }
-      return hidden;
-    });
-  }, []);
+    hiddenBarEntries.set(hidden);
+  }, [hiddenBarEntries]);
   useLayoutEffect(() => {
     const bar = bottomBarRef.current;
     if (!bar) return;
@@ -1248,14 +1250,15 @@ export function AppWithVault({
   detailViewRef.current = detailView;
   const [peekOpening, setPeekOpening] = useState<ElementPeekOpening | null>(null);
   const [peekExit, setPeekExit] = useState<ElementPeekExit>("return");
-  // SPEC_ELEMENT_PEEK.md, О17: the open element handed between its window
-  // and the full page. On the way to the full page (`toFull`) the full page
-  // is laid out unseen while the window's edges go to the right part's, and
-  // shows in the frame the window hands it over; back to the window
-  // (`toWindow`) the full page stays shown until the window stands on its
-  // place to take it. The top rows show the view the element is seen in.
-  const [elementHandover, setElementHandover] = useState<"toFull" | "toWindow" | null>(null);
-  const seenElementView = elementHandover === "toFull" ? "peek" : elementHandover === "toWindow" ? "full" : detailView;
+  // SPEC_ELEMENT_PEEK.md, О17: the open element changes frames between its
+  // window and the full page, one element all the way. On the way to the full
+  // page (`toFull`) it is seen in its window until the window lies on the full
+  // page's place and gives way; back to the window (`toWindow`) it is seen as
+  // the full page until the window stands on that place, in the same task.
+  // The top rows show the view the element is seen in. The page does not
+  // read it: the parts that show it do, so the frame the way ends in renders
+  // them and not the page (src/components/SeenElementView.tsx).
+  const [elementHandover] = useState(() => createValueStore<ElementHandover>(null));
   const peekOpeningSequenceRef = useRef(0);
   // The right part the element's window stands over (SPEC_ELEMENT_PEEK.md, О3).
   const peekAreaRef = useRef<HTMLDivElement>(null);
@@ -1294,6 +1297,9 @@ export function AppWithVault({
   } | null>(null);
   const [detailChromeClosing, setDetailChromeClosing] = useState(false);
   const [closingDetailElement, setClosingDetailElement] = useState<LightElement | IndexedElement | null>(null);
+  // The closing element stood as the full page: it stays drawn, dissolving,
+  // while the top rows fade (В1, Р3); a window leaves by its own motion.
+  const [closingDetailFullPage, setClosingDetailFullPage] = useState(false);
   const [closingDetailTags, setClosingDetailTags] = useState<string[]>([]);
   const [gridFocusRestore, setGridFocusRestore] = useState<{
     slug: string;
@@ -1362,8 +1368,9 @@ export function AppWithVault({
   const [detailChromeEntered, setDetailChromeEntered] = useState(false);
   // A key opened or closed the open element: its top rows land at once at every
   // level (SPEC_MOTION_LEVELS.md, УД4, В1). Held until they stand, then
-  // dropped, so the pointer's own motions in the rows keep the level.
-  const [topRowsByKey, setTopRowsByKey] = useState(false);
+  // dropped, so the pointer's own motions in the rows keep the level. Read by
+  // the top rows alone (TopRowsSeen), which drop it.
+  const [topRowsByKey] = useState(() => createValueStore(false));
   const gridColumnCountRef = useRef(MASONRY_MIN_COLUMN_COUNT);
   const suppressRedirectRef = useRef(false);
   const vaultPathRef = useRef(vaultPath);
@@ -1459,6 +1466,7 @@ export function AppWithVault({
     }
     setDetailChromeClosing(false);
     setClosingDetailElement(null);
+    setClosingDetailFullPage(false);
     setClosingDetailTags([]);
   }, []);
 
@@ -1487,7 +1495,7 @@ export function AppWithVault({
     // О1, О2). What opened it decides how its window comes (О10).
     if (selectedElementRef.current === null) {
       // ↵ in the feed or in the search: the top rows come at once (В1).
-      setTopRowsByKey(lastInputIsKey());
+      topRowsByKey.set(lastInputIsKey());
       const view = getElementView();
       setDetailElementView(view);
       setDetailAreaHolds(peekAreaHoldsRef.current);
@@ -1506,7 +1514,7 @@ export function AppWithVault({
     elementPointMenuRef.current?.close();
     setSelectedElementAnchor(anchor);
     setSelectedElement(element);
-  }, [cancelPendingDetailClose]);
+  }, [cancelPendingDetailClose, topRowsByKey]);
 
   const openElementActionsMenu = useCallback((
     element: LightElement | IndexedElement,
@@ -1722,20 +1730,6 @@ export function AppWithVault({
     return () => window.cancelAnimationFrame(frame);
   }, [detailChromeClosing, renderedDetailElement]);
 
-  // The key's mark leaves the top rows a frame after they stood in their new
-  // state: they changed with it on, and nothing moves as it goes (В1).
-  useEffect(() => {
-    if (!topRowsByKey) return;
-    let second: number | null = null;
-    const first = window.requestAnimationFrame(() => {
-      second = window.requestAnimationFrame(() => setTopRowsByKey(false));
-    });
-    return () => {
-      window.cancelAnimationFrame(first);
-      if (second !== null) window.cancelAnimationFrame(second);
-    };
-  }, [detailChromeEntered, renderedDetailElement, topRowsByKey]);
-
   useEffect(() => {
     setImagePreview(null);
   }, [selectedElement?.slug]);
@@ -1880,14 +1874,18 @@ export function AppWithVault({
   // (SPEC_NARROW_WINDOW.md, У15). The element's window leaves its name out of
   // the row (SPEC_ELEMENT_PEEK.md, О5), and the place's name with it while the
   // sidebar is hidden: gone as the window opens, back as it begins to close.
-  const topRowDetailElement = topRowElement(renderedDetailElement, seenElementView);
-  const topRowElementView: TopRowElementView = topRowDetailElement !== null
-    ? "full"
-    : selectedElement !== null && seenElementView === "peek" ? "window" : "none";
-  const placeReplaced = !topRowShowsPlace({
-    sidebar: !sidebarNarrow && !sidebarCollapsed ? "beside" : "hidden",
-    element: topRowElementView,
-  });
+  // By the view the element is seen in, read by the row itself.
+  const topRowState = (seenElementView: ElementView) => {
+    const detailElement = topRowElement(renderedDetailElement, seenElementView);
+    const element: TopRowElementView = detailElement !== null
+      ? "full"
+      : selectedElement !== null && seenElementView === "peek" ? "window" : "none";
+    const placeReplaced = !topRowShowsPlace({
+      sidebar: !sidebarNarrow && !sidebarCollapsed ? "beside" : "hidden",
+      element,
+    });
+    return { detailElement, placeReplaced };
+  };
   // The bottom bar's button and ⌃⌘S outside the app shell act on the
   // sidebar where it stands; in the app the backend routes them (У4).
   // `byKey`: ⌃⌘S heard by the page, which moves the sidebar at once
@@ -3910,7 +3908,7 @@ export function AppWithVault({
     requestGridFocusRestore(selectedElement.slug);
     setSelectedElementAnchor(null);
     setDetailChromeEntered(false);
-    setTopRowsByKey(byKey);
+    topRowsByKey.set(byKey);
     if (holdMs === 0) {
       // Nothing fades: the closed page is not held (В1).
       setSelectedElement(null);
@@ -3918,6 +3916,7 @@ export function AppWithVault({
       return;
     }
     setClosingDetailElement(selectedElement);
+    setClosingDetailFullPage(seenElementViewOf(elementHandover.get(), detailViewRef.current) === "full");
     setClosingDetailTags(selectedElementTags);
     setDetailChromeClosing(true);
     setSelectedElement(null);
@@ -3934,6 +3933,8 @@ export function AppWithVault({
     detailChromeClosing,
     cancelPendingDetailClose,
     requestGridFocusRestore,
+    elementHandover,
+    topRowsByKey,
   ]);
   handleDetailCloseRef.current = handleDetailClose;
 
@@ -3947,40 +3948,37 @@ export function AppWithVault({
     handleMainViewModeChange(next);
   }, [handleDetailClose, handleMainViewModeChange]);
 
-  // SPEC_ELEMENT_PEEK.md, О9, О16: the open element goes back to its
-  // window, which stands at its place at once.
-  const givePeekBack = useCallback((slug: string) => {
-    peekOpeningSequenceRef.current += 1;
-    setPeekOpening({ sequence: peekOpeningSequenceRef.current, slug, from: "full", restored: false });
-    setPeekExit("return");
-    setElementHandover("toWindow");
-  }, []);
+  // SPEC_ELEMENT_PEEK.md, О9, О16, О17: the open element goes back to its
+  // window; a way to the full page not yet ended turns round in its window.
+  const givePeekBack = useCallback(() => {
+    elementHandover.set((handover) => (handover === "toFull" ? null : "toWindow"));
+  }, [elementHandover]);
 
   // SPEC_ELEMENT_PEEK.md, О17: the window's way to the full page, by
   // its button or the right part's width.
   const sendPeekToFull = useCallback(() => {
-    setPeekExit("expand");
-    setElementHandover("toFull");
-  }, []);
+    elementHandover.set("toFull");
+  }, [elementHandover]);
 
-  // The window handed the element over: the full page stands, or is gone, in
-  // this commit, and the top rows change with it at once (В1). The full page
-  // takes the keyboard the window held: the window stood out of reach on its
-  // way, so the focus fell to the page (М9).
+  // The element changed frames: it stands as the full page, or in its window,
+  // from this commit, and the top rows change with it at once (В1): the
+  // commit renders them and the element's frame, not the page. The full
+  // page takes the keyboard the window held: the window stood out of reach on
+  // its way, so the focus fell to the page (М9).
   const handleElementHandOver = useCallback((to: "full" | "window") => {
-    setElementHandover(null);
-    setTopRowsByKey(true);
+    elementHandover.set(null);
+    topRowsByKey.set(true);
     if (to !== "full") return;
     queueMicrotask(() => {
       const active = document.activeElement;
       if (active === null || active === document.body) focusOpenElementRoot();
     });
-  }, []);
+  }, [elementHandover, topRowsByKey]);
 
   // An element that closes or changes hands nothing over.
   useEffect(() => {
-    if (!selectedElement) setElementHandover(null);
-  }, [selectedElement]);
+    if (!selectedElement) elementHandover.set(null);
+  }, [elementHandover, selectedElement]);
 
   // SPEC_ELEMENT_PEEK.md, О1, О9 (user's decision of 30.10.2026): the
   // open element's buttons choose «Element view» as the Display panel does, stored
@@ -4002,9 +4000,8 @@ export function AppWithVault({
   // SPEC_ELEMENT_PEEK.md, О9, О16: Peek chosen; the full page gives the
   // element to its window, and the right part's width decides from now on.
   const handlePeekCollapse = useCallback(() => {
-    const open = selectedElementRef.current;
-    if (!open) return;
-    givePeekBack(open.slug);
+    if (!selectedElementRef.current) return;
+    givePeekBack();
     chooseOpenElementView("peek");
   }, [chooseOpenElementView, givePeekBack]);
 
@@ -4019,10 +4016,9 @@ export function AppWithVault({
     const before = openElementView({ chosen, areaHolds: peekAreaHoldsRef.current });
     const after = openElementView({ chosen, areaHolds: holds });
     peekAreaHoldsRef.current = holds;
-    const open = selectedElementRef.current;
-    if (!open) return;
+    if (!selectedElementRef.current) return;
     if (before !== after) {
-      if (after === "peek") givePeekBack(open.slug);
+      if (after === "peek") givePeekBack();
       else sendPeekToFull();
     }
     setDetailAreaHolds(holds);
@@ -4038,7 +4034,7 @@ export function AppWithVault({
       const holdMs = roleMs("response", "exit");
       setSelectedElementAnchor(null);
       setDetailChromeEntered(false);
-      setTopRowsByKey(false);
+      topRowsByKey.set(false);
       if (holdMs === 0) {
         setSelectedElement(null);
         setScrollToTopSignal((n) => n + 1);
@@ -4046,6 +4042,7 @@ export function AppWithVault({
         return;
       }
       setClosingDetailElement(selectedElement);
+      setClosingDetailFullPage(seenElementViewOf(elementHandover.get(), detailViewRef.current) === "full");
       setClosingDetailTags(selectedElementTags);
       setDetailChromeClosing(true);
       setSelectedElement(null);
@@ -4065,6 +4062,8 @@ export function AppWithVault({
     selectedElementTags,
     detailChromeClosing,
     cancelPendingDetailClose,
+    elementHandover,
+    topRowsByKey,
   ]);
 
   const handleDetailNavigate = useCallback(
@@ -5764,12 +5763,11 @@ export function AppWithVault({
     />
   );
 
-  // The open element's body, full page or in its window over the right part
-  // (SPEC_ELEMENT_PEEK.md, О8): the same element sized by the window or its frame.
+  // The open element's body, in its window over the right part or as the full
+  // page (SPEC_ELEMENT_PEEK.md, О8, О17): one element sized by its frame.
   const renderDetail = (
     element: LightElement | IndexedElement,
     isClosing: boolean,
-    sizedBy: "window" | "frame",
     commandsActive: boolean,
   ) => (
     <Suspense fallback={null}>
@@ -5780,7 +5778,7 @@ export function AppWithVault({
         thumbsRootPath={thumbsRootPath ?? undefined}
         isClosing={isClosing}
         topChromeMode="external"
-        sizedBy={sizedBy}
+        sizedBy="frame"
         onClose={handleDetailClose}
         onNavigate={handleDetailNavigate}
         tags={orderedTags}
@@ -5891,12 +5889,23 @@ export function AppWithVault({
             {sidebarBesideOpenShown && <div aria-hidden="true" className="h-full w-px shrink-0" data-top-row-line="sidebar-edge" />}
           </div>
         )}
+        <TopRowsSeen
+          handover={elementHandover}
+          byKey={topRowsByKey}
+          view={detailView}
+          entered={detailChromeEntered}
+          element={renderedDetailElement}
+          paneRef={topRowWrap.rowRef}
+        >
+        {(seenElementView, rowsByKey, rowPaneRef) => {
+          const { detailElement: topRowDetailElement, placeReplaced } = topRowState(seenElementView);
+          return (
         <div
-          ref={topRowWrap.rowRef}
+          ref={rowPaneRef}
           data-glass-row-pane="feed"
           // A part of the row (SPEC_GLASS_ROW.md, СР17).
           data-top-row-surface=""
-          data-motion-key={topRowsByKey ? "" : undefined}
+          data-motion-key={rowsByKey ? "" : undefined}
           className="relative flex h-full min-w-0 flex-1 items-center"
         >
           {/* The place's name: first in the row with the sidebar hidden,
@@ -5944,6 +5953,9 @@ export function AppWithVault({
           {/* A tab's settings menu lives in its window's tab bar (В43). */}
           {!tabPage && <AppSettingsMenu onSelectSection={handleOpenSettings} />}
         </div>
+          );
+        }}
+        </TopRowsSeen>
       </ChromeRow>
 
 
@@ -6069,29 +6081,6 @@ export function AppWithVault({
             on its feed or graph; an open element covers both. */}
         {currentTag !== undefined && !renderedDetailElement && (
           <OpenCollectionDropTarget tag={currentTag} remoteOver={remoteFeedOver} />
-        )}
-
-        {/* The full page, unseen and out of reach while the window goes to it
-            and laid out for the frame it is handed over in (О17). The holder
-            stands whether the page is held or shown, so the full page laid
-            out unseen is the very one shown: a holder there only while held
-            made React build the page again in the handover frame. Its keys
-            are the open element's once it is seen, not while it dissolves or
-            while the window still stands in its place. */}
-        {renderedDetailElement && (detailView === "full" || elementHandover === "toWindow") && (
-          <div
-            className="contents"
-            style={elementHandover === "toFull" ? FULL_PAGE_HELD_STYLE : undefined}
-            inert={elementHandover === "toFull"}
-            data-detail-held={elementHandover === "toFull" ? "" : undefined}
-          >
-            {renderDetail(
-              renderedDetailElement,
-              detailChromeClosing,
-              "window",
-              selectedElement !== null && seenElementView === "full",
-            )}
-          </div>
         )}
 
 
@@ -6272,13 +6261,27 @@ export function AppWithVault({
       />
     </div>{/* end body */}
 
-        {/* SPEC_ELEMENT_PEEK.md: the element in its window over the right
-            part, from the top rows' top to the bottom bar beside the sidebar
-            (user's decision of 23.10.2026). It outlives its element while it
-            leaves. */}
-        <ElementPeekArea areaRef={peekAreaRef} top={topRowHost} sides={mainRef} onWidth={handlePeekAreaWidth}>
+        {/* SPEC_ELEMENT_PEEK.md: the open element, in its window over the
+            right part, from the top rows' top to the bottom bar beside the
+            sidebar (user's decision of 23.10.2026), or as the full page under
+            the top row, one element on the way between them (О17). The window
+            outlives its element while it leaves; the full page dissolves while
+            the top rows fade (В1). */}
+        <SeenElementView handover={elementHandover} view={detailView}>
+        {(seenElementView) => (
+        <ElementPeekArea
+          areaRef={peekAreaRef}
+          top={topRowHost}
+          sides={mainRef}
+          onWidth={handlePeekAreaWidth}
+          fullPage={seenElementView === "full"}
+          // The full page is out of reach under the sidebar over the feed, as
+          // the right part is (У6).
+          inert={seenElementView === "full" && sidebarOverlay.open}
+        >
         <ElementPeek
-          element={detailView === "peek" ? selectedElement : null}
+          element={selectedElement ?? (closingDetailFullPage ? closingDetailElement : null)}
+          view={detailView}
           opening={peekOpening}
           exit={peekExit}
           placeReady={gridRouteSnapshotReady}
@@ -6288,12 +6291,16 @@ export function AppWithVault({
           onHandOver={handleElementHandOver}
         >
           {(element) => (
+            <SeenElementView handover={elementHandover} view={detailView}>
+            {(seenElementView) => (
             // The header stands above the element, which fills the rest (О9).
             // In the glass look the element reaches up under the header,
             // as the right part does under the page's row (SPEC_GLASS_ROW.md,
-            // СР3; glassRow.css): the header is that row's kind.
+            // СР3; glassRow.css): the header is that row's kind. As the full
+            // page the element has no header: the page's top row heads it.
+            // The element keeps its place in the tree either way.
             <div className="absolute inset-0 flex flex-col" style={PEEK_PLATE_HOLDER_STYLE}>
-              <ElementPeekPlate
+              {seenElementView !== "full" && <ElementPeekPlate
                 element={element}
                 vaultPath={vaultPath}
                 tags={orderedTags}
@@ -6306,26 +6313,35 @@ export function AppWithVault({
                 onCheckFileName={handleCheckFileName}
                 nameFieldRef={peekNameFieldRef}
                 onExpand={handlePeekExpand}
+                fullPageOffersWindow={detailAreaHolds}
                 onClose={handleDetailClose}
                 menuOpenRequestSequence={detailMenuOpenRequestSequence}
-              />
+              />}
               {/* The window fades its content itself (О11): the element stays
-                  drawn while it leaves. */}
-              <div className="relative min-h-0 flex-1" data-glass-row-body="">
-                {/* The window's keys are the open element's while it is
-                    seen; a window that leaves keeps its element drawn and
-                    takes its keys away (SPEC_ELEMENT_PEEK.md, О11). */}
+                  drawn while it leaves. The full page dissolves on its own. */}
+              <div
+                className="relative min-h-0 flex-1"
+                style={seenElementView === "full" ? FULL_PAGE_BODY_STYLE : undefined}
+                data-glass-row-body=""
+              >
+                {/* The keys are the open element's while it is open; a window
+                    that leaves keeps its element drawn and takes its keys
+                    away (SPEC_ELEMENT_PEEK.md, О11), as a dissolving full page
+                    does. */}
                 {renderDetail(
                   element,
-                  false,
-                  "frame",
-                  seenElementView === "peek" && selectedElement?.slug === element.slug,
+                  seenElementView === "full" && detailChromeClosing,
+                  selectedElement?.slug === element.slug,
                 )}
               </div>
             </div>
+            )}
+            </SeenElementView>
           )}
         </ElementPeek>
         </ElementPeekArea>
+        )}
+        </SeenElementView>
 
 
       {!bottomActionBarHidden && (

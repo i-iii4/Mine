@@ -21,6 +21,12 @@
 // its own (elementPeek.ts). At rest the window is one plain surface with no
 // layer of its own.
 //
+// The open element is one copy on the way between its window and the full page
+// (О17): the full page is this element too, laid out as the full page, with no
+// window's frame round it and under the page's top row (`ElementPeekArea`
+// sinks under the row). The way between them moves only the window's edges
+// and its frame; the element is neither built again nor moved in the page.
+//
 // The window's width follows where the element's panel stands, beside the
 // content or under it, as the window's place decides (О3, О8): the element
 // tells its content's width (detailFrame.ts) and takes the layout it is
@@ -97,6 +103,7 @@ import {
   peekMediaTransforms,
   peekNudgeTransform,
   peekOpeningKind,
+  peekViewWayKind,
   peekRideOpacity,
   peekSpringSettled,
   peekSurfaceTransforms,
@@ -182,13 +189,18 @@ export interface ElementPeekProps {
   onClose: (options?: MotionOptions) => void;
   /** The closing window was pressed: open its element again (О11). */
   onReopen: (element: PeekElement) => void;
-  /** The window hands the open element over to the full page or takes it
-   *  from it (О17): `full` in the frame after its last on the way to the
-   *  full page, where the full page stands in its place; `window` in the
-   *  frame it first shows coming from the full page, which goes then. The
-   *  page holds the full page unseen, or shown, until then. */
+  /** The view the open element stands in (О16, О17): in its window (`peek`)
+   *  or as the full page (`full`). A change while the element is open is the
+   *  way between them. */
+  view: "peek" | "full";
+  /** The element changes frames (О17): `full` in the frame the window,
+   *  lying on the full page's place, gives way to the full page, whose top
+   *  row is the page's; `window` in the frame the window first stands on the
+   *  full page's place coming back. The page shows the top rows of the view
+   *  the element is seen in, and lays the area under its top row while the
+   *  element stands as the full page (`ElementPeekArea`). */
   onHandOver?: (to: "full" | "window") => void;
-  /** The window's content: the open element and its plate. */
+  /** The window's content: the open element and, in its window, its plate. */
   children: (element: PeekElement) => ReactNode;
 }
 
@@ -532,19 +544,31 @@ function PeekFrameOver({ view, cut }: { view: PeekMotionView; cut: PeekFrameCut 
  * painted): the sidebar's collapse and its edge's drag move it with them.
  * What lies past its edges is cut there. It tells the page its width as it
  * places itself, whether the window holds over it deciding the element's view
- * (О16).
+ * (О16). While the open element stands as the full page (`fullPage`) the area
+ * lies under the page's top row, as the right part does, so the row heads the
+ * element and in its glass look blurs it (SPEC_GLASS_ROW.md, СР3), and gives
+ * the element the right part's box below the rows: its top
+ * (`--element-peek-full-top`) and the rows' cover over it
+ * (`--element-peek-full-cover`).
  */
 export function ElementPeekArea({
   areaRef,
   top,
   sides,
   onWidth,
+  fullPage = false,
+  inert = false,
   children,
 }: {
   areaRef: RefObject<HTMLDivElement | null>;
   top: HTMLElement | null;
   sides: RefObject<HTMLElement | null>;
   onWidth: (width: number) => void;
+  /** The open element stands as the full page. */
+  fullPage?: boolean;
+  /** Out of reach, as the right part is under the sidebar over the feed
+   *  (SPEC_NARROW_WINDOW.md, У6). */
+  inert?: boolean;
   children: ReactNode;
 }) {
   // Read at each placing: the page's callback may change between them.
@@ -564,6 +588,8 @@ export function ElementPeekArea({
       area.style.top = `${rows.top - origin.top}px`;
       area.style.width = `${box.width}px`;
       area.style.height = `${box.bottom - rows.top}px`;
+      area.style.setProperty("--element-peek-full-top", `${box.top - rows.top}px`);
+      area.style.setProperty("--element-peek-full-cover", getComputedStyle(feed).getPropertyValue("--top-row-cover") || "0px");
       onWidthRef.current(box.width);
     };
     place();
@@ -571,15 +597,24 @@ export function ElementPeekArea({
     observer?.observe(feed);
     observer?.observe(top);
     window.addEventListener("resize", place);
+    // A second row of the selection's commands deepens the rows' cover over
+    // the right part without moving its box (SPEC_NARROW_WINDOW.md, У10).
+    const shell = top.parentElement;
+    const rows = shell && typeof MutationObserver !== "undefined" ? new MutationObserver(place) : null;
+    if (shell) rows?.observe(shell, { attributes: true, attributeFilter: ["data-top-row"] });
     return () => {
       observer?.disconnect();
+      rows?.disconnect();
       window.removeEventListener("resize", place);
     };
   }, [areaRef, sides, top]);
   return (
     <div
       ref={areaRef}
-      className="pointer-events-none absolute z-20 overflow-hidden"
+      // Over the page's top row while the window stands there, under it while
+      // the element stands as the full page (glassRow.css: the row at 15).
+      className={cn("pointer-events-none absolute overflow-hidden", fullPage ? "z-10" : "z-20")}
+      inert={inert}
       data-element-peek-area=""
     >
       {children}
@@ -646,17 +681,63 @@ function carriedOriginals(flyers: readonly PeekFlyer[]): Map<string, PeekPicture
 }
 
 /** The address of a window media frame's original picture. */
+/** The header on the way between the window and the full page (О9, О17).
+ *  The element under it stands in the layout of the view the way goes to and
+ *  is clipped by the window's edges; the header is the window's own frame and
+ *  goes with its edges instead. It spans the full page's width, so its fill
+ *  and line reach every edge the window has on the way, and its name keeps to
+ *  the window's left edge and its buttons to the right one. In the last frame
+ *  to the full page they stand where the full page's top row shows them; in
+ *  the first frame back they stand where it showed them. Only the name's and
+ *  the buttons' `transform` moves; the header's width is laid out when the
+ *  way starts or turns. `null` puts it back as at rest. */
+function writeHeaderEdges(
+  content: HTMLElement,
+  way: { laid: PeekRect; full: PeekRect; shown: PeekRect } | null,
+) {
+  const header = content.querySelector<HTMLElement>("[data-element-peek-plate]");
+  if (!header) return;
+  const start = header.querySelector<HTMLElement>("[data-element-peek-plate-start]");
+  const end = header.querySelector<HTMLElement>("[data-element-peek-plate-end]");
+  const margin = (px: number) => (way ? `${px}px` : "");
+  const left = margin(way ? way.full.x - way.laid.x : 0);
+  const right = margin(way ? way.laid.x + way.laid.width - (way.full.x + way.full.width) : 0);
+  if (header.style.marginLeft !== left) header.style.marginLeft = left;
+  if (header.style.marginRight !== right) header.style.marginRight = right;
+  if (start) start.style.transform = way ? `translateX(${way.shown.x - way.full.x}px)` : "";
+  if (end) {
+    end.style.transform = way
+      ? `translateX(${way.shown.x + way.shown.width - (way.full.x + way.full.width)}px)`
+      : "";
+  }
+}
+
 function originalOf(frame: HTMLElement | null): string | null {
   const original = frame?.querySelector<HTMLImageElement>("img:not([data-detail-preview-backing])");
   return original ? original.currentSrc || original.src || null : null;
 }
 
 /** The open element's window over the right part. */
-export function ElementPeek({ element, opening, exit, placeReady = true, areaRef, onClose, onReopen, onHandOver, children }: ElementPeekProps) {
+export function ElementPeek({ element, view: elementView, opening, exit, placeReady = true, areaRef, onClose, onReopen, onHandOver, children }: ElementPeekProps) {
   // The element the window shows: the open one, and the last one while the
   // window leaves.
   const [held, setHeld] = useState<PeekElement | null>(element);
-  if (element && element !== held) setHeld(element);
+  // Where the window is laid out (О17): at its place, or over the whole right
+  // part, as the full page stands.
+  const [stance, setStance] = useState<PeekStance>(element !== null && elementView === "full" ? "full" : "window");
+  // The element stands as the full page: no window's frame, no scrim, under
+  // the page's top row (О17, п. 2). An element opened in the full page's view
+  // stands so from its first commit.
+  const [fullPage, setFullPage] = useState(element !== null && elementView === "full");
+  const fullPageRef = useRef(fullPage);
+  fullPageRef.current = fullPage;
+  if (element && element !== held) {
+    if (held === null && elementView === "full") {
+      setStance("full");
+      setFullPage(true);
+    }
+    setHeld(element);
+  }
   const [view, setView] = useState<PeekMotionView | null>(null);
   const [flyer, setFlyer] = useState<{
     id: number;
@@ -695,16 +776,12 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
   onCloseRef.current = onClose;
   const onHandOverRef = useRef(onHandOver);
   onHandOverRef.current = onHandOver;
-  // Where the window is laid out (О17), and an unseen box always laid out at
-  // the window's place, which the way to and from the full page reads in
-  // every frame: the right part may change under it as it goes (О4, О16).
-  const [stance, setStance] = useState<PeekStance>("window");
+  // An unseen box always laid out at the window's place, which the way to
+  // and from the full page reads in every frame: the right part may change
+  // under it as it goes (О4, О16).
   const placeProbeRef = useRef<HTMLDivElement>(null);
-  // The way to the full page is under way, or ended and not yet handed
-  // over: the page hears `full` once, whatever ends it.
-  const handingToFullRef = useRef(false);
-  // `vanish`, for the callbacks made before it.
-  const vanishRef = useRef<() => void>(() => undefined);
+  // `settleFull`, for the callbacks made before it.
+  const settleFullRef = useRef<() => void>(() => undefined);
   const heldRef = useRef(held);
   heldRef.current = held;
   const closingRef = useRef(closing);
@@ -732,8 +809,8 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     queueMicrotask(() => evaluateFrameRef.current());
   }, []);
   const detailFrame = useMemo<DetailFrame>(
-    () => ({ layout: frameLayout?.layout ?? null, report: reportFrame, fullPage: stance === "full" }),
-    [frameLayout?.layout, reportFrame, stance],
+    () => ({ layout: frameLayout?.layout ?? null, report: reportFrame, fullPage: stance === "full", ownSurface: fullPage }),
+    [frameLayout?.layout, reportFrame, stance, fullPage],
   );
 
   // О15: the pointer resting on the scrim round the window steps the window
@@ -841,6 +918,7 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
       node.style.transform = "";
       node.style.opacity = "";
     }
+    if (contentRef.current) writeHeaderEdges(contentRef.current, null);
   }, []);
 
   /** The window's step back as it is now: its own spring's share, carried
@@ -1075,6 +1153,7 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     const surfaceTransforms = peekSurfaceTransforms(place, shown, fullPageWay ? "top" : "centre");
     surface.style.transform = surfaceTransforms.surface;
     contentNode.style.transform = surfaceTransforms.content;
+    if (fullPageWay) writeHeaderEdges(contentNode, { laid: fullPageWay.laid, full: fullPageWay.full, shown });
     contentNode.style.opacity = String(motion.kind === "element" ? motion.content : 1);
     const element = motion.element;
     motion.flights.forEach((flight, index) => {
@@ -1186,13 +1265,13 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
    *  next frame, and the window goes the frame after (О14). */
   const finish = useCallback((motion: PeekMotion) => {
     // At the full page: its last frame lies exactly on it; the frame after,
-    // the full page stands in its place and the window is gone, in one
-    // commit (О17, п. 2).
+    // the window's frame gives way to the full page's, in one commit
+    // (О17, п. 2).
     if (motion.kind === "expand" && motion.spring.target === 0) {
       motion.frame = requestAnimationFrame(() => {
         motion.frame = null;
         if (motionRef.current !== motion) return;
-        flushSync(() => vanishRef.current());
+        flushSync(() => settleFullRef.current());
       });
       return;
     }
@@ -1593,6 +1672,25 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     gatherAndPaint();
   };
 
+  /** The window's width and the element's layout that the window's place and
+   *  the content the element told of decide (О3, О8); null while they are as
+   *  applied or not known yet. */
+  const frameFor = (): PeekFrameLayout | null => {
+    const content = frameContentRef.current;
+    const available = areaWidthRef.current - 2 * ELEMENT_PEEK_MARGIN_PX;
+    if (!heldRef.current || !content || available <= 0) return null;
+    const layout = peekWindowLayout(available, content.width, content.pad);
+    const applied = frameLayoutRef.current;
+    const width = peekWidthRef.current;
+    if (
+      applied
+      && applied.width === width
+      && applied.layout === layout
+      && (width === "fill" || layout === "rail" || applied.contentWidth === content.width)
+    ) return null;
+    return { layout, contentWidth: content.width, width };
+  };
+
   /** Applies the window's width and the element's layout for `next`: the element
    *  takes its new layout in this frame, and the window's edges go from the
    *  width shown now to the new one when `animate`, by the spring keeping
@@ -1635,18 +1733,11 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
    *  keeps its width: the window leaves as it stands, and what an opening
    *  missed lands once it rests. */
   const evaluateFrame = () => {
-    const content = frameContentRef.current;
-    const available = areaWidthRef.current - 2 * ELEMENT_PEEK_MARGIN_PX;
-    if (!heldRef.current || !content || available <= 0) return;
-    const layout = peekWindowLayout(available, content.width, content.pad);
-    const applied = frameLayoutRef.current;
-    const width = peekWidthRef.current;
-    if (
-      applied
-      && applied.width === width
-      && applied.layout === layout
-      && (width === "fill" || layout === "rail" || applied.contentWidth === content.width)
-    ) return;
+    // The full page has no window: the window's width is decided as it
+    // comes back (`comeFromFull`).
+    if (fullPageRef.current) return;
+    const next = frameFor();
+    if (!next) return;
     if (closingRef.current) return;
     const motion = motionRef.current;
     if (motion && motion.kind !== "resize") return;
@@ -1657,10 +1748,7 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     // Full carries the width on the spring, Minimal as Перемещение, Off
     // stands at the new one at once (SPEC_MOTION_LEVELS.md, ОУ6, РД4).
     const way = springMotion();
-    applyFrame(
-      { layout, contentWidth: content.width, width },
-      applied !== null && !unseen && way !== "instant" ? way : null,
-    );
+    applyFrame(next, frameLayoutRef.current !== null && !unseen && way !== "instant" ? way : null);
   };
   evaluateFrameRef.current = evaluateFrame;
 
@@ -1715,10 +1803,11 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
   };
 
   /** What the way to and from the full page puts on the page: no element, the
-   *  full page's square corner against the window's own (О17, п. 1). */
+   *  full page's square corner against the window's own (О17, п. 1), which
+   *  the surface standing as the full page does not carry. */
   const expandView = (): PeekMotionView => {
     viewIdRef.current += 1;
-    return { kind: "expand", elementRadius: 0, windowRadius: readWindowRadius(), fill: "var(--background)", id: viewIdRef.current };
+    return { kind: "expand", elementRadius: 0, windowRadius: ELEMENT_PEEK_RADIUS_PX, fill: "var(--background)", id: viewIdRef.current };
   };
 
   /** Sets the way between the full page (0) and the window's place (1)
@@ -1754,7 +1843,8 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
   /** The window goes to the full page (О17): laid out over the whole right
    *  part as the full page stands, the element in the full page's layout from
    *  the first frame, its edges from where they stand to the right part's.
-   *  The page holds the full page unseen until the window hands it over. */
+   *  Lying on the full page's place, it gives way to the full page's frame
+   *  (`settleFull`). */
   const expandToFull = (level: MotionLevel) => {
     const motion = motionRef.current;
     const turning = motion?.kind === "expand";
@@ -1769,7 +1859,6 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     clearInline();
     hideElement(null);
     holdGate();
-    handingToFullRef.current = true;
     setHintShown(false);
     flushSync(() => {
       setStance("full");
@@ -1780,26 +1869,90 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     startExpand(from, 0, level, velocity);
   };
 
+  /** The full page's top row goes with its frame, and with it the button back
+   *  to the window that took the focus when pressed. The element the full
+   *  page stood as keeps the focus then, on its root, as it had it at the
+   *  full page; focus elsewhere on the page stays where it is. */
+  const keepFocusInElement = () => {
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    surfaceRef.current?.querySelector<HTMLElement>("[data-detail-scroll]")?.focus({ preventScroll: true });
+  };
+
   /** The full page gives the element back to its window (О17, п. 3): the window
-   *  stands on the full page's place in its first frame, the page lets the
-   *  full page go in the same commit, and the edges go to the window's place
-   *  with the element in the window's layout. A way to the full page under way
-   *  turns round from where it is. */
+   *  stands on the full page's place in its first frame, its header over the
+   *  element, and the edges go to the window's place with the element in the
+   *  window's layout, decided now. A way to the full page under way turns
+   *  round from where it is. The element is the full page's own: nothing is
+   *  built for the window. */
   const comeFromFull = (level: MotionLevel, from = 0, velocity = 0) => {
     if (anchorRef.current) anchorRef.current.style.opacity = "";
     if (scrimRef.current) scrimRef.current.style.opacity = "";
+    const next = frameFor();
+    if (next) frameLayoutRef.current = next;
     holdGate();
-    handingToFullRef.current = false;
+    // The content takes this commit, the page's header laid over it, and
+    // stands still from the next.
     flushSync(() => {
       onHandOverRef.current?.("window");
+      if (next) setFrameLayout(next);
+      setFullPage(false);
       setStance("window");
       setPreparing(false);
       setClosing(false);
-      setLive(false);
       setView(expandView());
     });
+    keepFocusInElement();
+    setLive(false);
     startExpand(from, 1, level, velocity);
   };
+
+  /** The full page gives the element back to its window at once (Off, a key;
+   *  ОУ7, УД4): the window stands at its place in this frame. */
+  const standWindow = () => {
+    const next = frameFor();
+    if (next) frameLayoutRef.current = next;
+    clearInline();
+    flushSync(() => {
+      onHandOverRef.current?.("window");
+      if (next) setFrameLayout(next);
+      setFullPage(false);
+      setStance("window");
+      setView(null);
+    });
+    keepFocusInElement();
+    updateNudgeRef.current();
+  };
+
+  /** The element stands as the full page (О17, п. 2): the window lying on the
+   *  full page's place gives way to the full page's frame. Its scrim, line,
+   *  corner and shadow are gone, the page's top row stands over the element,
+   *  and the element, laid out as the full page since the way began, stays as
+   *  it is. From a way not yet shown or under way, at once. */
+  const settleFull = () => {
+    const motion = motionRef.current;
+    stopLoop(motion);
+    restoreHiddenFrame(motion);
+    motionRef.current = null;
+    cancelPreparation();
+    cancelHandover();
+    poseRunner.stop(true);
+    clearInline();
+    resetNudge();
+    hideElement(null);
+    releaseGate();
+    onHandOverRef.current?.("full");
+    setFullPage(true);
+    setStance("full");
+    setPreparing(false);
+    setClosing(false);
+    setView(null);
+    setFlyer(null);
+    setLive(true);
+    setHintShown(false);
+    setLeavingAsDialog(false);
+  };
+  settleFullRef.current = settleFull;
 
   /** Lays the element out unseen and waits for it, `ELEMENT_PEEK_PREPARE_MAX_MS`
    *  at most, before `begin` starts the movement in a frame: until the element's
@@ -2049,15 +2202,10 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
   };
 
   /** The window, its scrim and its hint gone at once, the element back in the
-   *  feed (О11: Escape, a narrow window's full page). */
+   *  feed (О11: Escape), or the full page gone. */
   const vanish = () => {
     const motion = motionRef.current;
-    // The window was on its way to the full page: the page shows it now, in
-    // this commit (О17, п. 2).
-    if (handingToFullRef.current) {
-      handingToFullRef.current = false;
-      onHandOverRef.current?.("full");
-    }
+    setFullPage(false);
     setStance("window");
     cancelSwitchExit();
     setSwitching(false);
@@ -2079,7 +2227,6 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     setHintShown(false);
     setLeavingAsDialog(false);
   };
-  vanishRef.current = vanish;
 
 
   /** The window and its scrim leave as a dialog does (О11): the element it
@@ -2239,14 +2386,6 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
         poseRunner.move("back", null, PEEK_POSE_REST, MOTION_SURFACE_MS, poseTargets(), settlePose);
         return;
       }
-      // The full page gives the element back while the window goes to it (the
-      // right part's width crossed back): the way turns round from where it
-      // is (О17, п. 6).
-      if (motion?.kind === "expand" && motion.spring.target === 0 && motion.slug === element.slug) {
-        stopLoop(motion);
-        comeFromFull(motion.glide ? "minimal" : "full", clampUnit(motion.spring.position), motion.spring.velocity);
-        return;
-      }
       // The same element opened again while its window leaves: back from where
       // it is (О11).
       if (motion && motion.spring.target === 0 && motion.slug === element.slug) {
@@ -2296,6 +2435,14 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
       resetNudge();
       setHintShown(false);
       setLeavingAsDialog(false);
+      // Opened in the full page's view: it stands as the full page from this
+      // commit, as the full page always did, a window still leaving gone.
+      if (elementView === "full") {
+        setStance("full");
+        setFullPage(true);
+        setPreparing(false);
+        return;
+      }
       queueMicrotask(() => evaluateFrameRef.current());
       const from = opening && opening.slug === element.slug ? opening.from : "elsewhere";
       const level = motionLevel();
@@ -2303,28 +2450,13 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
         from,
         restored: opening?.slug === element.slug && opening.restored,
         level,
-        // The full page given back by a key, ⌃⌘S across `R_min` or a native
-        // menu item, which counts as one (ОУ7; УД4, п. 1).
-        byKey: from === "full" && (peekInputByKey(lastPeekInput(), performance.now()) || lastInputIsKey()),
       });
       if (kind === "element" && !(area && findPeekSource(area, element.slug))) kind = "center";
-      // A window a key or the full page stood still fades in place when it
-      // closes other than by Escape (О9, О11).
-      openedAsRef.current = from === "full" || (from === "keyboard" && kind === "instant" && !(opening?.restored ?? false)) ? "fade" : kind;
+      // A window a key stood still fades in place when it closes other than
+      // by Escape (О9, О11).
+      openedAsRef.current = from === "keyboard" && kind === "instant" && !(opening?.restored ?? false) ? "fade" : kind;
       if (kind === "instant") {
-        // From the full page at once: the page lets it go in this commit.
-        if (from === "full") onHandOverRef.current?.("window");
         setPreparing(false);
-        return;
-      }
-      // From the full page: the window prepares unseen while the page still
-      // shows the full page, and stands on its place in its first frame
-      // (О17, п. 3).
-      if (kind === "expand") {
-        if (scrimRef.current) scrimRef.current.style.opacity = "0";
-        if (anchorRef.current) anchorRef.current.style.opacity = "0";
-        setPreparing(true);
-        prepare(() => comeFromFull(level), () => new Map(), true);
         return;
       }
       // Unseen while it prepares: nothing changes on screen until the start.
@@ -2370,6 +2502,12 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
       return;
     }
     if (!element && previousSlug !== null && held) {
+      // The full page closed, or the element on its way to it: the page
+      // faded what it fades; gone at once.
+      if (fullPageRef.current || motion?.kind === "expand") {
+        vanish();
+        return;
+      }
       // Closed while it prepared: it never showed.
       if (!motion && preparationRef.current && !closing) {
         cancelPreparation();
@@ -2399,24 +2537,12 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
       const source = level === "full" && openedAsRef.current === "element" && area ? findPeekSource(area, held.slug) : null;
       const kind = peekClosingKind({
         openedAs: openedAsRef.current,
-        exit: exitRef.current,
         level,
         elementOnScreen: source !== null,
-        // The way to the full page a key started, ⌃⌘S across `R_min` or a
-        // native menu item (ОУ7; УД4, п. 1).
-        byKey: exitRef.current === "expand" && (peekInputByKey(lastPeekInput(), performance.now()) || lastInputIsKey()),
       });
       if (escapedRef.current || kind === "instant") {
         escapedRef.current = false;
-        // Toward the full page at once: the page shows it in this commit.
-        if (exitRef.current === "expand") handingToFullRef.current = true;
         vanish();
-        return;
-      }
-      // Toward the full page: its edges go to the right part's on every
-      // level but Off, the window never fading (О17, ОУ7).
-      if (kind === "expand") {
-        expandToFull(level);
         return;
       }
       // Minimal: the leaving from where the window stands, in the frame the
@@ -2483,7 +2609,7 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
           // Where the element stands as the closing starts, the feed or the
           // graph after a change of place included (О11).
           const place = openedAs === "element" && area ? findPeekSource(area, slug) : null;
-          const kindNow = peekClosingKind({ openedAs, exit: exitRef.current, level: "full", elementOnScreen: place !== null });
+          const kindNow = peekClosingKind({ openedAs, level: "full", elementOnScreen: place !== null });
           if (kindNow === "center" && openedAs === "element") {
             leaveAsDialog();
             return;
@@ -2521,6 +2647,52 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
   // `element`, and `exit` comes with it or, over a closing, on its own.
   }, [element, exit]);
 
+  // The open element goes between its window and the full page (О16, О17), by
+  // its buttons or the right part's width. The way starts in the task of the
+  // change, before its frame is painted, once this commit is over.
+  const shownViewRef = useRef(elementView);
+  useLayoutEffect(() => {
+    const before = shownViewRef.current;
+    shownViewRef.current = elementView;
+    if (before === elementView || !element || heldRef.current?.slug !== element.slug) return;
+    queueMicrotask(() => {
+      if (shownViewRef.current !== elementView) return;
+      const motion = motionRef.current;
+      const level = motionLevel();
+      // ⌃⌘S across `R_min` or a native menu item, which counts as a key
+      // (ОУ7; УД4, п. 1).
+      const kind = peekViewWayKind({ level, byKey: peekInputByKey(lastPeekInput(), performance.now()) || lastInputIsKey() });
+      const turning = motion?.kind === "expand";
+      if (elementView === "full") {
+        if (fullPageRef.current) return;
+        // A window still preparing or on its way at Off, or a key's way:
+        // the full page stands at once.
+        if (kind === "instant" || (preparationRef.current !== null && !turning)) {
+          flushSync(() => settleFull());
+          return;
+        }
+        expandToFull(level);
+        return;
+      }
+      // Back from the full page, or a way to it turned round (О17, п. 6).
+      if (!fullPageRef.current && !(turning && motion.spring.target === 0)) return;
+      if (turning) {
+        stopLoop(motion);
+        comeFromFull(motion.glide ? "minimal" : "full", clampUnit(motion.spring.position), motion.spring.velocity);
+        return;
+      }
+      // A window the full page stood still fades in place when it closes
+      // other than by Escape (О9, О11).
+      openedAsRef.current = "fade";
+      if (kind === "instant") {
+        standWindow();
+        return;
+      }
+      comeFromFull(level);
+    });
+  // The view alone: the element and what stood are read when it changes.
+  }, [elementView]);
+
   useLayoutEffect(() => {
     gatherAndPaint();
   }, [flyer, gatherAndPaint, view]);
@@ -2529,7 +2701,7 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
   // holds it, the opening click's own, its preparation included, until it
   // has left the page (О6). Laid before paint, so no frame lets one through.
   // A leaving for a change of collection or view holds nothing (О11).
-  const windowHeld = held !== null && !switching;
+  const windowHeld = held !== null && !switching && !fullPage;
   useLayoutEffect(() => (windowHeld ? holdPeekWheelGuard() : undefined), [windowHeld]);
 
   // Escape closes the window at once, with no movement (О11; user's
@@ -2545,10 +2717,14 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
       if (event.key !== "Escape" || event.metaKey || event.altKey || event.ctrlKey) return;
       escapedRef.current = true;
       const motion = motionRef.current;
-      // Closing, or on the way to the full page: gone at once, the full page
-      // standing in its place.
-      if (closingRef.current || (motion?.kind === "expand" && motion.spring.target === 0)) {
+      // Closing: gone at once.
+      if (closingRef.current) {
         flushSync(() => vanish());
+        return;
+      }
+      // On the way to the full page: the full page stands at once.
+      if (motion?.kind === "expand" && motion.spring.target === 0) {
+        flushSync(() => settleFull());
         return;
       }
       const rising = poseRunner.motion()?.purpose === "rise";
@@ -2660,8 +2836,9 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
     maxWidth: frameMaxWidth(frameLayout, peekWidth),
     marginInline: "auto",
   };
-  // On its way to the full page the window is laid out as the full page
-  // stands, its line a pixel past each edge of the right part (О17).
+  // On its way to the full page, and standing as it, the window is laid out
+  // as the full page stands, its line a pixel past each edge of the right
+  // part (О17).
   const fullPageStyle: CSSProperties = {
     top: -FRAME_LINE_PX,
     right: -FRAME_LINE_PX,
@@ -2677,10 +2854,10 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
       data-element-peek-closing={closing ? "" : undefined}
       data-element-peek-switching={switching ? "" : undefined}
       data-element-peek-preparing={preparing ? "" : undefined}
-      data-element-peek-stance={stance}
-      // On its way to the full page nothing in it takes a press or a key:
-      // the element is the full page's already (О17).
-      inert={stance === "full"}
+      // Where the window is laid out while there is one; standing as the full
+      // page, there is none.
+      data-element-peek-stance={fullPage ? undefined : stance}
+      data-element-full-page={fullPage ? "" : undefined}
     >
       {/* Where the window stands at its place, unseen: the way to and from
           the full page reads it in every frame (О17). */}
@@ -2693,7 +2870,9 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
       />
       {/* A drag holds the step and the hint (С7.8). */}
       <HoverIntentDragWatch intent={scrimIntent} />
-      <div
+      {/* The full page has no scrim: none drawn, none to blur, none among the
+          page's scrims (О17, п. 2). */}
+      {!fullPage && <div
         ref={scrimRef}
         aria-hidden="true"
         className={cn(
@@ -2715,7 +2894,7 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
             && event.clientY >= anchor.top && event.clientY < anchor.bottom) return;
           onClose();
         }}
-      />
+      />}
       <div
         ref={anchorRef}
         className={cn("pointer-events-none absolute", MOVED_CLASS, leavingAsDialog && MODAL_SURFACE_LEAVE_CLASS)}
@@ -2735,13 +2914,17 @@ export function ElementPeek({ element, opening, exit, placeReady = true, areaRef
         <div
           ref={surfaceRef}
           className={cn(
-            "absolute inset-0 origin-top-left overflow-hidden border border-border bg-background text-foreground shadow-lg",
+            "absolute inset-0 origin-top-left overflow-hidden border text-foreground",
+            // Standing as the full page the surface keeps only its box: the
+            // element is the full page's own surface, and a closing full page
+            // lets the press through to the feed at once (Detail.tsx).
+            fullPage ? "border-transparent" : "border-border bg-background shadow-lg",
             // Leaving for a change of collection or view, the page under it
             // takes the press and the wheel at once (О11).
-            switching ? "pointer-events-none" : "pointer-events-auto",
+            switching || fullPage ? "pointer-events-none" : "pointer-events-auto",
             MOVED_CLASS,
           )}
-          style={{ borderRadius: ELEMENT_PEEK_RADIUS_PX }}
+          style={{ borderRadius: fullPage ? 0 : ELEMENT_PEEK_RADIUS_PX }}
           data-element-peek-surface=""
           data-moving={cut ? "" : undefined}
           onClick={closing ? () => onReopen(held) : undefined}
@@ -2808,6 +2991,7 @@ export function ElementPeekPlate({
   onCheckFileName,
   nameFieldRef,
   onExpand,
+  fullPageOffersWindow,
   onClose,
   menuOpenRequestSequence,
 }: {
@@ -2825,6 +3009,9 @@ export function ElementPeekPlate({
   nameFieldRef?: Ref<ChromeNameFieldHandle>;
   /** Chooses «Element view: Full page»: the same element stands full (О9, О16). */
   onExpand: () => void;
+  /** Whether the full page holds its button back to the window: a right part
+   *  too narrow for the window has none (requirement 35). */
+  fullPageOffersWindow: boolean;
   onClose: () => void;
   menuOpenRequestSequence: number;
 }) {
@@ -2846,6 +3033,12 @@ export function ElementPeekPlate({
     <header
       className="relative flex shrink-0 flex-col"
       style={{ height: ELEMENT_PEEK_PLATE_HEIGHT_PX }}
+      // On its way to the full page the header leaves with the window, and
+      // its buttons take no press. The element below stays in reach, as on
+      // the way back: it is the one that stands as the full page (О17, п. 5).
+      // Only the header goes out of reach, so the element's own styles stay
+      // as they are when it stands as the full page.
+      inert={stance === "full"}
       data-element-peek-plate=""
       data-glass-row=""
       {...windowDrag}
@@ -2856,8 +3049,12 @@ export function ElementPeekPlate({
         data-glass-row-pane="element"
         data-top-row-surface=""
       >
-        <DetailElementFileName element={element} onRename={onRenameFile} onCheck={onCheckFileName} fieldRef={nameFieldRef} />
-        <ChromeActions className="ml-auto">
+        {/* The name and the buttons go with the window's edges on its way
+            to and from the full page (`writeHeaderEdges`). */}
+        <div className="flex min-w-0 flex-1" data-element-peek-plate-start="">
+          <DetailElementFileName element={element} onRename={onRenameFile} onCheck={onCheckFileName} fieldRef={nameFieldRef} />
+        </div>
+        <ChromeActions className="ml-auto" data-element-peek-plate-end="">
           <ElementMoreMenu
             element={element}
             vaultPath={vaultPath}
@@ -2878,16 +3075,20 @@ export function ElementPeekPlate({
             // (user's report of 12.11.2026). A menu ⌘K opened gives it back.
             onCloseAutoFocus={noFocusBackAfterPress}
           />
-          <Button
-            type="button"
-            variant="chrome"
-            size="chrome-icon"
-            aria-label="Open as full page"
-            onClick={onExpand}
-            data-element-peek-expand=""
-          >
-            <ViewToggleIcon to={stance === "full" ? "window" : "full"} />
-          </Button>
+          {/* Its buttons too: a full page with no way back to the window
+              has no button for it in the header on the way there. */}
+          {(stance !== "full" || fullPageOffersWindow) && (
+            <Button
+              type="button"
+              variant="chrome"
+              size="chrome-icon"
+              aria-label="Open as full page"
+              onClick={onExpand}
+              data-element-peek-expand=""
+            >
+              <ViewToggleIcon to={stance === "full" ? "window" : "full"} />
+            </Button>
+          )}
           <ChromeCloseButton onClick={onClose} />
         </ChromeActions>
       </div>

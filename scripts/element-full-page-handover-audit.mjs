@@ -1,28 +1,40 @@
-// The element's window going to the full page (SPEC_ELEMENT_PEEK.md, О17;
-// SPEC_MOTION_LEVELS.md, «Реализация 13.11.2026»), on the app's tab page
+// The open element between its window and the full page (SPEC_ELEMENT_PEEK.md,
+// О17; SPEC_MOTION_LEVELS.md, «Реализация 13.11.2026»), on the app's tab page
 // built for production (scripts/built-app-pages.mjs) in WebKit without a
 // window, the engine of Mine's window, at the size of the debug copy the
 // frame cost was measured in (1052 × 634 at scale 2).
 //
-// The page lays the full page out unseen while the window's edges go to the
-// right part's, so that the full page stands whole in the frame the window
-// hands the element over. Until 14.12.2026 the page threw that full page
-// away in the handover frame and built it again: the unseen copy and the
-// shown one were different elements of React's tree, so the editor with the
-// whole note was made a second time in the very frame the movement ended,
-// 80 ms in the debug copy (`bun run frame-cost:run`).
+// О17, п. 5: the element inside the window stands in the layout of the view
+// the way goes to from the first frame, and only the window's edges move. So
+// the element is one on the whole way, both ways: the window's element is the
+// full page's. Until 14.12.2026 the page kept a second copy, the full page laid
+// out unseen beside the window's own, and swapped them in the frame of the
+// handover: the editor with the whole note was made, or thrown away, in the
+// frame the way ended or began.
 //
-// Over a few ways to the full page with the real press of the window's
-// button, every frame read, the audit holds:
-// - the editor the page laid out unseen is the one shown after the
-//   handover: the same node, still in the document;
-// - one editor is made over the whole way, the unseen full page's: none in
-//   the handover frame or after it;
-// - the frame of the handover adds no more than a handful of nodes to the
-//   page: the top row's own, not an element's.
-// The frames' steps at the press and at the handover are printed beside, to
-// read: in headless WebKit they swing with the machine's load and are not
-// judged.
+// Over a few ways to the full page and back, each by the real press of the
+// button that starts it, every frame read, the audit holds:
+// - in every frame of the way the page holds one open element and one
+//   editor;
+// - the open element and its editor after the way are the very nodes it had
+//   before the press, still in the document;
+// - no editor is made or thrown away over the way;
+// - the frame the element changes frames in adds no more than a handful of
+//   nodes: the header's or the top row's own, not an element's;
+// - the focus is in the element after the way, though the button pressed
+//   went with the frame it stood in;
+// - the frame the element becomes the full page in renders no more than a
+//   share of the page's components (RENDERED_SHARE_MOST): the top rows, the
+//   element's frame and the bottom bar's entries, which change in it, and not
+//   the page. Until 14.12.2026 the page kept the handover, the top rows'
+//   key mark and the bar's hidden entries in its own state, and that frame
+//   rendered the whole page twice: some 1500 components of 2500 (PLAN.md,
+//   51.128). React tells each commit to the developer tools' hook, which the
+//   audit sets in the page's place; a component counts as rendered when its
+//   commit ran it, not when it only kept its last output.
+// The frames' steps at the press and at the change of frames are printed
+// beside, to read: in headless WebKit they swing with the machine's load and
+// are not judged.
 //
 //   node scripts/element-full-page-handover-audit.mjs
 import { webkit } from "playwright";
@@ -32,14 +44,19 @@ import { PAGES, serveBuiltApp } from "./built-app-pages.mjs";
 /** The debug copy's window when the frame cost showed the jank. */
 const VIEWPORT = { width: 1052, height: 634 };
 const SCALE = 2;
-/** Ways to the full page measured, each from a window opened anew. */
+/** Ways there and back measured. */
 const RUNS = 3;
-/** Nodes the handover frame may add: the full page's top row takes the
- *  element's name, its menu and its buttons, about thirty. A full page built
- *  again adds the element with the lines of its note on screen, near four
- *  hundred at this size. */
-const HANDOVER_NODES_MOST = 150;
-/** How long the way may take: the window's spring from rest to rest
+/** Nodes the frame of the change may add: the window's header or the full
+ *  page's top row takes the element's name, its menu and its buttons, about
+ *  thirty. An element built anew adds the lines of its note on screen, near
+ *  four hundred at this size. */
+const CHANGE_NODES_MOST = 150;
+/** The share of the page's components the frame of the change may render.
+ *  The parts that change in it run about a quarter of them (some 590 of
+ *  2500), and one render of the page itself another quarter (some 640): one
+ *  such render in the frame goes over. */
+const RENDERED_SHARE_MOST = 0.4;
+/** How long a way may take: the window's spring from rest to rest
  *  (ELEMENT_PEEK_SPRING_MS, 367 ms) and the frames around it. */
 const WAY_MS = 2_000;
 const LOAD_MS = 120_000;
@@ -59,20 +76,54 @@ function check(ok, label, detail = "") {
   if (!ok) failures.push(`${label}${detail ? ` (${detail})` : ""}`);
 }
 
-/** In the page before its scripts: every frame's time, and every node the
- *  page adds, with the time it came and how many elements it holds. */
+/** In the page before its scripts: every frame's time with how many open
+ *  elements and editors the page holds and where the window stands, and
+ *  every node the page adds or takes away, with its time. */
 function installWatch() {
-  window.__handover = { frames: [], added: [], editors: new Map(), before: new Set(), heldEditor: null, watching: false };
-  const state = window.__handover;
+  window.__way = { frames: [], added: [], commits: [], editorsMade: 0, editorsGone: 0, watching: false };
+  const state = window.__way;
+  // Function, class, context consumer, forward ref and memo components.
+  const COMPONENT = new Set([0, 1, 9, 11, 14, 15]);
+  /** The page's components, and those this commit ran: a fiber whose child is
+   *  still its last commit's child kept its whole subtree as it was. */
+  const countCommit = (current) => {
+    let all = 0;
+    let rendered = 0;
+    const walk = (fiber, fresh) => {
+      const component = COMPONENT.has(fiber.tag);
+      if (component) all += 1;
+      const before = fiber.alternate;
+      if (fresh && component && (before === null || (fiber.flags & 1) === 1)) rendered += 1;
+      const childFresh = fresh && (before === null || fiber.child !== before.child);
+      for (let child = fiber.child; child; child = child.sibling) walk(child, childFresh);
+    };
+    walk(current, true);
+    return { all, rendered };
+  };
+  window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+    supportsFiber: true,
+    renderers: new Map(),
+    inject(renderer) { this.renderers.set(1, renderer); return 1; },
+    onCommitFiberRoot(_id, root) {
+      if (state.watching) state.commits.push({ at: performance.now(), ...countCommit(root.current) });
+    },
+    onCommitFiberUnmount() {},
+    onPostCommitFiberRoot() {},
+    checkDCE() {},
+  };
   const frame = (now) => {
     if (state.watching) {
-      state.frames.push({ at: now, held: document.querySelector("[data-detail-held]") !== null });
-      const held = document.querySelector("[data-detail-held] .cm-editor");
-      if (held) state.heldEditor = held;
+      state.frames.push({
+        at: now,
+        roots: document.querySelectorAll("[data-detail-root]").length,
+        editors: document.querySelectorAll(".cm-editor").length,
+        stance: document.querySelector("[data-element-peek-stance]")?.getAttribute("data-element-peek-stance") ?? null,
+      });
     }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+  const editorsIn = (node) => (node.matches(".cm-editor") ? 1 : 0) + node.querySelectorAll(".cm-editor").length;
   new MutationObserver((records) => {
     if (!state.watching) return;
     const at = performance.now();
@@ -80,13 +131,59 @@ function installWatch() {
       for (const node of record.addedNodes) {
         if (!(node instanceof Element)) continue;
         state.added.push({ at, nodes: 1 + node.querySelectorAll("*").length });
-        const editors = node.matches(".cm-editor") ? [node] : [...node.querySelectorAll(".cm-editor")];
-        for (const editor of editors) {
-          if (!state.before.has(editor) && !state.editors.has(editor)) state.editors.set(editor, at);
-        }
+        state.editorsMade += editorsIn(node);
+      }
+      for (const node of record.removedNodes) {
+        if (node instanceof Element) state.editorsGone += editorsIn(node);
       }
     }
   }).observe(document, { childList: true, subtree: true });
+}
+
+/** Starts watching and keeps the open element and its editor as they stand. */
+function startWatch(buttonSelector) {
+  const state = window.__way;
+  Object.assign(state, {
+    frames: [], added: [], commits: [], editorsMade: 0, editorsGone: 0, watching: true, pressAt: 0,
+    root: document.querySelector("[data-detail-root]"),
+    editor: document.querySelector("[data-detail-root] .cm-editor"),
+  });
+  document.querySelector(buttonSelector)?.addEventListener("pointerdown", () => { state.pressAt = performance.now(); }, { once: true });
+}
+
+/** What the way showed. The frame of the change is the one whose start
+ *  first shows the element where the way takes it, the full page with no
+ *  window standing or the window at its place (`to`); it ran from the start
+ *  of the frame before. */
+function readWatch(way) {
+  const state = window.__way;
+  state.watching = false;
+  const changed = (frame) => (way === "full" ? frame.stance === null : frame.stance === "window");
+  const root = document.querySelector("[data-detail-root]");
+  const editor = document.querySelector("[data-detail-root] .cm-editor");
+  const index = state.frames.findIndex((frame) => changed(frame));
+  const from = index > 0 ? state.frames[index - 1].at : null;
+  const to = index > 0 ? state.frames[index].at : null;
+  const gaps = state.frames.slice(1).map((frame, i) => ({ at: state.frames[i].at - state.pressAt, ms: frame.at - state.frames[i].at }));
+  const most = (a, b) => Math.round(Math.max(0, ...gaps.filter((gap) => gap.at >= a && gap.at < b).map((gap) => gap.ms)));
+  const changeCommits = state.commits.filter((commit) => from !== null && commit.at > from && commit.at <= to);
+  return {
+    mostRoots: Math.max(0, ...state.frames.map((frame) => frame.roots)),
+    mostEditors: Math.max(0, ...state.frames.map((frame) => frame.editors)),
+    sameRoot: state.root !== null && state.root === root && root.isConnected,
+    sameEditor: state.editor !== null && state.editor === editor && editor.isConnected,
+    focusInElement: root !== null && root.contains(document.activeElement),
+    editorsMade: state.editorsMade,
+    editorsGone: state.editorsGone,
+    changeFound: from !== null,
+    changeNodes: state.added.filter((add) => from !== null && add.at > from && add.at <= to).reduce((sum, add) => sum + add.nodes, 0),
+    changeAt: from === null ? null : Math.round(from - state.pressAt),
+    changeCommits: changeCommits.length,
+    changeRendered: changeCommits.reduce((sum, commit) => sum + commit.rendered, 0),
+    pageComponents: Math.max(0, ...changeCommits.map((commit) => commit.all)),
+    pressStep: most(-20, 120),
+    changeStep: from === null ? null : Math.round(to - from),
+  };
 }
 
 const app = await serveBuiltApp({ name: "element-full-page-handover-audit" });
@@ -102,65 +199,60 @@ try {
   await page.waitForSelector("[data-feed-grid-item-slug] [data-element-slug]", { timeout: LOAD_MS });
   await painted(page, 4);
 
-  const steps = [];
+  const press = async (selector) => {
+    const box = await page.locator(selector).boundingBox();
+    if (!box) throw new Error(`no ${selector} to press`);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  const judge = (seen, label, way) => {
+    check(seen.changeFound, `${label}: the element changed frames`);
+    check(seen.mostRoots === 1 && seen.mostEditors === 1, `${label}: one open element and one editor in every frame`,
+      `at most ${seen.mostRoots} elements, ${seen.mostEditors} editors`);
+    check(seen.sameRoot && seen.sameEditor, `${label}: the element and its editor after the way are the ones before the press`);
+    check(seen.editorsMade === 0 && seen.editorsGone === 0, `${label}: no editor made or thrown away`,
+      `made ${seen.editorsMade}, thrown away ${seen.editorsGone}`);
+    check(seen.focusInElement, `${label}: the focus is in the element after the way`);
+    check(seen.changeNodes <= CHANGE_NODES_MOST, `${label}: the frame of the change adds at most ${CHANGE_NODES_MOST} nodes`,
+      `${seen.changeNodes} nodes, ${seen.changeAt} ms after the press`);
+    if (way !== "full") return;
+    check(seen.changeCommits > 0 && seen.changeRendered <= seen.pageComponents * RENDERED_SHARE_MOST,
+      `${label}: the frame of the change renders at most ${RENDERED_SHARE_MOST * 100}% of the page's components`,
+      `${seen.changeRendered} of ${seen.pageComponents} in ${seen.changeCommits} commits`);
+  };
+
+  const steps = { full: [], window: [] };
   await page.locator('[data-element-slug="element-1"]').first().click();
   for (let run = 1; run <= RUNS; run += 1) {
     await page.waitForSelector("[data-element-peek-stance='window'] [data-detail-scroll] .cm-content", { timeout: WAY_MS * 5 });
     // The window at rest, its element's late work done.
     await page.waitForTimeout(800);
-    await page.evaluate(() => {
-      const state = window.__handover;
-      Object.assign(state, {
-        frames: [], added: [], editors: new Map(), before: new Set(document.querySelectorAll(".cm-editor")),
-        heldEditor: null, watching: true, pressAt: 0,
-      });
-      const button = document.querySelector("[data-element-peek-expand]");
-      button?.addEventListener("pointerdown", () => { state.pressAt = performance.now(); }, { once: true });
-    });
-    const expand = await page.locator("[data-element-peek-expand]").boundingBox();
-    if (!expand) throw new Error("the window shows no button to the full page");
-    await page.mouse.click(expand.x + expand.width / 2, expand.y + expand.height / 2);
+    await page.evaluate(startWatch, "[data-element-peek-expand]");
+    await press("[data-element-peek-expand]");
+    // At the full page: no window stands, and the full page's top row offers
+    // the way back.
     await page.waitForFunction(() => document.querySelector("[data-element-peek-stance]") === null
-      && document.querySelector("[data-detail-held]") === null
-      && document.querySelector("[data-detail-scroll] .cm-editor") !== null, null, { timeout: WAY_MS });
+      && document.querySelector("[data-secondary-detail-collapse]") !== null, null, { timeout: WAY_MS });
     await painted(page, 10);
-    const seen = await page.evaluate(() => {
-      const state = window.__handover;
-      state.watching = false;
-      const shown = document.querySelector("[data-detail-scroll] .cm-editor");
-      // The handover runs in the last frame that began with the full page
-      // unseen (the window's frame callback hands it over): its step ends
-      // as the next frame begins.
-      const lastHeld = state.frames.findLastIndex((frame) => frame.held);
-      const handoverFrom = lastHeld >= 0 ? state.frames[lastHeld].at : null;
-      const handoverTo = lastHeld >= 0 && state.frames[lastHeld + 1] ? state.frames[lastHeld + 1].at : null;
-      const inHandover = state.added.filter((add) => handoverFrom !== null && add.at > handoverFrom && (handoverTo === null || add.at <= handoverTo));
-      const gaps = state.frames.slice(1).map((frame, i) => ({ at: state.frames[i].at - state.pressAt, ms: frame.at - state.frames[i].at }));
-      const most = (from, to) => Math.round(Math.max(0, ...gaps.filter((gap) => gap.at >= from && gap.at < to).map((gap) => gap.ms)));
-      return {
-        heldSeen: state.heldEditor !== null,
-        sameEditor: state.heldEditor !== null && state.heldEditor === shown && shown.isConnected,
-        editorsMade: state.editors.size,
-        editorsFromHandover: [...state.editors.values()].filter((at) => handoverFrom !== null && at > handoverFrom).length,
-        handoverNodes: inHandover.reduce((sum, add) => sum + add.nodes, 0),
-        handoverFound: handoverFrom !== null,
-        pressStep: most(-20, 120),
-        handoverStep: handoverFrom === null || handoverTo === null ? null : Math.round(handoverTo - handoverFrom),
-        handoverAt: handoverFrom === null ? null : Math.round(handoverFrom - state.pressAt),
-      };
-    });
-    steps.push(seen);
-    check(seen.heldSeen && seen.handoverFound, `way ${run}: the page held the full page unseen on the way`);
-    check(seen.sameEditor, `way ${run}: the editor laid out unseen is the one shown after the handover`);
-    check(seen.editorsMade === 1 && seen.editorsFromHandover === 0, `way ${run}: one editor made over the way, none from the handover on`,
-      `made ${seen.editorsMade}, ${seen.editorsFromHandover} of them from the handover on`);
-    check(seen.handoverNodes <= HANDOVER_NODES_MOST, `way ${run}: the handover frame adds at most ${HANDOVER_NODES_MOST} nodes`,
-      `${seen.handoverNodes} nodes, handover ${seen.handoverAt} ms after the press`);
-    // Back to the window for the next way, unmeasured: the window's button
-    // chose «Full page», the full page's own gives «Peek» back (О9).
-    await page.locator("[data-secondary-detail-collapse]").click();
+    const toFull = await page.evaluate(readWatch, "full");
+    steps.full.push(toFull);
+    judge(toFull, `to the full page ${run}`, "full");
+
+    await page.waitForTimeout(800);
+    await page.evaluate(startWatch, "[data-secondary-detail-collapse]");
+    await press("[data-secondary-detail-collapse]");
+    // At the window's place: the window stands and nothing of the way is on
+    // the page.
+    await page.waitForFunction(() => document.querySelector("[data-element-peek-stance='window']") !== null
+      && document.querySelector("[data-peek-piece]") === null
+      && document.querySelector("[data-element-peek-preparing]") === null, null, { timeout: WAY_MS * 2 });
+    await painted(page, 10);
+    const toWindow = await page.evaluate(readWatch, "window");
+    steps.window.push(toWindow);
+    judge(toWindow, `back to the window ${run}`, "window");
   }
-  console.log(`frames, ms: at the press ${steps.map((step) => step.pressStep).join(", ")}; at the handover ${steps.map((step) => step.handoverStep).join(", ")} (read only)`);
+  for (const [way, seen] of Object.entries(steps)) {
+    console.log(`frames to the ${way === "full" ? "full page" : "window"}, ms: at the press ${seen.map((step) => step.pressStep).join(", ")}; at the change ${seen.map((step) => step.changeStep).join(", ")} (read only)`);
+  }
   check(errors.length === 0, "the page threw nothing", errors.join("; "));
 } finally {
   await browser?.close();

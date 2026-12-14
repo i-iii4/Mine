@@ -11,6 +11,9 @@
    from the popup bundle, breaking Button's flex layout. */
 @source "../../src/components";
 @source "../../src/lib";
+/* global.css scans only the app's sources (src); the popup's own files
+   are this folder. */
+@source "./";
 
 /* Width is fixed. The clipper opens as the in-page overlay or as a
    detached popup window (manifest has no default_popup, so there is no

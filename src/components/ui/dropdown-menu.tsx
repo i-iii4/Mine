@@ -216,8 +216,12 @@ const keepFocusInOwnSubmenu = {
 // field (src/lib/floatingLayer.ts). A call site never sets it in pixels, nor
 // the menu's distance from its button, nor the edge of the button it stands
 // on: one rule gives the edge (`plateMenuAlign`). `align` fixes the edge for
-// a menu whose place was chosen elsewhere: the menu panel's page draws the
-// menu where the backend laid it out by the same rule on the screen.
+// a menu whose place was chosen elsewhere.
+//
+// The menu panel's page draws the menu where the backend laid it out by the
+// same rules on the screen (`anchor="placed"`, SPEC_MENU_WINDOW.md, МО7): its
+// trigger is a point of no size `MENU_PLATE_GAP_PX` off the menu's edge, so
+// the gap and the edge are given and nothing is measured off a plate.
 //
 // A menu a right click opened stands at the point of the click, not off a
 // button (`anchor="point"`, the trigger a box of no size on the point): its
@@ -243,7 +247,8 @@ function DropdownMenuContent({
   side?: MenuSide
   /** The edge chosen elsewhere; by default the rule of `plateMenuAlign`. */
   align?: MenuAlign
-  /** What the menu stands at: its button's plate, or the point of a click. */
+  /** What the menu stands at: its button's plate, the point of a click, or
+   *  the place the backend laid out (the menu panel's page). */
   anchor?: MenuAnchor
   widthRole?: FloatingMenuWidth
   /** The plate the menu comes out of, when it is not the trigger's own: a
@@ -262,7 +267,8 @@ function DropdownMenuContent({
     [keyRef]
   )
   const surface = useMenuSurface("dropdown", ownRef, { onPointerDownOutside, onCloseAutoFocus })
-  const plate = useMenuPlateOffsets(surfaceNode, side, align, sideEdgeOf(collisionPadding), plateOf)
+  const placed = anchor === "placed"
+  const plate = useMenuPlateOffsets(placed ? null : surfaceNode, side, align, sideEdgeOf(collisionPadding), plateOf)
   const atPoint = anchor === "point"
   return (
     <DropdownMenuPortal>
@@ -271,9 +277,9 @@ function DropdownMenuContent({
         data-slot="dropdown-menu-content"
         data-floating-menu={widthRole}
         side={atPoint ? "right" : side}
-        align={atPoint ? "start" : plate.align}
-        sideOffset={atPoint ? MENU_POINT_OFFSET_PX : plate.sideOffset}
-        alignOffset={atPoint ? 0 : plate.alignOffset}
+        align={atPoint ? "start" : placed ? (align ?? "start") : plate.align}
+        sideOffset={atPoint ? MENU_POINT_OFFSET_PX : placed ? MENU_PLATE_GAP_PX : plate.sideOffset}
+        alignOffset={atPoint || placed ? 0 : plate.alignOffset}
         collisionPadding={collisionPadding}
         onPointerDownOutside={surface.onPointerDownOutside}
         onCloseAutoFocus={surface.onCloseAutoFocus}

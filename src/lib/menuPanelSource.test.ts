@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  currentInputAt,
   followMenuPanel,
   focusReturnsFromMenuPanel,
   menuPanelUsable,
@@ -456,6 +457,23 @@ describe("the menu mode", () => {
     expect(invokes("menu_panel_prepare")).toHaveLength(2);
     backend(MENU_PANEL_STATUS_EVENT, { ready: true });
     expect(menuPanelUsable()).toBe(true);
+  });
+
+  it("tells when the page's first listener of the input that opened a menu ran, and nothing of an input it did not see (МО72)", () => {
+    followMenuPanel();
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.addEventListener("click", () => {
+      open(handlers(), { contextMenu: false, eventAt: currentInputAt() });
+    });
+    button.click();
+    button.remove();
+    open(handlers(), { contextMenu: false, eventAt: 1234 });
+    const [seen, unseen] = (invokes("menu_panel_open") as { request: { event_at: number | null; handled_at: number | null; sent_at: number } }[]).map(({ request }) => request);
+    expect(typeof seen?.event_at).toBe("number");
+    expect(seen?.handled_at).toEqual(expect.any(Number));
+    expect(seen?.handled_at).toBeLessThanOrEqual(seen?.sent_at ?? 0);
+    expect(unseen?.handled_at).toBeNull();
   });
 });
 

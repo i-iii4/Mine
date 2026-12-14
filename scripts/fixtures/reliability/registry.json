@@ -5501,6 +5501,37 @@
     },
     {
       "paths": [
+        "scripts/element-full-page-rows-audit.mjs"
+      ],
+      "requirement": "SPEC_MOTION_LEVELS.md### Тесты",
+      "tests": [
+        "scripts/element-full-page-rows-audit.mjs"
+      ],
+      "command": "test:element-full-page-rows"
+    },
+    {
+      "paths": [
+        "src/components/SeenElementView.tsx",
+        "src/components/SeenElementView.test.tsx"
+      ],
+      "requirement": "SPEC_MOTION_LEVELS.md### Тесты",
+      "tests": [
+        "src/components/SeenElementView.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src/lib/valueStore.ts"
+      ],
+      "requirement": "SPEC_MENU_WINDOW.md### 11. Скорость",
+      "tests": [
+        "src/components/BottomBarEntries.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "src/components/ui/tooltip.tsx",
         "src/components/ui/tooltip.test.tsx"
       ],
@@ -6389,18 +6420,21 @@
     },
     {
       "paths": [
-        "index.html",
-        "settings.html",
-        "tabbar.html",
-        "menu-panel.html",
-        "outside-window.html",
-        "src/lib/layerBoundary.test.ts",
+        "extension/popup/popup-layout.css"
+      ],
+      "requirement": "SPEC_MENU_WINDOW.md### 11. Скорость",
+      "tests": [
+        "src/styles/colorLaw.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "src/components/BottomBarEntries.tsx",
         "src/components/BottomBarEntries.test.tsx"
       ],
       "requirement": "SPEC_MENU_WINDOW.md### 11. Скорость",
       "tests": [
-        "src/lib/layerBoundary.test.ts",
         "src/components/BottomBarEntries.test.tsx"
       ],
       "command": "test:frontend"
@@ -7395,6 +7429,16 @@
         "src-tauri/src/commands/display_options.rs"
       ],
       "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src-tauri/src/commands/frame_cost.rs"
+      ],
+      "requirement": "SPEC_GLASS_ROW.md#### Скорость",
+      "tests": [
+        "scripts/frame-cost.test.mjs"
+      ],
+      "command": "test:scripts"
     }
   ],
   "release": null

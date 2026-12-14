@@ -41,6 +41,7 @@
     "test:element-peek-motion": "node scripts/element-peek-motion-audit.mjs",
     "test:element-open": "node scripts/element-open-audit.mjs",
     "test:element-full-page-handover": "node scripts/element-full-page-handover-audit.mjs",
+    "test:element-full-page-rows": "node scripts/element-full-page-rows-audit.mjs",
     "test:tooltip-motion": "node scripts/tooltip-motion-audit.mjs",
     "test:menu-panel": "node scripts/menu-panel-audit.mjs",
     "test:fade-text": "node scripts/fade-text-audit.mjs",

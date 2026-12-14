@@ -750,9 +750,8 @@ export function peekRideOpacity(direction: "in" | "out", elapsedMs: number, star
 export type PeekMotionKind = "element" | "center" | "fade" | "instant" | "rise" | "sink" | "expand";
 
 /** What opened the element: a click on its element in the feed or on the graph, a
- *  key in the feed, something else (search, the sidebar, a step back), or
- *  the same element's full page, which gives it back to its window (О9, О16). */
-export type PeekOpeningFrom = "element" | "keyboard" | "elsewhere" | "full";
+ *  key in the feed, or something else (search, the sidebar, a step back). */
+export type PeekOpeningFrom = "element" | "keyboard" | "elsewhere";
 
 /** The input the page heard last, as the opening reads it. */
 export interface PeekInput {
@@ -780,70 +779,59 @@ export function peekOpeningFrom(input: PeekInput | null, slug: string, now: numb
   return "keyboard";
 }
 
-/** How an opening goes (О9, О10, О17; SPEC_MOTION_LEVELS.md, «Окно элемента
+/** How an opening goes (О9, О10; SPEC_MOTION_LEVELS.md, «Окно элемента
  *  и просмотр изображения»): an element opened with the tab or by a key stands in
- *  place at once on every level, and so does every window at Off; the full
- *  page gives the element back to its window by the way to the full page run
- *  back (`expand`), at once when a key started it (⌃⌘S across `R_min`,
- *  УД4); in Minimal every other window rises into place; in Full a click on
- *  its element grows it out of the element, anything else brings it out of the
- *  centre. */
+ *  place at once on every level, and so does every window at Off; in Minimal
+ *  every other window rises into place; in Full a click on its element grows it
+ *  out of the element, anything else brings it out of the centre. */
 export function peekOpeningKind({
   from,
   restored,
   level,
-  byKey = false,
 }: {
   from: PeekOpeningFrom;
   restored: boolean;
   level: MotionLevel;
-  /** A key started the change: the full page given back by ⌃⌘S (ОУ7). */
-  byKey?: boolean;
-}): Exclude<PeekMotionKind, "sink"> {
+}): Exclude<PeekMotionKind, "sink" | "expand"> {
   if (restored) return "instant";
   // A key opens at once, in the frame it is pressed in, as Escape closes
   // (user's decision of 26.10.2026), at every level (ОУ1).
   if (from === "keyboard") return "instant";
   if (level === "off") return "instant";
-  // The full page gives the element back to its window: its edges come in from
-  // the right part's to the window's place (О17, ОУ7).
-  if (from === "full") return byKey ? "instant" : "expand";
   if (level === "minimal") return "rise";
   if (from === "element") return "element";
   return "center";
 }
 
 /** What the page asks of a closing: the reverse of the opening (`return`),
- *  a fade with a small move down over the new place, whatever the element (the
- *  collection or the view changed, `switch`, О11), or the way to the full
- *  page (the element goes full page, by its button or the right part's width,
- *  `expand`, О9, О16, О17). */
-export type ElementPeekExit = "return" | "switch" | "expand";
+ *  or a fade with a small move down over the new place, whatever the element
+ *  (the collection or the view changed, `switch`, О11). */
+export type ElementPeekExit = "return" | "switch";
 
-/** How a closing other than by Escape goes (О11, О17; SPEC_MOTION_LEVELS.md,
- *  ОУ3, ОУ7, ОУ8). Off: at once. The way to the full page (`expand`) on Full
- *  and Minimal alike, at once when a key started it (⌃⌘S across `R_min`,
- *  УД4). Minimal: otherwise the window sinks away, whatever opened it. Full
- *  keeps to the spring: the way the window came, into the element where it
- *  stands when that element is on screen, else to the centre; a window a key or
- *  the full page stood fades in place. A `switch` is asked of
- *  `peekSwitchExitKind` instead. */
+/** How the open element goes between its window and the full page (О17;
+ *  SPEC_MOTION_LEVELS.md, ОУ7): by its edges (`expand`) on Full and Minimal
+ *  alike, at once at Off and when a key started it (⌃⌘S across `R_min`, a
+ *  native menu item; УД4). */
+export function peekViewWayKind({ level, byKey }: { level: MotionLevel; byKey: boolean }): "expand" | "instant" {
+  return level === "off" || byKey ? "instant" : "expand";
+}
+
+/** How a closing other than by Escape goes (О11; SPEC_MOTION_LEVELS.md,
+ *  ОУ3, ОУ8), the page's `return`. Off: at once. Minimal: the window sinks
+ *  away, whatever opened it. Full keeps to the spring: the way the window
+ *  came, into the element where it stands when that element is on screen,
+ *  else to the centre; a window a key or the full page stood fades in place.
+ *  A `switch` is asked of `peekSwitchExitKind` instead. */
 export function peekClosingKind({
   openedAs,
-  exit,
   level,
   elementOnScreen,
-  byKey = false,
 }: {
   openedAs: PeekMotionKind;
-  exit: ElementPeekExit;
   level: MotionLevel;
   elementOnScreen: boolean;
-  /** A key started the way to the full page (ОУ7). */
-  byKey?: boolean;
-}): Exclude<PeekMotionKind, "rise"> {
+}): Exclude<PeekMotionKind, "rise" | "expand"> {
   if (level === "off") return "instant";
-  if (exit === "expand") return byKey ? "instant" : "expand";
   if (level === "minimal") return "sink";
   if (openedAs === "fade") return "fade";
   if (openedAs !== "element") return "center";

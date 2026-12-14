@@ -18,14 +18,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- Menus, tooltips and dialogs mount as children of <body>, after the
-         app's root. Were the root the last child, each of them mounting or
-         leaving would change the root's place among body's children, and
-         WebKit restyles the root's whole subtree for that (the page's
-         `:last-child` rules mark body as watching its last child): 15-25 ms
-         at the first frame of every menu on the open element's page
-         (SPEC_MENU_WINDOW.md, МО71а). This element stays last before them. -->
-    <div data-layer-boundary hidden></div>
     <script type="module" src="/src/settings/main.tsx"></script>
   </body>
 </html>

@@ -2,12 +2,19 @@ import { act, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { describe, expect, it } from "vitest";
 import type { KeyboardPlace } from "@/lib/barCommands";
+import { createValueStore, sameEntries, type ValueStore } from "@/lib/valueStore";
 import { BottomBarEntries } from "./BottomBarEntries";
 
 const noop = () => undefined;
 
 /** The page around the bar: counts its own renders. */
-function Page({ renders }: { renders: { count: number } }) {
+function Page({
+  renders,
+  hidden = createValueStore<ReadonlySet<string>>(new Set()),
+}: {
+  renders: { count: number };
+  hidden?: ValueStore<ReadonlySet<string>>;
+}) {
   renders.count += 1;
   const field = useRef<HTMLInputElement>(null);
   // ⇧⌘N acts anywhere but in a field (SPEC_KEYBOARD.md, «Global»).
@@ -25,7 +32,7 @@ function Page({ renders }: { renders: { count: number } }) {
           sidebarShown
           sidebarNarrow={false}
           hasSelection={false}
-          hiddenBarEntries={new Set()}
+          hiddenBarEntries={hidden}
           onToggleSidebar={noop}
           onFindElements={noop}
           onOpenSettings={noop}
@@ -48,6 +55,26 @@ describe("bottom bar entries", () => {
     expect(entry()).toBeNull();
     act(() => screen.getByText("elsewhere").focus());
     expect(entry()).not.toBeNull();
+    expect(renders.count).toBe(before);
+  });
+
+  // The page measures the bar after each drawing of its entries and keeps the
+  // entries it has no room for; the open element's way to the full page
+  // offered new entries and so rendered the whole page a second time in the
+  // frame it ended in (PLAN.md, 51.128).
+  it("hide the entries the bar has no room for without rendering the page around them", () => {
+    const renders = { count: 0 };
+    const hidden = createValueStore<ReadonlySet<string>>(new Set(), sameEntries);
+    render(<Page renders={renders} hidden={hidden} />);
+    const entry = () => document.querySelector<HTMLElement>('[data-bar-entry="settings"]');
+    expect(entry()?.style.display).toBe("");
+    const before = renders.count;
+
+    act(() => hidden.set(new Set(["settings"])));
+    expect(entry()?.style.display).toBe("none");
+    act(() => hidden.set(new Set(["settings"])));
+    act(() => hidden.set(new Set()));
+    expect(entry()?.style.display).toBe("");
     expect(renders.count).toBe(before);
   });
 });

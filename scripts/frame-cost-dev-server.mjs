@@ -24,6 +24,8 @@
 // run's progress and records back as lines of JSON until the page says it is
 // done. The run itself is the page's (src/dev/frameCostRun.ts).
 import { execFile } from "node:child_process";
+import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 export const FRAME_COST_LINE = "[frame-cost]";
@@ -36,6 +38,11 @@ const ASK_MS = 1500;
 const RUN_LONGEST_MS = 8 * 60_000;
 /** After a stop, how long the page has to give everything back. */
 const STOP_GRACE_MS = 30_000;
+/** How long a command waits for the copy to be ready: a Rust build and the
+ *  copy's relaunch take a minute or two. */
+const READY_MS = 5 * 60_000;
+/** The copy's pages count as loaded when none has greeted for this long. */
+export const QUIET_MS = 3000;
 export const RUN_PATH = "/__frame-cost/run";
 export const RUN_HEADER = "x-mine-frame-cost";
 export const RUN_LINE = "[frame-cost:run]";
@@ -103,7 +110,17 @@ function alive(pid) {
  * the page that greeted from it; `log` writes a line to the journal. One run
  * at a time.
  */
-export function createRunHub({ pages, log, askMs = ASK_MS, longestMs = RUN_LONGEST_MS, graceMs = STOP_GRACE_MS }) {
+export function createRunHub({
+  pages,
+  log,
+  askMs = ASK_MS,
+  longestMs = RUN_LONGEST_MS,
+  graceMs = STOP_GRACE_MS,
+  readyMs = READY_MS,
+  pollMs = 500,
+  notReady = async () => null,
+  whyClosed = () => null,
+}) {
   let current = null;
   let counter = 0;
   const answers = new Map();
@@ -134,8 +151,13 @@ export function createRunHub({ pages, log, askMs = ASK_MS, longestMs = RUN_LONGE
     get running() {
       return current !== null;
     },
-    /** Starts a run; `write` gets each line, `end` closes the answer. */
-    async start({ write, end }) {
+    /** The copy's log while a run goes. */
+    get logFile() {
+      return current?.logFile ?? null;
+    },
+    /** Starts a run once the copy is ready; `write` gets each line, `end`
+     *  closes the answer, `gone` tells the command went away meanwhile. */
+    async start({ write, end, gone = () => false }) {
       const refuse = (reasons) => {
         log(`${RUN_LINE} ${JSON.stringify({ type: "refused", reasons, at: new Date().toISOString() })}`);
         write({ type: "refused", reasons });
@@ -145,6 +167,27 @@ export function createRunHub({ pages, log, askMs = ASK_MS, longestMs = RUN_LONGE
         refuse(["прогон уже идёт"]);
         return null;
       }
+      // A copy being rebuilt or relaunched would close its page in the
+      // middle of the run: wait for it to settle first.
+      const deadline = Date.now() + readyMs;
+      const settle = async (menuWindow) => {
+        let told = null;
+        for (;;) {
+          const waiting = await notReady({ menuWindow });
+          if (waiting === null) return true;
+          if (gone()) return false;
+          if (Date.now() >= deadline) {
+            refuse([`копия не готова за ${Math.round(readyMs / 60_000)} мин: ${waiting}`]);
+            return false;
+          }
+          if (waiting !== told) {
+            told = waiting;
+            write({ type: "progress", line: `жду копию: ${waiting}` });
+          }
+          await new Promise((resolve) => setTimeout(resolve, pollMs));
+        }
+      };
+      if (!(await settle(false))) return null;
       counter += 1;
       const runId = `run-${Date.now().toString(36)}-${counter}`;
       const tabs = [...pages].filter(([client, page]) => page === "tab" && client.socket?.readyState !== 3).map(([client]) => client);
@@ -166,14 +209,20 @@ export function createRunHub({ pages, log, askMs = ASK_MS, longestMs = RUN_LONGE
         refuse(reasons.length > 0 ? reasons : ["страница отладочной копии не ответила: она скрыта или занята"]);
         return null;
       }
+      // Menus in the menu window: its page answers too before the run.
+      if (chosen.meta?.menus === "window" && !(await settle(true))) return null;
       if (current) {
         refuse(["прогон уже идёт"]);
         return null;
       }
-      const onClose = (code) => finish({ ok: false, error: `страница отладочной копии закрылась или перезагрузилась посреди прогона (код ${code ?? "нет"}); вид возвращается при её загрузке`, excluded: [], refused: [], restored: ["окна и прокрутка не возвращены: страница загрузилась заново"] });
+      const onClose = async (code) => {
+        const why = await whyClosed();
+        finish({ ok: false, error: `страница отладочной копии закрылась или перезагрузилась посреди прогона (код ${code ?? "нет"})${why ? `: ${why}` : ""}; вид возвращается при её загрузке`, excluded: [], refused: [], restored: ["окна и прокрутка не возвращены: страница загрузилась заново"] });
+      };
       chosen.client.socket?.on?.("close", onClose);
       current = {
         runId,
+        logFile: copyLog(chosen.meta?.logFile),
         client: chosen.client,
         records: [],
         write,
@@ -225,15 +274,124 @@ export function createRunHub({ pages, log, askMs = ASK_MS, longestMs = RUN_LONGE
         refused: Array.isArray(data?.refused) ? data.refused : [],
         restored: Array.isArray(data?.restored) ? data.restored : [],
         material: data?.material ?? null,
+        focusNote: typeof data?.focusNote === "string" ? data.focusNote : null,
         seconds: data?.seconds ?? null,
       });
     },
   };
 }
 
-/** The Vite plugin. `enabled` defaults to a debug build under Tauri on a Mac. */
+/** The line the backend writes for each menu the menu window drew
+ *  (src-tauri/src/menu_panel/mod.rs, `painted`; SPEC_MENU_WINDOW.md, МО72). */
+export const PANEL_LINE = "element menu panel opened:";
+
+/** The step times of the last menu window opening in `text`, a piece of the
+ *  copy's log: each `*_ms` field of the line, and whether Mine was active.
+ *  Null when the piece holds no such line. */
+export function panelSteps(text) {
+  const at = text.lastIndexOf(PANEL_LINE);
+  if (at < 0) return null;
+  const end = text.indexOf("\n", at);
+  const line = text.slice(at + PANEL_LINE.length, end < 0 ? undefined : end);
+  const steps = {};
+  for (const match of line.matchAll(/(\w+_ms)=(-?\d+(?:\.\d+)?)/g)) steps[match[1]] = Number(match[2]);
+  const active = /\bapp_active=(true|false)\b/.exec(line);
+  if (active) steps.app_active = active[1] === "true";
+  return Object.keys(steps).length > 0 ? steps : null;
+}
+
+/** The copy's log the page named, if it is one: a `.log` file in the
+ *  user's `Library/Logs`. The dev server reads nothing else a page names. */
+export function copyLog(named, home = os.homedir()) {
+  if (typeof named !== "string" || !path.isAbsolute(named)) return null;
+  const resolved = path.resolve(named);
+  const logs = path.join(home, "Library", "Logs") + path.sep;
+  return resolved.startsWith(logs) && resolved.endsWith(".log") ? resolved : null;
+}
+
+function logSize(file) {
+  try {
+    return statSync(file).size;
+  } catch {
+    return null;
+  }
+}
+
+/** What the log got from `from` on, at most 256 KB; from the start when
+ *  the log was set aside meanwhile and began anew. */
+function logSince(file, from) {
+  const size = logSize(file);
+  if (size === null) return "";
+  const start = size < from ? 0 : from;
+  const length = Math.min(size - start, 256 * 1024);
+  if (length <= 0) return "";
+  const buffer = Buffer.alloc(length);
+  const fd = openSync(file, "r");
+  try {
+    readSync(fd, buffer, 0, length, size - length > start ? size - length : start);
+  } finally {
+    closeSync(fd);
+  }
+  return buffer.toString("utf8");
+}
+
+/** The newest change among the Rust sources of `root`, ms since the epoch:
+ *  `cargo tauri dev` rebuilds and relaunches the copy on any of them. */
+export function rustSourcesChangedAt(root) {
+  let newest = 0;
+  const visit = (file) => {
+    let info;
+    try {
+      info = statSync(file);
+    } catch {
+      return;
+    }
+    if (info.isDirectory()) {
+      for (const name of readdirSync(file)) visit(path.join(file, name));
+    } else if (info.mtimeMs > newest) {
+      newest = info.mtimeMs;
+    }
+  };
+  const crate = path.join(root, "src-tauri");
+  visit(path.join(crate, "src"));
+  for (const name of ["Cargo.toml", "build.rs"]) visit(path.join(crate, name));
+  try {
+    for (const name of readdirSync(crate)) if (/^tauri.*\.json$/.test(name)) visit(path.join(crate, name));
+  } catch {
+    // no crate: nothing to rebuild
+  }
+  return newest;
+}
+
+/** When the process `pid` started, ms since the epoch, to the second. */
+async function startedAt(pid) {
+  const at = Date.parse((await run("ps", ["-o", "lstart=", "-p", String(pid)])).trim());
+  return Number.isFinite(at) ? at : null;
+}
+
+/**
+ * Why the copy is not ready for a run, or null when it is: its process runs
+ * the Rust sources as they are now (the build after the last save is done
+ * and relaunched), its tab page (and, for `menuWindow`, its menu window's
+ * page) greeted since the launch, and no page greeted for `QUIET_MS`.
+ */
+export function copyReadiness({ launched, sourcesAt, greetings, now, menuWindow }) {
+  if (launched === null) return "копия не запущена (`bun run dev:side`) или её процесс не найден";
+  if (sourcesAt > launched + 1000) return "идёт сборка Rust: исходники новее запущенной копии";
+  const since = greetings.filter((greeting) => greeting.at >= launched);
+  if (!since.some((greeting) => greeting.page === "tab")) return "страница вкладки ещё не загрузилась";
+  if (menuWindow && !since.some((greeting) => greeting.page === "menu-window")) return "страница окна меню ещё не загрузилась";
+  const last = Math.max(...since.map((greeting) => greeting.at));
+  if (now - last < QUIET_MS) return "страницы копии загружаются";
+  return null;
+}
+
+/** The Vite plugin. `enabled` defaults to a debug build under Tauri on a Mac.
+ *  `findCopy` names the copy's process and its launch, ms since the epoch;
+ *  a check without the app gives its own. */
 export function frameCostPlugin({
   enabled = process.env.TAURI_ENV_DEBUG === "true" && process.platform === "darwin",
+  findCopy = null,
 } = {}) {
   return {
     name: "mine-frame-cost",
@@ -243,6 +401,7 @@ export function frameCostPlugin({
       const root = server.config.root;
       let appPid = null;
       const open = new Map();
+      const logAt = new Map();
       let lastEnd = null;
 
       const read = async () => {
@@ -252,12 +411,50 @@ export function frameCostPlugin({
       };
 
       const pages = new Map();
-      const hub = createRunHub({ pages, log: (line) => console.log(line) });
+      /** When each open page greeted. */
+      const greeted = new Map();
+      /** The files saved lately, for why a page reloaded. */
+      const saved = [];
+      server.watcher?.on?.("change", (file) => {
+        saved.push({ file: path.relative(root, file), at: Date.now() });
+        while (saved.length > 0 && Date.now() - saved[0].at > 10_000) saved.shift();
+      });
+      const launchedNow = async () => {
+        if (findCopy) return findCopy();
+        const pid = await findAppPid(root);
+        return pid === null ? { pid, at: null } : { pid, at: await startedAt(pid) };
+      };
+      let runLaunch = null;
+      const hub = createRunHub({
+        pages,
+        log: (line) => console.log(line),
+        notReady: async ({ menuWindow }) => {
+          const launch = await launchedNow();
+          runLaunch = launch;
+          return copyReadiness({
+            launched: launch.at,
+            sourcesAt: rustSourcesChangedAt(root),
+            greetings: [...greeted.entries()].filter(([client]) => pages.has(client)).map(([client, at]) => ({ page: pages.get(client), at })),
+            now: Date.now(),
+            menuWindow,
+          });
+        },
+        whyClosed: async () => {
+          const launch = await launchedNow();
+          if (runLaunch && launch.pid !== runLaunch.pid) return "копия перезапустилась (пересборка Rust)";
+          const files = [...new Set(saved.filter((entry) => Date.now() - entry.at < 5000).map((entry) => entry.file))];
+          return files.length > 0 ? `перед этим сохранены ${files.join(", ")}` : null;
+        },
+      });
 
       server.ws.on(`${EVENT}:hello`, (data, client) => {
         const page = typeof data?.page === "string" ? data.page : "unknown";
         pages.set(client, page);
-        client.socket?.on?.("close", () => pages.delete(client));
+        greeted.set(client, Date.now());
+        client.socket?.on?.("close", () => {
+          pages.delete(client);
+          greeted.delete(client);
+        });
         client.send(`${EVENT}:on`, {});
         // A page that measures says so once per load: the journal shows the
         // probe is there before any action.
@@ -295,22 +492,33 @@ export function frameCostPlugin({
             hub.abandon();
           }
         });
-        void hub.start({ write, end });
+        void hub.start({ write, end, gone: () => ended });
       });
       server.ws.on(`${EVENT}:begin`, (data) => {
         const id = data?.id;
         if (typeof id !== "string") return;
         const reading = read();
         open.set(id, reading);
-        setTimeout(() => open.delete(id), FORGET_MS).unref();
+        const log = hub.logFile;
+        if (log) {
+          const size = logSize(log);
+          if (size !== null) logAt.set(id, { log, size });
+        }
+        setTimeout(() => {
+          open.delete(id);
+          logAt.delete(id);
+        }, FORGET_MS).unref();
       });
       server.ws.on(`${EVENT}:drop`, (data) => {
         open.delete(data?.id);
+        logAt.delete(data?.id);
       });
       server.ws.on(`${EVENT}:end`, async (data) => {
         const id = data?.id;
         const started = open.get(id);
         open.delete(id);
+        const logged = logAt.get(id);
+        logAt.delete(id);
         if (!started || typeof data?.record !== "object") return;
         const [from, to] = await Promise.all([started, read()]);
         const spanMs = Math.round(to.at - from.at);
@@ -327,6 +535,12 @@ export function frameCostPlugin({
           gpu: { ...gpuSpent(from.parties, to.parties), spanMs },
           between,
         };
+        // A menu in the menu window: the backend's times of its steps, from
+        // the line it wrote while the record ran (МО72).
+        if (logged && data.record.action === "menu-open") {
+          const steps = panelSteps(logSince(logged.log, logged.size));
+          if (steps) line.panel = steps;
+        }
         hub.record(line);
         console.log(`${FRAME_COST_LINE} ${JSON.stringify(line)}`);
       });

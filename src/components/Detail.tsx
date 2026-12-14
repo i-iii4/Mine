@@ -282,12 +282,12 @@ interface DetailProps {
   ) => Promise<void>;
   onTextSelectionDelete?: (payload: MineTextSelectionDragPayload) => void | Promise<void>;
   /** What the sizes the layout takes from the window read (Р1, Р3, Р7): the
-   *  app window (`window`, full page) or the open element's own frame
-   *  (`frame`, the element's window over the right part, SPEC_ELEMENT_PEEK.md, О8). */
+   *  app window (`window`, the element shown alone) or the open element's own
+   *  frame (`frame`, its window over the right part and the full page it
+   *  becomes, SPEC_ELEMENT_PEEK.md, О8, О17). */
   sizedBy?: "window" | "frame";
   /** This element is the open one: not leaving (its full page dissolving, its
-   *  window going) and not held out of sight while its window hands it over.
-   *  Only the open element's keys act and stand on the bottom bar
+   *  window going). Only the open element's keys act and stand on the bottom bar
    *  (SPEC_KEYBOARD.md, «Доступность команд»). The page always says; an
    *  element shown alone is the open one. */
   commandsActive?: boolean;
@@ -476,8 +476,8 @@ export function Detail({
   const currentElementSlugRef = useRef(element.slug);
   // In the element's window the window's place decides the layout and the
   // window narrows to the content it is told of (SPEC_ELEMENT_PEEK.md, О3,
-  // О8); full page the element's own width decides. On its way to the full page
-  // the window holds the element as the full page will (О17, п. 5).
+  // О8); as the full page, and on the window's way to it, the element's own
+  // width decides (О17, п. 5).
   const detailFrame = useDetailFrame();
   const framedAsFullPage = sizedBy === "frame" && detailFrame?.fullPage === true;
   const {
@@ -696,11 +696,17 @@ export function Detail({
       className={cn(
         "absolute inset-0 z-10 outline-none",
         // Full page the element covers the feed with its own surface, under
-        // the rows too. In its window it lies on the window's surface, the
-        // same colour, which is also what lies under the window's header:
-        // a fill of its own there would be a second edge under the
-        // window's rounded corners (SPEC_GLASS_ROW.md, СР3).
-        isClosing ? "pointer-events-none bg-transparent" : sizedBy === "window" && "bg-background",
+        // the rows too, and takes the press itself (SPEC_ELEMENT_PEEK.md,
+        // О17). In its window, and on the window's way to the full page, it
+        // lies on the window's surface, the same colour, which is also what
+        // lies under the window's header: a fill of its own there would be a
+        // second edge under the window's rounded corners (SPEC_GLASS_ROW.md,
+        // СР3).
+        isClosing
+          ? "pointer-events-none bg-transparent"
+          : sizedBy === "window"
+            ? "bg-background"
+            : detailFrame?.ownSurface === true && "pointer-events-auto bg-background",
         "flex flex-col",
       )}
       style={sizedBy === "frame" && !framedAsFullPage && detailLayoutMetrics
