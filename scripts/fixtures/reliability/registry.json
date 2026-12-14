@@ -7301,6 +7301,29 @@
     },
     {
       "paths": [
+        "src/dev/frameCostProbe.ts",
+        "src/dev/frameCostProbe.test.ts"
+      ],
+      "requirement": "SPEC_GLASS_ROW.md#### Скорость",
+      "tests": [
+        "src/dev/frameCostProbe.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/frame-cost-dev-server.mjs",
+        "scripts/frame-cost-report.mjs",
+        "scripts/frame-cost.test.mjs"
+      ],
+      "requirement": "SPEC_GLASS_ROW.md#### Скорость",
+      "tests": [
+        "scripts/frame-cost.test.mjs"
+      ],
+      "command": "test:scripts"
+    },
+    {
+      "paths": [
         "src/lib/reduceTransparency.ts",
         "src/lib/reduceTransparency.test.ts"
       ],

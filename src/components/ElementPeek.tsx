@@ -2856,8 +2856,6 @@ export function ElementPeekPlate({
         data-glass-row-pane="element"
         data-top-row-surface=""
       >
-        {/* The glass look's material (glassRow.css). */}
-        <span aria-hidden="true" data-glass-row-material="" />
         <DetailElementFileName element={element} onRename={onRenameFile} onCheck={onCheckFileName} fieldRef={nameFieldRef} />
         <ChromeActions className="ml-auto">
           <ElementMoreMenu

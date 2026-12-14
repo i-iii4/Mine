@@ -5528,7 +5528,6 @@ export function AppWithVault({
               bar above this page (SPEC_TABS.md, В43). The pane is the row's
               one part and takes the whole row (SPEC_GLASS_ROW.md, СР17). */}
           <div className="relative flex h-full flex-1 items-center justify-end pl-3" data-glass-row-pane="feed" data-top-row-surface="">
-            <span aria-hidden="true" data-glass-row-material="" />
             {/* A tab's settings menu lives in its window's tab bar (В43). */}
             {!tabPage && <AppSettingsMenu onSelectSection={handleOpenSettings} />}
           </div>
@@ -6000,8 +5999,6 @@ export function AppWithVault({
             {/* Its line parts space and place, and goes with the row it ends
                 (11.10.2026): at rest collapsed the box is empty, 0 wide. */}
             {sidebarBesideOpenShown && <div aria-hidden="true" className="h-full w-px shrink-0" data-top-row-line="sidebar-edge" />}
-            {/* The glass look's material (glassRow.css); none in the empty box. */}
-            {sidebarBesideOpenShown && <span aria-hidden="true" data-glass-row-material="" />}
           </div>
         )}
         <div
@@ -6054,8 +6051,6 @@ export function AppWithVault({
             selectionActive={hasSelection}
             selectionHostRef={setSelectionCommandsHost}
           />
-          {/* The glass look's material (glassRow.css). */}
-          <span aria-hidden="true" data-glass-row-material="" />
           {/* A tab's settings menu lives in its window's tab bar (В43). */}
           {!tabPage && <AppSettingsMenu onSelectSection={handleOpenSettings} />}
         </div>
@@ -6500,7 +6495,6 @@ export function AppWithVault({
                 {renderSidebarFilterRow()}
                 {/* The sidebar's own line, as beside the feed. */}
                 <div aria-hidden="true" className="h-full w-px shrink-0" data-top-row-line="sidebar-edge" />
-                <span aria-hidden="true" data-glass-row-material="" />
               </div>
             </ChromeRow>
           )}

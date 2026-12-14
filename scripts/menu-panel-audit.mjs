@@ -618,6 +618,43 @@ try {
         });
       };
       await holds(1, "the menu");
+      // The menu's separator is its line and goes with its fill
+      // (SPEC_GLASS_MENUS.md, ГМ9): at each share of the tint's coming it is
+      // the surface's border colour; solid at 0, the line's share a when the
+      // tint is in, half way between at 0.5.
+      const together = await page.evaluate(async () => {
+        const surface = document.querySelector("[data-floating-menu][data-state='open']");
+        const separator = Array.from(surface.querySelectorAll("[role='separator']")).find((node) => node.closest("[data-floating-menu]") === surface);
+        if (!separator) return null;
+        const out = [];
+        for (const share of [null, "0", "0.5"]) {
+          if (share !== null) surface.style.setProperty("--glass-menu-share", share);
+          await Promise.all(document.getAnimations().map((animation) => animation.finished));
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const style = getComputedStyle(surface);
+          out.push({ share: share ?? "on", fill: style.backgroundColor, line: style.borderTopColor, separator: getComputedStyle(separator).backgroundColor });
+        }
+        surface.style.removeProperty("--glass-menu-share");
+        return out;
+      });
+      const alphaOf = (color) => {
+        const slash = /\/\s*([\d.]+)(%?)\s*\)/.exec(color);
+        if (slash) return Number(slash[1]) / (slash[2] ? 100 : 1);
+        const rgba = /rgba\([^)]*,\s*([\d.]+)\s*\)/.exec(color);
+        return rgba ? Number(rgba[1]) : 1;
+      };
+      console.log(`${label}, the separator with the fill: ${JSON.stringify(together)}`);
+      if (together === null) failures.push(`${label}: the menu has no separator to check`);
+      else {
+        for (const seen of together) {
+          if (seen.separator !== seen.line) failures.push(`${label}, share ${seen.share}: the separator is ${seen.separator}, the border ${seen.line}`);
+        }
+        const [on, none, half] = together.map((seen) => alphaOf(seen.separator));
+        if (alphaOf(together[0].fill) >= 1) failures.push(`${label}: the tinted menu is solid`);
+        if (!(on > 0 && on < 0.2)) failures.push(`${label}: with the tint in, the line stands at ${on}, not a thin layer`);
+        if (none !== 1) failures.push(`${label}: at share 0 the separator is not solid`);
+        if (Math.abs(half - (1 + on) / 2) > 1 / 255) failures.push(`${label}: at share 0.5 the line stands at ${half}, not half way to ${on}`);
+      }
       await page.locator("[data-menu-panel-surface] [role='menuitem'][aria-haspopup='menu']").first().focus();
       await page.keyboard.press("ArrowRight");
       await page.waitForSelector("[data-slot='dropdown-menu-sub-content']");

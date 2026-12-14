@@ -1825,11 +1825,6 @@ body {
 [data-sidebar-overlay-panel] [data-top-row-line="sidebar-edge"] {
   --glass-row-under: var(--sidebar);
 }
-/* The element a pane of the row holds for the glass look's material
-   (glassRow.css): nothing in the row's usual look. */
-[data-glass-row-material] {
-  display: none;
-}
 [data-top-row-surface] + [data-chrome-divider] {
   background-color: var(--top-row-line, var(--border));
 }
@@ -1853,6 +1848,12 @@ body {
 [data-floating-menu] {
   background-color: var(--floating-menu-fill, var(--popover));
   border-color: var(--floating-menu-line, var(--border));
+}
+/* A line of a menu, a separator between its rows, found by its role, is a
+   line of the menu as its border is, and takes the same value
+   (SPEC_GLASS_MENUS.md, ГМ9). */
+[data-floating-menu] [role="separator"] {
+  background-color: var(--floating-menu-line, var(--border));
 }
 
 /* The next tooltip, which Radix opens `instant-open` while one was just

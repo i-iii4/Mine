@@ -32,27 +32,17 @@ import { PAGES, serveBuiltApp } from "./built-app-pages.mjs";
 const entry = "/glass-row-audit-entry.js";
 const route = "/__glass-row-audit";
 
-/** The material the specification records (СР6, СР7), the light theme's:
- *  the least blur, the two steps over it and the wide blur, for one row and
- *  for the two rows. The wide blur is seen at 1 - sharp at any t; the
- *  row's parts and lines lay their tints over the material at 1 - t. */
-const blurs = (top) => ({ least: top * 0.247, step: top * 0.4347, top: top * 0.866 });
-/** A computed blur's radius, and whether the layer saturates too. */
-const blurOf = (filter) => ({ radius: Number(/^blur\(([\d.]+)px\)/.exec(filter)?.[1]), saturates: / saturate\(1\.2\)$/.test(filter) });
-const sameBlur = (filter, radius, saturates = false) => Math.abs(blurOf(filter).radius - radius) < 0.001 && blurOf(filter).saturates === saturates;
-const BLURS = blurs(3.7);
-const BLURS_TWO = blurs(4.7);
-const WIDE_BLUR = "blur(23px)";
-const WIDE_BLUR_TWO = "blur(30px)";
 /** The share seen through the row (`--glass-row-through`), the light
- *  theme's, and the share of it under the blur of СР6
- *  (`--glass-row-sharp`), as the stylesheet holds them: the checks hold the
- *  rules the material is worked by, whatever the user tunes them to. */
+ *  theme's, as the stylesheet holds it: the checks hold the rules the
+ *  material is worked by, whatever the user tunes it to. The material is
+ *  one even blur, the glass menus' (СР6): the two values the row's rule
+ *  names, read from the page. The row's parts and lines lay their tints
+ *  over it at 1 - t. */
 const SHEET = readFileSync(new URL("../src/styles/glassRow.css", import.meta.url), "utf8");
 const THROUGH = Number(/--glass-row-through:\s*([\d.]+);/.exec(SHEET)[1]);
-const SHARP = Number(/--glass-row-sharp:\s*([\d.]+);/.exec(SHEET)[1]);
-const WIDE_SHARE = 1 - SHARP;
 const TINT = 1 - THROUGH;
+/** The names of the menus' glass the row's material takes. */
+const [, GLASS_BLUR, GLASS_SATURATION] = /backdrop-filter: blur\(var\((--[\w-]+)\)\) saturate\(var\((--[\w-]+)\)\);/.exec(SHEET);
 /** The row's step: its content and its line (`--sidebar-row-height`). */
 const ROW_STEP = 40;
 
@@ -84,10 +74,8 @@ const vite = await startAuditVite([{
             h("div",{"data-glass-row-pane":"sidebar",className:"flex h-full shrink-0 overflow-hidden",style:{width:280}},
               h("div",{"data-top-row-surface":"","data-audit-sidebar-part":"",className:"flex h-full min-w-0 flex-1 items-center"},
                 h("span",{"data-audit-row-text":"",className:"text-muted-foreground"},"Find or create")),
-              h("div",{"data-top-row-line":"sidebar-edge",className:"h-full w-px shrink-0"}),
-              h("span",{"aria-hidden":"true","data-glass-row-material":""})),
-            h("div",{"data-glass-row-pane":"feed","data-top-row-surface":"",className:"relative flex h-full min-w-0 flex-1 items-center"},
-              h("span",{"aria-hidden":"true","data-glass-row-material":""}))),
+              h("div",{"data-top-row-line":"sidebar-edge",className:"h-full w-px shrink-0"})),
+            h("div",{"data-glass-row-pane":"feed","data-top-row-surface":"",className:"relative flex h-full min-w-0 flex-1 items-center"})),
           h("div",{className:"relative flex min-h-0 flex-1"},
             h("aside",{"data-sidebar-panel":"",className:"relative flex shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar",style:{width:280}},
               h("nav",{"data-sidebar-scroll":"",className:"relative flex-1 overflow-y-auto pb-8 px-[var(--sidebar-nav-pad-x)] pt-[var(--sidebar-nav-pad-top)]"},
@@ -110,7 +98,7 @@ const vite = await startAuditVite([{
 
 /** Where the row, the surfaces under it and their first parts stand, and
  *  what each pane's material computes to. */
-function read() {
+function read(names) {
   const box = (node) => {
     if (!node) return null;
     const r = node.getBoundingClientRect();
@@ -119,31 +107,22 @@ function read() {
   const one = (selector) => document.querySelector(selector);
   const material = (selector) => {
     const pane = one(selector);
-    const holder = pane.querySelector(":scope > [data-glass-row-material]");
     const style = getComputedStyle(pane, "::before");
-    const least = getComputedStyle(pane, "::after");
-    const step = getComputedStyle(holder, "::before");
-    const top = getComputedStyle(holder, "::after");
-    const blur = (layer) => layer.backdropFilter || layer.webkitBackdropFilter;
-    const fade = (layer) => layer.maskImage || layer.webkitMaskImage;
+    const after = getComputedStyle(pane, "::after");
+    const root = getComputedStyle(document.documentElement);
     return {
-      wideBlur: blur(style),
-      wideShare: style.opacity,
+      blur: style.backdropFilter || style.webkitBackdropFilter,
+      // The page's own glass, as the menus take it.
+      glass: `blur(${root.getPropertyValue(names[0]).trim()}) saturate(${root.getPropertyValue(names[1]).trim()})`,
+      mask: style.maskImage || style.webkitMaskImage || "none",
+      opacity: style.opacity,
       content: style.content,
       fills: style.backgroundImage,
       fill: style.backgroundColor,
       top: style.top,
       bottom: style.bottom,
-      order: [least.zIndex, getComputedStyle(holder).zIndex, style.zIndex],
-      holder: getComputedStyle(holder).display,
-      holderBottom: getComputedStyle(holder).bottom,
-      least: blur(least),
-      leastFade: fade(least),
-      leastBottom: least.bottom,
-      step: blur(step),
-      stepFade: fade(step),
-      topBlur: blur(top),
-      topFade: fade(top),
+      // Nothing else of the pane blurs.
+      others: [after.content, ...[...pane.children].map((child) => getComputedStyle(child).backdropFilter || "none")].filter((value) => value !== "none" && value !== "normal"),
     };
   };
   const scroll = one("[data-grid-scroll]");
@@ -200,7 +179,7 @@ try {
   await settle();
 
   // Solid: the surfaces start under the row and its line.
-  const solid = await page.evaluate(read);
+  const solid = await page.evaluate(read, [GLASS_BLUR, GLASS_SATURATION]);
   assert.equal(solid.header.bottom - solid.header.top, ROW_STEP - 1, "solid: the row is its step without the line");
   assert.equal(solid.feedScroll.top, solid.header.bottom + 1, "solid: the feed starts under the row's line");
   assert.equal(solid.sidebarScroll.top, solid.header.bottom + 1, "solid: the sidebar's list starts under the row's line");
@@ -212,7 +191,7 @@ try {
   // Glass: the surfaces reach the row's top; their first parts stay.
   await page.evaluate(() => window.auditMaterial("glass"));
   await settle();
-  const glass = await page.evaluate(read);
+  const glass = await page.evaluate(read, [GLASS_BLUR, GLASS_SATURATION]);
   assert.deepEqual(glass.header, solid.header, "glass: the row keeps its place and height");
   assert.equal(glass.feedScroll.top, glass.header.top, "glass: the feed's scrolling area starts at the row's top");
   assert.equal(glass.feedScroll.bottom, solid.feedScroll.bottom, "glass: the feed keeps its bottom");
@@ -227,30 +206,18 @@ try {
   assert.equal(glass.elementsUnderRow, 0, "glass at the top: nothing stands under the row");
   console.log("PASS glass at the top: the surfaces reach the row's top, their first parts stay");
 
-  // The material of both panes is the specification's.
-  /** How many of a gradient's stops stand at a share over nothing. */
-  const fadeEnds = (fade) => {
-    const shares = [...fade.matchAll(/rgba?\(0, 0, 0(?:, ([\d.]+))?\)/g)].map((match) => (match[1] === undefined ? 1 : Number(match[1])));
-    return { first: shares[0], last: shares.at(-1), falls: shares.every((share, i) => i === 0 || share <= shares[i - 1]) };
-  };
+  // The material of both panes is the specification's: one even blur, the
+  // glass menus', over the whole pane (СР6).
   for (const [name, pane] of [["feed", glass.feedPane], ["sidebar", glass.sidebarPane]]) {
-    assert.ok(sameBlur(pane.least, BLURS.least, true), `${name}: the least blur, got ${pane.least}`);
-    assert.equal(pane.leastFade, "none", `${name}: the least blur covers the whole material, nothing stays sharp`);
-    assert.ok(sameBlur(pane.step, BLURS.step), `${name}: the first step of blur, got ${pane.step}`);
-    assert.ok(sameBlur(pane.topBlur, BLURS.top), `${name}: the second step of blur, got ${pane.topBlur}`);
-    assert.ok(Math.abs(Math.hypot(blurOf(pane.least).radius, blurOf(pane.step).radius, blurOf(pane.topBlur).radius) - 3.7) < 0.005, `${name}: the three blurs add up to the radius at the row's top`);
-    for (const [step, fade] of [["first", pane.stepFade], ["second", pane.topFade]]) {
-      assert.match(fade, /^linear-gradient\(/, `${name}: the ${step} step fades by one gradient`);
-      assert.deepEqual(fadeEnds(fade), { first: 1, last: 0, falls: true }, `${name}: the ${step} step is whole at the top and gone at the lower edge`);
-    }
-    assert.deepEqual(pane.order, ["-3", "-2", "-1"], `${name}: the least blur, the steps, the wide blur, bottom to top`);
-    assert.notEqual(pane.holder, "none", `${name}: the material's element is drawn`);
-    assert.equal(pane.wideBlur, WIDE_BLUR, `${name}: the wide blur`);
-    assert.ok(Math.abs(Number(pane.wideShare) - WIDE_SHARE) < 0.0005, `${name}: the wide blur is seen at ${WIDE_SHARE}, got ${pane.wideShare}`);
+    assert.match(pane.glass, /^blur\(\d+(\.\d+)?px\) saturate\(\d+(\.\d+)?\)$/, `${name}: the page has the glass menus' blur and saturation`);
+    assert.equal(pane.blur, pane.glass, `${name}: the material is the menus' glass, got ${pane.blur}`);
+    assert.equal(pane.mask, "none", `${name}: the blur is even over the whole material, no mask`);
+    assert.equal(pane.opacity, "1", `${name}: the blur is seen whole`);
+    assert.deepEqual(pane.others, [], `${name}: no other layer of the pane blurs`);
     assert.equal(pane.fills, "none", `${name}: the material paints nothing of its own`);
     assert.equal(alphaOf(pane.fill), 0, `${name}: the material paints nothing of its own`);
     assert.equal(pane.top, "0px", `${name}: the material starts at the row's top`);
-    for (const bottom of [pane.bottom, pane.leastBottom, pane.holderBottom]) assert.equal(bottom, "-1px", `${name}: every layer runs through the line's pixel`);
+    assert.equal(pane.bottom, "-1px", `${name}: the material runs through the line's pixel`);
   }
   assert.equal(alphaOf(glass.headerFill), 0, "glass: the row under the material has no fill");
   assert.equal(alphaOf(glass.dividerFill), 0, "glass: the line after the row is drawn by the parts over it");
@@ -263,20 +230,20 @@ try {
     assert.equal(alphaOf(part.fill), 1, `solid: ${part.selector} is its own colour`);
     assert.equal(part.under, "none", `solid: ${part.selector} draws no line under itself`);
   }
-  assert.equal(solid.feedPane.holder, "none", "solid: the material's element is not drawn");
-  console.log(`PASS material: blurs of ${BLURS.least.toFixed(2)}, ${BLURS.step.toFixed(2)} and ${BLURS.top.toFixed(2)} px under ${WIDE_BLUR}, ${THROUGH} seen through in both panes`);
+  assert.equal(solid.feedPane.content, "none", "solid: no material is drawn");
+  console.log(`PASS material: ${glass.feedPane.blur} over the whole of both panes, ${THROUGH} seen through`);
 
   // Scrolled: the feed's elements pass under the row.
   await page.evaluate(() => { document.querySelector("[data-grid-scroll]").scrollTop = 620; });
   await settle();
   await settle();
-  const scrolled = await page.evaluate(read);
+  const scrolled = await page.evaluate(read, [GLASS_BLUR, GLASS_SATURATION]);
   assert.ok(scrolled.elementsUnderRow > 0, "glass scrolled: elements stand under the row");
   console.log(`PASS glass scrolled: ${scrolled.elementsUnderRow} elements stand under the row`);
   await page.evaluate(() => window.auditMaterial("solid"));
   await settle();
   await settle();
-  const solidScrolled = await page.evaluate(read);
+  const solidScrolled = await page.evaluate(read, [GLASS_BLUR, GLASS_SATURATION]);
   assert.equal(solidScrolled.feedScrollTop, scrolled.feedScrollTop, "back to solid: the scroll keeps its place");
   assert.equal(solidScrolled.elementsUnderRow, 0, "solid scrolled: nothing stands under the row");
   await page.evaluate(() => window.auditMaterial("glass"));
@@ -289,7 +256,7 @@ try {
     document.querySelectorAll("[data-audit-sidebar-row]")[20].focus();
   });
   await settle();
-  const focused = await page.evaluate(read);
+  const focused = await page.evaluate(read, [GLASS_BLUR, GLASS_SATURATION]);
   assert.ok(focused.focused.top >= focused.header.bottom + 1, `focus: the focused row stands below the row, at ${focused.focused.top}`);
   console.log("PASS focus: a row brought into view stands below the row");
 
@@ -301,19 +268,15 @@ try {
   });
   await settle();
   await settle();
-  const two = await page.evaluate(read);
+  const two = await page.evaluate(read, [GLASS_BLUR, GLASS_SATURATION]);
   assert.equal(two.feedScroll.top, two.header.top, "two rows: the feed's scrolling area starts at the row's top");
   assert.equal(two.firstElementTop, glass.firstElementTop + ROW_STEP, "two rows: the first elements stand under the second row");
   assert.equal(two.feedScrollPadding, `${ROW_STEP * 2}px`, "two rows: the feed's cover is two steps");
   assert.equal(two.firstRowTop, glass.firstRowTop, "two rows: the sidebar's list keeps one step");
   await page.evaluate(() => window.auditRows("one"));
   assert.equal(two.feedPane.bottom, `${-1 - ROW_STEP}px`, "two rows: the feed's material runs through the second row");
-  assert.ok(sameBlur(two.feedPane.least, BLURS_TWO.least, true) && sameBlur(two.feedPane.step, BLURS_TWO.step) && sameBlur(two.feedPane.topBlur, BLURS_TWO.top), "two rows: the blurs of a zone of two rows");
-  assert.notEqual(two.feedPane.topFade, glass.feedPane.topFade, "two rows: the curve of a zone of two rows");
-  assert.equal(two.feedPane.leastBottom, `${-1 - ROW_STEP}px`, "two rows: every layer runs through the second row");
-  assert.equal(two.feedPane.holderBottom, `${-1 - ROW_STEP}px`, "two rows: every layer runs through the second row");
+  assert.equal(two.feedPane.blur, glass.feedPane.blur, "two rows: the same even blur as one row");
   assert.equal(two.feedPane.fills, "none", "two rows: the material paints nothing of its own");
-  assert.equal(two.feedPane.wideBlur, WIDE_BLUR_TWO, "two rows: the wide blur of a zone of two rows");
   assert.equal(two.sidebarPane.bottom, "-1px", "two rows: the sidebar's material keeps one row");
   console.log("PASS two rows: the feed is covered by two steps under one material");
 
@@ -321,7 +284,7 @@ try {
   // is solid, the content still passes under it.
   await page.evaluate(() => document.documentElement.setAttribute("data-reduce-transparency", ""));
   await settle();
-  const reduced = await page.evaluate(read);
+  const reduced = await page.evaluate(read, [GLASS_BLUR, GLASS_SATURATION]);
   assert.equal(reduced.feedPane.content, "none", "reduce transparency: no material over the feed");
   assert.equal(reduced.sidebarPane.content, "none", "reduce transparency: no material over the sidebar");
   assert.equal(reduced.headerFill, solid.headerFill, "reduce transparency: the row's fill is the solid look's");
@@ -330,17 +293,15 @@ try {
   assert.equal(reduced.feedScroll.top, reduced.header.top, "reduce transparency: the layout is the glass row's");
   await page.evaluate(() => document.documentElement.removeAttribute("data-reduce-transparency"));
   await settle();
-  assert.equal(reduced.feedPane.holder, "none", "reduce transparency: no steps of blur");
-  assert.equal((await page.evaluate(read)).feedPane.holder === "none", false, "reduce transparency off: the glass is back");
+  assert.notEqual((await page.evaluate(read, [GLASS_BLUR, GLASS_SATURATION])).feedPane.content, "none", "reduce transparency off: the glass is back");
   console.log("PASS reduce transparency: the row is solid by the root's mark");
 
   // Increase contrast: the row is solid, the content still passes under it.
   await page.emulateMedia({ contrast: "more" });
   await settle();
-  const contrast = await page.evaluate(read);
+  const contrast = await page.evaluate(read, [GLASS_BLUR, GLASS_SATURATION]);
   assert.equal(contrast.feedPane.content, "none", "more contrast: no material over the feed");
   assert.equal(contrast.sidebarPane.content, "none", "more contrast: no material over the sidebar");
-  assert.equal(contrast.feedPane.holder, "none", "more contrast: no steps of blur");
   assert.equal(contrast.headerFill, solid.headerFill, "more contrast: the row's fill is the solid look's");
   assert.equal(contrast.dividerFill, solid.dividerFill, "more contrast: the row's line is the solid look's");
   assert.deepEqual(contrast.parts, solid.parts, "more contrast: the parts and the line are the solid look's");
@@ -478,9 +439,8 @@ function rowPaint() {
     }
     for (const pane of row.querySelectorAll("[data-glass-row-pane]")) {
       if (pane.getBoundingClientRect().width === 0) continue;
-      const under = getComputedStyle(pane, "::after");
-      const wide = getComputedStyle(pane, "::before");
-      materials.push({ pane: pane.getAttribute("data-glass-row-pane"), content: under.content, blur: under.backdropFilter || under.webkitBackdropFilter || "none", paints: wide.backgroundImage !== "none" || wide.backgroundColor !== clear });
+      const layer = getComputedStyle(pane, "::before");
+      materials.push({ pane: pane.getAttribute("data-glass-row-pane"), content: layer.content, blur: layer.backdropFilter || layer.webkitBackdropFilter || "none", paints: layer.backgroundImage !== "none" || layer.backgroundColor !== clear });
     }
   }
   const bar = document.querySelector("[data-top-row-bar]");

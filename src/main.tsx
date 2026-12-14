@@ -63,6 +63,11 @@ installMotionInput();
 // The browser's focus ring, where it still shows, named in Mine's log
 // (DESIGN_SYSTEM.md, «Своя рамка фокуса у каждого элемента»).
 installFocusRingLog();
+// The debug copy only: each action's frame cost in the dev server's output
+// (SPEC_GLASS_ROW.md, СР19).
+if (import.meta.env.DEV) {
+  void import("@/dev/frameCostProbe").then(({ installFrameCostProbe }) => installFrameCostProbe("tab"));
+}
 // The person holding the window's edge: the sidebar crosses its threshold
 // on the spring at every level (SPEC_MOTION_LEVELS.md, С3).
 followWindowLiveResize();

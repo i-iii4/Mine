@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
 import path from "path";
 import { viteStylePolicy } from "./scripts/app-style-policy.mjs";
+import { frameCostPlugin } from "./scripts/frame-cost-dev-server.mjs";
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -66,7 +67,9 @@ export default defineConfig(async ({ command }) => {
   // `<style>` without it is refused here as in Mine (ARCHITECTURE.md, 078).
   const style = viteStylePolicy(command);
   return {
-    plugins: [react(), tailwindcss(), coldSpaceAuditPlugin()],
+    // The frame cost of the debug copy (SPEC_GLASS_ROW.md, СР19): only the
+    // dev server of a debug build under Tauri.
+    plugins: [react(), tailwindcss(), coldSpaceAuditPlugin(), frameCostPlugin()],
     html: style.html,
     resolve: {
       alias: {

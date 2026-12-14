@@ -1,0 +1,342 @@
+// The frame cost of the glass in the debug copy (SPEC_GLASS_ROW.md, СР19).
+// Only the debug build loads this module
+// (`import.meta.env.DEV` in the page's entry), and it starts only when the
+// dev server running under `cargo tauri dev` answers its greeting
+// (scripts/frame-cost-dev-server.mjs): a page under the browser checks' own
+// Vite never measures.
+//
+// While the person uses the app, each action the glass could slow is one
+// record: the element's window opening and closing, going to the full page
+// and back, a menu opening, the feed, the open element, the element in its
+// window and the sidebar's list scrolling. A record holds the page's
+// rendering steps over the action (`requestAnimationFrame`) and the look it
+// ran in; the dev server adds the GPU time the window server, the app and
+// WebKit's GPU processes spent over the same span, and writes the line to
+// the dev server's output.
+//
+// What the steps see and what they do not (SPEC_GLASS_ROW.md, СР19): WebKit
+// paces the page by the app's display link and holds the next step only
+// while the app has not taken the last commit; the blur itself is drawn
+// after that, by Core Animation, which the page does not wait for. So the
+// steps show the page's own work and the app's main thread, and the GPU
+// time shows the blur.
+//
+// Nothing here changes what the page shows or does: it reads attributes and
+// inline styles, listens passively and asks for frames only while an action
+// is measured.
+
+/** An action measured. */
+export type FrameCostAction =
+  | "element-window-open"
+  | "element-window-close"
+  | "element-window-to-full"
+  | "element-full-to-window"
+  | "menu-open"
+  | "feed-scroll"
+  | "element-scroll"
+  | "element-window-scroll"
+  | "sidebar-scroll";
+
+/** The page's look: the glass drawn, or the solid row. */
+export type FrameCostLook = "glass" | "solid";
+
+/** Which page measures. */
+export type FrameCostPage = "tab" | "menu-window";
+
+export interface FrameStats {
+  /** Rendering steps measured: intervals between frames. */
+  frames: number;
+  meanMs: number;
+  maxMs: number;
+  /** Steps longer than one and a half of the page's own step. */
+  longFrames: number;
+  /** The page's own step: the shortest tenth of the intervals. */
+  nominalMs: number;
+}
+
+export interface FrameCostRecord extends FrameStats {
+  page: FrameCostPage;
+  action: FrameCostAction;
+  look: FrameCostLook;
+  motion: string;
+  theme: string;
+  durationMs: number;
+}
+
+/** What the page shows, read in a frame: enough to tell an action and
+ *  whether it still moves. */
+export interface PageState {
+  /** The element's window: none, at its place or on its way to the full
+   *  page. */
+  peek: "none" | "window" | "full";
+  /** An element open on the full page, outside the window. */
+  fullPage: boolean;
+  /** Menu surfaces on the page. */
+  menus: number;
+  /** The inline styles the window's motion writes every frame, and the
+   *  animations and glass states of the menus: changes while anything moves. */
+  motion: string;
+}
+
+const EVENT = "mine:frame-cost";
+/** A gesture that changed nothing within this time is not an action. */
+const NOTHING_WITHIN_MS = 700;
+/** An action ends once nothing changed for this long. */
+const SETTLE_MS = 120;
+/** A scroll ends once no scroll event came for this long. */
+const SCROLL_SETTLE_MS = 160;
+/** No record runs longer. */
+const LONGEST_MS = 4000;
+/** The page's state is read every this many frames. */
+const STATE_EVERY = 3;
+
+/** The steps of `gaps`, intervals between frames in ms. */
+export function frameStats(gaps: readonly number[]): FrameStats {
+  if (gaps.length === 0) return { frames: 0, meanMs: 0, maxMs: 0, longFrames: 0, nominalMs: 0 };
+  const sorted = [...gaps].sort((a, b) => a - b);
+  const nominalMs = sorted[Math.floor((sorted.length - 1) * 0.1)] ?? 0;
+  const maxMs = sorted[sorted.length - 1] ?? 0;
+  const sum = gaps.reduce((total, gap) => total + gap, 0);
+  return {
+    frames: gaps.length,
+    meanMs: round(sum / gaps.length),
+    maxMs: round(maxMs),
+    longFrames: gaps.filter((gap) => gap > nominalMs * 1.5).length,
+    nominalMs: round(nominalMs),
+  };
+}
+
+function round(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/** The action a gesture made, from what the page showed before it to the
+ *  first change after it; null when the change is none of the measured. */
+export function gestureAction(before: PageState, after: PageState): FrameCostAction | null {
+  if (before.peek !== after.peek) {
+    // From the full page the window comes back over the element that stood
+    // there (SPEC_ELEMENT_PEEK.md, О17).
+    if (before.peek === "none" && before.fullPage && after.peek !== "none") return "element-full-to-window";
+    if (before.peek === "none" && after.peek === "window") return "element-window-open";
+    if (before.peek === "window" && after.peek === "none") return "element-window-close";
+    if (before.peek === "window" && after.peek === "full") return "element-window-to-full";
+    if (before.peek === "full" && after.peek === "window") return "element-full-to-window";
+    return null;
+  }
+  if (after.menus > before.menus) return "menu-open";
+  return null;
+}
+
+/** The scroll an area makes, by the area. */
+export function scrollAction(target: Element): FrameCostAction | null {
+  if (target.closest("[data-grid-scroll]")) return "feed-scroll";
+  if (target.closest("[data-sidebar-scroll]")) return "sidebar-scroll";
+  if (target.closest("[data-detail-scroll]")) {
+    return target.closest("[data-element-peek-surface]") ? "element-window-scroll" : "element-scroll";
+  }
+  return null;
+}
+
+/** The look the page draws: the glass, unless the system's Reduce
+ *  transparency or Increase contrast keeps it solid (glassRow.css, СР11). */
+export function pageLook(doc: Document): FrameCostLook {
+  const root = doc.documentElement;
+  if (root.getAttribute("data-top-row-material") !== "glass") return "solid";
+  if (root.hasAttribute("data-reduce-transparency")) return "solid";
+  const view = doc.defaultView;
+  if (view && typeof view.matchMedia === "function"
+    && view.matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more)").matches) return "solid";
+  return "glass";
+}
+
+export function readPageState(doc: Document): PageState {
+  const peekRoot = doc.querySelector("[data-element-peek-stance]");
+  const stance = peekRoot?.getAttribute("data-element-peek-stance");
+  const peek = stance === "window" || stance === "full" ? stance : "none";
+  const fullPage = [...doc.querySelectorAll("[data-detail-scroll]")].some((node) => !node.closest("[data-element-peek-stance]"));
+  const menus = doc.querySelectorAll("[data-floating-menu]");
+  const parts: string[] = [];
+  if (peekRoot) {
+    for (const selector of ["[data-element-peek-scrim]", "[data-element-peek-window]", "[data-element-peek-surface]", "[data-element-peek-content]"]) {
+      const node = peekRoot.querySelector<HTMLElement>(selector);
+      if (node) parts.push(node.style.transform, node.style.opacity, node.className.length.toString());
+    }
+  }
+  for (const menu of menus) {
+    const animations = typeof menu.getAnimations === "function" ? menu.getAnimations().length : 0;
+    parts.push(String(animations), menu.getAttribute("data-menu-glass") ?? "", menu.getAttribute("data-state") ?? "");
+  }
+  return { peek, fullPage, menus: menus.length, motion: parts.join("|") };
+}
+
+function sameState(a: PageState, b: PageState): boolean {
+  return a.peek === b.peek && a.fullPage === b.fullPage && a.menus === b.menus && a.motion === b.motion;
+}
+
+interface Hot {
+  send: (event: string, data?: unknown) => void;
+  on: (event: string, listener: (data: unknown) => void) => void;
+}
+
+interface Session {
+  id: string;
+  kind: "gesture" | "scroll";
+  action: FrameCostAction | null;
+  before: PageState;
+  last: PageState;
+  startedAt: number;
+  lastChangeAt: number;
+  lastFrameAt: number;
+  frameIndex: number;
+  gaps: number[];
+  look: FrameCostLook;
+  raf: number;
+}
+
+/**
+ * Starts the probe on this page once the dev server says it measures.
+ * Returns the function that stops it.
+ */
+export function installFrameCostProbe(page: FrameCostPage, hot: Hot | undefined = import.meta.hot): () => void {
+  if (!hot) return () => {};
+  const doc = document;
+  const view = window;
+  let session: Session | null = null;
+  let counter = 0;
+  let stopped = false;
+  let started = false;
+  const removers: Array<() => void> = [];
+
+  const finish = (current: Session, now: number) => {
+    view.cancelAnimationFrame(current.raf);
+    session = null;
+    if (!current.action || current.gaps.length < 2) {
+      hot.send(`${EVENT}:drop`, { id: current.id });
+      return;
+    }
+    const root = doc.documentElement;
+    const record: FrameCostRecord = {
+      page,
+      action: current.action,
+      look: current.look,
+      motion: root.getAttribute("data-motion") ?? "",
+      theme: root.getAttribute("data-theme") ?? "system",
+      durationMs: Math.round(now - current.startedAt),
+      ...frameStats(current.gaps),
+    };
+    hot.send(`${EVENT}:end`, { id: current.id, record });
+  };
+
+  const tick = (now: number) => {
+    const current = session;
+    if (!current) return;
+    if (current.lastFrameAt > 0) current.gaps.push(now - current.lastFrameAt);
+    current.lastFrameAt = now;
+    current.frameIndex += 1;
+    if (current.kind === "gesture" && current.frameIndex % STATE_EVERY === 0) {
+      const state = readPageState(doc);
+      if (!sameState(state, current.last)) {
+        current.lastChangeAt = now;
+        if (!current.action) current.action = gestureAction(current.before, state);
+        current.last = state;
+      }
+    }
+    const quietFor = now - current.lastChangeAt;
+    const over =
+      now - current.startedAt > LONGEST_MS
+      || (current.kind === "scroll" && quietFor > SCROLL_SETTLE_MS)
+      || (current.kind === "gesture" && (current.action ? quietFor > SETTLE_MS : now - current.startedAt > NOTHING_WITHIN_MS));
+    if (over) {
+      finish(current, now);
+      return;
+    }
+    current.raf = view.requestAnimationFrame(tick);
+  };
+
+  const begin = (kind: Session["kind"], action: FrameCostAction | null) => {
+    const now = view.performance.now();
+    if (session) finish(session, now);
+    counter += 1;
+    const state = readPageState(doc);
+    const current: Session = {
+      id: `${page}-${Date.now().toString(36)}-${counter}`,
+      kind,
+      action,
+      before: state,
+      last: state,
+      startedAt: now,
+      lastChangeAt: now,
+      lastFrameAt: 0,
+      frameIndex: 0,
+      gaps: [],
+      look: pageLook(doc),
+      raf: 0,
+    };
+    session = current;
+    hot.send(`${EVENT}:begin`, { id: current.id });
+    current.raf = view.requestAnimationFrame(tick);
+  };
+
+  const onGesture = (event: Event) => {
+    if (event instanceof KeyboardEvent) {
+      const target = event.target;
+      const typing = target instanceof HTMLElement
+        && (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+      if (typing && event.key !== "Escape" && !event.metaKey) return;
+      if (event.repeat) return;
+    }
+    if (session?.kind === "gesture" && !session.action) {
+      // A second press before the first changed anything: one gesture.
+      return;
+    }
+    begin("gesture", null);
+  };
+
+  const onScroll = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const current = session;
+    if (current) {
+      if (current.kind === "scroll") current.lastChangeAt = view.performance.now();
+      return;
+    }
+    const action = scrollAction(target);
+    if (action) begin("scroll", action);
+  };
+
+  const start = () => {
+    if (started || stopped) return;
+    started = true;
+    if (page === "tab") {
+      doc.addEventListener("pointerdown", onGesture, { capture: true, passive: true });
+      doc.addEventListener("keydown", onGesture, { capture: true, passive: true });
+      doc.addEventListener("scroll", onScroll, { capture: true, passive: true });
+      removers.push(() => {
+        doc.removeEventListener("pointerdown", onGesture, { capture: true });
+        doc.removeEventListener("keydown", onGesture, { capture: true });
+        doc.removeEventListener("scroll", onScroll, { capture: true });
+      });
+    } else {
+      // The menu window: the press that opens a menu is on another page, so
+      // a surface coming is the start. The page holds only the menus.
+      let menus = doc.querySelectorAll("[data-floating-menu]").length;
+      const observer = new MutationObserver(() => {
+        const now = doc.querySelectorAll("[data-floating-menu]").length;
+        if (now > menus && !session) begin("gesture", "menu-open");
+        menus = now;
+      });
+      observer.observe(doc.body, { childList: true, subtree: true });
+      removers.push(() => observer.disconnect());
+    }
+  };
+
+  hot.on(`${EVENT}:on`, start);
+  hot.send(`${EVENT}:hello`, { page });
+
+  return () => {
+    stopped = true;
+    if (session) view.cancelAnimationFrame(session.raf);
+    session = null;
+    for (const remove of removers.splice(0)) remove();
+  };
+}

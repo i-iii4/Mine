@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { greyFromOklch, over, type Rgb } from "@/lib/colorLaw";
 
-// The glass menus (SPEC_GLASS_MENUS.md, ГМ1 to ГМ6), on a page and in the
+// The glass menus (SPEC_GLASS_MENUS.md, ГМ1 to ГМ6, ГМ9), on a page and in the
 // menu window (SPEC_MENU_WINDOW.md, МО75).
 
 const sheet = readFileSync("src/styles/glassMenu.css", "utf8");
@@ -42,6 +42,20 @@ function tint(own: Rgb, under: Rgb, through: number): Rgb {
   return map(mix, (value) => (value * (1 + through) - through) / (1 - through));
 }
 
+/** The share a menu's line is laid at over its fill (ГМ9), as glassMenu.css
+ *  holds it. */
+const LINE_SHARE = Number(/--glass-menu-line-share:\s*([\d.]+);/.exec(sheet)![1]);
+
+/** The stylesheet's own steps for the line's colour (ГМ9): the menu's colour
+ *  turned over, mixed with the line's at 1 : (1 - a), brought back; that is
+ *  popover + (border - popover) / a. */
+function lineColor(menu: Rgb, line: Rgb, share: number): Rgb {
+  const turned = map(menu, (value) => 1 - value);
+  const weight = 1 / (2 - share);
+  const mix = map(line, (value, channel) => value * weight + turned[channel] * (1 - weight));
+  return map(mix, (value) => (value * (2 - share) - (1 - share)) / share);
+}
+
 /** The rule of a selector, its body squeezed. */
 function ruleOf(source: string, selector: string, from = 0): string {
   const start = source.indexOf(`${selector} {`, from);
@@ -55,6 +69,22 @@ const PANEL = ':root[data-top-row-material="glass"][data-menu-panel] [data-float
 /** The system's HUD material as measured (SPEC_GLASS_MENUS.md, ГМ2): the
  *  menu window's, which the page's blur repeats. */
 const HUD = { blur: "30px", saturation: { light: "1.9", dark: "1.6" } } as const;
+/** What the HUD material lays over its blur (SPEC_MENU_WINDOW.md, МО80, the
+ *  dump of its layers): its fill's grey and alpha, and its tone, a darken
+ *  in the light appearance and a lighten in the dark, as the bounds it
+ *  holds the colour between. `seen` is what the fill leaves seen. */
+const MATERIAL = {
+  light: { fill: 0.9646, seen: 0.52, floor: 0, ceiling: 0.96 },
+  dark: { fill: 0.1569, seen: 0.6, floor: 0.08, ceiling: 1 },
+} as const;
+const materialRule = (theme: keyof typeof MATERIAL) =>
+  `--glass-menu-material-seen: ${MATERIAL[theme].seen}; --glass-menu-material-fill: ${MATERIAL[theme].fill}; --glass-menu-material-floor: ${MATERIAL[theme].floor}; --glass-menu-material-ceiling: ${MATERIAL[theme].ceiling};`;
+/** The material over a plain `under`, channel by channel: its fill over
+ *  what it blurs, at `seen`, held by its tone. */
+const material = (under: Rgb, theme: keyof typeof MATERIAL): Rgb => {
+  const m = MATERIAL[theme];
+  return map(under, (value) => Math.min(m.ceiling, Math.max(m.floor, value * m.seen + m.fill * (1 - m.seen))));
+};
 
 describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
   it("is loaded by the app's stylesheet after the row's, whose values it reads", () => {
@@ -67,34 +97,41 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
   });
 
   it("takes the share seen through from the row, and the blur and the saturation from the system's HUD material (ГМ1, ГМ2)", () => {
-    expect(plain).not.toMatch(/--glass-row-through\s*:|--glass-menu-through/);
-    expect(ruleOf(plain, ":root")).toBe(`--glass-menu-blur: ${HUD.blur}; --glass-menu-saturation: ${HUD.saturation.light};`);
-    expect(ruleOf(plain, ':root[data-theme="dark"]')).toBe(`--glass-menu-saturation: ${HUD.saturation.dark};`);
-    expect(ruleOf(plain, ':root[data-theme="light"]')).toBe(`--glass-menu-saturation: ${HUD.saturation.light};`);
-    expect(squeeze(plain)).toContain(`@media (prefers-color-scheme: dark) { :root { --glass-menu-saturation: ${HUD.saturation.dark}; } }`);
+    expect(plain).not.toMatch(/--glass-row-through\s*:/);
+    // The share the tint lets through is the row's number, on a page as it
+    // is, in the menu window over the material (ГМ5): no number of its own.
+    const throughs = [...plain.matchAll(/--glass-menu-through:([^;]*);/g)].map((match) => match[1]!.trim());
+    expect(throughs).toEqual(["var(--glass-row-through)", "calc(var(--glass-row-through) / var(--glass-menu-material-seen))"]);
+    expect(ruleOf(plain, ":root")).toBe(`--glass-blur: ${HUD.blur}; --glass-saturation: ${HUD.saturation.light}; ${materialRule("light")}`);
+    expect(ruleOf(plain, ':root[data-theme="dark"]')).toBe(`--glass-saturation: ${HUD.saturation.dark}; ${materialRule("dark")}`);
+    expect(ruleOf(plain, ':root[data-theme="light"]')).toBe(`--glass-saturation: ${HUD.saturation.light}; ${materialRule("light")}`);
+    expect(squeeze(plain)).toContain(`@media (prefers-color-scheme: dark) { :root { --glass-saturation: ${HUD.saturation.dark}; ${materialRule("dark")} } }`);
     // No other number of a blur or a saturation.
     expect(plain.match(/\d+px/g)).toEqual([HUD.blur]);
     expect(ruleOf(plain, `${GLASS} [data-floating-menu]`)).toBe(
-      "-webkit-backdrop-filter: blur(var(--glass-menu-blur)) saturate(var(--glass-menu-saturation)); backdrop-filter: blur(var(--glass-menu-blur)) saturate(var(--glass-menu-saturation));",
+      "-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));",
     );
   });
 
-  it("works the fill and the line from the menu's own colours over the page's background, by the row's steps (ГМ3)", () => {
+  it("works the fill from the menu's own colour over the page's background, by the row's steps (ГМ3)", () => {
     const root = ruleOf(plain, `${GLASS},\n${PANEL}`);
-    expect(root).toContain("--glass-menu-under-turned: color(from var(--background) srgb calc(1 - r) calc(1 - g) calc(1 - b));");
-    for (const [value, own] of [["--glass-menu-fill", "--popover"], ["--glass-menu-line", "--border"]] as const) {
-      expect(root).toContain(
-        `${value}: color-mix(in srgb, color(from color-mix(in srgb, var(${own}) calc(100% / (1 + var(--glass-row-through))), var(--glass-menu-under-turned)) srgb var(--glass-row-unmix)) var(--glass-row-tint-share), transparent);`,
-      );
+    expect(root).toContain("--glass-menu-tint-share: calc((1 - var(--glass-menu-through)) * 100%);");
+    for (const channel of ["r", "g", "b"]) {
+      expect(root).toContain(`calc((${channel} * (1 + var(--glass-menu-through)) - var(--glass-menu-through)) / (1 - var(--glass-menu-through)))`);
     }
-    expect(ruleOf(plain, `${GLASS} `.trimEnd())).toBe("--floating-menu-fill: var(--glass-menu-fill); --floating-menu-line: var(--glass-menu-line);");
+    expect(root).toContain("--glass-menu-under-turned: color(from var(--glass-menu-under) srgb calc(1 - r) calc(1 - g) calc(1 - b));");
+    expect(root).toContain(
+      "--glass-menu-fill: color-mix(in srgb, color(from color-mix(in srgb, var(--popover) calc(100% / (1 + var(--glass-menu-through))), var(--glass-menu-under-turned)) srgb var(--glass-menu-unmix)) var(--glass-menu-tint-share), transparent);",
+    );
+    // On a page: the row's t over the page's background.
+    expect(ruleOf(plain, `${GLASS} `.trimEnd())).toBe("--glass-menu-through: var(--glass-row-through); --glass-menu-under: var(--background); --floating-menu-fill: var(--glass-menu-fill); --floating-menu-line: var(--glass-menu-line);");
   });
 
   for (const [themeName, theme] of Object.entries(THEMES) as [keyof typeof THEMES, (typeof THEMES)[keyof typeof THEMES]][]) {
     for (const through of [0, 0.1, 0.2, 0.3, THROUGH[themeName], MOST[themeName]]) {
-      it(`at ${through} seen through, ${themeName}, over the page's background the menu and its line are their own colours (ГМ3)`, () => {
+      it(`at ${through} seen through, ${themeName}, over the page's background the menu is its own colour (ГМ3)`, () => {
         const background = greyFromOklch(theme.background);
-        for (const own of [greyFromOklch(theme.menu), greyFromOklch(theme.line)]) {
+        for (const own of [greyFromOklch(theme.menu)]) {
           const shown = over(tint(own, background, through), 1 - through, background);
           for (const channel of ["r", "g", "b"] as const) {
             expect(shown[channel]).toBeCloseTo(own[channel], 6);
@@ -113,7 +150,7 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
       .filter((selector) => !selector.startsWith("@"))
       .flatMap((selector) => selector.split(","))
       .map((selector) => selector.trim());
-    expect(selectors.length).toBe(17);
+    expect(selectors.length).toBe(18);
     for (const selector of selectors) {
       expect(selector).toMatch(
         /^(:root(\[data-theme="(dark|light)"\])?|:root\[data-top-row-material="glass"\]:not\(\[data-menu-panel\]\)(\[data-reduce-transparency\])?( \[data-floating-menu\])?|:root(\[data-top-row-material="glass"\])?\[data-menu-panel\](\[data-reduce-transparency\])? \[data-floating-menu\](\[data-menu-glass="(on|leaving)"\])?)$/,
@@ -132,7 +169,14 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
   it("in the menu window shows the tint only on a surface the material lies under, coming in on the surfaces' motion and going at once (ГМ5)", () => {
     expect(squeeze(plain)).toContain('@property --glass-menu-share { syntax: "<number>"; inherits: false; initial-value: 0; }');
     // The surface's own rule, after the share is registered.
-    expect(ruleOf(plain, PANEL, plain.indexOf("@property"))).toBe(
+    const panelRule = ruleOf(plain, PANEL, plain.indexOf("@property"));
+    expect(panelRule).toContain("--glass-menu-through: calc(var(--glass-row-through) / var(--glass-menu-material-seen));");
+    expect(panelRule).toContain(
+      "--glass-menu-under: color(from var(--background) srgb " +
+        ["r", "g", "b"].map((channel) => `clamp(var(--glass-menu-material-floor), calc(${channel} * var(--glass-menu-material-seen) + var(--glass-menu-material-fill) * (1 - var(--glass-menu-material-seen))), var(--glass-menu-material-ceiling))`).join(" ") +
+        ");",
+    );
+    expect(panelRule.slice(panelRule.indexOf("--floating-menu-fill"))).toBe(
       "--floating-menu-fill: color-mix(in srgb, var(--popover), var(--glass-menu-fill) calc(var(--glass-menu-share) * 100%)); --floating-menu-line: color-mix(in srgb, var(--border), var(--glass-menu-line) calc(var(--glass-menu-share) * 100%));",
     );
     expect(ruleOf(plain, `${PANEL}[data-menu-glass="on"]`)).toBe(
@@ -144,23 +188,45 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
   });
 
   for (const [themeName, theme] of Object.entries(THEMES) as [keyof typeof THEMES, (typeof THEMES)[keyof typeof THEMES]][]) {
-    it(`in the menu window, ${themeName}, each step of the tint's coming moves the menu's colour evenly toward the glass (ГМ5)`, () => {
+    it(`in the menu window, ${themeName}, through the menu the row's t is seen, through its line t * (1 - a), and over the page's background the menu and its line are their own colours at each step of the tint's coming (ГМ5, ГМ9)`, () => {
       const background = greyFromOklch(theme.background);
-      const own = greyFromOklch(theme.menu);
       const through = THROUGH[themeName];
-      const glass = tint(own, background, through);
-      // Over a material that comes out one level lighter than the page's
-      // background, the glass moves the colour by `through` of that level.
-      const material = map(background, (value) => value + 1 / 255);
+      const seen = MATERIAL[themeName].seen;
+      // The tint lets through t / seen of the material, which lets through
+      // `seen` of what it blurs.
+      const panelThrough = through / seen;
+      expect(panelThrough * seen).toBeCloseTo(through, 12);
+      const under = material(background, themeName);
+      const own = greyFromOklch(theme.menu);
+      const ownLine = greyFromOklch(theme.line);
+      const glass = tint(own, under, panelThrough);
+      const glassLine = lineColor(own, ownLine, LINE_SHARE);
+      for (const channel of ["r", "g", "b"] as const) {
+        expect(glass[channel]).toBeGreaterThanOrEqual(0);
+        expect(glass[channel]).toBeLessThanOrEqual(1);
+      }
       for (const share of [0, 0.25, 0.5, 0.75, 1]) {
-        // color-mix in sRGB, premultiplied: the solid fill and the tint at
-        // 1 - t, the share of the tint `share`.
-        const alpha = (1 - share) + share * (1 - through);
-        const premultiplied = map(own, (value, channel) => (1 - share) * value + share * (1 - through) * glass[channel]);
-        const shown = map(premultiplied, (value, channel) => value + (1 - alpha) * material[channel]);
+        // color-mix in sRGB, premultiplied: the solid colour and the tint
+        // at 1 - t / seen, the share of the tint `share`; the line the same
+        // way, the solid line and the line's colour at a.
+        const alpha = (1 - share) + share * (1 - panelThrough);
+        const premultiplied = map(own, (value, channel) => (1 - share) * value + share * (1 - panelThrough) * glass[channel]);
+        const shown = (ground: Rgb) => map(premultiplied, (value, channel) => value + (1 - alpha) * material(ground, themeName)[channel]);
+        const lineAlpha = (1 - share) + share * LINE_SHARE;
+        const linePremultiplied = map(ownLine, (value, channel) => (1 - share) * value + share * LINE_SHARE * glassLine[channel]);
+        const shownLine = (ground: Rgb) => map(linePremultiplied, (value, channel) => value + (1 - lineAlpha) * shown(ground)[channel]);
         for (const channel of ["r", "g", "b"] as const) {
-          expect(shown[channel]).toBeCloseTo(own[channel] + (share * through) / 255, 9);
+          // Within a level of 255 of its own colour; by the formula, exact.
+          expect(Math.abs(shown(background)[channel] - own[channel])).toBeLessThan(1e-9);
+          expect(Math.abs(shownLine(background)[channel] - ownLine[channel])).toBeLessThan(1e-9);
         }
+        // What lies under the window moves the menu by `share` of t, over
+        // grounds the material's tone does not hold; at the whole tint the
+        // line by t * (1 - a).
+        const low = map(background, () => 0.3);
+        const high = map(background, () => 0.6);
+        expect((shown(high).r - shown(low).r) / 0.3).toBeCloseTo(share * through, 9);
+        if (share === 1) expect((shownLine(high).r - shownLine(low).r) / 0.3).toBeCloseTo(through * (1 - LINE_SHARE), 9);
       }
     });
   }
@@ -175,6 +241,59 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     expect(linkMenu).toContain("--surface: var(--popover);");
     expect(plain).not.toMatch(/--surface\s*:|(^|[\s;{])color\s*:|--foreground|font-/);
   });
+
+  it("a menu's separator is a line of the menu, found by its role, with the line's value (ГМ9)", () => {
+    expect(squeeze(globalSheet)).toContain('[data-floating-menu] [role="separator"] { background-color: var(--floating-menu-line, var(--border)); }');
+    // The wrappers' separator is Radix's, whose role is `separator`.
+    const wrappers = readFileSync("src/components/ui/dropdown-menu.tsx", "utf8");
+    expect(wrappers).toMatch(/<DropdownMenuPrimitive\.Separator\b/);
+  });
+
+  it("in the glass look lays every line of a menu over its whole fill, one value at the share a (ГМ9)", () => {
+    const root = ruleOf(plain, `${GLASS},\n${PANEL}`);
+    expect(root).toContain(
+      "--glass-menu-line: color-mix(in srgb, color(from color-mix(in srgb, var(--border) calc(100% / (2 - var(--glass-menu-line-share))), color(from var(--popover) srgb calc(1 - r) calc(1 - g) calc(1 - b))) srgb " +
+        ["r", "g", "b"].map((channel) => `calc((${channel} * (2 - var(--glass-menu-line-share)) - (1 - var(--glass-menu-line-share))) / var(--glass-menu-line-share))`).join(" ") +
+        ") calc(var(--glass-menu-line-share) * 100%), transparent);",
+    );
+    // One share for both appearances, a value of its own.
+    expect([...plain.matchAll(/--glass-menu-line-share:/g)]).toHaveLength(1);
+    // No surface paints its fill by parts: the fill stays whole under its
+    // border and its separators.
+    expect(plain).not.toMatch(/background-(color|image|position|size|clip)\s*:/);
+  });
+
+  it("a is the least share that keeps the line's colour a colour in both appearances (ГМ9)", () => {
+    const least = (Object.values(THEMES) as (typeof THEMES)[keyof typeof THEMES][]).map((theme) => {
+      const menu = greyFromOklch(theme.menu).r;
+      const line = greyFromOklch(theme.line).r;
+      // Darker than the menu, the colour goes to black; lighter, to white.
+      return line < menu ? (menu - line) / menu : (line - menu) / (1 - menu);
+    });
+    expect(LINE_SHARE).toBeGreaterThanOrEqual(Math.max(...least));
+    expect(LINE_SHARE).toBe(Math.ceil(Math.max(...least) * 100) / 100);
+  });
+
+  for (const [themeName, theme] of Object.entries(THEMES) as [keyof typeof THEMES, (typeof THEMES)[keyof typeof THEMES]][]) {
+    for (const through of [THROUGH[themeName], MOST[themeName]]) {
+      it(`${themeName}, at ${through} seen through: a line over the fill is the palette's line over the page's background, and lets through t * (1 - a) (ГМ9)`, () => {
+        const background = greyFromOklch(theme.background);
+        const menu = greyFromOklch(theme.menu);
+        const own = greyFromOklch(theme.line);
+        const line = lineColor(menu, own, LINE_SHARE);
+        for (const channel of ["r", "g", "b"] as const) {
+          expect(line[channel]).toBeGreaterThanOrEqual(0);
+          expect(line[channel]).toBeLessThanOrEqual(1);
+        }
+        const fill = tint(menu, background, through);
+        const shown = (ground: Rgb) => over(line, LINE_SHARE, over(fill, 1 - through, ground));
+        for (const channel of ["r", "g", "b"] as const) expect(shown(background)[channel]).toBeCloseTo(own[channel], 9);
+        const black = { r: 0, g: 0, b: 0 };
+        const white = { r: 1, g: 1, b: 1 };
+        expect(shown(white).r - shown(black).r).toBeCloseTo(through * (1 - LINE_SHARE), 9);
+      });
+    }
+  }
 
   it("is solid under Reduce transparency by the root's mark exactly as by the media query (ГМ6)", () => {
     const media = /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{([\s\S]*)\}\s*$/.exec(plain);

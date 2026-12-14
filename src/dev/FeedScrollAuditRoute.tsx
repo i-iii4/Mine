@@ -335,9 +335,7 @@ export function FeedScrollAuditRoute() {
     return (
       <ChromeShell topEdge={false} data-feed-scroll-audit-route="">
         <ChromeRow as="header" separator="bottom" data-top-row-surface="" data-glass-row="">
-          <div className="relative flex h-full min-w-0 flex-1 items-center" data-glass-row-pane="feed" data-top-row-surface="">
-            <span aria-hidden="true" data-glass-row-material="" />
-          </div>
+          <div className="relative flex h-full min-w-0 flex-1 items-center" data-glass-row-pane="feed" data-top-row-surface="" />
         </ChromeRow>
         <div className="relative flex min-h-0 flex-1">
           <main className="relative isolate min-h-0 flex-1 overflow-hidden" data-below-top-row="">

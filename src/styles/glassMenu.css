@@ -6,8 +6,8 @@
    (glassRow.css, СР7). The colour is Mine's: over the page's plain
    background a menu comes out as the menu's own colour and its line as its
    own line, so before anything but the page lies under it the menu looks
-   as it does without the glass. The menu's rows, text, icons, highlight and
-   separators stay as they are.
+   as it does without the glass. The menu's rows, text, icons and highlight
+   stay as they are; its separators are lines, as its border is (ГМ9).
 
    A menu surface is whatever carries `data-floating-menu`, the role of its
    width (global.css): the wrappers' menu and submenu, and the note editor's
@@ -24,51 +24,104 @@
    its tint over it once the backend says the material is in place
    (src/menuPanel/nativeGlass.ts). */
 
-/* ГМ2. The menu's material: the system's HUD material, measured
-   (SPEC_GLASS_MENUS.md, ГМ2): a blur of 30 px, saturation 1.9 in the light
-   appearance and 1.6 in the dark. The menu window takes it from the system,
-   where it cannot be tuned (МО80); the page's blur takes the same numbers,
-   so a menu looks the same in either. A menu is no edge of a scrolling
-   area, so the row's blur that fades downward is not the menu's: the
-   system's menu material is even over the menu (Human Interface
-   Guidelines, «Materials»). */
+/* ГМ2. The page's glass, the blur of the menus and of the top row: the
+   system's HUD material, measured (SPEC_GLASS_MENUS.md, ГМ2): a blur of
+   30 px, saturation 1.9 in the light appearance and 1.6 in the dark. The
+   menu window takes it from the system, where it cannot be tuned (МО80);
+   the page's blur takes the same numbers, so a menu looks the same in
+   either. The top row blurs with the same glass, evenly over its whole
+   area (SPEC_GLASS_ROW.md, СР6; user's decision of 13.12.2026). The
+   system's menu material is even over the menu too (Human Interface
+   Guidelines, «Materials»). The values stand here, with the measurement
+   they come from. */
+/* ГМ5. Over its blur the system's material lays a fill and a tone of its
+   own (SPEC_MENU_WINDOW.md, МО80, from the dump of its layers): the fill
+   0.9646 at 0.48 in the light appearance, 0.1569 at 0.40 in the dark, so
+   `--glass-menu-material-seen` of what it blurs is seen, 0.52 and 0.60;
+   then the tone, a darken by 0.96 in the light and a lighten by 0.08 in
+   the dark, which holds the material's colour between `floor` and
+   `ceiling`. The menu window's tint reckons with them. */
 :root {
-  --glass-menu-blur: 30px;
-  --glass-menu-saturation: 1.9;
+  --glass-blur: 30px;
+  --glass-saturation: 1.9;
+  --glass-menu-material-seen: 0.52;
+  --glass-menu-material-fill: 0.9646;
+  --glass-menu-material-floor: 0;
+  --glass-menu-material-ceiling: 0.96;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --glass-menu-saturation: 1.6;
+    --glass-saturation: 1.6;
+    --glass-menu-material-seen: 0.6;
+    --glass-menu-material-fill: 0.1569;
+    --glass-menu-material-floor: 0.08;
+    --glass-menu-material-ceiling: 1;
   }
 }
 :root[data-theme="dark"] {
-  --glass-menu-saturation: 1.6;
+  --glass-saturation: 1.6;
+  --glass-menu-material-seen: 0.6;
+  --glass-menu-material-fill: 0.1569;
+  --glass-menu-material-floor: 0.08;
+  --glass-menu-material-ceiling: 1;
 }
 :root[data-theme="light"] {
-  --glass-menu-saturation: 1.9;
+  --glass-saturation: 1.9;
+  --glass-menu-material-seen: 0.52;
+  --glass-menu-material-fill: 0.9646;
+  --glass-menu-material-floor: 0;
+  --glass-menu-material-ceiling: 0.96;
 }
 
-/* ГМ3. The tint over the page's background, the plain surface under a
-   menu: tint = (own - t * background) / (1 - t), laid at 1 - t, worked as
-   the row's tint is (glassRow.css, «The tint»): `background` turned over,
-   mixed with `own` at 1 : t and brought back. On a page it is worked once,
-   on the root; in the menu window on each surface, where it mixes in. */
+/* ГМ9. A menu's line, its border and its separators, is a thin layer over
+   the menu's whole fill: the line's colour `c` at the share `a`, such that
+   over the menu's own colour it comes out as the line's own colour:
+   popover * (1 - a) + c * a = border, so c = popover + (border - popover) / a.
+   Through the line `t * (1 - a)` is seen where the fill shows t.
+   `a` is the least share that keeps `c` a colour in both appearances: the
+   light line is darker than the menu, so `c` goes toward black, the dark
+   one lighter, toward white; `c` is black at 0.060 in the light and white
+   at 0.069 in the dark (the palette of global.css), so 0.07. */
+:root {
+  --glass-menu-line-share: 0.07;
+}
+
+/* ГМ3. The tint over the plain surface under a menu: with `d` the share of
+   it the tint lets through, tint = (own - d * under) / (1 - d), laid at
+   1 - d, worked as the row's tint is (glassRow.css, «The tint»): `under`
+   turned over, mixed with `own` at 1 : d and brought back. On a page `d`
+   is the row's t and `under` the page's background; in the menu window
+   each surface sets its own (ГМ5). On a page it is worked once, on the
+   root; in the menu window on each surface, where it mixes in.
+
+   The line is worked the same way (ГМ9): the popover turned over, mixed
+   with the border at 1 : (1 - a) and brought back. */
 :root[data-top-row-material="glass"]:not([data-menu-panel]),
 :root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu] {
-  --glass-menu-under-turned: color(from var(--background) srgb calc(1 - r) calc(1 - g) calc(1 - b));
-  --glass-menu-fill: color-mix(in srgb, color(from color-mix(in srgb, var(--popover) calc(100% / (1 + var(--glass-row-through))), var(--glass-menu-under-turned)) srgb var(--glass-row-unmix)) var(--glass-row-tint-share), transparent);
-  --glass-menu-line: color-mix(in srgb, color(from color-mix(in srgb, var(--border) calc(100% / (1 + var(--glass-row-through))), var(--glass-menu-under-turned)) srgb var(--glass-row-unmix)) var(--glass-row-tint-share), transparent);
+  --glass-menu-tint-share: calc((1 - var(--glass-menu-through)) * 100%);
+  --glass-menu-unmix:
+    calc((r * (1 + var(--glass-menu-through)) - var(--glass-menu-through)) / (1 - var(--glass-menu-through)))
+    calc((g * (1 + var(--glass-menu-through)) - var(--glass-menu-through)) / (1 - var(--glass-menu-through)))
+    calc((b * (1 + var(--glass-menu-through)) - var(--glass-menu-through)) / (1 - var(--glass-menu-through)));
+  --glass-menu-under-turned: color(from var(--glass-menu-under) srgb calc(1 - r) calc(1 - g) calc(1 - b));
+  --glass-menu-fill: color-mix(in srgb, color(from color-mix(in srgb, var(--popover) calc(100% / (1 + var(--glass-menu-through))), var(--glass-menu-under-turned)) srgb var(--glass-menu-unmix)) var(--glass-menu-tint-share), transparent);
+  --glass-menu-line: color-mix(in srgb, color(from color-mix(in srgb, var(--border) calc(100% / (2 - var(--glass-menu-line-share))), color(from var(--popover) srgb calc(1 - r) calc(1 - g) calc(1 - b))) srgb
+    calc((r * (2 - var(--glass-menu-line-share)) - (1 - var(--glass-menu-line-share))) / var(--glass-menu-line-share))
+    calc((g * (2 - var(--glass-menu-line-share)) - (1 - var(--glass-menu-line-share))) / var(--glass-menu-line-share))
+    calc((b * (2 - var(--glass-menu-line-share)) - (1 - var(--glass-menu-line-share))) / var(--glass-menu-line-share))) calc(var(--glass-menu-line-share) * 100%), transparent);
 }
 
 /* ГМ2, ГМ3. A menu on a page: its tint over its own backdrop, one even
    blur over the menu's border box, round at its corners. */
 :root[data-top-row-material="glass"]:not([data-menu-panel]) {
+  --glass-menu-through: var(--glass-row-through);
+  --glass-menu-under: var(--background);
   --floating-menu-fill: var(--glass-menu-fill);
   --floating-menu-line: var(--glass-menu-line);
 }
 :root[data-top-row-material="glass"]:not([data-menu-panel]) [data-floating-menu] {
-  -webkit-backdrop-filter: blur(var(--glass-menu-blur)) saturate(var(--glass-menu-saturation));
-  backdrop-filter: blur(var(--glass-menu-blur)) saturate(var(--glass-menu-saturation));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
 
 /* ГМ5. A menu in the menu window: solid until the system's material lies
@@ -78,13 +131,25 @@
    colour moved toward the glass by the step's share, so the change is
    even. Back to solid it goes at once: the page asks the material away
    only behind a solid menu. A surface that leaves holds its first frame,
-   solid, until the material under it is gone (МО77). */
+   solid, until the material under it is gone (МО77).
+
+   Through the menu the row's share of what lies under it is seen, as on a
+   page (user's decision of 13.12.2026). The material lets through only
+   `seen` of it, so the tint lets through t / seen of the material. Over the
+   page's plain background the material is its fill over the background,
+   at `seen`, held by its tone: that is the tint's `under`, and over it the
+   menu is its own colour. */
 @property --glass-menu-share {
   syntax: "<number>";
   inherits: false;
   initial-value: 0;
 }
 :root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu] {
+  --glass-menu-through: calc(var(--glass-row-through) / var(--glass-menu-material-seen));
+  --glass-menu-under: color(from var(--background) srgb
+    clamp(var(--glass-menu-material-floor), calc(r * var(--glass-menu-material-seen) + var(--glass-menu-material-fill) * (1 - var(--glass-menu-material-seen))), var(--glass-menu-material-ceiling))
+    clamp(var(--glass-menu-material-floor), calc(g * var(--glass-menu-material-seen) + var(--glass-menu-material-fill) * (1 - var(--glass-menu-material-seen))), var(--glass-menu-material-ceiling))
+    clamp(var(--glass-menu-material-floor), calc(b * var(--glass-menu-material-seen) + var(--glass-menu-material-fill) * (1 - var(--glass-menu-material-seen))), var(--glass-menu-material-ceiling)));
   --floating-menu-fill: color-mix(in srgb, var(--popover), var(--glass-menu-fill) calc(var(--glass-menu-share) * 100%));
   --floating-menu-line: color-mix(in srgb, var(--border), var(--glass-menu-line) calc(var(--glass-menu-share) * 100%));
 }

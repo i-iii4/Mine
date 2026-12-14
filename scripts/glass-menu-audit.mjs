@@ -5,22 +5,30 @@
 //
 // - Solid: every menu is its layer's colour and line, with no blur.
 // - Glass: every menu blurs its backdrop by the row's wide blur and
-//   saturation, and lays its fill and line at 1 - t, t the row's share seen
-//   through as glassRow.css holds it (ГМ1–ГМ3). Over the plain background
-//   the menu's pixels are the solid menu's within one level (ГМ3). Over the
-//   stripes they are not, and no edge of a stripe shows sharp through the
+//   saturation, and lays its fill at 1 - t, t the row's share seen through
+//   as glassRow.css holds it (ГМ1–ГМ3), and its lines, its border and its
+//   separators, over the fill at the line's share a (ГМ9). Over the stripes the menu
+//   is not the solid one, and no edge of a stripe shows sharp through the
 //   menu, its submenu or the tall menu scrolled (ГМ2, ГМ4).
+// - Over flat ground, in WebKit: over the plain background the menu's
+//   pixels, its border and round corners too, are the solid menu's within
+//   one level (ГМ3, ГМ9).
 // - The submenu stands beside its menu, not inside it, and no element over
 //   a menu is a backdrop root that would leave it nothing to blur (ГМ4).
+//   Through the fill t is seen, through a separator t * (1 - a), measured
+//   over a black and a white ground; over the page's background the
+//   separator is the solid one's line within one level (ГМ9).
 // - Reduce transparency (the root's mark), Increase contrast (the media
 //   query) and the menu window's page are solid (ГМ5, ГМ6).
 //
 // Headless WebKit draws no backdrop blur on its snapshots
-// (SPEC_GLASS_ROW.md, «Проверки»), so the look is Chromium's; the computed
-// values are the same rules in either engine.
+// (SPEC_GLASS_ROW.md, «Проверки»), so the blur is Chromium's; the computed
+// values are the same rules in either engine. Over flat ground a blur and
+// a saturation of grey change nothing, and there the pixels are WebKit's,
+// the app's engine.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { PNG } from "pngjs";
 import { COLD_START_MS, startAuditVite } from "./audit-vite.mjs";
 
@@ -36,12 +44,25 @@ const THROUGH = (() => {
   return { light: values[0], dark: values[1] };
 })();
 const MENU_SHEET = readFileSync(new URL("../src/styles/glassMenu.css", import.meta.url), "utf8");
-const MENU_BLUR = /--glass-menu-blur:\s*([\d.]+px);/.exec(MENU_SHEET)[1];
+const MENU_BLUR = /--glass-blur:\s*([\d.]+px);/.exec(MENU_SHEET)[1];
 const SATURATION = (() => {
-  const values = [...MENU_SHEET.matchAll(/--glass-menu-saturation:\s*([\d.]+);/g)].map((match) => match[1]);
+  const values = [...MENU_SHEET.matchAll(/--glass-saturation:\s*([\d.]+);/g)].map((match) => match[1]);
   return { light: values[0], dark: values[1] };
 })();
+/** What the system's material leaves seen of what it blurs, per theme: the
+ *  menu window's tint lets through t over it (ГМ5). */
+const MATERIAL_SEEN = (() => {
+  const values = [...MENU_SHEET.matchAll(/--glass-menu-material-seen:\s*([\d.]+);/g)].map((match) => Number(match[1]));
+  return { light: values[0], dark: values[1] };
+})();
+/** The share a menu's line is laid at over its fill (ГМ9). */
+const LINE_SHARE = Number(/--glass-menu-line-share:\s*([\d.]+);/.exec(MENU_SHEET)[1]);
 const SCALE = 2;
+/** The most the bottom corners of a glass menu are off the solid ones over
+ *  the page's background, per theme (ГМ9): as measured in WebKit on the
+ *  code before the line's rule (commit 12220198, 13.12.2026), 9 and 4, the
+ *  same as after it. */
+const BOTTOM_CORNERS = { light: 9, dark: 4 };
 /** One level of 255: WebKit and Chromium lay layers in 8 bits. */
 const NEAR = 1;
 /** The most a step between two neighbouring pixels of a menu's empty row
@@ -77,7 +98,7 @@ const vite = await startAuditVite([{
                 Array.from({length:4},(_,index)=>h(DropdownMenuItem,{key:index},"Inner "+index))))));
       }
       function Fixture(){
-        return h("div",{className:"relative h-screen w-screen bg-background"},
+        return h("div",{"data-audit-ground":"",className:"relative h-screen w-screen bg-background"},
           h("div",{style:{position:"absolute",left:40,top:40}},h(Menu,{name:"plain",rows:5,sub:true})),
           h("div",{"data-audit-stripes":"",style:{position:"absolute",left:600,top:0,right:0,bottom:0,background:STRIPES}}),
           h("div",{style:{position:"absolute",left:620,top:40}},h(Menu,{name:"stripes",rows:5,sub:true})),
@@ -106,7 +127,8 @@ function alphaOf(color) {
 }
 
 /** Each menu surface on the page: its box, fill, line, backdrop, and the
- *  first of its ancestors that would be a backdrop root over it. */
+ *  first of its ancestors that would be a backdrop root over it;
+ *  `separator` is its first separator's colour. */
 function readMenus() {
   const out = {};
   for (const node of document.querySelectorAll("[data-floating-menu]")) {
@@ -125,7 +147,12 @@ function readMenus() {
     out[name] = {
       box: { x: r.left, y: r.top, width: r.width, height: r.height },
       fill: style.backgroundColor,
+      radius: parseFloat(style.borderTopLeftRadius),
       line: style.borderTopColor,
+      separator: (() => {
+        const line = Array.from(node.querySelectorAll('[role="separator"]')).find((each) => each.closest("[data-floating-menu]") === node);
+        return line ? getComputedStyle(line).backgroundColor : null;
+      })(),
       backdrop: style.backdropFilter ?? style.webkitBackdropFilter,
       backdropRoot: root,
       insideMenu: node.parentElement?.closest("[data-floating-menu]") !== null,
@@ -160,6 +187,23 @@ function largestDifference(a, b) {
   return most;
 }
 
+/** The largest difference of one channel between two shots of a menu's
+ *  border box, in its body and in its corners apart: a square of the
+ *  corner's radius at each corner holds the pixels its curve smooths. */
+function differenceByPart(a, b, radius) {
+  const corner = Math.ceil(radius * SCALE);
+  const most = { body: 0, top: 0, bottom: 0 };
+  for (let y = 0; y < a.height; y += 1) {
+    for (let x = 0; x < a.width; x += 1) {
+      const atCorner = (x < corner || x >= a.width - corner) && (y < corner || y >= a.height - corner);
+      const part = !atCorner ? "body" : y < corner ? "top" : "bottom";
+      const at = (y * a.width + x) * 4;
+      for (let channel = 0; channel < 3; channel += 1) most[part] = Math.max(most[part], Math.abs(a.data[at + channel] - b.data[at + channel]));
+    }
+  }
+  return most;
+}
+
 /** The largest step between neighbouring pixels along one row of a shot. */
 function largestStep(png, row) {
   let most = 0;
@@ -185,39 +229,51 @@ function check(ok, message, detail = "") {
   }
 }
 
+/** A page's ways: let two frames pass; close every menu; open a menu, and
+ *  its submenu, as a person does: a press on the button, the pointer onto
+ *  the submenu's row. */
+function controls(page) {
+  const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const closeAll = async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector("[data-audit-menu], [data-audit-submenu]"));
+  };
+  const open = async (name, withSubmenu) => {
+    await closeAll();
+    await page.click(`[data-audit-trigger="${name}"]`);
+    await page.waitForSelector(`[data-audit-menu="${name}"]`);
+    if (withSubmenu) {
+      await page.hover(`[data-audit-sub-trigger="${name}"]`);
+      await page.waitForSelector(`[data-audit-submenu="${name}"]`);
+    }
+    await settle();
+  };
+  return { settle, closeAll, open };
+}
+
+/** The fixture in `engine`, in `theme`, the motion off: the menus land at
+ *  once, and what is measured is the menu at rest. */
+async function fixture(engine, theme) {
+  const page = await engine.newPage({ viewport: { width: 1200, height: 760 }, deviceScaleFactor: SCALE });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.goto(`${vite.origin}${route}`, { waitUntil: "domcontentloaded", timeout: COLD_START_MS });
+  await page.waitForSelector("[data-audit-trigger]", { timeout: COLD_START_MS });
+  await page.evaluate((name) => document.documentElement.setAttribute("data-theme", name), theme);
+  await page.evaluate(() => document.documentElement.setAttribute("data-motion", "off"));
+  return { page, errors };
+}
+
 let browser;
+let flat;
 try {
   browser = await chromium.launch({ headless: true });
   for (const theme of ["light", "dark"]) {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 760 }, deviceScaleFactor: SCALE });
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
-    await page.goto(`${vite.origin}${route}`, { waitUntil: "domcontentloaded", timeout: COLD_START_MS });
-    await page.waitForSelector("[data-audit-trigger]", { timeout: COLD_START_MS });
-    await page.evaluate((name) => document.documentElement.setAttribute("data-theme", name), theme);
-    // The menus land at once: what is measured is the menu at rest.
-    await page.evaluate(() => document.documentElement.setAttribute("data-motion", "off"));
-    const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const { page, errors } = await fixture(browser, theme);
+    const { settle, closeAll, open } = controls(page);
     const through = THROUGH[theme];
     const tint = 1 - through;
-
-    /** Opens a menu and its submenu as a person does: a press on the
-     *  button, the arrow into the submenu's row and right into it. */
-    const closeAll = async () => {
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
-      await page.waitForFunction(() => !document.querySelector("[data-audit-menu], [data-audit-submenu]"));
-    };
-    const open = async (name, withSubmenu) => {
-      await closeAll();
-      await page.click(`[data-audit-trigger="${name}"]`);
-      await page.waitForSelector(`[data-audit-menu="${name}"]`);
-      if (withSubmenu) {
-        await page.hover(`[data-audit-sub-trigger="${name}"]`);
-        await page.waitForSelector(`[data-audit-submenu="${name}"]`);
-      }
-      await settle();
-    };
 
     let solidShots = null;
     for (const material of ["solid", "glass"]) {
@@ -231,11 +287,15 @@ try {
         const menu = read[name];
         check(menu !== undefined, `${where}: ${name} is on the page`);
         if (!menu) continue;
+        if (menu.separator !== null) {
+          const want = material === "solid" ? 1 : LINE_SHARE;
+          check(Math.abs(alphaOf(menu.separator) - want) < 0.002 && menu.separator === menu.line, `${where}: ${name}'s separator is its line, laid at ${want}`, `${menu.separator} ${menu.line}`);
+        }
         if (material === "solid") {
           check(alphaOf(menu.fill) === 1 && alphaOf(menu.line) === 1, `${where}: ${name} is its layer's colour and line`, `${menu.fill} ${menu.line}`);
           check(menu.backdrop === "none", `${where}: ${name} blurs nothing`, menu.backdrop);
         } else {
-          check(Math.abs(alphaOf(menu.fill) - tint) < 0.002 && Math.abs(alphaOf(menu.line) - tint) < 0.002, `${where}: ${name} lays its fill and line at ${tint.toFixed(3)}`, `${menu.fill} ${menu.line}`);
+          check(Math.abs(alphaOf(menu.fill) - tint) < 0.002 && Math.abs(alphaOf(menu.line) - LINE_SHARE) < 0.002, `${where}: ${name} lays its fill at ${tint.toFixed(3)} and its line at ${LINE_SHARE}`, `${menu.fill} ${menu.line}`);
           check(menu.backdrop === `blur(${MENU_BLUR}) saturate(${SATURATION[theme]})`, `${where}: ${name} blurs its backdrop by the menu's material`, menu.backdrop);
         }
         check(menu.backdropRoot === null, `${where}: nothing over ${name} is a backdrop root`, String(menu.backdropRoot));
@@ -252,28 +312,9 @@ try {
       }
       const stripesShot = await pixels(page, inside(read.stripes.box));
 
-      // Over the plain background: the glass menu is the solid one.
-      await open("plain", true);
-      const plainRead = await page.evaluate(readMenus);
-      // The surfaces alone: the rows, their text and highlight are the
-      // menu's content, which the glass leaves as it is, and a glyph's edge
-      // over a layer that blurs is smoothed a level or two otherwise. The
-      // menu's button goes too: the blur of 30 px reaches it, and then the
-      // menu is over more than the page's background.
-      await page.addStyleTag({ content: "[data-floating-menu] > *, [data-audit-trigger] { visibility: hidden; }" });
-      const plainShots = [];
-      // The submenu overlaps the menu's edge, and a glass submenu over the
-      // menu lets the menu show through it, not the page's background: the
-      // menu is read with the submenu hidden.
-      await page.addStyleTag({ content: "[data-audit-submenu] { visibility: hidden; }" });
-      plainShots.push(await pixels(page, inside(plainRead.plain.box)));
-      await page.evaluate(() => document.head.lastElementChild.remove());
-      plainShots.push(await pixels(page, inside(plainRead["plain submenu"].box)));
-      await page.evaluate(() => document.head.lastElementChild.remove());
-
       // A menu taller than the page scrolls inside; its backdrop stays put.
       await open("tall", false);
-      await page.mouse.move(plainRead.plain.box.x, 0);
+      await page.mouse.move(20, 0);
       const tall = await page.evaluate(readMenus);
       check(tall.tall.scrolls, `${where}: the tall menu scrolls inside`);
       const tallBox = tall.tall.box;
@@ -291,12 +332,8 @@ try {
       await page.keyboard.press("Escape");
 
       if (material === "solid") {
-        solidShots = { stripes: stripesShot, plain: plainShots };
+        solidShots = { stripes: stripesShot };
       } else {
-        plainShots.forEach((shot, index) => {
-          const most = largestDifference(shot, solidShots.plain[index]);
-          check(most <= NEAR, `${where}: over the page's background ${index === 0 ? "the menu" : "the submenu"} is the solid one`, `most ${most}`);
-        });
         const differs = largestDifference(stripesShot, solidShots.stripes);
         check(differs > 3, `${where}: over the stripes the menu lets them through`, `most ${differs}`);
       }
@@ -340,7 +377,7 @@ try {
       await open("stripes", true);
       const read = await page.evaluate(readMenus);
       for (const name of ["stripes", "stripes submenu", "link menu"]) {
-        check(alphaOf(read[name].fill) === 1 && alphaOf(read[name].line) === 1 && read[name].backdrop === "none", `${theme} glass, ${label}: ${name} is solid`, `${read[name].fill} ${read[name].backdrop}`);
+        check(alphaOf(read[name].fill) === 1 && alphaOf(read[name].line) === 1 && (read[name].separator === null || alphaOf(read[name].separator) === 1) && read[name].backdrop === "none", `${theme} glass, ${label}: ${name} is solid, its separator too`, `${read[name].fill} ${read[name].separator} ${read[name].backdrop}`);
       }
       await page.keyboard.press("Escape");
       await unset();
@@ -355,17 +392,108 @@ try {
     });
     await settle();
     const laid = await page.evaluate(readMenus);
+    // The material lets through `seen`, the tint t / seen of it: t in all.
+    const panelTint = 1 - through / MATERIAL_SEEN[theme];
     for (const name of ["stripes", "stripes submenu"]) {
       const menu = laid[name];
-      check(Math.abs(alphaOf(menu.fill) - tint) < 0.002 && Math.abs(alphaOf(menu.line) - tint) < 0.002 && menu.backdrop === "none", `${theme} glass, the menu window's page over the material: ${name} lays its tint and draws no backdrop`, `${menu.fill} ${menu.line} ${menu.backdrop}`);
+      check(Math.abs(alphaOf(menu.fill) - panelTint) < 0.003 && Math.abs(alphaOf(menu.line) - LINE_SHARE) < 0.002 && menu.backdrop === "none", `${theme} glass, the menu window's page over the material: ${name} lays its tint at ${panelTint.toFixed(3)}, its line at ${LINE_SHARE}, and draws no backdrop`, `${menu.fill} ${menu.line} ${menu.backdrop}`);
+      if (menu.separator !== null) check(menu.separator === menu.line, `${theme} glass, the menu window's page over the material: ${name}'s separator is its line`, `${menu.separator} ${menu.line}`);
     }
     await page.keyboard.press("Escape");
     await page.evaluate(() => document.documentElement.removeAttribute("data-menu-panel"));
     await page.close();
   }
+  // Over flat ground, in WebKit (the header says why).
+  flat = await webkit.launch({ headless: true });
+  for (const theme of ["light", "dark"]) {
+    const { page, errors } = await fixture(flat, theme);
+    const { settle, open } = controls(page);
+    const through = THROUGH[theme];
+    const shots = {};
+    for (const material of ["solid", "glass"]) {
+      await page.evaluate((value) => window.auditMaterial(value), material);
+      await settle();
+      const where = `${theme} ${material}, WebKit`;
+
+      // Over the plain background: the glass menu is the solid one.
+      await open("plain", true);
+      const plainRead = await page.evaluate(readMenus);
+      // The surfaces alone: the rows, their text and highlight are the
+      // menu's content, which the glass leaves as it is. The separators
+      // stay: they are the menu's lines (ГМ9). The menu's button goes too:
+      // on the app's page the blur of 30 px reaches it, and then the menu
+      // is over more than the page's background.
+      await page.addStyleTag({ content: "[data-floating-menu] > :not([role='separator']), [data-audit-trigger] { visibility: hidden; }" });
+      const plainShots = [];
+      // The submenu overlaps the menu's edge, and a glass submenu over the
+      // menu lets the menu's line show through it, not the page's
+      // background: each is read with the other hidden.
+      // The whole box: the border and the round corners are read too.
+      await page.addStyleTag({ content: "[data-audit-submenu] { visibility: hidden; }" });
+      plainShots.push(await pixels(page, plainRead.plain.box));
+      await page.evaluate(() => document.head.lastElementChild.remove());
+      await page.addStyleTag({ content: "[data-audit-menu] { visibility: hidden; }" });
+      plainShots.push(await pixels(page, plainRead["plain submenu"].box));
+      await page.evaluate(() => document.head.lastElementChild.remove());
+      await page.evaluate(() => document.head.lastElementChild.remove());
+
+      // The separator's own pixel and the fill's beside the menu's top,
+      // over the page's background and over a black and a white ground:
+      // what the ground moves them by is the share seen through (ГМ9).
+      await open("plain", false);
+      await page.addStyleTag({ content: "[data-floating-menu] > :not([role='separator']), [data-audit-trigger] { visibility: hidden; }" });
+      const spots = await page.evaluate(() => {
+        const menu = document.querySelector('[data-audit-menu="plain"]').getBoundingClientRect();
+        const line = document.querySelector('[data-audit-menu="plain"] [role="separator"]').getBoundingClientRect();
+        return { line: { x: line.x + line.width / 2, y: line.y + line.height / 2 }, fill: { x: menu.x + menu.width / 2, y: menu.y + 2 } };
+      });
+      const pixelAt = async (point) => Array.from((await pixels(page, { x: point.x, y: point.y, width: 1 / SCALE, height: 1 / SCALE })).data.subarray(0, 3));
+      const grounds = {};
+      for (const ground of ["page", "#000", "#fff"]) {
+        await page.evaluate((value) => { document.querySelector("[data-audit-ground]").style.background = value === "page" ? "" : value; }, ground);
+        await settle();
+        grounds[ground] = { line: await pixelAt(spots.line), fill: await pixelAt(spots.fill) };
+      }
+      await page.evaluate(() => { document.querySelector("[data-audit-ground]").style.background = ""; document.head.lastElementChild.remove(); });
+      shots[material] = { plain: plainShots, grounds };
+
+      if (material === "glass") {
+        // In a corner's smoothing the line lies over the menu mixed with
+        // what is under it, not over the menu's own colour, and comes out
+        // off the solid line by coverage * (1 - a) * (under - menu) (ГМ9):
+        // the top corners stay within that, over the page's background,
+        // which the solid shot shows at its corner, the menu at its middle.
+        // At the bottom corners the shadow lies under the curve, and they
+        // are held to what the code before the line's rule gave.
+        const solidShot = shots.solid.plain[0];
+        const ground = solidShot.data[0];
+        const menuColour = solidShot.data[(Math.floor(solidShot.height / 2) * solidShot.width + 4) * 4];
+        const topLimit = Math.ceil((1 - LINE_SHARE) * Math.abs(ground - menuColour));
+        plainShots.forEach((shot, index) => {
+          const name = index === 0 ? "the menu" : "the submenu";
+          const most = differenceByPart(shot, shots.solid.plain[index], plainRead.plain.radius);
+          console.log(`${where}: ${name} off the solid one: body ${most.body}, top corners ${most.top}, bottom corners ${most.bottom}`);
+          check(most.body <= NEAR, `${where}: over the page's background ${name}, its border and separator, is the solid one`, `most ${most.body}`);
+          check(most.top <= topLimit, `${where}: ${name}'s top corners are off the solid ones by no more than ${topLimit}`, `most ${most.top}`);
+          check(most.bottom <= BOTTOM_CORNERS[theme], `${where}: ${name}'s bottom corners are off the solid ones by no more than ${BOTTOM_CORNERS[theme]}`, `most ${most.bottom}`);
+        });
+        const line = Math.max(...grounds.page.line.map((value, channel) => Math.abs(value - shots.solid.grounds.page.line[channel])));
+        check(line <= NEAR, `${where}: over the page's background the separator is the solid one's line`, `glass ${grounds.page.line} solid ${shots.solid.grounds.page.line}`);
+        for (const part of ["fill", "line"]) {
+          const want = part === "line" ? through * (1 - LINE_SHARE) : through;
+          const seen = grounds["#fff"][part].map((value, channel) => (value - grounds["#000"][part][channel]) / 255);
+          check(seen.every((value) => Math.abs(value - want) <= 2 / 255), `${where}: through the ${part === "line" ? "separator" : "fill"} ${want.toFixed(4)} is seen`, `seen ${seen.map((value) => value.toFixed(4)).join(" ")}`);
+        }
+      }
+      check(errors.length === 0, `${where}: no page error`, errors.join("; "));
+    }
+    await page.close();
+  }
+
   assert.deepEqual(failures, []);
   console.log("PASS the glass menus");
 } finally {
   await browser?.close();
+  await flat?.close();
   await vite.close();
 }
