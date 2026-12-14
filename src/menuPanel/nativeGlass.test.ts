@@ -88,6 +88,23 @@ describe("the material under a menu in the menu window", () => {
     expect(menu.getAttribute(GLASS_ATTRIBUTE)).toBe("on");
   });
 
+  it("asks for a surface only once Radix has placed it in the page's area, where it then stands (МО75)", async () => {
+    start();
+    // Radix lays a new surface off the page, two heights above its top,
+    // until it has placed it.
+    let box = { x: 0, y: -422, width: 240, height: 211 };
+    const menu = surface(box);
+    menu.getBoundingClientRect = () => DOMRect.fromRect(box);
+    document.body.append(menu);
+    await settle();
+    expect(asked).toHaveLength(0);
+    box = { x: 12, y: 12, width: 240, height: 211 };
+    menu.setAttribute("style", "border-top-left-radius: 3px; transform: translate(12px, 12px)");
+    await settle();
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.glass.shapes).toEqual([{ x: 12, y: 12, width: 240, height: 211, radius: 3 }]);
+  });
+
   it("holds a closed surface solid until the material under it is gone, then lets it leave (МО77)", async () => {
     start();
     const menu = surface({ x: 12, y: 12, width: 240, height: 211 });

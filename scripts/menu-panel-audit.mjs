@@ -57,7 +57,8 @@ function installTauri() {
         return listeners.length;
       }
       window.__auditCommands.push({ command, args });
-      return null;
+      // The backend lays the system's material where it is asked (МО76).
+      return command === "menu_panel_glass" ? true : null;
     },
   };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
@@ -576,6 +577,60 @@ try {
       if (displayBox === null || Math.abs(displayBox.height - display.size.height) > 0.5) failures.push(`${label}: the Display panel changed its size with a choice`);
       await closeMenu(page, 3);
     }
+    // The glass (SPEC_MENU_WINDOW.md, МО75, МО76): on Radix's real layout,
+    // the page asks for the system's material exactly where each surface
+    // of the menu stands, inside the frame, and shows its tint only then;
+    // a submenu adds its own surface, and a closing takes them away.
+    {
+      const label = `${theme}, the glass`;
+      await page.evaluate(() => document.documentElement.setAttribute("data-top-row-material", "glass"));
+      const { frame } = await prepare(page, SHAPES[0]);
+      await page.setViewportSize(frame);
+      await fire(page);
+      /** The last material the page asked for this menu, and where the
+       *  open surfaces stand now. */
+      const asked = () => page.evaluate(async () => {
+        // Where the surfaces stand once every entrance has played: a surface
+        // measured in the middle of its entrance stood elsewhere.
+        await Promise.all(document.getAnimations().map((animation) => animation.finished));
+        const calls = window.__auditCommands.filter(({ command, args }) => command === "menu_panel_glass" && args.glass.menu === window.__auditMenu);
+        const surfaces = Array.from(document.querySelectorAll("[data-floating-menu][data-state='open']")).map((node) => {
+          const box = node.getBoundingClientRect();
+          return { x: box.x, y: box.y, width: box.width, height: box.height, glass: node.getAttribute("data-menu-glass") };
+        });
+        return { calls: calls.length, shapes: calls.at(-1)?.args.glass.shapes ?? null, surfaces };
+      });
+      const tinted = (count) => page.waitForFunction((count) => document.querySelectorAll("[data-floating-menu][data-menu-glass='on']").length === count, count, { timeout: 5000 }).then(() => true, () => false);
+      const holds = async (count, what) => {
+        const laid = await tinted(count);
+        const seen = await asked();
+        console.log(`${label}, ${what}: asked ${JSON.stringify(seen.shapes)} for surfaces ${JSON.stringify(seen.surfaces)}`);
+        if (!laid) failures.push(`${label}, ${what}: ${count} surface(s) did not take their tint`);
+        if (seen.shapes === null || seen.shapes.length !== seen.surfaces.length) {
+          failures.push(`${label}, ${what}: the page asked for ${seen.shapes?.length ?? 0} surface(s), ${seen.surfaces.length} are open`);
+          return;
+        }
+        seen.shapes.forEach((shape, index) => {
+          const surface = seen.surfaces[index];
+          const off = Math.max(Math.abs(shape.x - surface.x), Math.abs(shape.y - surface.y), Math.abs(shape.width - surface.width), Math.abs(shape.height - surface.height));
+          if (off > 0.5) failures.push(`${label}, ${what}: surface ${index} was asked at ${shape.x},${shape.y} ${shape.width}x${shape.height}, it stands at ${surface.x},${surface.y} ${surface.width}x${surface.height}`);
+          if (shape.x < -0.5 || shape.y < -0.5 || shape.x + shape.width > frame.width + 0.5 || shape.y + shape.height > frame.height + 0.5) failures.push(`${label}, ${what}: surface ${index} was asked outside the frame`);
+        });
+      };
+      await holds(1, "the menu");
+      await page.locator("[data-menu-panel-surface] [role='menuitem'][aria-haspopup='menu']").first().focus();
+      await page.keyboard.press("ArrowRight");
+      await page.waitForSelector("[data-slot='dropdown-menu-sub-content']");
+      await holds(2, "the menu and its submenu");
+      await page.keyboard.press("ArrowLeft");
+      await page.waitForFunction(() => document.querySelector("[data-slot='dropdown-menu-sub-content']") === null, null, { timeout: 5000 }).catch(() => failures.push(`${label}: the closed submenu stayed`));
+      await holds(1, "the menu after its submenu closed");
+      await closeMenu(page);
+      const last = await asked();
+      if (last.shapes === null || last.shapes.length !== 0) failures.push(`${label}: the closing did not take the material away: ${JSON.stringify(last.shapes)}`);
+      await page.evaluate(() => document.documentElement.removeAttribute("data-top-row-material"));
+    }
+
     assert.deepEqual(errors, [], `${theme}: page errors`);
     await page.close();
   }

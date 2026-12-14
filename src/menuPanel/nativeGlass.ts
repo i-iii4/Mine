@@ -9,9 +9,12 @@
 // the material is in place. So no frame shows the blur where no menu is, or
 // a menu that lets the clear window show through sharp.
 //
-// - A surface comes in solid. Once its own entrance has played, it is
-//   measured and the page asks for the material under it with the others;
-//   at the answer it turns to its tint (`data-menu-glass="on"`).
+// - A surface comes in solid. Once it stands inside the page's area and its
+//   own entrance has played, it is measured and the page asks for the
+//   material under it with the others; at the answer it turns to its tint
+//   (`data-menu-glass="on"`). Radix first lays a new surface off the page,
+//   two of its heights above the top, and starts its entrance only once it
+//   has placed it: what is outside the area is not placed yet.
 // - A surface that changes its size or place turns solid at once, is
 //   measured again and turns back at the next answer.
 // - A surface that closes holds its first frame of leaving, solid
@@ -41,6 +44,8 @@ type Stage =
 
 interface Surface {
   stage: Stage;
+  /** Entering: placed in the area, its entrance awaited. */
+  placed: boolean;
   /** Where it stood when last asked for, in the page. */
   shape: MenuPanelGlassShape | null;
 }
@@ -92,7 +97,20 @@ function sameShape(a: MenuPanelGlassShape | null, b: MenuPanelGlassShape): boole
     && Math.abs(a.radius - b.radius) < 0.5;
 }
 
-/** The surface's own entrance, played: at once when it has none. */
+/** Whether `shape` stands wholly inside the page's area, the panel's frame:
+ *  where the backend lays the material (МО75). */
+export function insideArea(shape: MenuPanelGlassShape, view: Window | null): boolean {
+  if (view === null) return false;
+  return shape.width >= 1
+    && shape.height >= 1
+    && shape.x >= -0.5
+    && shape.y >= -0.5
+    && shape.x + shape.width <= view.innerWidth + 0.5
+    && shape.y + shape.height <= view.innerHeight + 0.5;
+}
+
+/** The surface's own entrance, played: at once when it has none. Asked
+ *  once the surface is placed, when its entrance has begun. */
 function entrancePlayed(node: HTMLElement): Promise<void> {
   const animations = typeof node.getAnimations === "function" ? node.getAnimations() : [];
   return Promise.all(animations.map((animation) => animation.finished)).then(() => undefined);
@@ -175,7 +193,10 @@ export class NativeGlass {
         changed = this.leave(node, surface) || changed;
         continue;
       }
-      if (surface.stage === "entering") continue;
+      if (surface.stage === "entering") {
+        if (!surface.placed) this.place(node, surface);
+        continue;
+      }
       if (!wanted) {
         if (surface.stage === "on") node.removeAttribute(GLASS_ATTRIBUTE);
         if (surface.shape !== null) changed = true;
@@ -184,6 +205,15 @@ export class NativeGlass {
         continue;
       }
       const shape = shapeOf(node);
+      if (!insideArea(shape, this.doc.defaultView)) {
+        // Laid off the page again: solid, and waits to be placed.
+        node.removeAttribute(GLASS_ATTRIBUTE);
+        if (surface.shape !== null) changed = true;
+        surface.stage = "entering";
+        surface.placed = false;
+        surface.shape = null;
+        continue;
+      }
       if (!sameShape(surface.shape, shape)) {
         // It moved or changed its size: solid at once, asked for again.
         node.removeAttribute(GLASS_ATTRIBUTE);
@@ -208,11 +238,20 @@ export class NativeGlass {
 
   private enter(node: HTMLElement): void {
     node.removeAttribute(GLASS_ATTRIBUTE);
-    this.surfaces.set(node, { stage: "entering", shape: null });
+    const surface: Surface = { stage: "entering", placed: false, shape: null };
+    this.surfaces.set(node, surface);
     this.sizes?.observe(node);
+    this.place(node, surface);
+  }
+
+  /** Once the surface stands in the page's area, wait for its entrance;
+   *  then it is measured and asked for. Radix moves a surface it placed,
+   *  so the observers bring the surface here again until it is. */
+  private place(node: HTMLElement, surface: Surface): void {
+    if (!insideArea(shapeOf(node), this.doc.defaultView)) return;
+    surface.placed = true;
     const settle = () => {
-      const surface = this.surfaces.get(node);
-      if (surface?.stage !== "entering") return;
+      if (this.surfaces.get(node) !== surface || surface.stage !== "entering" || !surface.placed) return;
       surface.stage = "asked";
       this.look();
     };
