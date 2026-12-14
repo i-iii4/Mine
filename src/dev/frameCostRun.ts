@@ -439,12 +439,20 @@ async function menuOpenAndClose(
   const trigger = menuTrigger();
   if (!trigger) {
     exclude("menu-open", "у открытого элемента нет кнопки меню");
+    exclude("menu-open-page", "у открытого элемента нет кнопки меню");
     return;
   }
   // On the page the opening shows here and is measured here; in the menu
   // window this page sees nothing change and the window's own page records
   // it (frameCostProbe.ts, «menu-window»).
-  await controller.measure("menu-open", () => pressVisible("кнопка меню элемента", trigger), { expectChange: true });
+  const onPage = await controller.measure("menu-open-page", () => pressVisible("кнопка меню элемента", trigger), { expectChange: true });
+  // The menu window takes no menu while Mine is not the active app
+  // (SPEC_MENU_WINDOW.md, МО61), and the run's copy is not: the terminal
+  // that started it is. The menu then opens on the page, and the opening a
+  // person sees in the menu window goes unmeasured.
+  if (onPage !== null && menuMode() === "window") {
+    exclude("menu-open", "Mine не активно, пока прогон идёт из терминала: окно меню не принимает меню (МО61), и меню открывалось на странице");
+  }
   await waitFor("меню открылось", () => trigger.getAttribute("data-state") === "open");
   await sleep(PAUSE_MS);
   press(trigger);

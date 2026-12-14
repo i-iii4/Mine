@@ -179,15 +179,11 @@ import { ElementPeek, ElementPeekArea, ElementPeekPlate, type ElementPeekOpening
 import { DetailView, useDetailPreload } from "@/components/DetailView";
 import {
   keyPlace,
-  offerOf,
-  referenceWhile,
-  useKeyboardPlace,
-  useOfferedBarCommands,
   type BarOffers,
   type CommandAct,
   type KeyboardPlace,
-  type OfferedEntry,
 } from "@/lib/barCommands";
+import { BottomBarEntries } from "@/components/BottomBarEntries";
 import { isPanelButton, isPanelRowItem } from "@/lib/detailPanelRows";
 
 /** The backend's word that the picture dragged in this page left its window
@@ -428,7 +424,6 @@ import { VaultConflictsNotice } from "@/components/VaultConflictsNotice";
 import { Grid } from "@/components/Grid";
 import { GraphView } from "@/components/GraphView";
 import { DRAG_STACK_DEPTH, DragElementStackPreview } from "@/components/FeedElement";
-import { ActionButton } from "@/components/ActionButton";
 import { applyTheme, getStoredTheme, THEME_STORAGE_KEY } from "@/lib/themeMode";
 import { MOTION_LEVEL_STORAGE_KEY, reloadMotionLevel, roleMs, type MotionOptions } from "@/lib/motion";
 import { lastInputIsKey } from "@/lib/motionInput";
@@ -1131,10 +1126,6 @@ export function AppWithVault({
   const [isCreatingChannel, setIsCreatingChannel] = useState(false);
   // The create row was opened by ⇧⌘N (SPEC_MOTION_LEVELS.md, С8).
   const [createRowByKey, setCreateRowByKey] = useState(false);
-  // The bottom bar's entries the page's parts offer while their keys act
-  // (src/lib/barCommands.ts), and where the keyboard stands for the page's own.
-  const offeredBarCommands = useOfferedBarCommands();
-  const keyboardPlace = useKeyboardPlace();
   // The chrome row's slot the feed portals the selection commands into.
   const [selectionCommandsHost, setSelectionCommandsHost] =
     useState<HTMLDivElement | null>(null);
@@ -5737,141 +5728,40 @@ export function AppWithVault({
   // The feed, the open element and its panel offer theirs (src/lib/barCommands.ts);
   // the page's own come from the functions above. A sidebar row holds the
   // keyboard and its commands while it holds the focus (М6): no other part's
-  // keys act then.
-  const pageBarOffers: BarOffers = {
-    "new-collection": offerOf(newCollectionAction(keyboardPlace)),
-    "switch-collection": referenceWhile(switchCollectionAvailable(keyboardPlace)),
-    "element-menu": offerOf(elementMenuAction(keyboardPlace), { command: "element-menu-open" }),
-    ...(sidebarKeyboardFocus.rowKey === null
-      ? {}
-      : {
-        "sidebar-navigate": {},
-        "sidebar-open": sidebarEnterName !== null && { run: () => sidebarKeyboardFocus.open(), name: sidebarEnterName },
-        // Everything's row has no menu.
-        "sidebar-menu": sidebarKeyboardFocus.rowKey !== SIDEBAR_ALL_ROW_KEY && { run: () => sidebarKeyboardFocus.openMenu() },
-        "sidebar-go": { run: () => sidebarKeyboardFocus.go() },
-        "sidebar-unfocus": {
-          run: () => sidebarKeyboardFocus.unfocus(),
-          ...(sidebarSearchHasValue ? { name: "Clear" } : {}),
-        },
-      }),
-  };
-  const barOffer = (id: string): Pick<OfferedEntry, "command" | "name" | "pressable" | "run"> | null => {
-    const own = pageBarOffers[id];
-    if (own) {
-      const act = own.run;
-      return {
-        command: own.command ?? id,
-        name: own.name ?? null,
-        pressable: act !== undefined,
-        run: (source) => act?.(source),
-      };
-    }
-    return offeredBarCommands.get(id) ?? null;
-  };
-  // One entry of the bar: its name and chord from the registry, unless its state
-  // names it; pressable when its command has an act, a reference otherwise.
-  const barEntry = (id: string) => {
-    const offer = barOffer(id);
-    if (offer === null) return null;
-    const command = commandById(offer.command);
-    return (
-      <span
-        key={id}
-        data-bar-entry={id}
-        className="inline-flex shrink-0 items-center"
-        style={hiddenBarEntries.has(id) ? { display: "none" } : undefined}
-      >
-        <ActionButton
-          chrome
-          hotkey={command.combo}
-          readOnly={!offer.pressable}
-          onClick={offer.pressable ? () => offer.run("pointer") : undefined}
-        >
-          {offer.name ?? command.name}
-        </ActionButton>
-      </span>
-    );
-  };
+  // keys act then. Where the keyboard stands is read by the bar's own
+  // component, so a move of the focus renders the bar and not the page
+  // (src/components/BottomBarEntries.tsx; SPEC_MENU_WINDOW.md, МО71а).
+  const sidebarBarOffers: BarOffers = sidebarKeyboardFocus.rowKey === null
+    ? {}
+    : {
+      "sidebar-navigate": {},
+      "sidebar-open": sidebarEnterName !== null && { run: () => sidebarKeyboardFocus.open(), name: sidebarEnterName },
+      // Everything's row has no menu.
+      "sidebar-menu": sidebarKeyboardFocus.rowKey !== SIDEBAR_ALL_ROW_KEY && { run: () => sidebarKeyboardFocus.openMenu() },
+      "sidebar-go": { run: () => sidebarKeyboardFocus.go() },
+      "sidebar-unfocus": {
+        run: () => sidebarKeyboardFocus.unfocus(),
+        ...(sidebarSearchHasValue ? { name: "Clear" } : {}),
+      },
+    };
 
   // The bottom bar's commands: in the bar itself outside a narrow window,
   // in one row that scrolls sideways inside it in a narrow one (У13).
   const bottomBarEntries = (
-    <>
-      {/* Same command as the View menu item and the two-finger swipe. It
-          leads because it changes the shape of the window itself. */}
-      <span
-        data-bar-entry="toggle-sidebar"
-        className="inline-flex shrink-0 items-center"
-        style={hiddenBarEntries.has("toggle-sidebar") ? { display: "none" } : undefined}
-      >
-        <ActionButton chrome hotkey={commandById("toggle-sidebar").combo} onClick={() => toggleSidebar()}>
-          {sidebarShown ? "Hide Sidebar" : "Show Sidebar"}
-        </ActionButton>
-      </span>
-      {/* The new collection is named in the sidebar list: with the sidebar
-          hidden there is nowhere to name it, so the entry leaves the bar
-          though ⇧⌘N still makes an untitled one. */}
-      {sidebarShown && barEntry("new-collection")}
-      {/* Contextual entries only append at the end of the group: what the
-          user has already seen never shifts. During a selection the bar
-          narrows to the selection's own commands: the walk's reference
-          leaves though the arrows still move the focus, Focus leaves because
-          ↵ selects, esc arrives. */}
-      {barEntry("switch-collection")}
-      {!hasSelection && barEntry("navigate")}
-      {barEntry("open-focused")}
-      {/* Pressable: the menu opens where the focus is — in the feed at
-          its element, over an open element in its top menu. The chord shown
-          is the one that opens this menu here: each surface's command
-          has its own binding (Ф11). */}
-      {barEntry("element-menu")}
-      {barEntry("close-element")}
-      {barEntry("clear-selection")}
-      {/* The way into the open element's panel, under the text or beside it,
-          and a button's or a row's commands while one holds the keyboard; the
-          element's Command and Close have left (SPEC_KEYBOARD.md, СК9). */}
-      {barEntry("element-to-related-below")}
-      {barEntry("element-to-related-beside")}
-      {barEntry("related-buttons-navigate")}
-      {barEntry("related-navigate")}
-      {barEntry("related-open")}
-      {barEntry("related-to-list")}
-      {barEntry("related-menu")}
-      {barEntry("related-back")}
-      {/* The keyboard's focus on a sidebar row (SPEC_KEYBOARD.md, М6): the element's
-          commands have left with the element's focus. */}
-      {barEntry("sidebar-navigate")}
-      {barEntry("sidebar-open")}
-      {barEntry("sidebar-menu")}
-      {barEntry("sidebar-go")}
-      {barEntry("sidebar-unfocus")}
-      {!sidebarNarrow && <div className="flex-1" data-bar-spacer="" />}
-      <span
-        data-bar-entry="find-elements"
-        className="inline-flex shrink-0 items-center"
-        style={hiddenBarEntries.has("find-elements") ? { display: "none" } : undefined}
-      >
-        <ActionButton
-          chrome
-          hotkey={commandById("find-elements").combo}
-          onClick={toggleSearchOverlay}
-        >
-          {commandById("find-elements").name}
-        </ActionButton>
-      </span>
-      {/* Settings sits at the far edge: the rarest command must not spend
-          the bar's best real estate. */}
-      <span
-        data-bar-entry="settings"
-        className="inline-flex shrink-0 items-center"
-        style={hiddenBarEntries.has("settings") ? { display: "none" } : undefined}
-      >
-        <ActionButton chrome hotkey={commandById("settings").combo} onClick={() => handleOpenSettings()}>
-          {commandById("settings").name}
-        </ActionButton>
-      </span>
-    </>
+    <BottomBarEntries
+      newCollectionAction={newCollectionAction}
+      switchCollectionAvailable={switchCollectionAvailable}
+      elementMenuAction={elementMenuAction}
+      sidebarOffers={sidebarBarOffers}
+      sidebarShown={sidebarShown}
+      sidebarNarrow={sidebarNarrow}
+      hasSelection={hasSelection}
+      hiddenBarEntries={hiddenBarEntries}
+      onToggleSidebar={toggleSidebar}
+      onFindElements={toggleSearchOverlay}
+      onOpenSettings={handleOpenSettings}
+      onEntriesDrawn={remeasureBottomBar}
+    />
   );
 
   // The open element's body, full page or in its window over the right part
@@ -6182,23 +6072,26 @@ export function AppWithVault({
         )}
 
         {/* The full page, unseen and out of reach while the window goes to it
-            and laid out for the frame it is handed over in (О17). */}
+            and laid out for the frame it is handed over in (О17). The holder
+            stands whether the page is held or shown, so the full page laid
+            out unseen is the very one shown: a holder there only while held
+            made React build the page again in the handover frame. Its keys
+            are the open element's once it is seen, not while it dissolves or
+            while the window still stands in its place. */}
         {renderedDetailElement && (detailView === "full" || elementHandover === "toWindow") && (
-          elementHandover === "toFull"
-            ? (
-              <div className="contents" style={FULL_PAGE_HELD_STYLE} inert data-detail-held="">
-                {renderDetail(renderedDetailElement, detailChromeClosing, "window", false)}
-              </div>
-            )
-            // The full page's keys are the open element's once it is seen,
-            // not while it dissolves or while the window still stands in its
-            // place (О17).
-            : renderDetail(
+          <div
+            className="contents"
+            style={elementHandover === "toFull" ? FULL_PAGE_HELD_STYLE : undefined}
+            inert={elementHandover === "toFull"}
+            data-detail-held={elementHandover === "toFull" ? "" : undefined}
+          >
+            {renderDetail(
               renderedDetailElement,
               detailChromeClosing,
               "window",
               selectedElement !== null && seenElementView === "full",
-            )
+            )}
+          </div>
         )}
 
 

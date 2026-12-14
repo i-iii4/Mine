@@ -246,6 +246,7 @@ async function main() {
     // Build the app's pages for production and act on them as a person
     // does: presses, right clicks, keys, drags (scripts/built-app-pages.mjs).
     await runAudit("scripts/menu-person-audit.mjs", {}, onAuditChildChange);
+    await runAudit("scripts/menu-open-frame-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/icloud-evicted-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/collection-create-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/tab-title-audit.mjs", {}, onAuditChildChange);
@@ -268,6 +269,9 @@ async function main() {
     await runAudit("scripts/image-preview-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
     await runAudit("scripts/element-peek-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
     await runAudit("scripts/element-open-audit.mjs", {}, onAuditChildChange, [], SPEED);
+    // WebKit, the built tab page: the full page laid out unseen on the
+    // window's way to it is the one shown, not built again in the handover.
+    await runAudit("scripts/element-full-page-handover-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/tooltip-motion-audit.mjs", {}, onAuditChildChange, [], SPEED);
     await runAudit("scripts/swipe-scroller-audit.mjs", {}, onAuditChildChange);
     // WebKit: the search overlay's answers to typed and erased text, and its

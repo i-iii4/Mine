@@ -31,7 +31,11 @@ export type FrameCostAction =
   | "element-window-close"
   | "element-window-to-full"
   | "element-full-to-window"
+  /** A menu opening in the menu window, recorded by that window's page. */
   | "menu-open"
+  /** A menu opening on the tab's page: the `Web` mode, or the menu window
+   *  refusing it (SPEC_MENU_WINDOW.md, МО67). */
+  | "menu-open-page"
   | "feed-scroll"
   | "element-scroll"
   | "element-window-scroll"
@@ -50,7 +54,11 @@ export interface FrameStats {
   maxMs: number;
   /** Steps longer than one and a half of the page's own step. */
   longFrames: number;
-  /** The page's own step: the shortest tenth of the intervals. */
+  /** The page's own step: the shortest tenth of the intervals, of those at
+   *  least half the median. After a held frame WebKit runs the next steps
+   *  early, 3 to 10 ms apart; those are no step of the page's, and in a short
+   *  record two of them made a step of 5 ms, so that every ordinary step
+   *  counted long (the menu's opening, 14.12.2026: 17 of 19). */
   nominalMs: number;
 }
 
@@ -101,7 +109,9 @@ const STATE_EVERY = 3;
 export function frameStats(gaps: readonly number[]): FrameStats {
   if (gaps.length === 0) return { frames: 0, meanMs: 0, maxMs: 0, longFrames: 0, nominalMs: 0 };
   const sorted = [...gaps].sort((a, b) => a - b);
-  const nominalMs = sorted[Math.floor((sorted.length - 1) * 0.1)] ?? 0;
+  const median = sorted[Math.floor((sorted.length - 1) / 2)] ?? 0;
+  const steady = sorted.filter((gap) => gap >= median / 2);
+  const nominalMs = steady[Math.floor((steady.length - 1) * 0.1)] ?? 0;
   const maxMs = sorted[sorted.length - 1] ?? 0;
   const sum = gaps.reduce((total, gap) => total + gap, 0);
   return {
@@ -130,7 +140,9 @@ export function gestureAction(before: PageState, after: PageState): FrameCostAct
     if (before.peek === "full" && after.peek === "window") return "element-full-to-window";
     return null;
   }
-  if (after.menus > before.menus) return "menu-open";
+  // The tab's page sees only the menus drawn on it; a menu in the menu
+  // window is that window's page's record.
+  if (after.menus > before.menus) return "menu-open-page";
   return null;
 }
 

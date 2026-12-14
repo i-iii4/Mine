@@ -106,8 +106,9 @@ test("the looks of each action stand side by side, with the noise between action
   assert.equal(feed.glass.longShare, 3 / 60);
   assert.equal(menu.solid.count, 0);
   const text = report(records);
-  assert.match(text, /Прокрутка ленты \| стекло/);
-  assert.match(text, /Открытие меню: записей меньше/);
+  // The column is as wide as the longest action's name.
+  assert.match(text, /Прокрутка ленты +\| стекло/);
+  assert.match(text, /Открытие меню в окне меню: записей меньше/);
   assert.match(text, /Между действиями WindowServer тратил 15\.0/);
 });
 

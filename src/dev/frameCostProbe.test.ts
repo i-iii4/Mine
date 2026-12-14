@@ -32,13 +32,21 @@ it("counts the steps against the page's own step", () => {
   expect(stats.meanMs).toBe(21.69);
 });
 
+it("takes no catch-up step after a held frame for the page's own step", () => {
+  // The menu's opening of 14.12.2026: one held frame, two steps WebKit ran
+  // early after it, and the page's ordinary steps.
+  const stats = frameStats([56, 5, 6, ...Array.from({ length: 16 }, () => 16.6)]);
+  expect(stats.nominalMs).toBe(16.6);
+  expect(stats.longFrames).toBe(1);
+});
+
 it("names the gesture's action by the first change it made", () => {
   expect(gestureAction(state({}), state({ peek: "window" }))).toBe("element-window-open");
   expect(gestureAction(state({ peek: "window" }), state({}))).toBe("element-window-close");
   expect(gestureAction(state({ peek: "window" }), state({ peek: "full" }))).toBe("element-window-to-full");
   expect(gestureAction(state({ fullPage: true }), state({ peek: "window", fullPage: true }))).toBe("element-full-to-window");
   expect(gestureAction(state({ fullPage: true }), state({ peek: "full", fullPage: true }))).toBe("element-full-to-window");
-  expect(gestureAction(state({}), state({ menus: 1 }))).toBe("menu-open");
+  expect(gestureAction(state({}), state({ menus: 1 }))).toBe("menu-open-page");
   expect(gestureAction(state({ menus: 1 }), state({}))).toBeNull();
   expect(gestureAction(state({}), state({ motion: "x" }))).toBeNull();
 });
@@ -116,7 +124,7 @@ it("measures nothing until the dev server answers, then records a menu opening",
 
   const end = sent.at(-1);
   expect(end?.event).toBe("mine:frame-cost:end");
-  expect(end?.data).toMatchObject({ record: { page: "tab", action: "menu-open", look: "glass" } });
+  expect(end?.data).toMatchObject({ record: { page: "tab", action: "menu-open-page", look: "glass" } });
   stop();
 });
 

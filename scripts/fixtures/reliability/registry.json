@@ -5491,6 +5491,16 @@
     },
     {
       "paths": [
+        "scripts/element-full-page-handover-audit.mjs"
+      ],
+      "requirement": "SPEC_MOTION_LEVELS.md### Тесты",
+      "tests": [
+        "scripts/element-full-page-handover-audit.mjs"
+      ],
+      "command": "test:element-full-page-handover"
+    },
+    {
+      "paths": [
         "src/components/ui/tooltip.tsx",
         "src/components/ui/tooltip.test.tsx"
       ],
@@ -6369,6 +6379,34 @@
     },
     {
       "paths": [
+        "scripts/menu-open-frame-audit.mjs"
+      ],
+      "requirement": "SPEC_MENU_WINDOW.md### 11. Скорость",
+      "tests": [
+        "scripts/menu-open-frame-audit.mjs"
+      ],
+      "command": "test:menu-open-frame"
+    },
+    {
+      "paths": [
+        "index.html",
+        "settings.html",
+        "tabbar.html",
+        "menu-panel.html",
+        "outside-window.html",
+        "src/lib/layerBoundary.test.ts",
+        "src/components/BottomBarEntries.tsx",
+        "src/components/BottomBarEntries.test.tsx"
+      ],
+      "requirement": "SPEC_MENU_WINDOW.md### 11. Скорость",
+      "tests": [
+        "src/lib/layerBoundary.test.ts",
+        "src/components/BottomBarEntries.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
         "scripts/icloud-evicted-audit.mjs"
       ],
       "requirement": "SPEC_CLOUD_STORAGE.md### Отказ чтения",
@@ -6405,6 +6443,7 @@
       "requirement": "SPEC_MENU_WINDOW.md#### 13.1 Автоматические проверки без окна",
       "tests": [
         "scripts/menu-person-audit.mjs",
+        "scripts/menu-open-frame-audit.mjs",
         "scripts/icloud-evicted-audit.mjs",
         "scripts/collection-create-audit.mjs",
         "scripts/tab-title-audit.mjs"

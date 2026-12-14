@@ -40,6 +40,7 @@ export const AUDIT_PAGES = {
   'scripts/outside-window-audit.mjs': [],
   // The built app's pages, which scripts/built-app-pages.mjs names.
   'scripts/menu-person-audit.mjs': [],
+  'scripts/menu-open-frame-audit.mjs': [],
   'scripts/icloud-evicted-audit.mjs': [],
   'scripts/collection-create-audit.mjs': [],
   'scripts/tab-title-audit.mjs': [],
@@ -57,6 +58,7 @@ export const AUDIT_PAGES = {
   'scripts/image-preview-motion-audit.mjs': [],
   'scripts/element-peek-motion-audit.mjs': [],
   'scripts/element-open-audit.mjs': [],
+  'scripts/element-full-page-handover-audit.mjs': [],
   'scripts/tooltip-motion-audit.mjs': [],
   'scripts/swipe-scroller-audit.mjs': [],
   'scripts/search-overlay-audit.mjs': [],
