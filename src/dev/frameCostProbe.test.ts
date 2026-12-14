@@ -9,10 +9,11 @@ import {
   pageLook,
   readPageState,
   scrollAction,
+  type FrameCostController,
   type PageState,
 } from "./frameCostProbe";
 
-const state = (over: Partial<PageState>): PageState => ({ peek: "none", fullPage: false, menus: 0, motion: "", ...over });
+const state = (over: Partial<PageState>): PageState => ({ peek: "none", fullPage: false, menus: 0, motion: "", animating: false, ...over });
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -117,4 +118,97 @@ it("measures nothing until the dev server answers, then records a menu opening",
   expect(end?.event).toBe("mine:frame-cost:end");
   expect(end?.data).toMatchObject({ record: { page: "tab", action: "menu-open", look: "glass" } });
   stop();
+});
+
+/** A probe under a fake hot channel, answered by the dev server, with frames
+ *  the test steps by hand and the run's controller in hand. */
+function probeUnderTest() {
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    frames.push(callback);
+    return frames.length;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  let now = 0;
+  vi.spyOn(window.performance, "now").mockImplementation(() => now);
+  const sent: Array<{ event: string; data: unknown }> = [];
+  const listeners = new Map<string, (data: unknown) => void>();
+  const hot = {
+    send: (event: string, data?: unknown) => sent.push({ event, data }),
+    on: (event: string, listener: (data: unknown) => void) => listeners.set(event, listener),
+  };
+  let held: FrameCostController | null = null;
+  const stop = installFrameCostProbe("tab", hot, {
+    ask: () => {},
+    go: (given) => {
+      held = given;
+    },
+    abort: () => {},
+    recover: () => {},
+  });
+  listeners.get("mine:frame-cost:on")?.({});
+  listeners.get("mine:frame-cost:run-go")?.({ runId: "run-1" });
+  if (!held) throw new Error("the run was not handed the controller");
+  const controller: FrameCostController = held;
+  const step = (ms = 16.7) => {
+    now += ms;
+    frames.shift()?.(now);
+  };
+  return { frames, sent, stop, step, controller };
+}
+
+/** Lets the promise jobs queued so far run. */
+function settle() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+it("measures the run's scripted action until the change it made is quiet", async () => {
+  const probe = probeUnderTest();
+  const measured = probe.controller.measure("menu-open", () => {
+    document.body.insertAdjacentHTML("beforeend", "<div data-floating-menu></div>");
+  }, { expectChange: true });
+  await settle();
+  for (let i = 0; i < 30 && probe.frames.length > 0; i += 1) probe.step();
+  expect(await measured).toMatchObject({ page: "tab", action: "menu-open", width: window.innerWidth, scale: window.devicePixelRatio });
+  probe.stop();
+});
+
+it("gives nothing for a scripted action that changed nothing", async () => {
+  const probe = probeUnderTest();
+  const measured = probe.controller.measure("element-window-open", () => undefined, { expectChange: true });
+  await settle();
+  for (let i = 0; i < 80 && probe.frames.length > 0; i += 1) probe.step();
+  expect(await measured).toBeNull();
+  expect(probe.sent.at(-1)?.event).toBe("mine:frame-cost:drop");
+  probe.stop();
+});
+
+it("ends a scripted scroll when the run's part ends", async () => {
+  const probe = probeUnderTest();
+  let release = () => {};
+  const measured = probe.controller.measure("feed-scroll", () => new Promise<void>((resolve) => {
+    release = resolve;
+  }), { expectChange: false });
+  await settle();
+  for (let i = 0; i < 5; i += 1) probe.step();
+  release();
+  await settle();
+  probe.step();
+  expect(await measured).toMatchObject({ action: "feed-scroll", frames: 5 });
+  probe.stop();
+});
+
+it("reads no press of the person while the run acts, and drops the one it was reading", () => {
+  const probe = probeUnderTest();
+  document.dispatchEvent(new Event("pointerdown"));
+  expect(probe.sent.at(-1)?.event).toBe("mine:frame-cost:begin");
+  probe.controller.setAutoPaused(true);
+  expect(probe.sent.at(-1)?.event).toBe("mine:frame-cost:drop");
+  const before = probe.sent.length;
+  document.dispatchEvent(new Event("pointerdown"));
+  expect(probe.sent).toHaveLength(before);
+  probe.controller.setAutoPaused(false);
+  document.dispatchEvent(new Event("pointerdown"));
+  expect(probe.sent.at(-1)?.event).toBe("mine:frame-cost:begin");
+  probe.stop();
 });

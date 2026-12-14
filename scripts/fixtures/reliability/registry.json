@@ -7302,11 +7302,14 @@
     {
       "paths": [
         "src/dev/frameCostProbe.ts",
-        "src/dev/frameCostProbe.test.ts"
+        "src/dev/frameCostProbe.test.ts",
+        "src/dev/frameCostRun.ts",
+        "src/dev/frameCostRun.test.ts"
       ],
       "requirement": "SPEC_GLASS_ROW.md#### Скорость",
       "tests": [
-        "src/dev/frameCostProbe.test.ts"
+        "src/dev/frameCostProbe.test.ts",
+        "src/dev/frameCostRun.test.ts"
       ],
       "command": "test:frontend"
     },
@@ -7314,6 +7317,7 @@
       "paths": [
         "scripts/frame-cost-dev-server.mjs",
         "scripts/frame-cost-report.mjs",
+        "scripts/frame-cost-run.mjs",
         "scripts/frame-cost.test.mjs"
       ],
       "requirement": "SPEC_GLASS_ROW.md#### Скорость",
@@ -7321,6 +7325,16 @@
         "scripts/frame-cost.test.mjs"
       ],
       "command": "test:scripts"
+    },
+    {
+      "paths": [
+        "scripts/frame-cost-run-audit.mjs"
+      ],
+      "requirement": "SPEC_GLASS_ROW.md#### Скорость",
+      "tests": [
+        "scripts/frame-cost-run-audit.mjs"
+      ],
+      "command": "test:frame-cost-run"
     },
     {
       "paths": [

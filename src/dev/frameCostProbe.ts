@@ -60,6 +60,10 @@ export interface FrameCostRecord extends FrameStats {
   look: FrameCostLook;
   motion: string;
   theme: string;
+  /** The page's size in CSS px and the screen's scale. */
+  width: number;
+  height: number;
+  scale: number;
   durationMs: number;
 }
 
@@ -76,6 +80,9 @@ export interface PageState {
   /** The inline styles the window's motion writes every frame, and the
    *  animations and glass states of the menus: changes while anything moves. */
   motion: string;
+  /** A menu's animation or transition runs: the page still moves, though
+   *  nothing it reads changes. */
+  animating: boolean;
 }
 
 const EVENT = "mine:frame-cost";
@@ -162,25 +169,47 @@ export function readPageState(doc: Document): PageState {
       if (node) parts.push(node.style.transform, node.style.opacity, node.className.length.toString());
     }
   }
+  let animating = false;
   for (const menu of menus) {
-    const animations = typeof menu.getAnimations === "function" ? menu.getAnimations().length : 0;
-    parts.push(String(animations), menu.getAttribute("data-menu-glass") ?? "", menu.getAttribute("data-state") ?? "");
+    const animations = typeof menu.getAnimations === "function" ? menu.getAnimations() : [];
+    if (animations.some((animation) => animation.playState === "running")) animating = true;
+    parts.push(String(animations.length), menu.getAttribute("data-menu-glass") ?? "", menu.getAttribute("data-state") ?? "");
   }
-  return { peek, fullPage, menus: menus.length, motion: parts.join("|") };
+  return { peek, fullPage, menus: menus.length, motion: parts.join("|"), animating };
 }
 
 function sameState(a: PageState, b: PageState): boolean {
   return a.peek === b.peek && a.fullPage === b.fullPage && a.menus === b.menus && a.motion === b.motion;
 }
 
-interface Hot {
+export interface Hot {
   send: (event: string, data?: unknown) => void;
   on: (event: string, listener: (data: unknown) => void) => void;
 }
 
+/** How a scripted action ends (frameCostRun.ts). */
+export interface MeasureOptions {
+  /** The action changes what the page shows: it ends once that change is
+   *  quiet. Without it the action ends when `run` resolves: a scroll the
+   *  run drives itself. */
+  expectChange: boolean;
+}
+
+/** What the probe gives the run in the debug copy (frameCostRun.ts). */
+export interface FrameCostController {
+  /** Measures `run` as `action`: the record, or null when an action that
+   *  should change the page changed nothing in time. */
+  measure: (action: FrameCostAction, run: () => unknown, options: MeasureOptions) => Promise<FrameCostRecord | null>;
+  /** Holds the probe's own reading of the person's input while the run
+   *  acts: its presses and scrolls are measured by `measure` alone. */
+  setAutoPaused: (paused: boolean) => void;
+  send: (event: string, data: unknown) => void;
+}
+
 interface Session {
   id: string;
-  kind: "gesture" | "scroll";
+  /** A person's press or key, a person's scroll, or an action of the run. */
+  kind: "gesture" | "scroll" | "scripted";
   action: FrameCostAction | null;
   before: PageState;
   last: PageState;
@@ -191,13 +220,41 @@ interface Session {
   gaps: number[];
   look: FrameCostLook;
   raf: number;
+  /** Scripted: the page changed since the start. */
+  changed: boolean;
+  /** Scripted: the run's part is done, at this time; null while it runs. */
+  doneAt: number | null;
+  expectChange: boolean;
+  settle: ((record: FrameCostRecord | null) => void) | null;
 }
+
+export const RUN_MARK_KEY = "mine.frameCostRun";
+
+/** What answers the run's events on the tab page (frameCostRun.ts). */
+export interface RunHandlers {
+  ask: (controller: FrameCostController, data: unknown) => void;
+  go: (controller: FrameCostController, data: unknown) => void;
+  abort: () => void;
+  recover: (controller: FrameCostController) => void;
+}
+
+/** The run's code, loaded only when a run is asked for or was cut short. */
+const loadedRun: RunHandlers = {
+  ask: (controller, data) => void import("./frameCostRun").then((run) => run.answerRunAsk(controller, data)),
+  go: (controller, data) => void import("./frameCostRun").then((run) => run.runScenario(controller, data)),
+  abort: () => void import("./frameCostRun").then((run) => run.abortRun()),
+  recover: (controller) => void import("./frameCostRun").then((run) => run.recoverInterruptedRun(controller)),
+};
 
 /**
  * Starts the probe on this page once the dev server says it measures.
  * Returns the function that stops it.
  */
-export function installFrameCostProbe(page: FrameCostPage, hot: Hot | undefined = import.meta.hot): () => void {
+export function installFrameCostProbe(
+  page: FrameCostPage,
+  hot: Hot | undefined = import.meta.hot,
+  runHandlers: RunHandlers = loadedRun,
+): () => void {
   if (!hot) return () => {};
   const doc = document;
   const view = window;
@@ -205,13 +262,15 @@ export function installFrameCostProbe(page: FrameCostPage, hot: Hot | undefined 
   let counter = 0;
   let stopped = false;
   let started = false;
+  let autoPaused = false;
   const removers: Array<() => void> = [];
 
-  const finish = (current: Session, now: number) => {
+  const finish = (current: Session, now: number, failed = false) => {
     view.cancelAnimationFrame(current.raf);
     session = null;
-    if (!current.action || current.gaps.length < 2) {
+    if (failed || !current.action || current.gaps.length < 2) {
       hot.send(`${EVENT}:drop`, { id: current.id });
+      current.settle?.(null);
       return;
     }
     const root = doc.documentElement;
@@ -221,10 +280,14 @@ export function installFrameCostProbe(page: FrameCostPage, hot: Hot | undefined 
       look: current.look,
       motion: root.getAttribute("data-motion") ?? "",
       theme: root.getAttribute("data-theme") ?? "system",
+      width: view.innerWidth,
+      height: view.innerHeight,
+      scale: view.devicePixelRatio,
       durationMs: Math.round(now - current.startedAt),
       ...frameStats(current.gaps),
     };
     hot.send(`${EVENT}:end`, { id: current.id, record });
+    current.settle?.(record);
   };
 
   const tick = (now: number) => {
@@ -233,27 +296,39 @@ export function installFrameCostProbe(page: FrameCostPage, hot: Hot | undefined 
     if (current.lastFrameAt > 0) current.gaps.push(now - current.lastFrameAt);
     current.lastFrameAt = now;
     current.frameIndex += 1;
-    if (current.kind === "gesture" && current.frameIndex % STATE_EVERY === 0) {
+    const reads = current.kind === "gesture" || (current.kind === "scripted" && current.expectChange);
+    if (reads && current.frameIndex % STATE_EVERY === 0) {
       const state = readPageState(doc);
-      if (!sameState(state, current.last)) {
+      if (!sameState(state, current.last) || state.animating) {
         current.lastChangeAt = now;
         if (!current.action) current.action = gestureAction(current.before, state);
         current.last = state;
       }
+      if (!sameState(state, current.before)) current.changed = true;
     }
     const quietFor = now - current.lastChangeAt;
-    const over =
-      now - current.startedAt > LONGEST_MS
-      || (current.kind === "scroll" && quietFor > SCROLL_SETTLE_MS)
-      || (current.kind === "gesture" && (current.action ? quietFor > SETTLE_MS : now - current.startedAt > NOTHING_WITHIN_MS));
+    let over = now - current.startedAt > LONGEST_MS;
+    let failed = over && current.kind === "scripted";
+    if (current.kind === "scroll") over ||= quietFor > SCROLL_SETTLE_MS;
+    if (current.kind === "gesture") {
+      over ||= current.action ? quietFor > SETTLE_MS : now - current.startedAt > NOTHING_WITHIN_MS;
+    }
+    if (current.kind === "scripted" && current.doneAt !== null) {
+      if (!current.expectChange) over = true;
+      else if (current.changed && quietFor > SETTLE_MS) over = true;
+      else if (!current.changed && now - current.doneAt > NOTHING_WITHIN_MS) {
+        over = true;
+        failed = true;
+      }
+    }
     if (over) {
-      finish(current, now);
+      finish(current, now, failed);
       return;
     }
     current.raf = view.requestAnimationFrame(tick);
   };
 
-  const begin = (kind: Session["kind"], action: FrameCostAction | null) => {
+  const begin = (kind: Session["kind"], action: FrameCostAction | null, expectChange = true): Session => {
     const now = view.performance.now();
     if (session) finish(session, now);
     counter += 1;
@@ -271,13 +346,51 @@ export function installFrameCostProbe(page: FrameCostPage, hot: Hot | undefined 
       gaps: [],
       look: pageLook(doc),
       raf: 0,
+      changed: false,
+      doneAt: null,
+      expectChange,
+      settle: null,
     };
     session = current;
     hot.send(`${EVENT}:begin`, { id: current.id });
     current.raf = view.requestAnimationFrame(tick);
+    return current;
+  };
+
+  const controller: FrameCostController = {
+    measure: (action, run, { expectChange }) => new Promise((resolve, reject) => {
+      const current = begin("scripted", action, expectChange);
+      current.settle = resolve;
+      // The action runs in this task, as a person's press does in its own:
+      // the frame the measurement starts on comes before its first change.
+      Promise.resolve()
+        .then(run)
+        .then(() => {
+          current.doneAt = view.performance.now();
+        }, (error: unknown) => {
+          if (session === current) {
+            view.cancelAnimationFrame(current.raf);
+            session = null;
+            hot.send(`${EVENT}:drop`, { id: current.id });
+          }
+          reject(error instanceof Error ? error : new Error(String(error)));
+        });
+    }),
+    setAutoPaused: (paused) => {
+      autoPaused = paused;
+      // A person's action measured when the run starts is not the run's.
+      const current = session;
+      if (paused && current && current.kind !== "scripted") {
+        view.cancelAnimationFrame(current.raf);
+        session = null;
+        hot.send(`${EVENT}:drop`, { id: current.id });
+      }
+    },
+    send: (event, data) => hot.send(event, data),
   };
 
   const onGesture = (event: Event) => {
+    if (autoPaused) return;
     if (event instanceof KeyboardEvent) {
       const target = event.target;
       const typing = target instanceof HTMLElement
@@ -293,6 +406,7 @@ export function installFrameCostProbe(page: FrameCostPage, hot: Hot | undefined 
   };
 
   const onScroll = (event: Event) => {
+    if (autoPaused) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
     const current = session;
@@ -316,6 +430,12 @@ export function installFrameCostProbe(page: FrameCostPage, hot: Hot | undefined 
         doc.removeEventListener("keydown", onGesture, { capture: true });
         doc.removeEventListener("scroll", onScroll, { capture: true });
       });
+      // The run the terminal asks for (scripts/frame-cost-run.mjs); a run a
+      // reload cut short gives the look back on the next load.
+      hot.on(`${EVENT}:run-ask`, (data) => runHandlers.ask(controller, data));
+      hot.on(`${EVENT}:run-go`, (data) => runHandlers.go(controller, data));
+      hot.on(`${EVENT}:run-abort`, () => runHandlers.abort());
+      if (readRunMark() !== null) runHandlers.recover(controller);
     } else {
       // The menu window: the press that opens a menu is on another page, so
       // a surface coming is the start. The page holds only the menus.
@@ -339,4 +459,13 @@ export function installFrameCostProbe(page: FrameCostPage, hot: Hot | undefined 
     session = null;
     for (const remove of removers.splice(0)) remove();
   };
+}
+
+/** The mark a run leaves while it holds the page (frameCostRun.ts). */
+export function readRunMark(): string | null {
+  try {
+    return window.sessionStorage.getItem(RUN_MARK_KEY);
+  } catch {
+    return null;
+  }
 }

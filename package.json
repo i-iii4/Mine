@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev:side": "cargo tauri dev --config src-tauri/tauri.dev-side.conf.json",
+    "frame-cost:run": "node scripts/frame-cost-run.mjs",
+    "test:frame-cost-run": "node scripts/frame-cost-run-audit.mjs",
     "dev": "vite",
     "build": "bun run typecheck && vite build",
     "test": "bun run test:frontend && bun run test:rust && bun run test:startup-packaging && bun run test:scripts",

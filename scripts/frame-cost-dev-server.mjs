@@ -17,6 +17,12 @@
 // accumulated GPU time in nanoseconds (`ioreg -c AGXDeviceUserClient`, the
 // key `accumulatedGPUTime`). One `ioreg` run takes about 14 ms of its own
 // process, two per action, none while nothing is measured.
+//
+// The run at a command (`bun run frame-cost:run`, scripts/frame-cost-run.mjs)
+// comes through `POST /__frame-cost/run`: the plugin asks the open tab pages
+// which one can run, starts the run on the one on screen and streams the
+// run's progress and records back as lines of JSON until the page says it is
+// done. The run itself is the page's (src/dev/frameCostRun.ts).
 import { execFile } from "node:child_process";
 import path from "node:path";
 
@@ -24,6 +30,15 @@ export const FRAME_COST_LINE = "[frame-cost]";
 const EVENT = "mine:frame-cost";
 /** A record whose end never came is dropped after this long. */
 const FORGET_MS = 10_000;
+/** How long the pages have to say whether they can run. */
+const ASK_MS = 1500;
+/** The longest a run may take before it is stopped. */
+const RUN_LONGEST_MS = 8 * 60_000;
+/** After a stop, how long the page has to give everything back. */
+const STOP_GRACE_MS = 30_000;
+export const RUN_PATH = "/__frame-cost/run";
+export const RUN_HEADER = "x-mine-frame-cost";
+export const RUN_LINE = "[frame-cost:run]";
 
 /** Every Metal client of the GPU in `ioreg -r -c AGXDeviceUserClient -w0`
  *  output: the process that made it and its GPU time, ns. */
@@ -83,6 +98,139 @@ function alive(pid) {
   }
 }
 
+/**
+ * The runs at a command. `pages` maps a client of the dev server's socket to
+ * the page that greeted from it; `log` writes a line to the journal. One run
+ * at a time.
+ */
+export function createRunHub({ pages, log, askMs = ASK_MS, longestMs = RUN_LONGEST_MS, graceMs = STOP_GRACE_MS }) {
+  let current = null;
+  let counter = 0;
+  const answers = new Map();
+
+  const finish = (summary) => {
+    const run = current;
+    if (!run) return;
+    current = null;
+    clearTimeout(run.longest);
+    clearTimeout(run.grace);
+    run.offClose();
+    const line = { type: "done", runId: run.runId, records: run.records.length, ...summary };
+    log(`${RUN_LINE} ${JSON.stringify({ ...line, at: new Date().toISOString() })}`);
+    run.write(line);
+    run.end();
+  };
+
+  const stop = (reason) => {
+    const run = current;
+    if (!run || run.stopping) return;
+    run.stopping = reason;
+    run.client.send(`${EVENT}:run-abort`, { runId: run.runId });
+    run.grace = setTimeout(() => finish({ ok: false, error: `${reason}; страница не ответила, что вернула всё на место`, excluded: [], refused: [], restored: ["неизвестно"] }), graceMs);
+    run.grace.unref?.();
+  };
+
+  return {
+    get running() {
+      return current !== null;
+    },
+    /** Starts a run; `write` gets each line, `end` closes the answer. */
+    async start({ write, end }) {
+      const refuse = (reasons) => {
+        log(`${RUN_LINE} ${JSON.stringify({ type: "refused", reasons, at: new Date().toISOString() })}`);
+        write({ type: "refused", reasons });
+        end();
+      };
+      if (current) {
+        refuse(["прогон уже идёт"]);
+        return null;
+      }
+      counter += 1;
+      const runId = `run-${Date.now().toString(36)}-${counter}`;
+      const tabs = [...pages].filter(([client, page]) => page === "tab" && client.socket?.readyState !== 3).map(([client]) => client);
+      if (tabs.length === 0) {
+        refuse(["нет страницы отладочной копии: запустите `bun run dev:side` и дождитесь ленты"]);
+        return null;
+      }
+      const heard = [];
+      answers.set(runId, heard);
+      for (const client of tabs) client.send(`${EVENT}:run-ask`, { runId });
+      const until = Date.now() + askMs;
+      while (Date.now() < until && heard.length < tabs.length && !heard.some((answer) => answer.ready)) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      answers.delete(runId);
+      const chosen = heard.find((answer) => answer.ready);
+      if (!chosen) {
+        const reasons = [...new Set(heard.flatMap((answer) => answer.reasons))];
+        refuse(reasons.length > 0 ? reasons : ["страница отладочной копии не ответила: она скрыта или занята"]);
+        return null;
+      }
+      if (current) {
+        refuse(["прогон уже идёт"]);
+        return null;
+      }
+      const onClose = (code) => finish({ ok: false, error: `страница отладочной копии закрылась или перезагрузилась посреди прогона (код ${code ?? "нет"}); вид возвращается при её загрузке`, excluded: [], refused: [], restored: ["окна и прокрутка не возвращены: страница загрузилась заново"] });
+      chosen.client.socket?.on?.("close", onClose);
+      current = {
+        runId,
+        client: chosen.client,
+        records: [],
+        write,
+        end,
+        stopping: null,
+        grace: null,
+        offClose: () => chosen.client.socket?.off?.("close", onClose),
+        longest: setTimeout(() => stop(`прогон дольше ${Math.round(longestMs / 60_000)} мин`), longestMs),
+      };
+      current.longest.unref?.();
+      log(`${RUN_LINE} ${JSON.stringify({ type: "start", runId, meta: chosen.meta, at: new Date().toISOString() })}`);
+      write({ type: "start", runId, meta: chosen.meta });
+      chosen.client.send(`${EVENT}:run-go`, { runId });
+      return runId;
+    },
+    /** The person's command went away: the page stops and gives back. */
+    abandon() {
+      stop("команда в терминале прервана");
+    },
+    answer(data, client) {
+      const heard = answers.get(data?.runId);
+      if (!heard) return;
+      heard.push({
+        client,
+        ready: data?.ready === true,
+        reasons: Array.isArray(data?.reasons) ? data.reasons.filter((reason) => typeof reason === "string") : [],
+        meta: data?.meta ?? null,
+      });
+    },
+    progress(data) {
+      if (!current || data?.runId !== current.runId || typeof data?.line !== "string") return;
+      current.write({ type: "progress", line: data.line });
+    },
+    /** A record measured while the run goes, from any page of the copy. */
+    record(line) {
+      if (!current) return null;
+      line.run = current.runId;
+      current.records.push(line);
+      current.write({ type: "record", record: line });
+      return current.runId;
+    },
+    done(data) {
+      if (!current || data?.runId !== current.runId) return;
+      const stopped = current.stopping;
+      finish({
+        ok: data?.ok === true && !stopped,
+        error: stopped ?? (typeof data?.error === "string" ? data.error : null),
+        excluded: Array.isArray(data?.excluded) ? data.excluded : [],
+        refused: Array.isArray(data?.refused) ? data.refused : [],
+        restored: Array.isArray(data?.restored) ? data.restored : [],
+        material: data?.material ?? null,
+        seconds: data?.seconds ?? null,
+      });
+    },
+  };
+}
+
 /** The Vite plugin. `enabled` defaults to a debug build under Tauri on a Mac. */
 export function frameCostPlugin({
   enabled = process.env.TAURI_ENV_DEBUG === "true" && process.platform === "darwin",
@@ -103,11 +251,51 @@ export function frameCostPlugin({
         return { at: performance.now(), parties: gpuParties(gpuClients(text), appPid) };
       };
 
+      const pages = new Map();
+      const hub = createRunHub({ pages, log: (line) => console.log(line) });
+
       server.ws.on(`${EVENT}:hello`, (data, client) => {
+        const page = typeof data?.page === "string" ? data.page : "unknown";
+        pages.set(client, page);
+        client.socket?.on?.("close", () => pages.delete(client));
         client.send(`${EVENT}:on`, {});
         // A page that measures says so once per load: the journal shows the
         // probe is there before any action.
-        console.log(`[frame-cost:on] page=${typeof data?.page === "string" ? data.page : "unknown"}`);
+        console.log(`[frame-cost:on] page=${page}`);
+      });
+      server.ws.on(`${EVENT}:run-answer`, (data, client) => hub.answer(data, client));
+      server.ws.on(`${EVENT}:run-progress`, (data) => hub.progress(data));
+      server.ws.on(`${EVENT}:run-done`, (data) => hub.done(data));
+
+      server.middlewares.use((request, response, next) => {
+        if (request.url !== RUN_PATH) {
+          next();
+          return;
+        }
+        // Only the command in the terminal: a page in a browser sends its
+        // origin and cannot send this header without asking first.
+        if (request.method !== "POST" || request.headers.origin || request.headers[RUN_HEADER] !== "run") {
+          response.statusCode = 403;
+          response.end();
+          return;
+        }
+        response.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
+        let ended = false;
+        const write = (line) => {
+          if (!ended) response.write(`${JSON.stringify(line)}\n`);
+        };
+        const end = () => {
+          if (ended) return;
+          ended = true;
+          response.end();
+        };
+        response.on("close", () => {
+          if (!ended) {
+            ended = true;
+            hub.abandon();
+          }
+        });
+        void hub.start({ write, end });
       });
       server.ws.on(`${EVENT}:begin`, (data) => {
         const id = data?.id;
@@ -139,6 +327,7 @@ export function frameCostPlugin({
           gpu: { ...gpuSpent(from.parties, to.parties), spanMs },
           between,
         };
+        hub.record(line);
         console.log(`${FRAME_COST_LINE} ${JSON.stringify(line)}`);
       });
     },

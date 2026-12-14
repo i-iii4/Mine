@@ -34,6 +34,7 @@ export const AUDIT_PAGES = {
   'scripts/settings-menu-audit.mjs': [],
   // The root page of its own Vite: the whole app.
   'scripts/element-drag-scroll-audit.mjs': ['index.html'],
+  'scripts/frame-cost-run-audit.mjs': ['index.html'],
   'scripts/menu-panel-audit.mjs': [],
   'scripts/fade-text-audit.mjs': [],
   'scripts/outside-window-audit.mjs': [],
