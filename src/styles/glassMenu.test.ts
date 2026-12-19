@@ -150,10 +150,10 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
       .filter((selector) => !selector.startsWith("@"))
       .flatMap((selector) => selector.split(","))
       .map((selector) => selector.trim());
-    expect(selectors.length).toBe(18);
+    expect(selectors.length).toBe(20);
     for (const selector of selectors) {
       expect(selector).toMatch(
-        /^(:root(\[data-theme="(dark|light)"\])?|:root\[data-top-row-material="glass"\]:not\(\[data-menu-panel\]\)(\[data-reduce-transparency\])?( \[data-floating-menu\])?|:root(\[data-top-row-material="glass"\])?\[data-menu-panel\](\[data-reduce-transparency\])? \[data-floating-menu\](\[data-menu-glass="(on|leaving)"\])?)$/,
+        /^(:root(\[data-theme="(dark|light)"\])?|:root\[data-top-row-material="glass"\]:not\(\[data-menu-panel\]\)(\[data-reduce-transparency\])?( \[data-floating-menu\])?|:root(\[data-top-row-material="glass"\])?\[data-menu-panel\](\[data-reduce-transparency\])? \[data-floating-menu\](\[data-menu-glass(="held")?\])?|:root\[data-menu-panel\] \[data-menu-leaving\])$/,
       );
     }
     expect(plain).not.toMatch(/data-slot|mine-link-menu|cm-tooltip|tooltip/);
@@ -166,29 +166,26 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     expect(readFileSync("menu-panel.html", "utf8")).toContain("data-menu-panel");
   });
 
-  it("in the menu window shows the tint only on a surface the material lies under, coming in on the surfaces' motion and going at once (ГМ5)", () => {
-    expect(squeeze(plain)).toContain('@property --glass-menu-share { syntax: "<number>"; inherits: false; initial-value: 0; }');
-    // The surface's own rule, after the share is registered.
-    const panelRule = ruleOf(plain, PANEL, plain.indexOf("@property"));
+  it("in the menu window lays the tint on a marked surface whole, with no coming of its own, and keeps an unseen one out of sight (ГМ5)", () => {
+    // The surface's own rule, after the one it shares with a page's menus.
+    const panelRule = ruleOf(plain, PANEL, plain.lastIndexOf(`${PANEL} {`));
     expect(panelRule).toContain("--glass-menu-through: calc(var(--glass-row-through) / var(--glass-menu-material-seen));");
     expect(panelRule).toContain(
       "--glass-menu-under: color(from var(--background) srgb " +
         ["r", "g", "b"].map((channel) => `clamp(var(--glass-menu-material-floor), calc(${channel} * var(--glass-menu-material-seen) + var(--glass-menu-material-fill) * (1 - var(--glass-menu-material-seen))), var(--glass-menu-material-ceiling))`).join(" ") +
         ");",
     );
-    expect(panelRule.slice(panelRule.indexOf("--floating-menu-fill"))).toBe(
-      "--floating-menu-fill: color-mix(in srgb, var(--popover), var(--glass-menu-fill) calc(var(--glass-menu-share) * 100%)); --floating-menu-line: color-mix(in srgb, var(--border), var(--glass-menu-line) calc(var(--glass-menu-share) * 100%));",
-    );
-    expect(ruleOf(plain, `${PANEL}[data-menu-glass="on"]`)).toBe(
-      "--glass-menu-share: 1; transition: --glass-menu-share var(--motion-enter) var(--motion-surface-ease);",
-    );
-    // No transition back: the solid fill stands at once.
-    expect(plain.match(/transition:/g)).toHaveLength(1);
-    expect(ruleOf(plain, ':root[data-menu-panel] [data-floating-menu][data-menu-glass="leaving"]')).toBe("animation-play-state: paused;");
+    expect(panelRule).not.toContain("--floating-menu-fill");
+    expect(ruleOf(plain, `${PANEL}[data-menu-glass]`)).toBe("--floating-menu-fill: var(--glass-menu-fill); --floating-menu-line: var(--glass-menu-line);");
+    expect(ruleOf(plain, ':root[data-menu-panel] [data-floating-menu][data-menu-glass="held"]')).toBe("opacity: 0;");
+    // One motion, the surface's own (SPEC_MENU_WINDOW.md, МО76).
+    expect(plain).not.toMatch(/transition(?!: none;)|animation|@property/);
+    expect(ruleOf(plain, ":root[data-menu-panel] [data-floating-menu]")).toBe("transition: none;");
+    expect(ruleOf(plain, ":root[data-menu-panel] [data-menu-leaving]")).toBe("transform: var(--menu-leaving-place) !important;");
   });
 
   for (const [themeName, theme] of Object.entries(THEMES) as [keyof typeof THEMES, (typeof THEMES)[keyof typeof THEMES]][]) {
-    it(`in the menu window, ${themeName}, through the menu the row's t is seen, through its line t * (1 - a), and over the page's background the menu and its line are their own colours at each step of the tint's coming (ГМ5, ГМ9)`, () => {
+    it(`in the menu window, ${themeName}, through the menu the row's t is seen, through its line t * (1 - a), and over the page's background the menu and its line are their own colours (ГМ5, ГМ9)`, () => {
       const background = greyFromOklch(theme.background);
       const through = THROUGH[themeName];
       const seen = MATERIAL[themeName].seen;
@@ -205,29 +202,20 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
         expect(glass[channel]).toBeGreaterThanOrEqual(0);
         expect(glass[channel]).toBeLessThanOrEqual(1);
       }
-      for (const share of [0, 0.25, 0.5, 0.75, 1]) {
-        // color-mix in sRGB, premultiplied: the solid colour and the tint
-        // at 1 - t / seen, the share of the tint `share`; the line the same
-        // way, the solid line and the line's colour at a.
-        const alpha = (1 - share) + share * (1 - panelThrough);
-        const premultiplied = map(own, (value, channel) => (1 - share) * value + share * (1 - panelThrough) * glass[channel]);
-        const shown = (ground: Rgb) => map(premultiplied, (value, channel) => value + (1 - alpha) * material(ground, themeName)[channel]);
-        const lineAlpha = (1 - share) + share * LINE_SHARE;
-        const linePremultiplied = map(ownLine, (value, channel) => (1 - share) * value + share * LINE_SHARE * glassLine[channel]);
-        const shownLine = (ground: Rgb) => map(linePremultiplied, (value, channel) => value + (1 - lineAlpha) * shown(ground)[channel]);
-        for (const channel of ["r", "g", "b"] as const) {
-          // Within a level of 255 of its own colour; by the formula, exact.
-          expect(Math.abs(shown(background)[channel] - own[channel])).toBeLessThan(1e-9);
-          expect(Math.abs(shownLine(background)[channel] - ownLine[channel])).toBeLessThan(1e-9);
-        }
-        // What lies under the window moves the menu by `share` of t, over
-        // grounds the material's tone does not hold; at the whole tint the
-        // line by t * (1 - a).
-        const low = map(background, () => 0.3);
-        const high = map(background, () => 0.6);
-        expect((shown(high).r - shown(low).r) / 0.3).toBeCloseTo(share * through, 9);
-        if (share === 1) expect((shownLine(high).r - shownLine(low).r) / 0.3).toBeCloseTo(through * (1 - LINE_SHARE), 9);
+      const alpha = 1 - panelThrough;
+      const shown = (ground: Rgb) => map(glass, (value, channel) => alpha * value + panelThrough * material(ground, themeName)[channel]);
+      const shownLine = (ground: Rgb) => map(glassLine, (value, channel) => LINE_SHARE * value + (1 - LINE_SHARE) * shown(ground)[channel]);
+      for (const channel of ["r", "g", "b"] as const) {
+        // Within a level of 255 of its own colour; by the formula, exact.
+        expect(Math.abs(shown(background)[channel] - own[channel])).toBeLessThan(1e-9);
+        expect(Math.abs(shownLine(background)[channel] - ownLine[channel])).toBeLessThan(1e-9);
       }
+      // What lies under the window moves the menu by t, over grounds the
+      // material's tone does not hold; the line by t * (1 - a).
+      const low = map(background, () => 0.3);
+      const high = map(background, () => 0.6);
+      expect((shown(high).r - shown(low).r) / 0.3).toBeCloseTo(through, 9);
+      expect((shownLine(high).r - shownLine(low).r) / 0.3).toBeCloseTo(through * (1 - LINE_SHARE), 9);
     });
   }
 

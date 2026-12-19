@@ -20,9 +20,8 @@
    Two blurs, one look. On a page the menu blurs with its own backdrop.
    In the menu window (SPEC_MENU_WINDOW.md, МО75) the window is clear and a
    backdrop drawn by the page finds nothing under it: the system's material
-   blurs there, laid by the backend under each surface, and the page lays
-   its tint over it once the backend says the material is in place
-   (src/menuPanel/nativeGlass.ts). */
+   blurs there, laid by the backend under each surface and moved with it,
+   and the page lays its tint over it (src/menuPanel/nativeGlass.ts). */
 
 /* ГМ2. The page's glass, the blur of the menus and of the top row: the
    system's HUD material, measured (SPEC_GLASS_MENUS.md, ГМ2): a blur of
@@ -124,14 +123,11 @@
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
 
-/* ГМ5. A menu in the menu window: solid until the system's material lies
-   under it, then its tint, on `--motion-enter` with the surfaces' curve,
-   the way a menu comes in. The share runs from the solid fill, 0, to the
-   tint, 1; mixed in sRGB with the tint's own alpha, each step is the menu's
-   colour moved toward the glass by the step's share, so the change is
-   even. Back to solid it goes at once: the page asks the material away
-   only behind a solid menu. A surface that leaves holds its first frame,
-   solid, until the material under it is gone (МО77).
+/* ГМ5. A menu in the menu window: its tint over the system's material, on
+   the surface from its first frame to its last (МО76). The page marks the
+   surface that has the material, `data-menu-glass`; without the mark the
+   menu is solid. A surface that must not be seen yet and has no entrance to
+   hold it at its first frame is `held` (МО77).
 
    Through the menu the row's share of what lies under it is seen, as on a
    page (user's decision of 13.12.2026). The material lets through only
@@ -139,26 +135,32 @@
    page's plain background the material is its fill over the background,
    at `seen`, held by its tone: that is the tint's `under`, and over it the
    menu is its own colour. */
-@property --glass-menu-share {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 0;
-}
 :root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu] {
   --glass-menu-through: calc(var(--glass-row-through) / var(--glass-menu-material-seen));
   --glass-menu-under: color(from var(--background) srgb
     clamp(var(--glass-menu-material-floor), calc(r * var(--glass-menu-material-seen) + var(--glass-menu-material-fill) * (1 - var(--glass-menu-material-seen))), var(--glass-menu-material-ceiling))
     clamp(var(--glass-menu-material-floor), calc(g * var(--glass-menu-material-seen) + var(--glass-menu-material-fill) * (1 - var(--glass-menu-material-seen))), var(--glass-menu-material-ceiling))
     clamp(var(--glass-menu-material-floor), calc(b * var(--glass-menu-material-seen) + var(--glass-menu-material-fill) * (1 - var(--glass-menu-material-seen))), var(--glass-menu-material-ceiling)));
-  --floating-menu-fill: color-mix(in srgb, var(--popover), var(--glass-menu-fill) calc(var(--glass-menu-share) * 100%));
-  --floating-menu-line: color-mix(in srgb, var(--border), var(--glass-menu-line) calc(var(--glass-menu-share) * 100%));
 }
-:root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu][data-menu-glass="on"] {
-  --glass-menu-share: 1;
-  transition: --glass-menu-share var(--motion-enter) var(--motion-surface-ease);
+:root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu][data-menu-glass] {
+  --floating-menu-fill: var(--glass-menu-fill);
+  --floating-menu-line: var(--glass-menu-line);
 }
-:root[data-menu-panel] [data-floating-menu][data-menu-glass="leaving"] {
-  animation-play-state: paused;
+:root[data-menu-panel] [data-floating-menu][data-menu-glass="held"] {
+  opacity: 0;
+}
+/* A menu surface changes by its entrance and its leaving alone. Its
+   `duration-*` classes are for those, but they also give every property a
+   transition, as `transition: all` is the default: the fill would come to
+   its tint, and the point the surface scales from to its place, in steps of
+   their own. Tooltips turn it off the same way (tooltip.tsx). */
+:root[data-menu-panel] [data-floating-menu] {
+  transition: none;
+}
+/* The wrapper of a surface that leaves stays where the surface stood
+   (src/menuPanel/nativeGlass.ts). */
+:root[data-menu-panel] [data-menu-leaving] {
+  transform: var(--menu-leaving-place) !important;
 }
 
 /* ── Reduce transparency, Increase contrast ──────────────────────────────────
@@ -168,7 +170,7 @@
    way, and glassMenu.test.ts holds them equal. Each takes the glass rules'
    own selector, so it outweighs them by coming after them. */
 :root[data-top-row-material="glass"]:not([data-menu-panel])[data-reduce-transparency],
-:root[data-top-row-material="glass"][data-menu-panel][data-reduce-transparency] [data-floating-menu] {
+:root[data-top-row-material="glass"][data-menu-panel][data-reduce-transparency] [data-floating-menu][data-menu-glass] {
   --floating-menu-fill: initial;
   --floating-menu-line: initial;
 }
@@ -178,7 +180,7 @@
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root[data-top-row-material="glass"]:not([data-menu-panel]),
-  :root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu] {
+  :root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu][data-menu-glass] {
     --floating-menu-fill: initial;
     --floating-menu-line: initial;
   }

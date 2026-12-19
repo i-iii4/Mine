@@ -1217,11 +1217,54 @@ export type MenuPanelGlass = { source: string; menu: number;
 dark: boolean; shapes: MenuPanelGlassShape[] }
 
 /**
- * A surface of the menu the panel's page draws, for the blur under it
- * (МО75): its border box in the page, in points from the page's top left
- * corner, and the radius of its corners.
+ * The motion of a surface, read by the page off the surface's own
+ * animation: the blur under it moves by the same numbers (МО76).
  */
-export type MenuPanelGlassShape = { x: number; y: number; width: number; height: number; radius: number }
+export type MenuPanelGlassMotion = {
+/**
+ * When the page's animation started, in milliseconds since the Unix
+ * epoch.
+ */
+start: number;
+/**
+ * Its duration in milliseconds.
+ */
+duration: number;
+/**
+ * The four numbers of its `cubic-bezier`.
+ */
+curve: [number, number, number, number];
+/**
+ * The point it scales from, from the surface's top left corner.
+ */
+origin: ScreenPoint; from: MenuPanelGlassPose; to: MenuPanelGlassPose }
+
+/**
+ * How a surface looks at one end of its motion: its opacity, its scale
+ * and its shift in the page, y down.
+ */
+export type MenuPanelGlassPose = { opacity: number; scale: number; x: number; y: number }
+
+/**
+ * A surface of the menu the panel's page draws, for the blur under it
+ * (МО75): its border box in the page as it is laid out, in points from the
+ * page's top left corner, its own motion left out, and the radius of its
+ * corners.
+ */
+export type MenuPanelGlassShape = {
+/**
+ * The page's number of the surface: its blur is found by it.
+ */
+id: number; x: number; y: number; width: number; height: number; radius: number;
+/**
+ * The page shows the surface; one it does not show yet gets its blur
+ * laid unseen (МО77).
+ */
+seen: boolean;
+/**
+ * The motion the surface is in or was last in, none if it only stands.
+ */
+motion: MenuPanelGlassMotion | null }
 
 /**
  * One opening laid out: where the panel goes, and where in its page Radix

@@ -15,7 +15,8 @@
 //!
 //! The blur under a menu (МО75): views of the system's material laid in the
 //! panel's window below its page, one under each surface where the page
-//! says it is, shaped by their corners, then taken away. What the window
+//! says it is, shaped by their corners, moved by the surface's own motion
+//! (МО76), then taken away. What the window
 //! server draws of them needs the window on the screen, and is not held
 //! here.
 //!
@@ -49,7 +50,7 @@ mod appkit {
     use std::time::Duration;
 
     use mine_lib::check_screen::{check_screen, CheckScreen};
-    use mine_lib::menu_panel_window::{adopt, clear_glass, forget, set_glass, GlassShape};
+    use mine_lib::menu_panel_window::{adopt, clear_glass, forget, set_glass, GlassMotion, GlassPose, GlassShape, Point};
     use objc2::rc::{autoreleasepool, Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
     use objc2::{class, msg_send};
@@ -83,6 +84,11 @@ mod appkit {
 
     #[link(name = "WebKit", kind = "framework")]
     extern "C" {}
+
+    #[link(name = "QuartzCore", kind = "framework")]
+    extern "C" {
+        fn CACurrentMediaTime() -> f64;
+    }
 
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
@@ -290,8 +296,8 @@ mod appkit {
             let flipped: bool = msg_send![content, isFlipped];
             flipped
         };
-        let menu = GlassShape { x: 12.0, y: 12.0, width: 240.0, height: 211.0, radius: 3.0 };
-        let submenu = GlassShape { x: 247.0, y: 40.0, width: 240.0, height: 160.0, radius: 3.0 };
+        let menu = GlassShape { id: 1, x: 12.0, y: 12.0, width: 240.0, height: 211.0, radius: 3.0, seen: true, motion: None };
+        let submenu = GlassShape { id: 2, x: 247.0, y: 40.0, height: 160.0, ..menu };
         set_glass(&[menu, submenu], true)?;
         let (views, _) = materials(window, page)?;
         ensure(views.len() == 2, &format!("{} blurs under a menu and its submenu", views.len()))?;
@@ -316,13 +322,113 @@ mod appkit {
             let name: Retained<NSString> = msg_send![appearance, name];
             ensure(name.to_string() == "NSAppearanceNameDarkAqua", "the blur of a dark page is not dark")?;
         }
-        // The submenu closes: its blur goes, the menu's stays.
+        // The submenu closes: its blur goes, the menu's stays, the same view.
+        let menus = views[0].clone();
         set_glass(&[menu], false)?;
         let (views, _) = materials(window, page)?;
         ensure(views.len() == 1, "the blur of a closed submenu stayed")?;
+        ensure(std::ptr::eq(&*views[0], &*menus), "the menu's blur was made again as its submenu closed")?;
         clear_glass();
         let (views, _) = materials(window, page)?;
         ensure(views.is_empty(), "the blur stayed after it was taken away")?;
+        let on_screen: bool = msg_send![window, isVisible];
+        ensure(!on_screen, "the panel's window came to the screen")?;
+        Ok(())
+    }
+
+    /// The motion given to the layer of a blur, or none.
+    unsafe fn motion_of(view: &AnyObject) -> Option<Retained<AnyObject>> {
+        let layer: *mut AnyObject = msg_send![view, layer];
+        let keys: Option<Retained<AnyObject>> = msg_send![layer.as_ref()?, animationKeys];
+        let keys = keys?;
+        let key: Option<Retained<AnyObject>> = msg_send![&*keys, firstObject];
+        let key = key?;
+        msg_send![layer.as_ref()?, animationForKey: &*key]
+    }
+
+    /// A number at `path` of `object`.
+    unsafe fn number(object: &AnyObject, path: &str) -> f64 {
+        let path = NSString::from_str(path);
+        let value: *mut AnyObject = msg_send![object, valueForKeyPath: &*path];
+        value.as_ref().map_or(f64::NAN, |value| msg_send![value, doubleValue])
+    }
+
+    /// The blur moves as its surface does (МО76, МО77): unseen until the
+    /// page shows the surface, then by the page's own time, curve, start and
+    /// first and last frame; it stands when the entrance ends, and is unseen
+    /// when the leaving does. Nothing comes to the screen: what is held is
+    /// the animation the layer was given.
+    unsafe fn the_blur_moves_with_the_menu(window: &AnyObject, page: &AnyObject) -> Result<(), String> {
+        let away = GlassPose { opacity: 0.0, scale: 0.95, x: 0.0, y: -8.0 };
+        let stands = GlassPose { opacity: 1.0, scale: 1.0, x: 0.0, y: 0.0 };
+        let unseen = GlassShape { id: 7, x: 12.0, y: 12.0, width: 240.0, height: 211.0, radius: 3.0, seen: false, motion: None };
+        set_glass(&[unseen], true)?;
+        let (views, _) = materials(window, page)?;
+        let view = views.first().ok_or("no blur under a surface still to come in")?.clone();
+        let opacity = || -> f64 { msg_send![&*view, alphaValue] };
+        ensure(opacity() == 0.0 && motion_of(&view).is_none(), "the blur shows before its surface does")?;
+        for (from, to) in [(away, stands), (stands, away)] {
+            // The page's frame was 10 ms ago, a time long enough that a blur
+            // started anew would be told from one started with its surface.
+            let epoch_ms = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |time| time.as_secs_f64() * 1000.0);
+            let start = epoch_ms() - 10.0;
+            let motion = GlassMotion { start, duration: 60_000.0, curve: [0.2, 0.0, 0.0, 1.0], origin: Point { x: 240.0, y: 0.0 }, from, to };
+            let shape = GlassShape { seen: true, motion: Some(motion), ..unseen };
+            set_glass(&[shape], true)?;
+            let offset = CACurrentMediaTime() * 1000.0 - epoch_ms();
+            let given = motion_of(&view).ok_or("the blur was given no motion")?;
+            let begins: f64 = msg_send![&*given, beginTime];
+            let lasts: f64 = msg_send![&*given, duration];
+            ensure((begins * 1000.0 - offset - start).abs() < 1.0, "the blur does not start when its surface does")?;
+            ensure((lasts - 60.0).abs() < 1e-9, "the blur does not take the surface's time")?;
+            let curve: *mut AnyObject = msg_send![&*given, timingFunction];
+            let curve = curve.as_ref().ok_or("the blur's motion has no curve")?;
+            for (index, expected) in [(1_usize, [0.2_f32, 0.0]), (2, [0.0, 1.0])] {
+                let mut point = [0.0_f32; 2];
+                let _: () = msg_send![curve, getControlPointAtIndex: index, values: point.as_mut_ptr()];
+                ensure((point[0] - expected[0]).abs() < 1e-6 && (point[1] - expected[1]).abs() < 1e-6, "the blur's curve is not the surface's")?;
+            }
+            let parts: Retained<AnyObject> = msg_send![&*given, animations];
+            let count: usize = msg_send![&*parts, count];
+            ensure(count == 2, "the blur's motion is not a fade and a zoom")?;
+            let fade: Retained<AnyObject> = msg_send![&*parts, objectAtIndex: 0_usize];
+            let zoom: Retained<AnyObject> = msg_send![&*parts, objectAtIndex: 1_usize];
+            for part in [&fade, &zoom] {
+                let takes: f64 = msg_send![&**part, duration];
+                ensure(takes == lasts, "a part of the blur's motion takes its own time")?;
+            }
+            ensure(number(&fade, "fromValue") == from.opacity && number(&fade, "toValue") == to.opacity, "the blur does not fade as its surface")?;
+            // The shown frame's corner by the matrix against the page's: the
+            // surface scales from its top right corner and comes from above.
+            let layer: *mut AnyObject = msg_send![&*view, layer];
+            let layer = layer.as_ref().ok_or("the blur's view has no layer")?;
+            let anchor: NSPoint = msg_send![layer, anchorPoint];
+            ensure(anchor.x == 0.0 && anchor.y == 0.0, "AppKit moved the anchor of the view's layer")?;
+            let standing: NSRect = msg_send![layer, frame];
+            let content: *mut AnyObject = msg_send![window, contentView];
+            let content = content.as_ref().ok_or("the panel's window has no content view")?;
+            let flipped: bool = msg_send![content, isFlipped];
+            for (end, pose) in [("fromValue", from), ("toValue", to)] {
+                let value: *mut AnyObject = msg_send![&*zoom, valueForKey: &*NSString::from_str(end)];
+                let matrix = value.as_ref().ok_or("the blur's zoom has no end")?;
+                let mut m = [0.0_f64; 16];
+                let _: () = msg_send![matrix, getValue: m.as_mut_ptr().cast::<c_void>(), size: std::mem::size_of_val(&m)];
+                ensure((m[0] - pose.scale).abs() < 1e-9 && (m[5] - pose.scale).abs() < 1e-9, "the blur does not scale as its surface")?;
+                let left = standing.origin.x + m[12];
+                let low = standing.origin.y + m[13];
+                let top = if flipped { low } else { MENU.1 - low - standing.size.height * m[5] };
+                let page_left = 12.0 + 240.0 * (1.0 - pose.scale) + pose.x;
+                let page_top = 12.0 + pose.y;
+                ensure((left - page_left).abs() < 1e-6 && (top - page_top).abs() < 1e-6, "the blur does not stand where its surface shows")?;
+            }
+            ensure(opacity() == to.opacity, "the blur would not stay as its motion left it")?;
+            // The same word again starts nothing anew.
+            set_glass(&[shape], true)?;
+            let again = motion_of(&view).ok_or("the blur lost its motion")?;
+            let begins_again: f64 = msg_send![&*again, beginTime];
+            ensure(begins_again == begins, "a word about something else started the blur's motion anew")?;
+        }
+        clear_glass();
         let on_screen: bool = msg_send![window, isVisible];
         ensure(!on_screen, "the panel's window came to the screen")?;
         Ok(())
@@ -369,6 +475,7 @@ mod appkit {
         // next frame, back to the size at rest.
         page_takes(&page, MENU)?;
         the_blur_lies_under_the_menu(window, &page)?;
+        the_blur_moves_with_the_menu(window, &page)?;
         let _: () = msg_send![window, setFrame: screen_frame(REST), display: false];
         page_takes(&page, REST)?;
         ensure(is_of_the_panels_class(window), "the panel's window changed its class")?;

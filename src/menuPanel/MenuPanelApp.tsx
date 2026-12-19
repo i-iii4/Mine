@@ -171,7 +171,6 @@ export function MenuPanelApp() {
     if (opening.by_key) noteNativeMenuCommand();
     else notePointerCommand();
     closeReasonRef.current = "outside";
-    glassRef.current?.open(name.source, name.menu);
     flushSync(() => {
       setDrawn({ ...name, spec: opening.spec, layout: opening.layout });
       setOpen(true);
@@ -195,7 +194,9 @@ export function MenuPanelApp() {
     // backend logs both.
     const measured = { width: surface.offsetWidth, height: surface.offsetHeight };
     progress(name, "frame_requested");
-    requestAnimationFrame((frame) => {
+    // The first frame is the one the surface starts in: in the glass look it
+    // waits, unseen, for the system's material to lie under it (МО77).
+    const shown = (frame: number) => {
       void reportMenuPanelPainted({
         source: name.source,
         menu: name.menu,
@@ -205,7 +206,10 @@ export function MenuPanelApp() {
         frame_at: performance.timeOrigin + frame,
         measured,
       }).catch((error: unknown) => logFailure(`${LOG}: the first frame's report did not reach the backend`, error));
-    });
+    };
+    const glass = glassRef.current;
+    if (glass === null) requestAnimationFrame(shown);
+    else glass.open(name.source, name.menu, surface, shown);
   }, [request]);
 
   /** A menu to draw: at once when the page's area is its frame's, else when

@@ -91,7 +91,7 @@ use crate::outside_window::{
 };
 use crate::menu_panel::{
     MenuPanelCloseOutcome, MenuPanelCloseReason, MenuPanelOpenRequest, MenuPanelPageMessage, MenuPanelPageRequest,
-    MenuPanelGlass, MenuPanelGlassShape, MenuPanelPaint, MenuPanelProgress, MenuPanelRefusal, MenuPanelSourceMessage, MenuPanelStatus, MenuPanelStep,
+    MenuPanelGlass, MenuPanelGlassMotion, MenuPanelGlassPose, MenuPanelGlassShape, MenuPanelPaint, MenuPanelProgress, MenuPanelRefusal, MenuPanelSourceMessage, MenuPanelStatus, MenuPanelStep,
     MenuPanelToPage, MenuPanelToSource,
 };
 
@@ -300,6 +300,8 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<MenuPanelPaint>()
         .register::<MenuPanelProgress>()
         .register::<MenuPanelGlass>()
+        .register::<MenuPanelGlassMotion>()
+        .register::<MenuPanelGlassPose>()
         .register::<MenuPanelGlassShape>()
         .register::<MenuPanelStep>()
         .register::<MenuPanelRefusal>()
