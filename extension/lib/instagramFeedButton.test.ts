@@ -10,23 +10,76 @@ import { switchStorage } from "./feedButtonSwitch.fixtures";
 const libs = ["youtubeSource", "feedButtonSettings"].map((name) => readFileSync(`extension/lib/${name}.js`, "utf8")).join("\n");
 const contentScript = readFileSync("extension/content.js", "utf8");
 const BUTTON = "[data-la-clip]";
+type Listener = (message: unknown, sender: unknown, respond: (answer: unknown) => void) => unknown;
 const post = (shortcode: string) => `<article><a href="/p/${shortcode}/">Post</a></article>`;
 
 function instagram(storage: ReturnType<typeof switchStorage>, options: {
-  fetch?: (...args: unknown[]) => unknown; sendMessage?: (...args: unknown[]) => unknown;
+  fetch?: (...args: unknown[]) => unknown; sendMessage?: (...args: unknown[]) => unknown; url?: string; addListener?: (listener: Listener) => void;
 } = {}) {
   const dom = new JSDOM(`<html><body><main>${post("abc")}${post("def")}</main></body></html>`,
-    { url: "https://www.instagram.com/", pretendToBeVisual: true });
+    { url: options.url ?? "https://www.instagram.com/", pretendToBeVisual: true });
   runInNewContext(`${libs}\nwindow.MineFeedButtonSettings = globalThis.MineFeedButtonSettings;\n${contentScript}`, {
     window: dom.window, document: dom.window.document, URL, Node: dom.window.Node, getComputedStyle: dom.window.getComputedStyle,
     chrome: {
-      runtime: { onMessage: { addListener: vi.fn() }, sendMessage: options.sendMessage ?? vi.fn(), lastError: undefined, getURL: (path: string) => path },
+      runtime: { onMessage: { addListener: options.addListener ?? vi.fn() }, sendMessage: options.sendMessage ?? vi.fn(), lastError: undefined, getURL: (path: string) => path },
       storage,
     },
     fetch: options.fetch ?? vi.fn(), console, setTimeout, setInterval, clearInterval, clearTimeout,
   });
   return dom.window.document;
 }
+
+// One reader for the button and for the clipper on the post's page, asking the
+// host Instagram's own pages read posts from (SPEC_CLIPPER.md, «Instagram feed
+// button»).
+describe("an Instagram post", () => {
+  const ANSWER = {
+    items: [{
+      caption: { text: "DRAW CORD SWEAT\nsize L" },
+      user: { username: "zentex_online" },
+      carousel_media: [
+        { image_versions2: { candidates: [{ url: "https://cdn.example/1.jpg" }] } },
+        { image_versions2: { candidates: [{ url: "https://cdn.example/2.jpg" }] }, video_versions: [{ url: "https://cdn.example/2.mp4" }] },
+      ],
+    }],
+  };
+  // The phone apps' host answers a page the way it did on 19.12.2026.
+  const site = () => vi.fn(async (url: unknown) => ({
+    ok: true,
+    json: async () => (String(url).startsWith("https://www.instagram.com/api/v1/media/") ? ANSWER : { message: "We're sorry", status: "fail" }),
+  }));
+  const ARTICLE = {
+    title: "DRAW CORD SWEAT size L",
+    content: "DRAW CORD SWEAT\nsize L\n\n![](https://cdn.example/1.jpg)\n\n![](https://cdn.example/2.mp4)",
+    byline: "@zentex_online",
+  };
+
+  it("is read whole from the feed by its Mine button", async () => {
+    const storage = switchStorage();
+    const sendMessage = vi.fn(async (_message: unknown) => ({ ok: true, mode: "overlay" }));
+    const page = instagram(storage, { fetch: site(), sendMessage });
+    await vi.waitFor(() => expect(page.querySelectorAll(BUTTON)).toHaveLength(2));
+    (page.querySelector(BUTTON) as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalled());
+    expect(sendMessage.mock.calls[0]![0]).toMatchObject({
+      preloaded: { metadata: { url: "https://www.instagram.com/p/abc/", author: "@zentex_online", image: "https://cdn.example/1.jpg" }, article: ARTICLE },
+    });
+    storage.set({ x: true, instagram: false });
+  });
+
+  it("is read the same by the clipper opened on its page", async () => {
+    const storage = switchStorage();
+    const listeners: Listener[] = [];
+    const fetch = site();
+    instagram(storage, { url: "https://www.instagram.com/p/DgzfKAIIRa1/?img_index=1", fetch, addListener: (listener) => listeners.push(listener) });
+    const answer = await new Promise((resolve) => {
+      for (const listener of listeners) listener({ target: "content", action: "extractArticleAsync" }, {}, resolve);
+    });
+    expect(answer).toMatchObject(ARTICLE);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    storage.set({ x: true, instagram: false });
+  });
+});
 
 // SPEC_DEEP_AUDIT.md, Е3.16: a press that cannot read the post or open the
 // clipper shows why, the way the Mine button of an X post does.

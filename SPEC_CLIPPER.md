@@ -3356,6 +3356,13 @@ use the existing overlay listener and must return failure rather than opening
 `windows.create` when overlay is unavailable. A launch that did not open is
 dropped, so the post never reaches a later clipper.
 
+Пост Instagram, кадр Reels и историю читает одна функция, `readInstagramPost`
+в [content.js](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/content.js>):
+её вызывают и кнопка в ленте, и клиппер на странице поста. Запрос идёт на
+`https://www.instagram.com/api/v1/media/<id>/info/`, тот же хост, с которого
+читает посты сам сайт. Хост приложений `i.instagram.com` с 19.12.2026 или
+раньше отвечает странице кодом 200 с `status: "fail"` и без поста.
+
 Кнопку Instagram выключает и включает пункт `Button on Instagram posts` в меню «…»
 клиппера, сразу и без перезагрузки страницы (Р11 в разделе «Доработки после
 живого просмотра»).

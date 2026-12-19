@@ -1357,78 +1357,61 @@
     return mediaEntries;
   }
 
+  /// The one reader of an Instagram post, a reel or a story, for the clipper
+  /// on its page and for the Mine button of the feed. Asked of the site's own
+  /// host, the one its pages read posts from: `i.instagram.com`, the host of
+  /// the phone apps, answers a page 200 with `status: "fail"` and no post
+  /// (19.12.2026). Throws when Instagram does not give the post.
+  /**
+   * @param {string} mediaId
+   * @returns {Promise<{ title: string, caption: string, byline: string | null, content: string, image: string | null, embeddedVideos: EmbeddedVideoPreview[] }>}
+   */
+  async function readInstagramPost(mediaId) {
+    const resp = await fetch(`https://www.instagram.com/api/v1/media/${mediaId}/info/`, {
+      headers: { "X-IG-App-ID": "936619743392459" },
+      credentials: "include",
+    });
+    if (!resp.ok) throw new Error(`Instagram answered ${resp.status}`);
+    // Every field is read optionally; one of another shape throws to the
+    // caller like any other failure.
+    /** @type {{ items?: InstagramMediaItem[], message?: string }} */
+    const json = await resp.json();
+    const item = json.items?.[0];
+    if (!item) throw new Error(`Instagram gave no post: ${json.message ?? "no items"}`);
+
+    const caption = item.caption?.text || "";
+    const author = item.user?.username || "";
+    const media = instagramMediaEntries(item);
+    /** @type {EmbeddedVideoPreview[]} */
+    const embeddedVideos = [];
+    for (const entry of media) {
+      if (entry.kind === "video") pushVideoUrlPreview(embeddedVideos, entry.url, entry.poster, "Instagram video preview");
+    }
+    return {
+      title: caption.replace(/\n/g, " ").trim().slice(0, 80) || `@${author}`,
+      caption,
+      byline: author ? `@${author}` : null,
+      content: [...(caption ? [caption] : []), ...media.map((entry) => `![](${entry.url})`)].join("\n\n"),
+      image: media[0]?.url ?? null,
+      embeddedVideos,
+    };
+  }
+
+  /// The post of the page the clipper is on.
   /** @returns {Promise<ArticleData | null>} */
   async function extractInstagramPost() {
     const url = window.location.href;
 
     // Stories: numeric ID directly from URL. Posts/Reels: shortcode → media ID.
-    const storyMatch = url.match(/instagram\.com\/stories\/[\w.]+\/(\d+)/);
+    const storyId = url.match(/instagram\.com\/stories\/[\w.]+\/(\d+)/)?.[1];
     const shortcode = extractInstagramShortcode(url);
-
-    let mediaId;
-    if (storyMatch) {
-      mediaId = storyMatch[1];
-    } else if (shortcode) {
-      mediaId = shortcodeToMediaId(shortcode);
-    } else {
-      return null;
-    }
+    const mediaId = storyId ?? (shortcode ? shortcodeToMediaId(shortcode) : null);
+    if (!mediaId) return null;
 
     try {
-
-      const resp = await fetch(`https://i.instagram.com/api/v1/media/${mediaId}/info/`, {
-        headers: {
-          "X-IG-App-ID": "936619743392459",
-        },
-        credentials: "include",
-      });
-
-      if (!resp.ok) return null;
-      // Instagram's media info answer: every field is read optionally, and a
-      // field of another shape throws into the catch below.
-      /** @type {{ items?: InstagramMediaItem[] }} */
-      const json = await resp.json();
-
-      const item = (json.items || [])[0];
-      if (!item) return null;
-
-      // Caption
-      const caption = item.caption?.text || "";
-
-      // Author
-      const author = item.user?.username || "";
-
-      // Media URLs (carousel or single)
-      const mediaEntries = instagramMediaEntries(item);
-      const mediaUrls = mediaEntries.map((entry) => entry.url);
-
-      // Build markdown body
-      /** @type {string[]} */
-      const parts = [];
-      if (caption) parts.push(caption);
-      for (const url of mediaUrls) {
-        parts.push(`![](${url})`);
-      }
-
-      const titleText = caption.replace(/\n/g, " ").trim().slice(0, 80) || `@${author}`;
-      /** @type {EmbeddedVideoPreview[]} */
-      const embeddedVideos = [];
-      for (const entry of mediaEntries) {
-        if (entry.kind === "video") {
-          pushVideoUrlPreview(embeddedVideos, entry.url, entry.poster, "Instagram video preview");
-        }
-      }
-      for (const video of extractEmbeddedVideoPreviews()) {
-        pushUniqueVideo(embeddedVideos, video);
-      }
-
-      return {
-        title: titleText,
-        content: parts.join("\n\n"),
-        byline: author ? `@${author}` : null,
-        excerpt: caption.slice(0, 200),
-        embeddedVideos,
-      };
+      const post = await readInstagramPost(mediaId);
+      for (const video of extractEmbeddedVideoPreviews()) pushUniqueVideo(post.embeddedVideos, video);
+      return { title: post.title, content: post.content, byline: post.byline, excerpt: post.caption.slice(0, 200), embeddedVideos: post.embeddedVideos };
     } catch (e) {
       console.error("[Mine] Instagram extraction failed:", e);
       return null;
@@ -1557,7 +1540,7 @@
       const postUrl = `https://www.instagram.com/p/${shortcode}/`;
       let preloadData;
       try {
-        preloadData = await readInstagramPost(shortcode, postUrl);
+        preloadData = await instagramPostClip(shortcode, postUrl);
       } catch (e) {
         console.warn("[Mine] Instagram post unavailable:", e);
         preloadData = instagramPostUnavailable(postUrl);
@@ -1611,64 +1594,15 @@
      * @param {string} postUrl
      * @returns {Promise<PreloadedClip>}
      */
-    async function readInstagramPost(shortcode, postUrl) {
-      const mediaId = shortcodeToMediaId(shortcode);
-      const resp = await fetch(`https://i.instagram.com/api/v1/media/${mediaId}/info/`, {
-        headers: { "X-IG-App-ID": "936619743392459" },
-        credentials: "include",
-      });
-      if (!resp.ok) throw new Error(`API ${resp.status}`);
-      // Instagram's media info answer: every field is read optionally, and a
-      // field of another shape throws to the caller, which reports the post
-      // unavailable.
-      /** @type {{ items?: InstagramMediaItem[] }} */
-      const json = await resp.json();
-
-      const item = (json.items || [])[0];
-      if (!item) throw new Error("No items");
-
-      const caption = item.caption?.text || "";
-      const author = item.user?.username || "";
-
-      const mediaEntries = instagramMediaEntries(item);
-      const mediaUrls = mediaEntries.map((entry) => entry.url);
-      /** @type {EmbeddedVideoPreview[]} */
-      const embeddedVideos = [];
-      for (const entry of mediaEntries) {
-        if (entry.kind === "video") {
-          pushVideoUrlPreview(embeddedVideos, entry.url, entry.poster, "Instagram video preview");
-        }
-      }
-
-      /** @type {string[]} */
-      const parts = [];
-      if (caption) parts.push(caption);
-      for (const url of mediaUrls) {
-        parts.push(`![](${url})`);
-      }
-
-      const titleText = caption.replace(/\n/g, " ").trim().slice(0, 80) || `@${author}`;
-
+    async function instagramPostClip(shortcode, postUrl) {
+      const post = await readInstagramPost(shortcodeToMediaId(shortcode));
+      const excerpt = post.caption.slice(0, 200);
       return {
         metadata: {
-          url: postUrl,
-          title: titleText,
-          description: caption.slice(0, 200),
-          image: mediaUrls[0] || null,
-          author: `@${author}`,
-          ogType: null,
-          favicon: null,
-          selection: "",
-          detectedType: "article",
-          isArticle: true,
+          url: postUrl, title: post.title, description: excerpt, image: post.image, author: post.byline, ogType: null, favicon: null,
+          selection: "", detectedType: "article", isArticle: true,
         },
-        article: {
-          title: titleText,
-          content: parts.join("\n\n"),
-          byline: `@${author}`,
-          excerpt: caption.slice(0, 200),
-          embeddedVideos,
-        },
+        article: { title: post.title, content: post.content, byline: post.byline, excerpt, embeddedVideos: post.embeddedVideos },
       };
     }
 
