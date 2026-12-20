@@ -171,7 +171,12 @@ function subscribeToPlace(listener: () => void): () => void {
   placeListeners.add(listener);
   if (placeWatch === null) {
     // A focus that leaves to nothing comes back to the body: read once it has.
-    const onFocusOut = () => queueMicrotask(readPlace);
+    // One that goes to another node is read at its `focusin`: until then the
+    // body holds it, and a press on the bar would change the entries under the
+    // pointer between its down and its up.
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget === null) queueMicrotask(readPlace);
+    };
     document.addEventListener("focusin", readPlace);
     document.addEventListener("focusout", onFocusOut);
     const stopSidebar = subscribeToSidebarKeyboardHeld(readPlace);

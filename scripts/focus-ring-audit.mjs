@@ -81,7 +81,11 @@ function tauriMock({ noteBody, sourceBody = null, readOnly = false, menuWindow =
       title: `Element ${i}`, display_title: `Element ${i}`, fallback_label: `Element ${i}`,
       content_heading: null, description: null,
       url: kind === "link" ? `https://example.com/${i}` : null,
-      media_file: kind === "image" ? `Media/picture-${i}.svg` : null,
+      media_file: kind === "image" ? `Media/picture-${i}.png` : null,
+      // The file of `file`, which the text does not show, named by the backend
+      // with its place (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5).
+      media_file_origin: kind === "image" ? "property" : null,
+      pending_parts: kind === "image" ? [{ at: 0, kind: "file", value: `Media/picture-${i}.png` }] : [],
       thumbnail: null, saved_at: "2026-10-18T14:23:24Z", source: null,
       width: kind === "image" ? 800 : null, height: kind === "image" ? 600 : null,
       author: kind === "link" ? "Author" : null, preview_text: `Some text of element ${i}`,
@@ -92,7 +96,9 @@ function tauriMock({ noteBody, sourceBody = null, readOnly = false, menuWindow =
     };
   };
   const withSource = (element) => (sourceBody !== null && element.id === 1
-    ? { ...element, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", body: sourceBody }
+    // The video of `url` the text does not show: the backend names it and its
+    // place with the row (SPEC_OPEN_ELEMENT_UNIFIED.md, ОЭ5).
+    ? { ...element, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", body: sourceBody, pending_parts: [{ at: 0, kind: "youtube_line", value: "dQw4w9WgXcQ" }] }
     : element);
   const elements = Array.from({ length: 24 }, (_, i) => withSource(makeElement(i + 1)));
   const find = (args) => elements.find((b) => b.slug === args?.slug) ?? elements[0];

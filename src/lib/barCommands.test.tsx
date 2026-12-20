@@ -64,6 +64,27 @@ describe("the bottom bar's offered commands", () => {
 });
 
 describe("where the keyboard stands", () => {
+  it("holds still while the focus goes over to a pressed entry: between the two events it is nowhere", async () => {
+    document.body.innerHTML = '<button id="from"></button><div data-bottom-action-bar><button id="entry"></button></div>';
+    const from = document.querySelector<HTMLElement>("#from")!;
+    const entry = document.querySelector<HTMLElement>("#entry")!;
+    const { container } = render(<Bar />);
+    act(() => from.focus());
+    expect(seen.place?.target).toBe(from);
+    const before = seen.renders;
+    // A browser runs microtasks between `focusout` and `focusin` of one move,
+    // the body holding the focus meanwhile; jsdom does not, so the move is
+    // given in its steps.
+    const active = vi.spyOn(document, "activeElement", "get").mockReturnValue(document.body);
+    await act(async () => { from.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: entry })); });
+    active.mockReturnValue(entry);
+    await act(async () => { entry.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: from })); });
+    active.mockRestore();
+    expect(seen.place?.target).toBe(from);
+    expect(seen.renders).toBe(before);
+    container.remove();
+  });
+
   it("follows the focus, keeps the place before a press on the bar, and hears the sidebar take the keyboard", () => {
     const field = document.createElement("input");
     const bar = document.createElement("div");

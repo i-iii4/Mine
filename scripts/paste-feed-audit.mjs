@@ -56,6 +56,8 @@ function tauriMock() {
     list_pending_thumb_upgrades: [],
     search_grid_elements: { generation: 1, search_generation: 1, elements: elements, has_more: false, next_cursor: null, cursor_reset: false },
     begin_note_edit: find,
+    // The open element checks the file once its listener is in place (SPEC_EDITING.md, Л4.1).
+    note_body_state: (args) => { const b = find(args); return { body_hash: b.body_hash, body: b.body }; },
     get_element: find,
     end_note_edit: null,
     list_element_associations: (args) => ({ generation: 1, slug: args?.slug, groups: [] }),
