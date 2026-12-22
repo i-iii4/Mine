@@ -383,20 +383,29 @@ try {
       await unset();
     }
 
-    // The menu window's page with the system's material under its surfaces
-    // (ГМ5): the tint on the surface, no backdrop of its own.
+    // The menu window's page, its surfaces drawn by the backend over the
+    // system's material (ГМ5): the tint and the line it reads for them, and
+    // none of its own, nor a shadow or a backdrop; the separators, content,
+    // keep the line.
     await page.evaluate(() => document.documentElement.setAttribute("data-menu-panel", ""));
     await open("stripes", true);
-    await page.evaluate(() => {
-      for (const surface of document.querySelectorAll("[data-floating-menu]")) surface.setAttribute("data-menu-glass", "on");
-    });
-    await settle();
-    const laid = await page.evaluate(readMenus);
+    const marked = async (mark) => {
+      await page.evaluate((value) => {
+        for (const surface of document.querySelectorAll("[data-floating-menu]")) surface.setAttribute("data-menu-glass", value);
+      }, mark);
+      await settle();
+      return page.evaluate(readMenus);
+    };
+    const laid = await marked("read");
+    const drawn = await marked("on");
+    const shadows = await page.evaluate(() => Array.from(document.querySelectorAll("[data-floating-menu]")).map((surface) => getComputedStyle(surface).boxShadow));
+    check(shadows.length > 0 && shadows.every((shadow) => shadow === "none"), `${theme} glass, the menu window's page: a surface of the backend's has no shadow on the page`, JSON.stringify(shadows));
     // The material lets through `seen`, the tint t / seen of it: t in all.
     const panelTint = 1 - through / MATERIAL_SEEN[theme];
     for (const name of ["stripes", "stripes submenu"]) {
       const menu = laid[name];
-      check(Math.abs(alphaOf(menu.fill) - panelTint) < 0.003 && Math.abs(alphaOf(menu.line) - LINE_SHARE) < 0.002 && menu.backdrop === "none", `${theme} glass, the menu window's page over the material: ${name} lays its tint at ${panelTint.toFixed(3)}, its line at ${LINE_SHARE}, and draws no backdrop`, `${menu.fill} ${menu.line} ${menu.backdrop}`);
+      check(alphaOf(drawn[name].fill) === 0 && alphaOf(drawn[name].line) === 0 && drawn[name].separator === menu.separator, `${theme} glass, the menu window's page: ${name} is painted by the backend, its separator by the page`, `${drawn[name].fill} ${drawn[name].line} ${drawn[name].separator}`);
+      check(Math.abs(alphaOf(menu.fill) - panelTint) < 0.003 && Math.abs(alphaOf(menu.line) - LINE_SHARE) < 0.002 && menu.backdrop === "none", `${theme} glass, the menu window's page over the material: ${name} reads its tint at ${panelTint.toFixed(3)}, its line at ${LINE_SHARE}, and draws no backdrop`, `${menu.fill} ${menu.line} ${menu.backdrop}`);
       if (menu.separator !== null) check(menu.separator === menu.line, `${theme} glass, the menu window's page over the material: ${name}'s separator is its line`, `${menu.separator} ${menu.line}`);
     }
     await page.keyboard.press("Escape");

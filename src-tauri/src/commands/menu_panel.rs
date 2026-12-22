@@ -77,8 +77,8 @@ pub fn menu_panel_progress(app: AppHandle, webview: Webview, progress: MenuPanel
     menu_panel::progress(&app, &webview, &progress);
 }
 
-/// The panel's page asks for the blur under the surfaces of its menu, as
-/// they stand now; whether it lies under each (SPEC_MENU_WINDOW.md, МО75).
+/// The panel's page asks for the surfaces of its menu in the glass look, as
+/// they stand now; whether each is drawn so (SPEC_MENU_WINDOW.md, МО75).
 #[tauri::command]
 pub fn menu_panel_glass(app: AppHandle, webview: Webview, glass: MenuPanelGlass) -> bool {
     menu_panel::glass(&app, &webview, &glass)

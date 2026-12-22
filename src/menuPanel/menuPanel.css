@@ -10,3 +10,22 @@ html[data-menu-panel] #root {
   background: transparent;
   overflow: hidden;
 }
+
+/* How far each surface above a menu surface has come of its motion, for the
+   mask that hides the content under it (surfaceCover.ts): whole unless an
+   animation says less. */
+@property --menu-cover-1 {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --menu-cover-2 {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --menu-cover-3 {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}

@@ -150,10 +150,10 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
       .filter((selector) => !selector.startsWith("@"))
       .flatMap((selector) => selector.split(","))
       .map((selector) => selector.trim());
-    expect(selectors.length).toBe(20);
+    expect(selectors.length).toBe(24);
     for (const selector of selectors) {
       expect(selector).toMatch(
-        /^(:root(\[data-theme="(dark|light)"\])?|:root\[data-top-row-material="glass"\]:not\(\[data-menu-panel\]\)(\[data-reduce-transparency\])?( \[data-floating-menu\])?|:root(\[data-top-row-material="glass"\])?\[data-menu-panel\](\[data-reduce-transparency\])? \[data-floating-menu\](\[data-menu-glass(="held")?\])?|:root\[data-menu-panel\] \[data-menu-leaving\])$/,
+        /^(:root(\[data-theme="(dark|light)"\])?|:root\[data-top-row-material="glass"\]:not\(\[data-menu-panel\]\)(\[data-reduce-transparency\])?( \[data-floating-menu\])?|:root(\[data-top-row-material="glass"\])?\[data-menu-panel\](\[data-reduce-transparency\])? \[data-floating-menu\](\[data-menu-glass(="(on|held|solid)")?\](:not\(\[data-menu-glass="read"\]\))?)?|:root\[data-menu-panel\] \[data-menu-leaving\])$/,
       );
     }
     expect(plain).not.toMatch(/data-slot|mine-link-menu|cm-tooltip|tooltip/);
@@ -166,7 +166,7 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     expect(readFileSync("menu-panel.html", "utf8")).toContain("data-menu-panel");
   });
 
-  it("in the menu window lays the tint on a marked surface whole, with no coming of its own, and keeps an unseen one out of sight (ГМ5)", () => {
+  it("in the menu window works the tint out on a marked surface, leaves its painting to the backend, and keeps an unseen one out of sight (ГМ5)", () => {
     // The surface's own rule, after the one it shares with a page's menus.
     const panelRule = ruleOf(plain, PANEL, plain.lastIndexOf(`${PANEL} {`));
     expect(panelRule).toContain("--glass-menu-through: calc(var(--glass-row-through) / var(--glass-menu-material-seen));");
@@ -177,6 +177,12 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     );
     expect(panelRule).not.toContain("--floating-menu-fill");
     expect(ruleOf(plain, `${PANEL}[data-menu-glass]`)).toBe("--floating-menu-fill: var(--glass-menu-fill); --floating-menu-line: var(--glass-menu-line);");
+    // The backend's: no fill, border or shadow on the page; the separators
+    // keep the line. Handed over: opaque, the shadow the backend's.
+    expect(ruleOf(plain, `${PANEL}[data-menu-glass="on"],\n${PANEL}[data-menu-glass="held"]`)).toBe("--floating-menu-fill: transparent; --floating-menu-edge: transparent;");
+    expect(ruleOf(plain, `${PANEL}[data-menu-glass="solid"]`)).toBe("--floating-menu-fill: initial; --floating-menu-line: initial;");
+    expect(ruleOf(plain, ':root[data-menu-panel] [data-floating-menu][data-menu-glass]:not([data-menu-glass="read"])')).toBe("box-shadow: none;");
+    expect(squeeze(globalSheet)).toContain("border-color: var(--floating-menu-edge, var(--floating-menu-line, var(--border)));");
     expect(ruleOf(plain, ':root[data-menu-panel] [data-floating-menu][data-menu-glass="held"]')).toBe("opacity: 0;");
     // One motion, the surface's own (SPEC_MENU_WINDOW.md, МО76).
     expect(plain).not.toMatch(/transition(?!: none;)|animation|@property/);
@@ -221,7 +227,7 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
 
   it("every menu paints its fill and line with the two values, the usual look's colours when they are unset (ГМ3)", () => {
     const rules = [...globalSheet.matchAll(/\n\[data-floating-menu\] \{([^}]*)\}/g)].map((match) => squeeze(match[1]!));
-    expect(rules).toContain("background-color: var(--floating-menu-fill, var(--popover)); border-color: var(--floating-menu-line, var(--border));");
+    expect(rules).toContain("background-color: var(--floating-menu-fill, var(--popover)); border-color: var(--floating-menu-edge, var(--floating-menu-line, var(--border)));");
     const linkMenu = ruleOf(editorSheet, ".mine-note-editor .cm-tooltip.cm-tooltip-autocomplete.mine-link-menu");
     expect(linkMenu).toContain("background-color: var(--floating-menu-fill, var(--popover));");
     expect(linkMenu).toContain("border: 1px solid var(--floating-menu-line, var(--border));");

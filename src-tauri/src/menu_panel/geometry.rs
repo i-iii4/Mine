@@ -38,7 +38,7 @@ pub const CONTEXT_MENU_OFFSET_PX: f64 = 0.0;
 /// How far a submenu's trigger row stands inside its menu: the surface's
 /// border and inset. Radix sets the submenu against the row.
 pub const SUBMENU_TRIGGER_INSET_PX: f64 = 5.0;
-/// The clear field round the menu for the shadow the page draws
+/// The clear field round the menu for its shadow
 /// (`MENU_SHADOW_FIELD_PX`): `shadow-md` reaches 9 px below a surface.
 pub const SHADOW_FIELD_PX: f64 = 12.0;
 

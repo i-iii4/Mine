@@ -23,10 +23,15 @@
 //   for it (МО30);
 // - the keys work in the page (МО49 to МО51): the arrows, Enter, Escape, the
 //   search field's own Escape, typing;
-// - in the glass look a menu and the system's material under it are one
-//   thing in every frame (МО76, МО77): the tint stands on a surface whenever
-//   it is seen, it moves as the page told the backend, and the material never
-//   reaches out of it.
+// - in the glass look the backend draws a menu's surfaces and the page their
+//   content alone (МО76а): the page paints no fill, border or shadow of a
+//   surface the backend has, and tells it the ones its own styles give. The
+//   two are one thing in every frame (МО76, МО77): the content is never seen
+//   without its surface, moves as the page told the backend, and never shows
+//   outside the surface. One of the two paints a surface in every frame,
+//   never both, the changes of the look included (МО79);
+// - a submenu hides its menu's content under it as its surface does the
+//   menu's (МО76б).
 //
 // The backend's messages come as it sends them: one event, the menu named by
 // its page and its number, each message counted (МО35, МО36).
@@ -62,15 +67,17 @@ function installTauri() {
       }
       window.__auditCommands.push({ command, args });
       if (command !== "menu_panel_glass") return null;
-      // The backend lays the system's material where it is asked (МО76). It
-      // may lie there from the moment the page asks, and is known to lie
-      // there at the answer, `frames` of the page later.
+      // The backend draws the surfaces where it is asked (МО76). They may
+      // stand there from the moment the page asks, and are known to stand
+      // there at the answer, `frames` of the page later. Refused, what stood
+      // stays (МО78).
       const laid = (window.__auditLaid ??= { asked: [], answered: [] });
       const { frames = 0, answer = true } = window.__auditGlass ?? {};
       laid.asked = args.glass.shapes;
       for (let frame = 0; frame < frames; frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
       if (answer === null) return new Promise(() => undefined);
-      laid.answered = answer ? args.glass.shapes : [];
+      if (answer) laid.answered = args.glass.shapes;
+      else laid.asked = laid.answered;
       return answer;
     },
   };
@@ -293,7 +300,7 @@ function alphaOf(color) {
 }
 
 /** Record every frame of the page as it is painted: each menu surface, the
- *  boxes the material may lie in, and the time of the page's timeline. */
+ *  surfaces the backend may have, and the time of the page's timeline. */
 async function record(page) {
   await page.evaluate(() => {
     const frames = (window.__auditFrames = []);
@@ -312,7 +319,7 @@ async function record(page) {
           const style = getComputedStyle(node);
           const { x, y, width, height } = node.getBoundingClientRect();
           const started = node.getAnimations().find((animation) => "animationName" in animation)?.startTime ?? null;
-          return { slot: node.dataset.slot, state: node.dataset.state, started, opacity: Number(style.opacity), fill: style.backgroundColor, x, y, width, height };
+          return { slot: node.dataset.slot, state: node.dataset.state, started, opacity: Number(style.opacity), fill: style.backgroundColor, line: style.borderTopColor, shadow: style.boxShadow, mark: node.dataset.menuGlass ?? null, clip: style.clipPath, cover: Number(style.getPropertyValue("--menu-cover-1")), mask: style.maskImage, x, y, width, height };
         }).filter(({ y }) => y >= 0),
         // WebKit gives a running animation's style at the time it is asked.
         read: performance.now(),
@@ -331,7 +338,41 @@ async function recorded(page) {
   });
 }
 
-/** Every request for the material of the menu now drawn. */
+/** Whether a computed `box-shadow` is seen. */
+function castsShadow(shadow) {
+  return (shadow.match(/(?:rgba?|color)\([^)]*\)/g) ?? []).some((color) => alphaOf(color) > 0);
+}
+
+/** The part of a recorded surface's content its `clip-path` leaves. */
+function shownContent({ x, y, width, height, clip }) {
+  const [top = 0, right = top, bottom = top, left = right] = (/^inset\(([^)]*)\)$/.exec(clip)?.[1] ?? "0px").split(" ").map(Number.parseFloat);
+  return { x: x + left, y: y + top, width: width - left - right, height: height - top - bottom };
+}
+
+/** What is wrong with who paints the surfaces of a recorded `frame`: each
+ *  one whole, by the page or by the backend. */
+function wrongPainter({ laid, surfaces }) {
+  const wrong = [];
+  const seen = surfaces.filter(({ opacity }) => opacity > 0);
+  // The backend may have them from the asking, and surely has them from the
+  // answer.
+  const surely = laid.answered.filter(({ id }) => laid.asked.some((shape) => shape.id === id));
+  for (const surface of seen) {
+    const [fill, line] = [alphaOf(surface.fill), alphaOf(surface.line)];
+    const shadow = castsShadow(surface.shadow);
+    if (surface.mark === "on" || surface.mark === "held") {
+      if (fill > 0 || line > 0 || shadow) wrong.push(`the page paints a surface of the backend's: ${JSON.stringify(surface)}`);
+    } else if (fill < 1 || line < 1) wrong.push(`nobody paints a surface whole: ${JSON.stringify(surface)}`);
+    if (surface.mark === "solid" && shadow) wrong.push("the page casts a shadow while it hands a surface over");
+    if (surface.mark === "read") wrong.push("a frame shows a surface as it is read");
+  }
+  const native = seen.filter(({ mark }) => mark === "on").length;
+  if (surely.length < native) wrong.push(`${native} surface(s) are the backend's, it has ${surely.length}`);
+  if (seen.some(({ mark, shadow }) => mark === null && castsShadow(shadow)) && laid.asked.length + laid.answered.length > 0) wrong.push("the page and the backend both paint a surface");
+  return wrong;
+}
+
+/** Every request for the surfaces of the menu now drawn. */
 async function glassRequests(page) {
   return page.evaluate(() => window.__auditCommands
     .filter(({ command, args }) => command === "menu_panel_glass" && args.glass.menu === window.__auditMenu)
@@ -673,17 +714,18 @@ try {
       await closeMenu(page, 3);
     }
     // The glass (SPEC_MENU_WINDOW.md, МО75, МО76): on Radix's real layout,
-    // the page asks for the system's material exactly where each surface
-    // of the menu stands, inside the frame, and shows its tint only then;
-    // a submenu adds its own surface, and a closing takes them away.
+    // the page asks for each surface of the menu exactly where its content
+    // stands, inside the frame, painted as the page's own styles say, and
+    // then paints none of it; a submenu adds its own surface, and a closing
+    // takes them away.
     {
       const label = `${theme}, the glass`;
       await page.evaluate(() => document.documentElement.setAttribute("data-top-row-material", "glass"));
       const { frame } = await prepare(page, SHAPES[0]);
       await page.setViewportSize(frame);
       await fire(page);
-      /** The last material the page asked for this menu, and where the
-       *  open surfaces stand now. */
+      /** The last surfaces the page asked for this menu, and where the open
+       *  ones stand now. */
       const asked = () => page.evaluate(async () => {
         // Where the surfaces stand once every entrance has played: a surface
         // measured in the middle of its entrance stood elsewhere.
@@ -691,7 +733,11 @@ try {
         const calls = window.__auditCommands.filter(({ command, args }) => command === "menu_panel_glass" && args.glass.menu === window.__auditMenu);
         const surfaces = Array.from(document.querySelectorAll("[data-floating-menu][data-state='open']")).map((node) => {
           const box = node.getBoundingClientRect();
-          return { x: box.x, y: box.y, width: box.width, height: box.height, glass: node.getAttribute("data-menu-glass") };
+          const glass = node.getAttribute("data-menu-glass");
+          node.setAttribute("data-menu-glass", "read");
+          const { backgroundColor: fill, borderTopColor: line, borderTopWidth: lineWidth, boxShadow: shadow } = getComputedStyle(node);
+          node.setAttribute("data-menu-glass", glass);
+          return { x: box.x, y: box.y, width: box.width, height: box.height, glass, fill, line, lineWidth, shadow };
         });
         return { calls: calls.length, shapes: calls.at(-1)?.args.glass.shapes ?? null, surfaces };
       });
@@ -700,7 +746,7 @@ try {
         const laid = await tinted(count);
         const seen = await asked();
         console.log(`${label}, ${what}: asked ${JSON.stringify(seen.shapes)} for surfaces ${JSON.stringify(seen.surfaces)}`);
-        if (!laid) failures.push(`${label}, ${what}: ${count} surface(s) did not take their tint`);
+        if (!laid) failures.push(`${label}, ${what}: ${count} surface(s) did not go to the backend`);
         if (seen.shapes === null || seen.shapes.length !== seen.surfaces.length) {
           failures.push(`${label}, ${what}: the page asked for ${seen.shapes?.length ?? 0} surface(s), ${seen.surfaces.length} are open`);
           return;
@@ -709,37 +755,124 @@ try {
           const surface = seen.surfaces[index];
           const off = Math.max(Math.abs(shape.x - surface.x), Math.abs(shape.y - surface.y), Math.abs(shape.width - surface.width), Math.abs(shape.height - surface.height));
           if (off > 0.5) failures.push(`${label}, ${what}: surface ${index} was asked at ${shape.x},${shape.y} ${shape.width}x${shape.height}, it stands at ${surface.x},${surface.y} ${surface.width}x${surface.height}`);
+          // The colours are the ones the styles give, a hair of a level apart.
+          const near = (color, text) => {
+            const numbers = text.match(/-?[\d.]+(?:e-?\d+)?|none/g).map((part) => (part === "none" ? 0 : Number(part)));
+            const scale = text.startsWith("rgb") ? 255 : 1;
+            return color.every((value, channel) => Math.abs(value - Math.min(1, Math.max(0, channel < 3 ? numbers[channel] / scale : numbers[3] ?? 1))) < 0.001);
+          };
+          const { paint } = shape;
+          if (!near(paint.fill, surface.fill) || !near(paint.line, surface.line) || paint.line_width !== Number.parseFloat(surface.lineWidth)) failures.push(`${label}, ${what}: surface ${index} was asked in ${JSON.stringify(paint)}, its styles paint ${surface.fill}, ${surface.line}`);
+          if (!(alphaOf(surface.fill) > 0.5 && alphaOf(surface.fill) < 1 && alphaOf(surface.line) > 0 && alphaOf(surface.line) < 0.2)) failures.push(`${label}, ${what}: surface ${index} is asked with no glass: ${surface.fill}, ${surface.line}`);
+          const shadows = surface.shadow.split(/,\s*(?![^(]*\))/).filter(castsShadow);
+          const lengths = shadows.map((shadow) => shadow.replace(/^.*\)/, "").match(/-?[\d.]+/g).map(Number).join());
+          if (shadows.length === 0 || paint.shadows.map(({ x, y, blur, spread }) => [x, y, blur, spread].join()).join(";") !== lengths.join(";") || !paint.shadows.every(({ color }, at) => near(color, shadows[at]))) failures.push(`${label}, ${what}: surface ${index} was asked with the shadows ${JSON.stringify(paint.shadows)}, its styles cast ${surface.shadow}`);
           if (shape.x < -0.5 || shape.y < -0.5 || shape.x + shape.width > frame.width + 0.5 || shape.y + shape.height > frame.height + 0.5) failures.push(`${label}, ${what}: surface ${index} was asked outside the frame`);
         });
       };
       await holds(1, "the menu");
-      // The menu's separator is its line and goes with its fill
-      // (SPEC_GLASS_MENUS.md, ГМ9): the border's colour, a thin layer.
-      const together = await page.evaluate(() => {
+      // The menu's separator is its line (SPEC_GLASS_MENUS.md, ГМ9): it is
+      // content, and keeps on the page the colour of the border the backend
+      // draws, a thin layer.
+      const separators = await page.evaluate(() => {
         const surface = document.querySelector("[data-floating-menu][data-state='open']");
-        const separator = Array.from(surface.querySelectorAll("[role='separator']")).find((node) => node.closest("[data-floating-menu]") === surface);
-        if (!separator) return null;
-        const style = getComputedStyle(surface);
-        return { fill: style.backgroundColor, line: style.borderTopColor, separator: getComputedStyle(separator).backgroundColor };
+        return Array.from(surface.querySelectorAll("[role='separator']")).map((node) => {
+          const { x, y, width, height } = node.getBoundingClientRect();
+          return { color: getComputedStyle(node).backgroundColor, x, y: y + height / 2, right: x + width };
+        });
       });
-      console.log(`${label}, the separator with the fill: ${JSON.stringify(together)}`);
-      if (together === null) failures.push(`${label}: the menu has no separator to check`);
-      else {
-        if (together.separator !== together.line) failures.push(`${label}: the separator is ${together.separator}, the border ${together.line}`);
-        if (alphaOf(together.fill) >= 1) failures.push(`${label}: the tinted menu is solid`);
-        const line = alphaOf(together.separator);
-        if (!(line > 0 && line < 0.2)) failures.push(`${label}: the line stands at ${line}, not a thin layer`);
-      }
+      const { surfaces: [menuSurface] } = await asked();
+      console.log(`${label}, the separators over the border ${menuSurface.line}: ${JSON.stringify(separators)}`);
+      if (separators.length === 0) failures.push(`${label}: the menu has no separator to check`);
+      for (const { color } of separators) if (color !== menuSurface.line) failures.push(`${label}: the separator is ${color}, the border ${menuSurface.line}`);
+      /** The page's own pixels: nothing of a surface, its edge or round it. */
+      const drawsContentAlone = async (what) => {
+        const png = PNG.sync.read(await page.screenshot({ omitBackground: true }));
+        const { surfaces } = await asked();
+        for (const { x, y, width, height } of surfaces) {
+          const [left, top, right, bottom] = [Math.round(x), Math.round(y), Math.round(x + width) - 1, Math.round(y + height) - 1];
+          const edge = [];
+          // The rows away from the round corners.
+          for (let at = top + 6; at < bottom - 6; at += 1) edge.push([left, at], [right, at], [left - 2, at], [right + 2, at]);
+          for (let at = left + 6; at < right - 6; at += 1) edge.push([at, top], [at, bottom], [at, bottom + 3], [at, top + 2]);
+          // Over another surface the page may draw that one's content.
+          const mine = edge.filter(([px, py]) => !surfaces.some((other) => other.x !== x && px >= other.x - 0.5 && px < other.x + other.width && py >= other.y - 0.5 && py < other.y + other.height));
+          const drawn = mine.filter(([px, py]) => alphaAt(png, px, py) > 0);
+          // The separators run to the border, across the menu's inset.
+          const odd = drawn.filter(([px]) => px < left || px >= right || px === left);
+          if (odd.length > 0) failures.push(`${label}, ${what}: the page paints ${odd.length} pixels of a surface's edge or shadow, the first at ${odd[0]}`);
+        }
+        return png;
+      };
+      await drawsContentAlone("the menu");
       await page.locator("[data-menu-panel-surface] [role='menuitem'][aria-haspopup='menu']").first().focus();
       await page.keyboard.press("ArrowRight");
       await page.waitForSelector("[data-slot='dropdown-menu-sub-content']");
       await holds(2, "the menu and its submenu");
+      {
+        // Where the submenu lies over the menu's edge the page draws nothing
+        // of the menu: its separators run there (МО76б).
+        const png = await drawsContentAlone("the menu and its submenu");
+        const { surfaces: [menu, submenu] } = await asked();
+        const [from, to] = [Math.round(Math.max(menu.x, submenu.x)), Math.round(Math.min(menu.x + menu.width, submenu.x + submenu.width))];
+        const covered = separators.filter(({ y, right }) => y > submenu.y && y < submenu.y + submenu.height && right > from);
+        let through = 0;
+        for (const { y } of covered) for (let x = from; x < to; x += 1) if (alphaAt(png, x, Math.floor(y)) > 0) through += 1;
+        const besides = covered.filter(({ y }) => alphaAt(png, from - 2, Math.floor(y)) === 0).length;
+        console.log(`${label}: the submenu lies ${to - from} px over the menu, over the ends of ${covered.length} separators, ${through} of their pixels are seen through it`);
+        if (to - from !== 5 || covered.length === 0) failures.push(`${label}: no separator runs under the submenu to check, it lies ${to - from} px over`);
+        if (through > 0 || besides > 0) failures.push(`${label}: ${through} pixels of the menu's separators show over the submenu, ${besides} separators are cut beside it`);
+        // The mask takes nothing else: with the menu's row under the focus,
+        // every pixel away from the submenu is the one drawn with no mask,
+        // and the presses beside the submenu's edge are the row's.
+        const edge = await page.evaluate(() => {
+          const surface = document.querySelector("[data-menu-panel-surface]");
+          const row = surface.querySelector("[role='menuitem'][data-state='open']");
+          window.__auditFocus = document.activeElement;
+          row.focus({ preventScroll: true });
+          const box = row.getBoundingClientRect();
+          const submenu = document.querySelector("[data-slot='dropdown-menu-sub-content']");
+          const left = submenu.getBoundingClientRect().left;
+          const y = box.top + box.height / 2;
+          const at = (x) => document.elementFromPoint(x, y);
+          return { focused: document.activeElement === row, mask: getComputedStyle(surface).maskImage !== "none", rowRight: box.right, left, row: row.contains(at(left - 1)) && row.contains(at(box.left + 1)), submenu: submenu.contains(at(left + 1)), outline: getComputedStyle(row).outlineStyle, highlight: getComputedStyle(row).backgroundImage !== "none" };
+        });
+        const masked = PNG.sync.read(await page.screenshot({ omitBackground: true }));
+        const mask = await page.evaluate(() => {
+          const { style } = document.querySelector("[data-menu-panel-surface]");
+          const was = style.mask;
+          style.setProperty("mask", "none", "important");
+          return was;
+        });
+        const plain = PNG.sync.read(await page.screenshot({ omitBackground: true }));
+        await page.evaluate((was) => {
+          const { style } = document.querySelector("[data-menu-panel-surface]");
+          style.removeProperty("mask");
+          style.mask = was;
+          // The keys below go where they went before.
+          window.__auditFocus.focus({ preventScroll: true });
+        }, mask);
+        let away = 0;
+        let under = 0;
+        for (let y = 0; y < plain.height; y += 1) {
+          for (let x = 0; x < plain.width; x += 1) {
+            const at = (y * plain.width + x) * 4;
+            if ([0, 1, 2, 3].every((channel) => Math.abs(plain.data[at + channel] - masked.data[at + channel]) <= 1)) continue;
+            if (x >= from && x < submenu.x + submenu.width && y >= Math.floor(submenu.y) && y < Math.ceil(submenu.y + submenu.height)) under += 1;
+            else away += 1;
+          }
+        }
+        console.log(`${label}, the mask: ${JSON.stringify(edge)}, it changes ${away} pixels away from the submenu, ${under} under it`);
+        if (!edge.focused || !edge.mask || !edge.highlight) failures.push(`${label}: no focused row under a mask to check: ${JSON.stringify(edge)}`);
+        if (!edge.row || !edge.submenu) failures.push(`${label}: a press at the submenu's edge does not go to what is seen there: ${JSON.stringify(edge)}`);
+        if (away > 0 || under === 0) failures.push(`${label}: the mask changes ${away} pixels away from the submenu, ${under} under it`);
+      }
       await page.keyboard.press("ArrowLeft");
       await page.waitForFunction(() => document.querySelector("[data-slot='dropdown-menu-sub-content']") === null, null, { timeout: 5000 }).catch(() => failures.push(`${label}: the closed submenu stayed`));
       await holds(1, "the menu after its submenu closed");
       await closeMenu(page);
       const last = await asked();
-      if (last.shapes === null || last.shapes.length !== 0) failures.push(`${label}: the closing did not take the material away: ${JSON.stringify(last.shapes)}`);
+      if (last.shapes === null || last.shapes.length !== 0) failures.push(`${label}: the closing did not take the surfaces away: ${JSON.stringify(last.shapes)}`);
       await page.evaluate(() => document.documentElement.removeAttribute("data-top-row-material"));
     }
 
@@ -778,15 +911,17 @@ try {
     const settled = () => page.evaluate(async () => {
       for (let frame = 0; frame < 30; frame += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
     });
-    /** No frame shows a solid surface, and none the material where no
-     *  surface is; at once, a surface is whole in its first frame. */
+    /** Every frame shows each surface painted whole by the backend and by
+     *  nobody else; at once, a surface is whole in its first frame. */
     const holdsEveryFrame = (frames, what) => {
-      const seen = frames.flatMap((frame) => frame.surfaces.filter(({ opacity }) => opacity > 0).map((surface) => ({ ...surface, frame })));
-      const solid = seen.filter(({ fill }) => alphaOf(fill) >= 1).length;
+      const seen = frames.flatMap((frame) => frame.surfaces.filter(({ opacity }) => opacity > 0));
+      const own = seen.filter(({ mark }) => mark !== "on").length;
       const part = seen.filter(({ opacity }) => opacity < 1).length;
-      console.log(`${label}, ${what}: ${frames.length} frames, a surface seen ${seen.length} times, solid ${solid}, on its way ${part}`);
+      const wrong = frames.flatMap(wrongPainter);
+      console.log(`${label}, ${what}: ${frames.length} frames, a surface seen ${seen.length} times, painted by the page ${own}, on its way ${part}, wrong ${wrong.length}`);
       if (seen.length === 0) failures.push(`${label}, ${what}: no menu was seen`);
-      if (solid > 0) failures.push(`${label}, ${what}: the menu was solid in ${solid} of the ${seen.length} times it was seen`);
+      if (own > 0) failures.push(`${label}, ${what}: the page painted the menu in ${own} of the ${seen.length} times it was seen`);
+      if (wrong.length > 0) failures.push(`${label}, ${what}: ${wrong.length} times wrong, first: ${wrong[0]}`);
       if (level === "full" ? part < 4 : part > 0) failures.push(`${label}, ${what}: ${part} frames show a surface on its way`);
     };
 
@@ -799,9 +934,9 @@ try {
     const life = await recorded(page);
     holdsEveryFrame(life, "a menu and its submenu open and close");
     const requested = await glassRequests(page);
-    if (requested.length === 0 || requested.at(-1).length !== 0) failures.push(`${label}: the closed menu left its material: ${JSON.stringify(requested.at(-1))}`);
+    if (requested.length === 0 || requested.at(-1).length !== 0) failures.push(`${label}: the closed menu left its surfaces: ${JSON.stringify(requested.at(-1))}`);
     const first = requested[0]?.[0];
-    if (first?.seen !== false) failures.push(`${label}: the material was not asked for before the menu was seen`);
+    if (first?.seen !== false) failures.push(`${label}: the surface was not asked for before the menu was seen`);
     const motions = new Map(requested.flat().filter(({ motion }) => motion).map((shape) => [`${shape.id} ${shape.motion.start}`, shape]));
     if (level === "full") {
       // The menu and its submenu, each in and out.
@@ -819,26 +954,44 @@ try {
           const surface = surfaces.find(({ slot, started }) => started !== null && Math.abs(started + origin - motion.start) < 1.01 && slot === slots.get(shape.id));
           compared += 1;
           if (surface === undefined) {
-            failures.push(`${label}: ${from.toFixed(0)} ms into its motion no surface that started with the material: ${JSON.stringify(surfaces)}`);
+            failures.push(`${label}: ${from.toFixed(0)} ms into its motion no content that started with its surface: ${JSON.stringify(surfaces)}`);
             continue;
           }
           // The surface was read between `at`, less a step of the page's
-          // clock, and `read`: at one of these moments the material is it.
+          // clock, and `read`: at one of these moments the backend has it so.
           let nearest = Infinity;
           for (let epoch = origin + at - 1; epoch <= origin + read + 1; epoch += 0.1) {
             const material = materialAt(shape, epoch);
             const far = Math.max(...["x", "y", "width", "height"].map((side) => Math.abs(surface[side] - material[side])), Math.abs(surface.opacity - material.opacity) * 50);
             nearest = Math.min(nearest, far);
           }
-          if (nearest > 0.5) failures.push(`${label}: ${from.toFixed(0)} ms into its motion the surface is ${JSON.stringify(surface)}, ${nearest.toFixed(1)} px off its material ${JSON.stringify(materialAt(shape, origin + at))}`);
+          if (nearest > 0.5) failures.push(`${label}: ${from.toFixed(0)} ms into its motion the content is ${JSON.stringify(surface)}, ${nearest.toFixed(1)} px off its surface ${JSON.stringify(materialAt(shape, origin + at))}`);
         }
       }
       console.log(`${label}: ${compared} frames of ${motions.size} motions compared with what the backend was told`);
       if (compared < 16) failures.push(`${label}: only ${compared} frames were compared`);
+      // While the submenu comes and goes over its menu, the menu's content
+      // under it goes and comes as much as the submenu is there (МО76б).
+      let covered = 0;
+      for (const { at, read, origin, surfaces } of life) {
+        const [menu, submenu] = ["dropdown-menu-content", "dropdown-menu-sub-content"].map((name) => surfaces.find(({ slot }) => slot === name));
+        if (menu === undefined || submenu === undefined || submenu.opacity <= 0 || submenu.opacity >= 1) continue;
+        covered += 1;
+        // As above: at one moment of the reading the cover is the motion's.
+        const { motion } = [...motions.values()].find((shape) => slots.get(shape.id) === submenu.slot && Math.abs(submenu.started + origin - shape.motion.start) < 1.01) ?? {};
+        let nearest = Infinity;
+        for (let epoch = origin + at - 1; motion !== undefined && epoch <= origin + read + 1; epoch += 0.1) {
+          nearest = Math.min(nearest, Math.abs(menu.cover - eased(motion.curve, Math.min(1, Math.max(0, (epoch - motion.start) / motion.duration)))));
+        }
+        if (menu.mask === "none" || nearest > 0.01) failures.push(`${label}: the submenu is there by ${submenu.opacity}, ${submenu.state}, its menu's cover by ${menu.cover}, ${nearest} off its motion, mask ${menu.mask}`);
+      }
+      console.log(`${label}: ${covered} frames of the submenu on its way over its menu`);
+      if (covered < 6) failures.push(`${label}: only ${covered} frames show the submenu on its way over its menu`);
     } else if (motions.size !== 0) failures.push(`${label}: the backend was told to move what stands at once`);
 
-    // A search narrows the list and gives it back: the material stays inside
-    // the surface whether it lies where it was last asked or last answered.
+    // A search narrows the list and gives it back: the content shows inside
+    // its surface whether that stands where it was last asked or last
+    // answered.
     await openRecorded(SHAPES.find(({ kind }) => kind === "connect"));
     await settled();
     const whole = await surfaceBox(page);
@@ -853,14 +1006,42 @@ try {
     holdsEveryFrame(search, "a search narrows the list and gives it back");
     if (!(narrowed.height < whole.height && back.height === whole.height)) failures.push(`${label}: the search did not change the menu's height: ${whole.height}, ${narrowed.height}, ${back.height}`);
     let outside = 0;
+    let last = null;
     for (const { laid, surfaces } of search) {
       const [surface] = surfaces;
       if (surface === undefined || surface.opacity < 1 || surface.state !== "open") continue;
+      const content = shownContent(surface);
       for (const shape of [...laid.asked, ...laid.answered]) {
-        if (shape.x < surface.x - 0.5 || shape.y < surface.y - 0.5 || shape.x + shape.width > surface.x + surface.width + 0.5 || shape.y + shape.height > surface.y + surface.height + 0.5) outside += 1;
+        if (content.x < shape.x - 0.5 || content.y < shape.y - 0.5 || content.x + content.width > shape.x + shape.width + 0.5 || content.y + content.height > shape.y + shape.height + 0.5) outside += 1;
       }
+      last = { content, shapes: laid.answered };
     }
-    if (outside > 0) failures.push(`${label}: the material reached out of the menu ${outside} times while a search changed its height`);
+    if (outside > 0) failures.push(`${label}: the menu's content showed outside its surface ${outside} times while a search changed its height`);
+    if (last === null || Math.abs(last.content.height - last.shapes[0].height) > 0.5) failures.push(`${label}: after the search the surface is not its content's: ${JSON.stringify(last)}`);
+
+    if (level === "full") {
+      // The look goes solid and comes back while the menu is open (МО79):
+      // the page and the backend hand the surfaces over with no frame of
+      // two fills, borders or shadows.
+      await openRecorded(SHAPES[0]);
+      await settled();
+      await page.locator("[data-menu-panel-surface] [role='menuitem'][aria-haspopup='menu']").first().hover();
+      await page.waitForSelector("[data-slot='dropdown-menu-sub-content']");
+      await settled();
+      const marks = () => page.evaluate(() => [Array.from(document.querySelectorAll("[data-floating-menu]")).map((node) => node.dataset.menuGlass ?? null), window.__auditLaid.answered.length]);
+      await page.evaluate(() => document.documentElement.setAttribute("data-reduce-transparency", ""));
+      await settled();
+      const taken = await marks();
+      await page.evaluate(() => document.documentElement.removeAttribute("data-reduce-transparency"));
+      await settled();
+      const given = await marks();
+      const turned = await recorded(page);
+      const wrong = turned.flatMap(wrongPainter);
+      console.log(`${label}, Reduce transparency and back: ${turned.length} frames, wrong ${wrong.length}, then ${JSON.stringify(taken)}, ${JSON.stringify(given)}`);
+      if (JSON.stringify(taken) !== "[[null,null],0]" || JSON.stringify(given) !== '[["on","on"],2]') failures.push(`${label}: Reduce transparency left ${JSON.stringify(taken)}, its end ${JSON.stringify(given)}`);
+      if (wrong.length > 0) failures.push(`${label}, Reduce transparency and back: ${wrong.length} times wrong, first: ${wrong[0]}`);
+      await closeMenu(page);
+    }
 
     if (level === "full") {
       // Refused: solid from the first frame that shows, its entrance whole.
@@ -871,8 +1052,8 @@ try {
       await settled();
       const refused = (await recorded(page)).flatMap(({ surfaces }) => surfaces).filter(({ opacity }) => opacity > 0);
       console.log(`${label}, refused: seen ${refused.length} times, glass ${refused.filter(({ fill }) => alphaOf(fill) < 1).length}`);
-      if (refused.length === 0 || refused[0].opacity > 0.9 || refused.some(({ fill }) => alphaOf(fill) < 1)) failures.push(`${label}: a menu refused its material is not solid from its first frame`);
-      if (!(await painted())) failures.push(`${label}: the first frame of a menu refused its material was not reported`);
+      if (refused.length === 0 || refused[0].opacity > 0.9 || refused.some(({ fill }) => alphaOf(fill) < 1)) failures.push(`${label}: a menu refused its surface is not solid from its first frame`);
+      if (!(await painted())) failures.push(`${label}: the first frame of a menu refused its surface was not reported`);
       await closeMenu(page);
       // No answer: unseen, and the first frame not reported, so the
       // backend's deadline closes it (МО40).
@@ -895,4 +1076,4 @@ if (failures.length > 0) {
   console.error(`Menu panel audit failed:\n${failures.join("\n")}`);
   process.exit(1);
 }
-console.log("Menu panel audit passed: the page is clear at rest; every menu is opaque with its shadow whole inside its frame, its size as its description counts, its submenu inside the frame; a menu waits for its frame; the keys work; a menu that stays open keeps its frame; in the glass look a menu and its material are one in every frame.");
+console.log("Menu panel audit passed: the page is clear at rest; every menu is opaque with its shadow whole inside its frame, its size as its description counts, its submenu inside the frame; a menu waits for its frame; the keys work; a menu that stays open keeps its frame; in the glass look the page draws a menu's content alone, one with its surface in every frame, and a submenu hides its menu's content under it.");

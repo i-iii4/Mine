@@ -20,8 +20,10 @@
    Two blurs, one look. On a page the menu blurs with its own backdrop.
    In the menu window (SPEC_MENU_WINDOW.md, МО75) the window is clear and a
    backdrop drawn by the page finds nothing under it: the system's material
-   blurs there, laid by the backend under each surface and moved with it,
-   and the page lays its tint over it (src/menuPanel/nativeGlass.ts). */
+   blurs there. The backend draws the whole surface, the material, the tint,
+   the border and the shadow, and moves it with its content; the page works
+   the colours out here, tells them (src/menuPanel/nativeGlass.ts) and draws
+   the content alone. */
 
 /* ГМ2. The page's glass, the blur of the menus and of the top row: the
    system's HUD material, measured (SPEC_GLASS_MENUS.md, ГМ2): a blur of
@@ -123,11 +125,18 @@
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
 }
 
-/* ГМ5. A menu in the menu window: its tint over the system's material, on
-   the surface from its first frame to its last (МО76). The page marks the
-   surface that has the material, `data-menu-glass`; without the mark the
-   menu is solid. A surface that must not be seen yet and has no entrance to
-   hold it at its first frame is `held` (МО77).
+/* ГМ5. A menu in the menu window: its tint over the system's material, both
+   drawn by the backend from the surface's first frame to its last (МО76,
+   МО76а). The mark `data-menu-glass` says who paints the surface; without
+   it the page does, solid.
+   - `on`: the backend; the page draws no fill, border or shadow of it. Its
+     separators are content, and keep the menu's line.
+   - `held`: as `on`, but the surface must not be seen yet and has no
+     entrance to hold it at its first frame (МО77).
+   - `solid`: one hands it to the other. The page's fill and border are
+     opaque over the backend's, the shadow is the backend's alone.
+   - `read`: never on the screen. The surface as the page would paint it in
+     the glass look: the page reads the colours for the backend off it.
 
    Through the menu the row's share of what lies under it is seen, as on a
    page (user's decision of 13.12.2026). The material lets through only
@@ -145,6 +154,18 @@
 :root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu][data-menu-glass] {
   --floating-menu-fill: var(--glass-menu-fill);
   --floating-menu-line: var(--glass-menu-line);
+}
+:root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu][data-menu-glass="on"],
+:root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu][data-menu-glass="held"] {
+  --floating-menu-fill: transparent;
+  --floating-menu-edge: transparent;
+}
+:root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu][data-menu-glass="solid"] {
+  --floating-menu-fill: initial;
+  --floating-menu-line: initial;
+}
+:root[data-menu-panel] [data-floating-menu][data-menu-glass]:not([data-menu-glass="read"]) {
+  box-shadow: none;
 }
 :root[data-menu-panel] [data-floating-menu][data-menu-glass="held"] {
   opacity: 0;
@@ -173,6 +194,7 @@
 :root[data-top-row-material="glass"][data-menu-panel][data-reduce-transparency] [data-floating-menu][data-menu-glass] {
   --floating-menu-fill: initial;
   --floating-menu-line: initial;
+  --floating-menu-edge: initial;
 }
 :root[data-top-row-material="glass"]:not([data-menu-panel])[data-reduce-transparency] [data-floating-menu] {
   -webkit-backdrop-filter: none;
@@ -183,6 +205,7 @@
   :root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu][data-menu-glass] {
     --floating-menu-fill: initial;
     --floating-menu-line: initial;
+    --floating-menu-edge: initial;
   }
   :root[data-top-row-material="glass"]:not([data-menu-panel]) [data-floating-menu] {
     -webkit-backdrop-filter: none;

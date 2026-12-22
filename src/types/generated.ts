@@ -1206,8 +1206,8 @@ export type MenuPanelCloseReason =
 "failed"
 
 /**
- * The panel's page asks for the blur under the surfaces of its menu: all
- * of them as they stand now, none to take it away (МО75, МО76).
+ * The panel's page asks for the surfaces of its menu: all of them as they
+ * stand now, none to take them away (МО75, МО76).
  */
 export type MenuPanelGlass = { source: string; menu: number;
 /**
@@ -1218,7 +1218,7 @@ dark: boolean; shapes: MenuPanelGlassShape[] }
 
 /**
  * The motion of a surface, read by the page off the surface's own
- * animation: the blur under it moves by the same numbers (МО76).
+ * animation: the backend's surface moves by the same numbers (МО76).
  */
 export type MenuPanelGlassMotion = {
 /**
@@ -1240,25 +1240,55 @@ curve: [number, number, number, number];
 origin: ScreenPoint; from: MenuPanelGlassPose; to: MenuPanelGlassPose }
 
 /**
+ * What a surface is painted with over its blur, read by the page off the
+ * surface's own style: no colour, line or shadow of a menu stands in the
+ * backend (МО76а). A colour is red, green, blue and alpha in sRGB, 0 to 1.
+ */
+export type MenuPanelGlassPaint = {
+/**
+ * The tint over the material.
+ */
+fill: [number, number, number, number];
+/**
+ * The border, over the tint, inside the box.
+ */
+line: [number, number, number, number]; line_width: number;
+/**
+ * The first lies on top, as in CSS.
+ */
+shadows: MenuPanelGlassShadow[] }
+
+/**
  * How a surface looks at one end of its motion: its opacity, its scale
  * and its shift in the page, y down.
  */
 export type MenuPanelGlassPose = { opacity: number; scale: number; x: number; y: number }
 
 /**
- * A surface of the menu the panel's page draws, for the blur under it
- * (МО75): its border box in the page as it is laid out, in points from the
- * page's top left corner, its own motion left out, and the radius of its
- * corners.
+ * One shadow of a surface, as CSS counts it: its shift, y down, its blur
+ * and its spread in points, and its colour.
+ */
+export type MenuPanelGlassShadow = { x: number; y: number; blur: number; spread: number;
+/**
+ * Red, green, blue and alpha in sRGB, 0 to 1.
+ */
+color: [number, number, number, number] }
+
+/**
+ * A surface of the menu whose content the panel's page draws, for the
+ * backend to draw it: its blur, tint, border and shadow (МО75). Its border
+ * box in the page as it is laid out, in points from the page's top left
+ * corner, its own motion left out, and the radius of its corners.
  */
 export type MenuPanelGlassShape = {
 /**
- * The page's number of the surface: its blur is found by it.
+ * The page's number of the surface: the backend finds its own by it. A
+ * surface that came later lies above.
  */
-id: number; x: number; y: number; width: number; height: number; radius: number;
+id: number; x: number; y: number; width: number; height: number; radius: number; paint: MenuPanelGlassPaint;
 /**
- * The page shows the surface; one it does not show yet gets its blur
- * laid unseen (МО77).
+ * The page shows the surface's content; a surface whose content it does
+ * not show yet is laid unseen (МО77).
  */
 seen: boolean;
 /**

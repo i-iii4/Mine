@@ -1849,10 +1849,11 @@ body {
 /* A menu's fill and line (SPEC_GLASS_MENUS.md, ГМ3): every menu surface,
    whatever carries the role of a menu's width, paints them with two values,
    unset in the usual look, so the layer's own colour and the palette's line
-   paint it. The glass look sets the two once (glassMenu.css). */
+   paint it. The glass look sets the two once (glassMenu.css), and the border
+   apart from the separators only where the backend draws it. */
 [data-floating-menu] {
   background-color: var(--floating-menu-fill, var(--popover));
-  border-color: var(--floating-menu-line, var(--border));
+  border-color: var(--floating-menu-edge, var(--floating-menu-line, var(--border)));
 }
 /* A line of a menu, a separator between its rows, found by its role, is a
    line of the menu as its border is, and takes the same value

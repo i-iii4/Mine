@@ -19,16 +19,20 @@
 //! check of clearness fails and the panel is never shown. The panel's own
 //! window class is made with the Objective-C runtime's public functions.
 //!
-//! The blur under a menu (МО75) is the system's material in public views,
-//! `NSVisualEffectView` behind the window, one under each surface of the
-//! menu, below the page, shaped by a public mask image.
+//! A surface of a menu in the glass look (МО75, МО76а) is drawn here whole:
+//! the system's material in a public view, `NSVisualEffectView` behind the
+//! window, shaped by a public mask image, and in that view the tint, the
+//! border and the shadow the page names. The views lie below the page, which
+//! draws the content alone, one above another as the surfaces came: a
+//! submenu's material covers the edge of its menu with the menu's own tint
+//! and border.
 //!
 //! Everything here but the pure functions runs on the main thread.
 
 use tauri::{Webview, WebviewWindow, Window};
 
 use super::geometry::{MenuPanelSize, ScreenPoint, ScreenRect};
-use super::{MenuPanelGlassPose, MenuPanelGlassShape, Placement, WindowLook};
+use super::{MenuPanelGlassPose, MenuPanelGlassShadow, MenuPanelGlassShape, Placement, WindowLook};
 
 /// A rectangle with AppKit's origin, the bottom left corner of the main
 /// screen, y up.
@@ -52,10 +56,10 @@ pub fn page_rect_on_screen(view: AppKitRect, page: ScreenRect, primary_height: f
     }
 }
 
-/// The frame of the blur under the surface `shape` of the page in the
-/// panel's content view, `view_height` tall: the page fills the view, and
-/// the view counts y down when it is flipped, up from its bottom when not.
-pub fn glass_frame(shape: MenuPanelGlassShape, view_height: f64, flipped: bool) -> AppKitRect {
+/// The frame of the surface `shape` of the page in the panel's content view,
+/// `view_height` tall: the page fills the view, and the view counts y down
+/// when it is flipped, up from its bottom when not.
+pub fn glass_frame(shape: &MenuPanelGlassShape, view_height: f64, flipped: bool) -> AppKitRect {
     AppKitRect {
         x: shape.x,
         y: if flipped { shape.y } else { view_height - shape.y - shape.height },
@@ -64,8 +68,8 @@ pub fn glass_frame(shape: MenuPanelGlassShape, view_height: f64, flipped: bool) 
     }
 }
 
-/// The transform that shows a blur in `pose` as the page shows the surface
-/// over it: a scale, and the shift that keeps `origin`, a point of the
+/// The transform that shows a surface in `pose` as the page shows its
+/// content: a scale, and the shift that keeps `origin`, a point of the
 /// surface from its top left corner, where the pose puts it. Core Animation
 /// transforms a layer about its anchor, at `anchor` of its size from its
 /// lower corner; y runs as the panel's content view counts it.
@@ -91,6 +95,23 @@ pub struct GlassTransform {
     pub scale: f64,
     pub x: f64,
     pub y: f64,
+}
+
+/// The box `shadow` of a surface of `size` with corners of `radius` is
+/// blurred from, from the surface's top left corner, y down, and its
+/// corners' radius (CSS Backgrounds and Borders, «Shadow Shape»); none when
+/// the spread leaves nothing of it.
+pub fn shadow_box(shadow: &MenuPanelGlassShadow, size: MenuPanelSize, radius: f64) -> Option<(AppKitRect, f64)> {
+    let MenuPanelGlassShadow { x, y, spread, .. } = *shadow;
+    let (width, height) = (size.width + 2.0 * spread, size.height + 2.0 * spread);
+    if width <= 0.0 || height <= 0.0 {
+        return None;
+    }
+    // A corner sharper than the spread grows less, so a square one stays
+    // square.
+    let grown = if spread > 0.0 && radius < spread { spread * (1.0 + (radius / spread - 1.0).powi(3)) } else { spread };
+    let corner = (radius + grown).clamp(0.0, width.min(height) / 2.0);
+    Some((AppKitRect { x: x - spread, y: y - spread, width, height }, corner))
 }
 
 /// An AppKit rectangle from the screen's top left corner.
@@ -331,9 +352,9 @@ mod imp {
     use super::super::Placement;
     use objc2_foundation::NSSize;
 
-    use super::super::{now_ms, MenuPanelGlassMotion};
+    use super::super::{now_ms, MenuPanelGlassMotion, MenuPanelGlassPaint};
     use super::{
-        glass_frame, glass_transform, mouse_step, sample_points, AppKitRect, GlassTransform, MenuPanelGlassShape, MenuPanelSize, Placed, PressGuard,
+        glass_frame, glass_transform, mouse_step, sample_points, shadow_box, AppKitRect, GlassTransform, MenuPanelGlassShape, MenuPanelSize, Placed, PressGuard,
         PressVerdict, ScreenPoint, ScreenRect, ShowReport, Transparency, WindowLook, WATCHED_EVENTS,
     };
 
@@ -380,17 +401,89 @@ mod imp {
     /// The watch over the mouse and the app is set, once for the app's run.
     static WATCHING: AtomicBool = AtomicBool::new(false);
 
-    /// The key of a blur's motion among its layer's animations.
+    /// The key of a surface's motion among its layer's animations.
     const MOTION_KEY: &str = "menu-motion";
 
-    /// The blur under one surface of the menu up.
-    struct Blur {
-        /// The page's number of the surface.
+    /// One surface of the menu up.
+    struct Surface {
+        /// The page's number of it.
         id: u32,
+        /// The system's material, and in it the view of what lies over the
+        /// material and round it: one view moves, and all of the surface
+        /// with it.
         view: Retained<AnyObject>,
+        coat: Retained<AnyObject>,
+        /// What the coat was last painted for.
+        painted: Option<Painted>,
         /// The motion its layer was last given, and the frame it was worked
         /// out for.
         motion: Option<(MenuPanelGlassMotion, AppKitRect)>,
+    }
+
+    /// All that the look of a surface's coat depends on.
+    #[derive(PartialEq)]
+    struct Painted {
+        paint: MenuPanelGlassPaint,
+        size: MenuPanelSize,
+        radius: f64,
+        /// The pixels of a point on the panel's screen.
+        scale: f64,
+    }
+
+    /// `CGColor` (CoreGraphics), by its reference alone.
+    #[repr(C)]
+    struct CgColor([u8; 0]);
+    // SAFETY: the name of the C struct `CGColorRef` points to.
+    unsafe impl RefEncode for CgColor {
+        const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("CGColor", &[]));
+    }
+
+    /// `CGPath` (CoreGraphics), by its reference alone.
+    #[repr(C)]
+    struct CgPath([u8; 0]);
+    // SAFETY: the name of the C struct `CGPathRef` points to.
+    unsafe impl RefEncode for CgPath {
+        const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("CGPath", &[]));
+    }
+
+    /// A colour of CoreGraphics, released as it goes: a layer keeps its own.
+    struct Colour(*const CgColor);
+    impl Colour {
+        fn of([red, green, blue, alpha]: [f64; 4]) -> Self {
+            // SAFETY: a public function of CoreGraphics; the colour it makes
+            // is released once, in `drop`.
+            Self(unsafe { CGColorCreateSRGB(red, green, blue, alpha) })
+        }
+    }
+    impl Drop for Colour {
+        fn drop(&mut self) {
+            // SAFETY: the colour `of` made; releasing none is allowed.
+            unsafe { CGColorRelease(self.0) }
+        }
+    }
+
+    /// A path of CoreGraphics, released as it goes: a layer keeps its own.
+    struct Outline(*const CgPath);
+    impl Outline {
+        /// Rounded boxes, each with its corners' radius.
+        fn of(boxes: &[(NSRect, f64)]) -> Self {
+            // SAFETY: public functions of CoreGraphics on the path made
+            // here, released once, in `drop`; a corner is no larger than
+            // half its box (`glass_shapes_fit`, `shadow_box`).
+            unsafe {
+                let path = CGPathCreateMutable();
+                for (rect, radius) in boxes {
+                    CGPathAddRoundedRect(path, std::ptr::null(), *rect, *radius, *radius);
+                }
+                Self(path)
+            }
+        }
+    }
+    impl Drop for Outline {
+        fn drop(&mut self) {
+            // SAFETY: the path `of` made; releasing none is allowed.
+            unsafe { CGPathRelease(self.0) }
+        }
     }
 
     /// `CATransform3D` (QuartzCore, CATransform3D.h): a matrix of sixteen
@@ -420,9 +513,9 @@ mod imp {
     }
 
     thread_local! {
-        /// The blur under each surface of the menu up, in the panel's
-        /// window below its page (МО75). Main thread only.
-        static GLASS: RefCell<Vec<Blur>> = const { RefCell::new(Vec::new()) };
+        /// The surfaces of the menu up, in the panel's window below its page,
+        /// each above the one before it (МО75). Main thread only.
+        static GLASS: RefCell<Vec<Surface>> = const { RefCell::new(Vec::new()) };
         /// The mask of the corners' radius last made, and the radius.
         static MASK: RefCell<Option<(f64, Retained<AnyObject>)>> = const { RefCell::new(None) };
     }
@@ -442,7 +535,17 @@ mod imp {
     #[link(name = "QuartzCore", kind = "framework")]
     extern "C" {
         static kCAFillModeBackwards: &'static NSString;
+        static kCAFillRuleEvenOdd: &'static NSString;
         fn CACurrentMediaTime() -> f64;
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGColorCreateSRGB(red: f64, green: f64, blue: f64, alpha: f64) -> *const CgColor;
+        fn CGColorRelease(color: *const CgColor);
+        fn CGPathCreateMutable() -> *const CgPath;
+        fn CGPathAddRoundedRect(path: *const CgPath, transform: *const std::ffi::c_void, rect: NSRect, corner_width: f64, corner_height: f64);
+        fn CGPathRelease(path: *const CgPath);
     }
 
     /// The panel's `canBecomeMainWindow`: never. The window a menu came from
@@ -1054,23 +1157,25 @@ mod imp {
         Some(image)
     }
 
-    /// Lay the blur under `shapes`, the surfaces of the menu up, in the
-    /// panel's window below its page: one view of the system's material
-    /// each, shaped by its corners, in the appearance of the page's look,
-    /// moving as its surface moves. What stands there already, by the page's
-    /// number of the surface, is moved, not made again; what `shapes` leave
-    /// out goes. The window's change is one, committed before this returns
-    /// (МО76).
+    /// Draw `shapes`, the surfaces of the menu up, in the panel's window
+    /// below its page: for each one view of the system's material, shaped by
+    /// its corners, in the appearance of the page's look, with its tint,
+    /// border and shadow in it, moving as its content moves. What stands
+    /// there already, by the page's number of it, is changed, not made
+    /// again; what `shapes` leave out goes. The window's change is one,
+    /// committed before this returns (МО76). On a failure nothing new stays,
+    /// and what stood does (МО78).
     pub fn set_glass(shapes: &[MenuPanelGlassShape], dark: bool) -> Result<(), String> {
         if !on_main_thread() {
-            return Err("the blur is laid on the main thread only".to_string());
+            return Err("the glass is laid on the main thread only".to_string());
         }
         let window = panel_window().ok_or("the panel has no window")?;
         let page = page_in_panel(window).ok_or("the panel's window holds no page")?;
+        let stood: Vec<u32> = GLASS.with_borrow(|surfaces| surfaces.iter().map(|surface| surface.id).collect());
         // SAFETY: the panel's live window and its views on the main thread.
-        let laid = guarded("laying the blur under the menu", || unsafe { lay_glass(window, page, shapes, dark) });
+        let laid = guarded("laying the glass of the menu", || unsafe { lay_glass(window, page, shapes, dark) });
         if laid.is_err() {
-            clear_glass();
+            take_glass_away(|id| !stood.contains(&id));
         }
         laid
     }
@@ -1081,19 +1186,20 @@ mod imp {
         let content = content.as_ref().ok_or("the panel's window has no content view")?;
         let bounds: NSRect = msg_send![content, bounds];
         let flipped: bool = msg_send![content, isFlipped];
+        let scale: f64 = msg_send![window, backingScaleFactor];
         let name = if dark { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua };
         let appearance: *mut AnyObject = msg_send![objc2::class!(NSAppearance), appearanceNamed: name];
         let appearance = appearance.as_ref().ok_or("AppKit has no appearance for the page's look")?;
-        GLASS.with_borrow_mut(|blurs| -> Result<(), String> {
-            blurs.retain(|blur| {
-                let stays = shapes.iter().any(|shape| shape.id == blur.id);
+        GLASS.with_borrow_mut(|surfaces| -> Result<(), String> {
+            surfaces.retain(|surface| {
+                let stays = shapes.iter().any(|shape| shape.id == surface.id);
                 if !stays {
-                    let _: () = msg_send![&*blur.view, removeFromSuperview];
+                    let _: () = msg_send![&*surface.view, removeFromSuperview];
                 }
                 stays
             });
             for shape in shapes {
-                let at = match blurs.iter().position(|blur| blur.id == shape.id) {
+                let at = match surfaces.iter().position(|surface| surface.id == shape.id) {
                     Some(at) => at,
                     None => {
                         let view: Option<Retained<AnyObject>> = msg_send![effect, new];
@@ -1102,25 +1208,33 @@ mod imp {
                         let _: () = msg_send![&*view, setBlendingMode: BLENDING_BEHIND_WINDOW];
                         let _: () = msg_send![&*view, setState: STATE_ACTIVE];
                         let _: () = msg_send![&*view, setWantsLayer: true];
+                        let coat = coat_in(&view)?;
+                        // Right below the page: above every surface before it.
                         let _: () = msg_send![content, addSubview: &*view, positioned: ORDER_BELOW, relativeTo: page];
-                        blurs.push(Blur { id: shape.id, view, motion: None });
-                        blurs.len() - 1
+                        surfaces.push(Surface { id: shape.id, view, coat, painted: None, motion: None });
+                        surfaces.len() - 1
                     }
                 };
-                let blur = &mut blurs[at];
-                let frame = glass_frame(*shape, bounds.size.height, flipped);
+                let surface = &mut surfaces[at];
+                let frame = glass_frame(shape, bounds.size.height, flipped);
                 let mask = mask_of(shape.radius).ok_or("AppKit made no mask for the corners")?;
-                let _: () = msg_send![&*blur.view, setAppearance: appearance];
-                let _: () = msg_send![&*blur.view, setMaskImage: &*mask];
+                let _: () = msg_send![&*surface.view, setAppearance: appearance];
+                let _: () = msg_send![&*surface.view, setMaskImage: &*mask];
                 let _: () = msg_send![
-                    &*blur.view,
+                    &*surface.view,
                     setFrame: NSRect::new(NSPoint::new(frame.x, frame.y), NSSize::new(frame.width, frame.height))
                 ];
-                let parent: *mut AnyObject = msg_send![&*blur.view, superview];
+                let parent: *mut AnyObject = msg_send![&*surface.view, superview];
                 if !std::ptr::eq(parent, content) {
-                    return Err("the blur is not in the panel's window".to_string());
+                    return Err("the glass is not in the panel's window".to_string());
                 }
-                move_blur(blur, shape, frame, flipped)?;
+                let size = MenuPanelSize { width: shape.width, height: shape.height };
+                let wanted = Painted { paint: shape.paint.clone(), size, radius: shape.radius, scale };
+                if surface.painted.as_ref() != Some(&wanted) {
+                    paint_coat(&surface.coat, &wanted)?;
+                    surface.painted = Some(wanted);
+                }
+                move_surface(surface, shape, frame, flipped)?;
             }
             Ok(())
         })?;
@@ -1128,28 +1242,115 @@ mod imp {
         Ok(())
     }
 
-    /// Show the blur as its surface shows: unseen until the page shows the
-    /// surface, then by the surface's motion, if it has one (МО76). The view
+    fn new_layer(class: &AnyClass) -> Result<Retained<AnyObject>, String> {
+        // SAFETY: `layer` of CALayer and its subclasses makes a layer.
+        let layer: Option<Retained<AnyObject>> = unsafe { msg_send![class, layer] };
+        layer.ok_or_else(|| "Core Animation made no layer".to_string())
+    }
+
+    /// A view in the material `view` with a layer of its own for what lies
+    /// over the material and round it. The material's mask does not mask it
+    /// (NSVisualEffectView.h, `maskImage`): the shadow stands outside the
+    /// surface.
+    unsafe fn coat_in(view: &AnyObject) -> Result<Retained<AnyObject>, String> {
+        let coat: Option<Retained<AnyObject>> = msg_send![objc2::class!(NSView), new];
+        let coat = coat.ok_or("AppKit made no view")?;
+        let host = new_layer(objc2::class!(CALayer))?;
+        let _: () = msg_send![&*coat, setLayer: &*host];
+        let _: () = msg_send![&*coat, setWantsLayer: true];
+        let _: () = msg_send![view, addSubview: &*coat];
+        Ok(coat)
+    }
+
+    /// Paint `coat` as the page would paint its surface: the shadows, none of
+    /// them under the surface itself, as CSS draws a box's; then the tint
+    /// over the whole box, and the border over the tint. At once: nothing of
+    /// it is animated by Core Animation of its own accord.
+    unsafe fn paint_coat(coat: &AnyObject, painted: &Painted) -> Result<(), String> {
+        let transaction = objc2::class!(CATransaction);
+        let _: () = msg_send![transaction, begin];
+        let _: () = msg_send![transaction, setDisableActions: true];
+        let done = guarded("painting the glass", || unsafe { lay_coat(coat, painted) });
+        let _: () = msg_send![transaction, commit];
+        done
+    }
+
+    unsafe fn lay_coat(coat: &AnyObject, Painted { paint, size, radius, scale }: &Painted) -> Result<(), String> {
+        let whole = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(size.width, size.height));
+        let _: () = msg_send![coat, setFrame: whole];
+        let host: *mut AnyObject = msg_send![coat, layer];
+        let host = host.as_ref().ok_or("the glass has no layer")?;
+        // The page counts down from the top left corner, and so do the
+        // layers in this one.
+        let ground = new_layer(objc2::class!(CALayer))?;
+        let _: () = msg_send![&*ground, setGeometryFlipped: true];
+        let _: () = msg_send![&*ground, setFrame: whole];
+        // CSS lists the topmost shadow first.
+        for shadow in paint.shadows.iter().rev() {
+            let Some((cast, corner)) = shadow_box(shadow, *size, *radius) else { continue };
+            let layer = new_layer(objc2::class!(CALayer))?;
+            let _: () = msg_send![&*layer, setFrame: whole];
+            let box_of = |rect: AppKitRect| NSRect::new(NSPoint::new(rect.x, rect.y), NSSize::new(rect.width, rect.height));
+            let outline = Outline::of(&[(box_of(cast), corner)]);
+            let colour = Colour::of(shadow.color);
+            let _: () = msg_send![&*layer, setShadowPath: outline.0];
+            let _: () = msg_send![&*layer, setShadowColor: colour.0];
+            let _: () = msg_send![&*layer, setShadowOpacity: 1.0_f32];
+            let _: () = msg_send![&*layer, setShadowOffset: NSSize::new(0.0, 0.0)];
+            // The blur of CSS is twice the deviation of its Gaussian, the
+            // radius of Core Animation is the deviation.
+            let _: () = msg_send![&*layer, setShadowRadius: shadow.blur / 2.0];
+            let reach = 2.0 * shadow.blur;
+            let around = AppKitRect {
+                x: cast.x.min(0.0) - reach,
+                y: cast.y.min(0.0) - reach,
+                width: size.width + 2.0 * (reach + shadow.spread.abs() + shadow.x.abs()),
+                height: size.height + 2.0 * (reach + shadow.spread.abs() + shadow.y.abs()),
+            };
+            let hole = Outline::of(&[(box_of(around), 0.0), (whole, *radius)]);
+            let mask = new_layer(objc2::class!(CAShapeLayer))?;
+            let _: () = msg_send![&*mask, setFrame: whole];
+            let _: () = msg_send![&*mask, setContentsScale: *scale];
+            let _: () = msg_send![&*mask, setPath: hole.0];
+            let _: () = msg_send![&*mask, setFillRule: kCAFillRuleEvenOdd];
+            let _: () = msg_send![&*layer, setMask: &*mask];
+            let _: () = msg_send![&*ground, addSublayer: &*layer];
+        }
+        let tint = new_layer(objc2::class!(CALayer))?;
+        let (fill, line) = (Colour::of(paint.fill), Colour::of(paint.line));
+        let _: () = msg_send![&*tint, setFrame: whole];
+        let _: () = msg_send![&*tint, setCornerRadius: *radius];
+        let _: () = msg_send![&*tint, setBackgroundColor: fill.0];
+        let _: () = msg_send![&*tint, setBorderWidth: paint.line_width];
+        let _: () = msg_send![&*tint, setBorderColor: line.0];
+        let _: () = msg_send![&*ground, addSublayer: &*tint];
+        let layers = NSArray::from_retained_slice(&[ground]);
+        let _: () = msg_send![host, setSublayers: &*layers];
+        Ok(())
+    }
+
+    /// Show the surface as the page shows its content: unseen until the page
+    /// shows it, then by the page's motion, if it has one (МО76). The view
     /// itself stands at the surface's place and at the opacity the motion
     /// ends with, so nothing is left to do when the motion ends; the motion
     /// is an animation of the view's layer, which changes what is shown and
     /// nothing AppKit keeps of the view.
-    unsafe fn move_blur(blur: &mut Blur, shape: &MenuPanelGlassShape, frame: AppKitRect, flipped: bool) -> Result<(), String> {
+    unsafe fn move_surface(surface: &mut Surface, shape: &MenuPanelGlassShape, frame: AppKitRect, flipped: bool) -> Result<(), String> {
         let opacity = match (shape.seen, &shape.motion) {
             (false, _) => 0.0,
             (true, Some(motion)) => motion.to.opacity,
             (true, None) => 1.0,
         };
-        let _: () = msg_send![&*blur.view, setAlphaValue: opacity];
+        let _: () = msg_send![&*surface.view, setAlphaValue: opacity];
         let motion = shape.motion.filter(|_| shape.seen).map(|motion| (motion, frame));
-        if blur.motion == motion {
+        if surface.motion == motion {
             return Ok(());
         }
-        let layer: *mut AnyObject = msg_send![&*blur.view, layer];
-        let layer = layer.as_ref().ok_or("the blur's view has no layer")?;
+        let layer: *mut AnyObject = msg_send![&*surface.view, layer];
+        let layer = layer.as_ref().ok_or("the surface's view has no layer")?;
         let key = NSString::from_str(MOTION_KEY);
         let _: () = msg_send![layer, removeAnimationForKey: &*key];
-        blur.motion = motion;
+        surface.motion = motion;
         let Some((motion, _)) = motion else { return Ok(()) };
         let late = now_ms() - motion.start;
         if late >= motion.duration {
@@ -1188,7 +1389,7 @@ mod imp {
         Ok(())
     }
 
-    /// A part of a blur's motion: `path` of its layer from `first` to
+    /// A part of a surface's motion: `path` of its layer from `first` to
     /// `last` over `seconds`, by the curve of the group it goes in.
     unsafe fn basic_animation(path: &str, first: &AnyObject, last: &AnyObject, seconds: f64) -> Result<Retained<AnyObject>, String> {
         let path = NSString::from_str(path);
@@ -1209,22 +1410,30 @@ mod imp {
         }
     }
 
-    /// Take away every blur in the panel's window.
+    /// Take away every surface in the panel's window.
     pub fn clear_glass() {
+        take_glass_away(|_| true);
+    }
+
+    /// Take away the surfaces whose number `goes`.
+    fn take_glass_away(goes: impl Fn(u32) -> bool) {
         if !on_main_thread() {
             return;
         }
-        let any = GLASS.with_borrow(|blurs| !blurs.is_empty());
+        let any = GLASS.with_borrow(|surfaces| surfaces.iter().any(|surface| goes(surface.id)));
         if !any {
             return;
         }
-        // SAFETY: the blur's views, in the panel's live window or out of
+        // SAFETY: the surfaces' views, in the panel's live window or out of
         // any, on the main thread.
-        let cleared = guarded("taking the blur away", || unsafe {
-            GLASS.with_borrow_mut(|blurs| {
-                for blur in blurs.drain(..) {
-                    let _: () = msg_send![&*blur.view, removeFromSuperview];
-                }
+        let cleared = guarded("taking the glass away", || unsafe {
+            GLASS.with_borrow_mut(|surfaces| {
+                surfaces.retain(|surface| {
+                    if goes(surface.id) {
+                        let _: () = msg_send![&*surface.view, removeFromSuperview];
+                    }
+                    !goes(surface.id)
+                });
             });
             commit();
             Ok(())
@@ -1465,18 +1674,19 @@ pub fn rest() {
 pub fn forget_panel() {
     imp::forget_panel();
 }
-/// Lay the system's material under `shapes`, the surfaces of the menu up,
-/// in the panel's window below its page, the appearance dark or light as
-/// the page's look, moving as each surface moves (МО75, МО76); committed
-/// before this returns.
+/// Draw `shapes`, the surfaces of the menu up, in the panel's window below
+/// its page: the system's material, dark or light as the page's look, with
+/// the tint, border and shadow the page names, moving as the content of each
+/// moves (МО75, МО76); committed before this returns.
 ///
 /// # Errors
 ///
-/// Why no blur was laid; none is left then.
+/// Why a surface was not laid; nothing new is left then, and what stood
+/// before stays (МО78).
 pub fn set_glass(shapes: &[MenuPanelGlassShape], dark: bool) -> Result<(), String> {
     imp::set_glass(shapes, dark)
 }
-/// Take away every blur in the panel's window, committed before this
+/// Take away every surface in the panel's window, committed before this
 /// returns.
 pub fn clear_glass() {
     imp::clear_glass();
@@ -1507,16 +1717,33 @@ pub fn look(window: &Window) -> WindowLook {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_blur_stands_where_the_surface_is_in_a_view_of_either_direction() {
-        let shape = MenuPanelGlassShape { id: 1, x: 12.0, y: 20.0, width: 240.0, height: 100.0, radius: 3.0, seen: true, motion: None };
-        assert_eq!(glass_frame(shape, 332.0, true), AppKitRect { x: 12.0, y: 20.0, width: 240.0, height: 100.0 });
-        assert_eq!(glass_frame(shape, 332.0, false), AppKitRect { x: 12.0, y: 212.0, width: 240.0, height: 100.0 });
+    fn surface() -> MenuPanelGlassShape {
+        let paint = super::super::MenuPanelGlassPaint { fill: [0.0; 4], line: [0.0; 4], line_width: 1.0, shadows: Vec::new() };
+        MenuPanelGlassShape { id: 1, x: 12.0, y: 20.0, width: 240.0, height: 100.0, radius: 3.0, paint, seen: true, motion: None }
     }
 
-    /// Where a transform about a layer's anchor puts the blur's frame: its
+    #[test]
+    fn a_shadow_is_cast_from_the_box_css_gives_it() {
+        let size = MenuPanelSize { width: 240.0, height: 100.0 };
+        let shadow = |x, y, spread| MenuPanelGlassShadow { x, y, blur: 6.0, spread, color: [0.0, 0.0, 0.0, 0.1] };
+        assert_eq!(shadow_box(&shadow(0.0, 4.0, -1.0), size, 3.0), Some((AppKitRect { x: 1.0, y: 5.0, width: 238.0, height: 98.0 }, 2.0)));
+        assert_eq!(shadow_box(&shadow(0.0, 0.0, -4.0), size, 3.0).map(|(_, corner)| corner), Some(0.0));
+        assert_eq!(shadow_box(&shadow(2.0, 0.0, 2.0), size, 3.0), Some((AppKitRect { x: 0.0, y: -2.0, width: 244.0, height: 104.0 }, 5.0)));
+        // A square corner stays square, and a box the spread eats casts none.
+        assert_eq!(shadow_box(&shadow(0.0, 0.0, 2.0), size, 0.0).map(|(_, corner)| corner), Some(0.0));
+        assert_eq!(shadow_box(&shadow(0.0, 0.0, -50.0), size, 3.0), None);
+    }
+
+    #[test]
+    fn the_surface_stands_where_its_content_is_in_a_view_of_either_direction() {
+        let shape = surface();
+        assert_eq!(glass_frame(&shape, 332.0, true), AppKitRect { x: 12.0, y: 20.0, width: 240.0, height: 100.0 });
+        assert_eq!(glass_frame(&shape, 332.0, false), AppKitRect { x: 12.0, y: 212.0, width: 240.0, height: 100.0 });
+    }
+
+    /// Where a transform about a layer's anchor puts the surface's frame: its
     /// left, top, right and bottom in the page.
-    fn shown(shape: MenuPanelGlassShape, pose: MenuPanelGlassPose, origin: ScreenPoint, anchor: (f64, f64), flipped: bool) -> [f64; 4] {
+    fn shown(shape: &MenuPanelGlassShape, pose: MenuPanelGlassPose, origin: ScreenPoint, anchor: (f64, f64), flipped: bool) -> [f64; 4] {
         const VIEW: f64 = 332.0;
         let frame = glass_frame(shape, VIEW, flipped);
         let size = MenuPanelSize { width: shape.width, height: shape.height };
@@ -1530,8 +1757,8 @@ mod tests {
     }
 
     #[test]
-    fn a_moving_blur_stands_where_the_page_shows_its_surface() {
-        let shape = MenuPanelGlassShape { id: 1, x: 12.0, y: 20.0, width: 240.0, height: 100.0, radius: 3.0, seen: true, motion: None };
+    fn a_moving_surface_stands_where_the_page_shows_its_content() {
+        let shape = surface();
         for (origin, pose) in [
             (ScreenPoint { x: 0.0, y: 0.0 }, MenuPanelGlassPose { opacity: 0.0, scale: 0.95, x: 0.0, y: -8.0 }),
             (ScreenPoint { x: 240.0, y: 100.0 }, MenuPanelGlassPose { opacity: 0.0, scale: 0.95, x: 0.0, y: 8.0 }),
@@ -1544,8 +1771,8 @@ mod tests {
             let page = [across(0.0), down(0.0), across(shape.width), down(shape.height)];
             for flipped in [false, true] {
                 for anchor in [(0.0, 0.0), (0.5, 0.5)] {
-                    let blur = shown(shape, pose, origin, anchor, flipped);
-                    assert!(page.iter().zip(blur).all(|(a, b)| (a - b).abs() < 1e-9), "{page:?} {blur:?} flipped={flipped} {anchor:?}");
+                    let native = shown(&shape, pose, origin, anchor, flipped);
+                    assert!(page.iter().zip(native).all(|(a, b)| (a - b).abs() < 1e-9), "{page:?} {native:?} flipped={flipped} {anchor:?}");
                 }
             }
         }

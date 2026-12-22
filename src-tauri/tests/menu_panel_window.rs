@@ -13,12 +13,14 @@
 //! reads it (МО30а). The second МО62 left the page the shell's size, and no
 //! menu was ever drawn (16.11.2026).
 //!
-//! The blur under a menu (МО75): views of the system's material laid in the
-//! panel's window below its page, one under each surface where the page
-//! says it is, shaped by their corners, moved by the surface's own motion
-//! (МО76), then taken away. What the window
-//! server draws of them needs the window on the screen, and is not held
-//! here.
+//! The surfaces of a menu in the glass look (МО75, МО76а): views of the
+//! system's material laid in the panel's window below its page, one for each
+//! surface where the page says it is, shaped by their corners, with the
+//! tint, the border and the shadow the page names, moved by the page's own
+//! motion (МО76), then taken away. Their pixels are read off the window's
+//! layers by the public `CARenderer`, with no window on the screen: a
+//! submenu covers its menu's edge. What the window server draws of them
+//! needs the window on the screen, and is not held here.
 //!
 //! What this cannot hold: the page's frames, and with them its `resize`
 //! events. WebKit gives a page in a window that is not on the screen no
@@ -50,7 +52,8 @@ mod appkit {
     use std::time::Duration;
 
     use mine_lib::check_screen::{check_screen, CheckScreen};
-    use mine_lib::menu_panel_window::{adopt, clear_glass, forget, set_glass, GlassMotion, GlassPose, GlassShape, Point};
+    use mine_lib::menu_panel_window::{adopt, clear_glass, forget, set_glass, GlassMotion, GlassPaint, GlassPose, GlassShadow, GlassShape, Point};
+    use objc2::encode::{Encode, Encoding};
     use objc2::rc::{autoreleasepool, Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject};
     use objc2::{class, msg_send};
@@ -88,6 +91,7 @@ mod appkit {
     #[link(name = "QuartzCore", kind = "framework")]
     extern "C" {
         fn CACurrentMediaTime() -> f64;
+        static kCARendererMetalCommandQueue: &'static NSString;
     }
 
     #[link(name = "CoreGraphics", kind = "framework")]
@@ -296,12 +300,12 @@ mod appkit {
             let flipped: bool = msg_send![content, isFlipped];
             flipped
         };
-        let menu = GlassShape { id: 1, x: 12.0, y: 12.0, width: 240.0, height: 211.0, radius: 3.0, seen: true, motion: None };
-        let submenu = GlassShape { id: 2, x: 247.0, y: 40.0, height: 160.0, ..menu };
-        set_glass(&[menu, submenu], true)?;
+        let menu = GlassShape { id: 1, x: 12.0, y: 12.0, width: 240.0, height: 211.0, radius: 3.0, paint: light_paint(), seen: true, motion: None };
+        let submenu = GlassShape { id: 2, x: 247.0, y: 40.0, height: 160.0, ..menu.clone() };
+        set_glass(&[menu.clone(), submenu.clone()], true)?;
         let (views, _) = materials(window, page)?;
         ensure(views.len() == 2, &format!("{} blurs under a menu and its submenu", views.len()))?;
-        for (view, shape) in views.iter().zip([menu, submenu]) {
+        for (view, shape) in views.iter().zip([&menu, &submenu]) {
             let frame: NSRect = msg_send![&**view, frame];
             let y = if flipped { shape.y } else { MENU.1 - shape.y - shape.height };
             ensure(
@@ -361,8 +365,8 @@ mod appkit {
     unsafe fn the_blur_moves_with_the_menu(window: &AnyObject, page: &AnyObject) -> Result<(), String> {
         let away = GlassPose { opacity: 0.0, scale: 0.95, x: 0.0, y: -8.0 };
         let stands = GlassPose { opacity: 1.0, scale: 1.0, x: 0.0, y: 0.0 };
-        let unseen = GlassShape { id: 7, x: 12.0, y: 12.0, width: 240.0, height: 211.0, radius: 3.0, seen: false, motion: None };
-        set_glass(&[unseen], true)?;
+        let unseen = GlassShape { id: 7, x: 12.0, y: 12.0, width: 240.0, height: 211.0, radius: 3.0, paint: light_paint(), seen: false, motion: None };
+        set_glass(std::slice::from_ref(&unseen), true)?;
         let (views, _) = materials(window, page)?;
         let view = views.first().ok_or("no blur under a surface still to come in")?.clone();
         let opacity = || -> f64 { msg_send![&*view, alphaValue] };
@@ -373,8 +377,8 @@ mod appkit {
             let epoch_ms = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |time| time.as_secs_f64() * 1000.0);
             let start = epoch_ms() - 10.0;
             let motion = GlassMotion { start, duration: 60_000.0, curve: [0.2, 0.0, 0.0, 1.0], origin: Point { x: 240.0, y: 0.0 }, from, to };
-            let shape = GlassShape { seen: true, motion: Some(motion), ..unseen };
-            set_glass(&[shape], true)?;
+            let shape = GlassShape { seen: true, motion: Some(motion), ..unseen.clone() };
+            set_glass(std::slice::from_ref(&shape), true)?;
             let offset = CACurrentMediaTime() * 1000.0 - epoch_ms();
             let given = motion_of(&view).ok_or("the blur was given no motion")?;
             let begins: f64 = msg_send![&*given, beginTime];
@@ -434,6 +438,178 @@ mod appkit {
         Ok(())
     }
 
+    /// `MTLRegion` (Metal, MTLTypes.h): an origin and a size.
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct MetalRegion {
+        origin: [usize; 3],
+        size: [usize; 3],
+    }
+    // SAFETY: the layout of the C struct, whose parts are structs of no name.
+    unsafe impl Encode for MetalRegion {
+        const ENCODING: Encoding = {
+            const TRIPLE: Encoding = Encoding::Struct("?", &[usize::ENCODING; 3]);
+            Encoding::Struct("?", &[TRIPLE, TRIPLE])
+        };
+    }
+
+    #[link(name = "Metal", kind = "framework")]
+    extern "C" {
+        fn MTLCreateSystemDefaultDevice() -> *mut AnyObject;
+    }
+
+    /// The pixels of the panel's window in points, from its top left corner:
+    /// red, green, blue and alpha.
+    struct Picture(Vec<u8>);
+    impl Picture {
+        const WIDTH: usize = MENU.0 as usize;
+        const HEIGHT: usize = MENU.1 as usize;
+        /// The green of a pixel: what is drawn here is grey.
+        fn grey(&self, x: usize, y: usize) -> i32 {
+            i32::from(self.0[((Self::HEIGHT - 1 - y) * Self::WIDTH + x) * 4 + 1])
+        }
+    }
+
+    /// The layers of `content` as Core Animation shows them now, drawn into
+    /// a texture by the public `CARenderer`.
+    unsafe fn picture(content: &AnyObject) -> Result<Picture, String> {
+        const BGRA: usize = 80;
+        const READ_WRITE_TARGET: usize = 1 | 2 | 4;
+        let device = Retained::from_raw(MTLCreateSystemDefaultDevice()).ok_or("no Metal device")?;
+        let (width, height) = (Picture::WIDTH, Picture::HEIGHT);
+        let described: Retained<AnyObject> = msg_send![
+            class!(MTLTextureDescriptor),
+            texture2DDescriptorWithPixelFormat: BGRA,
+            width: width,
+            height: height,
+            mipmapped: false
+        ];
+        let _: () = msg_send![&*described, setUsage: READ_WRITE_TARGET];
+        // Shared by the processor and the graphics: read back as it is.
+        let _: () = msg_send![&*described, setStorageMode: 0_usize];
+        let texture: Option<Retained<AnyObject>> = msg_send![&*device, newTextureWithDescriptor: &*described];
+        let texture = texture.ok_or("Metal made no texture")?;
+        let queue: Option<Retained<AnyObject>> = msg_send![&*device, newCommandQueue];
+        let queue = queue.ok_or("Metal made no queue")?;
+        let options: Retained<AnyObject> = msg_send![class!(NSDictionary), dictionaryWithObject: &*queue, forKey: kCARendererMetalCommandQueue];
+        let renderer: Option<Retained<AnyObject>> = msg_send![class!(CARenderer), rendererWithMTLTexture: &*texture, options: &*options];
+        let renderer = renderer.ok_or("Core Animation made no renderer")?;
+        let layer: *mut AnyObject = msg_send![content, layer];
+        let layer = layer.as_ref().ok_or("the panel's content view has no layer")?;
+        let whole = rect(MENU);
+        let _: () = msg_send![&*renderer, setLayer: layer];
+        let _: () = msg_send![&*renderer, setBounds: whole];
+        // The renderer hears of its layer with the transaction.
+        let _: () = msg_send![class!(CATransaction), flush];
+        let _: () = msg_send![&*renderer, beginFrameAtTime: CACurrentMediaTime(), timeStamp: std::ptr::null_mut::<c_void>()];
+        let _: () = msg_send![&*renderer, addUpdateRect: whole];
+        let _: () = msg_send![&*renderer, render];
+        let _: () = msg_send![&*renderer, endFrame];
+        // The renderer's work was given to this queue before.
+        let after: Retained<AnyObject> = msg_send![&*queue, commandBuffer];
+        let _: () = msg_send![&*after, commit];
+        let _: () = msg_send![&*after, waitUntilCompleted];
+        let _: () = msg_send![&*renderer, setLayer: std::ptr::null::<AnyObject>()];
+        let mut bytes = vec![0_u8; width * height * 4];
+        let region = MetalRegion { origin: [0; 3], size: [width, height, 1] };
+        let _: () = msg_send![
+            &*texture,
+            getBytes: bytes.as_mut_ptr().cast::<c_void>(),
+            bytesPerRow: width * 4,
+            fromRegion: region,
+            mipmapLevel: 0_usize
+        ];
+        Ok(Picture(bytes))
+    }
+
+    /// A submenu lies over its menu's edge by 5 pt (МО14). There it is the
+    /// colour it is everywhere: its menu's tint and border do not show
+    /// through it, standing or on their way (МО76а; the white strip of
+    /// 22.12.2026). The shadow lies round a surface, none under it.
+    unsafe fn a_submenu_covers_the_edge_of_its_menu(window: &AnyObject, page: &AnyObject) -> Result<(), String> {
+        let content: *mut AnyObject = msg_send![window, contentView];
+        let content = content.as_ref().ok_or("the panel's window has no content view")?;
+        let flipped: bool = msg_send![content, isFlipped];
+        ensure(!flipped, "the panel's content view counts down: the pixels are read from the bottom")?;
+        // The page of this test paints a white background; the panel's own is
+        // clear, and draws the content alone.
+        let _: () = msg_send![page, setHidden: true];
+        // What lies under the window: a dark page, where a second tint over
+        // the first shows most.
+        let ground: Retained<AnyObject> = msg_send![class!(NSBox), new];
+        let grey: Retained<AnyObject> = msg_send![class!(NSColor), colorWithSRGBRed: 0.35_f64, green: 0.35_f64, blue: 0.35_f64, alpha: 1.0_f64];
+        let _: () = msg_send![&*ground, setBoxType: 4_usize];
+        let _: () = msg_send![&*ground, setBorderWidth: 0.0_f64];
+        let _: () = msg_send![&*ground, setFillColor: &*grey];
+        let _: () = msg_send![&*ground, setFrame: rect(MENU)];
+        let _: () = msg_send![content, setWantsLayer: true];
+        let _: () = msg_send![content, addSubview: &*ground, positioned: -1_isize, relativeTo: std::ptr::null::<AnyObject>()];
+        let menu = GlassShape { id: 21, x: 12.0, y: 12.0, width: 240.0, height: 211.0, radius: 3.0, paint: light_paint(), seen: true, motion: None };
+        let submenu = GlassShape { id: 22, x: 247.0, y: 40.0, height: 160.0, ..menu.clone() };
+        // Its material and tint, away from every edge.
+        const ROW: usize = 120;
+        const INSIDE: usize = 380;
+        /// The box both cover, less the submenu's own border.
+        const OVERLAP: std::ops::Range<usize> = 248..252;
+        let shown = |shapes: &[GlassShape]| -> Result<Picture, String> {
+            set_glass(shapes, false)?;
+            let _: () = msg_send![window, displayIfNeeded];
+            picture(content)
+        };
+        let both = shown(&[menu.clone(), submenu.clone()])?;
+        let row = |picture: &Picture, range: std::ops::Range<usize>| range.map(|x| picture.grey(x, ROW)).collect::<Vec<_>>();
+        let inside = both.grey(INSIDE, ROW);
+        ensure(inside > 200, &format!("the submenu is {inside} of 255 over a dark page, not its tint"))?;
+        let overlap = row(&both, OVERLAP);
+        println!("the submenu over its menu: {overlap:?}, elsewhere {inside}, its border {}", both.grey(247, ROW));
+        ensure(overlap.iter().all(|grey| (grey - inside).abs() <= 1), &format!("the menu shows through its submenu: {overlap:?} there, {inside} elsewhere"))?;
+        // The border is the line over the tint; the shadow is darker than
+        // the page under the menu, and strongest below it.
+        ensure(both.grey(247, ROW) < inside - 5, "the submenu has no border")?;
+        let bare = both.grey(2, 325);
+        let (below, above) = (both.grey(100, 224), both.grey(100, 10));
+        println!("the page {bare}, right below the menu {below}, right above it {above}");
+        ensure(below < bare - 5 && above >= bare - 2, "the menu's shadow does not fall below it")?;
+        let alone = shown(std::slice::from_ref(&menu))?;
+        ensure((alone.grey(130, ROW) - inside).abs() <= 1, "the shadow lies under its own surface")?;
+        // Half in: the submenu over the menu is one colour all the same, and
+        // the menu's own border is seen through it only as far as it is not
+        // there yet.
+        let pose = |opacity: f64| GlassPose { opacity, scale: 1.0, x: 0.0, y: 0.0 };
+        let epoch_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |time| time.as_secs_f64() * 1000.0);
+        let motion = GlassMotion {
+            start: epoch_ms - 30_000.0,
+            duration: 60_000.0,
+            curve: [0.0, 0.0, 1.0, 1.0],
+            origin: Point { x: 0.0, y: 0.0 },
+            from: pose(0.0),
+            to: pose(1.0),
+        };
+        let half = shown(&[menu, GlassShape { motion: Some(motion), ..submenu }])?;
+        let (over_menu, line, over_page) = (row(&half, 248..251), half.grey(251, ROW), half.grey(INSIDE, ROW));
+        println!("half in: over the menu {over_menu:?}, over the menu's border {line}, over the page {over_page}");
+        ensure((over_page - (bare + inside) / 2).abs() <= 8, "the submenu's tint, border and material do not fade as one")?;
+        ensure(over_menu.iter().all(|grey| (grey - inside).abs() <= 1), &format!("on its way the submenu tints its menu twice: {over_menu:?}, {inside} elsewhere"))?;
+        ensure(line < inside && line > both.grey(247, ROW), "the menu's border does not go as the submenu comes")?;
+        clear_glass();
+        let _: () = msg_send![&*ground, removeFromSuperview];
+        let _: () = msg_send![page, setHidden: false];
+        let on_screen: bool = msg_send![window, isVisible];
+        ensure(!on_screen, "the panel's window came to the screen")?;
+        Ok(())
+    }
+
+    /// The colours of a menu in the light look, as its page reads them.
+    fn light_paint() -> GlassPaint {
+        let shadow = |y, blur, spread| GlassShadow { x: 0.0, y, blur, spread, color: [0.0, 0.0, 0.0, 0.1] };
+        GlassPaint {
+            fill: [0.9843, 0.9843, 0.9843, 0.8115],
+            line: [0.1505, 0.1505, 0.1505, 0.07],
+            line_width: 1.0,
+            shadows: vec![shadow(4.0, 6.0, -1.0), shadow(2.0, 4.0, -2.0)],
+        }
+    }
+
     unsafe fn one_round(ending: Ending) -> Result<(), String> {
         let (shell, page) = shell_with_page()?;
         load(&page)?;
@@ -476,6 +652,7 @@ mod appkit {
         page_takes(&page, MENU)?;
         the_blur_lies_under_the_menu(window, &page)?;
         the_blur_moves_with_the_menu(window, &page)?;
+        a_submenu_covers_the_edge_of_its_menu(window, &page)?;
         let _: () = msg_send![window, setFrame: screen_frame(REST), display: false];
         page_takes(&page, REST)?;
         ensure(is_of_the_panels_class(window), "the panel's window changed its class")?;

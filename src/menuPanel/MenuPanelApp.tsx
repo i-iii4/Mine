@@ -20,8 +20,9 @@
 // the page it came from before the closing does, by number and not by time
 // (SPEC_MENU_WINDOW.md, section 5).
 //
-// In the glass look the system's material blurs under the menu, laid by the
-// backend where the page says each surface stands (nativeGlass.ts; МО75).
+// In the glass look the backend draws the menu's surfaces, the material, the
+// tint, the border and the shadow, where the page says each stands, and the
+// page draws their content alone (nativeGlass.ts; МО75, МО76а).
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { flushSync } from "react-dom";
@@ -107,7 +108,7 @@ export function MenuPanelApp() {
   // A menu whose frame this page's area has not taken yet: it is drawn when
   // the area changes to it (МО30).
   const awaitingFrameRef = useRef<{ name: MenuName; frame: MenuPanelSize; draw: () => void } | null>(null);
-  // The system's material under the menu's surfaces (МО75).
+  // The menu's surfaces as the backend draws them (МО75).
   const glassRef = useRef<NativeGlass | null>(null);
 
   /** Ask the backend of `name`: a choice for the page the menu came from,
@@ -195,7 +196,7 @@ export function MenuPanelApp() {
     const measured = { width: surface.offsetWidth, height: surface.offsetHeight };
     progress(name, "frame_requested");
     // The first frame is the one the surface starts in: in the glass look it
-    // waits, unseen, for the system's material to lie under it (МО77).
+    // waits, unseen, for the backend to have its surface (МО77).
     const shown = (frame: number) => {
       void reportMenuPanelPainted({
         source: name.source,
@@ -361,9 +362,10 @@ export function MenuPanelApp() {
           />
         </DropdownMenuTrigger>
       </div>
-      {/* The page draws the menu's shadow, the menu's own on a page; Radix
-          keeps it inside the panel by the shadow's field
-          (src/lib/menuSpec.ts). The window has no shadow. */}
+      {/* The menu's shadow is its own on a page, painted by this page or, in
+          the glass look, by the backend (МО76а); Radix keeps it inside the
+          panel by the shadow's field (src/lib/menuSpec.ts). The window has
+          no shadow. */}
       <DropdownMenuContent
         anchor="placed"
         side={drawn.layout.side}

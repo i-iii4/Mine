@@ -1,10 +1,11 @@
 // The glass of a menu in the menu window (SPEC_MENU_WINDOW.md, МО75 to МО79):
-// the tint stands on a surface from its first frame that shows, the material
-// under it moves by the surface's own animation from the same moment, and it
-// never reaches out of the surface.
+// the backend draws a surface whole and the page its content alone, the
+// surface moves by the content's own animation from the same moment, the
+// content never shows outside it, and one of the two paints it at any time.
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MenuPanelGlass } from "@/types";
-import { GLASS_ATTRIBUTE, NativeGlass, curveOf } from "./nativeGlass";
+import { GLASS_ATTRIBUTE, NativeGlass, colorOf, curveOf, paintOf, shadowsOf } from "./nativeGlass";
 
 interface Asked {
   glass: MenuPanelGlass;
@@ -26,6 +27,23 @@ const AWAY = { opacity: "0", transform: "translate3d(0px, -8px, 0px) scale3d(0.9
 const STANDS = { opacity: "1", transform: "none", easing: CURVE };
 const AWAY_POSE = { opacity: 0, scale: 0.95, x: 0, y: -8 };
 const STANDS_POSE = { opacity: 1, scale: 1, x: 0, y: 0 };
+
+/** What the styles paint a surface with in the glass look, and by the page
+ *  itself: WebKit's words for the values. */
+const GLASS_STYLE = {
+  backgroundColor: "color(srgb 0.98 0.98 0.98 / 0.81)",
+  borderTopColor: "color(srgb 0.15 0.15 0.15 / 0.07)",
+  boxShadow: "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0.1) 0px 4px 6px -1px, rgba(0, 0, 0, 0.1) 0px 2px 4px -2px",
+};
+const PAINT = {
+  fill: [0.98, 0.98, 0.98, 0.81],
+  line: [0.15, 0.15, 0.15, 0.07],
+  line_width: 1,
+  shadows: [
+    { x: 0, y: 4, blur: 6, spread: -1, color: [0, 0, 0, 0.1] },
+    { x: 0, y: 2, blur: 4, spread: -2, color: [0, 0, 0, 0.1] },
+  ],
+};
 
 /** A CSS animation as the page reads one: jsdom has none. */
 class Motion {
@@ -90,14 +108,34 @@ function surface(box: Box, motion: Motion | null = null) {
   node.setAttribute("data-state", "open");
   wrapper.getBoundingClientRect = () => DOMRect.fromRect(place);
   let playing = motion;
-  Object.assign(node, { getAnimations: () => (playing === null ? [] : [playing]) });
+  const covers: { startTime: number | null; cancelled: boolean }[] = [];
+  Object.assign(node, {
+    getAnimations: () => (playing === null ? [] : [playing]),
+    animate: () => {
+      const cover = { startTime: null, cancelled: false, cancel: () => void (cover.cancelled = true) };
+      covers.push(cover);
+      return cover;
+    },
+  });
+  // Only a surface marked for reading has the colours of the glass.
+  const painted = (name: keyof typeof GLASS_STYLE) => (node.getAttribute(GLASS_ATTRIBUTE) === "read" ? GLASS_STYLE[name] : "not read");
   const style = {
     get width() {
       return `${place.width}px`;
     },
     get height() {
-      return `${Math.max(natural.height, Number.parseFloat(node.style.minHeight) || 0)}px`;
+      return `${natural.height}px`;
     },
+    get backgroundColor() {
+      return painted("backgroundColor");
+    },
+    get borderTopColor() {
+      return painted("borderTopColor");
+    },
+    get boxShadow() {
+      return painted("boxShadow");
+    },
+    borderTopWidth: "1px",
     borderTopLeftRadius: "3px",
     transformOrigin: "240px 0px",
   };
@@ -117,6 +155,8 @@ function surface(box: Box, motion: Motion | null = null) {
     add: () => document.body.append(wrapper),
     remove: () => wrapper.remove(),
     glass: () => node.getAttribute(GLASS_ATTRIBUTE),
+    clip: () => node.style.clipPath,
+    covers,
   };
 }
 
@@ -131,7 +171,7 @@ function open(menu: Surface, number = 1): NativeGlass {
   return glass;
 }
 
-/** A menu that stands on the page with its material under it. */
+/** A menu that stands on the page, its surface drawn by the backend. */
 async function standing(motion: Motion | null = null): Promise<Surface> {
   const menu = surface(MENU, motion);
   open(menu);
@@ -183,8 +223,8 @@ afterEach(() => {
   document.documentElement.removeAttribute("data-theme");
 });
 
-describe("a menu in the menu window and the material under it come in as one (МО76, МО77)", () => {
-  it("holds the entrance at its first frame with the tint on, and asks for the material unseen where the surface will stand", () => {
+describe("a menu in the menu window and its surface come in as one (МО76, МО77)", () => {
+  it("holds the entrance at its first frame, and asks for the surface unseen where it will stand, painted as the styles say", () => {
     const motion = entrance();
     const menu = surface(MENU, motion);
     open(menu);
@@ -192,7 +232,7 @@ describe("a menu in the menu window and the material under it come in as one (М
     expect(menu.glass()).toBe("on");
     expect(motion.state).toBe("paused");
     expect(asked.map(({ glass }) => glass)).toEqual([
-      { source: "tab-a", menu: 1, dark: true, shapes: [{ id: 1, ...MENU, radius: 3, seen: false, motion: null }] },
+      { source: "tab-a", menu: 1, dark: true, shapes: [{ id: 1, ...MENU, radius: 3, paint: PAINT, seen: false, motion: null }] },
     ]);
     expect(shown).not.toHaveBeenCalled();
   });
@@ -209,7 +249,7 @@ describe("a menu in the menu window and the material under it come in as one (М
     expect(shown.mock.calls).toEqual([[100]]);
     expect(asked).toHaveLength(2);
     expect(asked[1]!.glass.shapes).toEqual([{
-      id: 1, ...MENU, radius: 3, seen: true,
+      id: 1, ...MENU, radius: 3, paint: PAINT, seen: true,
       motion: { start: performance.timeOrigin + 100, duration: 150, curve: [0.2, 0, 0, 1], origin: { x: 240, y: 0 }, from: AWAY_POSE, to: STANDS_POSE },
     }]);
     expect(menu.glass()).toBe("on");
@@ -226,7 +266,7 @@ describe("a menu in the menu window and the material under it come in as one (М
     expect(asked[0]!.glass.shapes[0]).toMatchObject(MENU);
   });
 
-  it("stands at once with its material when its entrance moves nothing (Off, a key) or it has none", async () => {
+  it("stands at once with its surface when its entrance moves nothing (Off, a key) or it has none", async () => {
     const instant = entrance(0.01);
     open(surface(MENU, instant));
     await answer();
@@ -262,8 +302,8 @@ describe("a menu in the menu window and the material under it come in as one (М
   });
 });
 
-describe("a menu in the menu window and the material under it leave as one (МО77)", () => {
-  it("keeps the tint, starts the leaving in the next frame and tells the backend, and asks the material away once the surface is gone", async () => {
+describe("a menu in the menu window and its surface leave as one (МО77)", () => {
+  it("starts the leaving in the next frame and tells the backend, and asks the surface away once the content is gone", async () => {
     const menu = await standing();
     const motion = exit();
     const before = asked.length;
@@ -295,7 +335,7 @@ describe("a menu in the menu window and the material under it leave as one (МО
     expect(asked).toHaveLength(before);
   });
 
-  it("goes at once with its material when the leaving moves nothing", async () => {
+  it("goes at once with its surface when the leaving moves nothing", async () => {
     const menu = await standing();
     const motion = exit(0.01);
     menu.close(motion);
@@ -319,49 +359,70 @@ describe("a menu in the menu window and the material under it leave as one (МО
 });
 
 describe("a menu in the menu window that changes while it is open (МО77)", () => {
-  it("lets the material shrink first: the surface keeps its height and its tint until the answer", async () => {
+  it("shrinks the surface after the frame that drew the content lower, and cuts nothing of it", async () => {
     const menu = await standing();
+    const before = asked.length;
     menu.place({ height: 100 });
     await settle();
-    expect([menu.node.style.minHeight, menu.glass()]).toEqual(["211px", "on"]);
+    await frame(400);
+    expect([asked.length, menu.clip(), menu.glass()]).toEqual([before, "", "on"]);
+    await frame(416);
+    expect(asked).toHaveLength(before + 1);
     expect(asked.at(-1)!.glass.shapes).toMatchObject([{ ...MENU, height: 100, seen: true }]);
-    const before = asked.length;
     await answer();
-    expect([menu.node.style.minHeight, menu.glass()]).toEqual(["", "on"]);
-    expect(asked).toHaveLength(before);
+    expect([asked.length, menu.clip()]).toEqual([before + 1, ""]);
   });
 
-  it("shrinks the material of a menu above its button to the bottom edge it stands on", async () => {
+  it("grows the surface at once, and cuts the content to the old one until the answer", async () => {
     const menu = await standing();
-    menu.node.setAttribute("data-side", "top");
-    menu.place({ height: 100 });
-    await settle();
-    expect(asked.at(-1)!.glass.shapes).toMatchObject([{ y: 123, height: 100 }]);
-  });
-
-  it("grows the material after the frame that drew the surface larger", async () => {
-    const menu = await standing();
-    const before = asked.length;
     menu.place({ height: 260 });
     await settle();
-    expect(asked).toHaveLength(before);
-    await frame(400);
-    expect(asked).toHaveLength(before);
-    await frame(416);
+    expect(menu.clip()).toBe("inset(0px 0px 49px 0px)");
     expect(asked.at(-1)!.glass.shapes).toMatchObject([{ ...MENU, height: 260 }]);
-    expect(menu.glass()).toBe("on");
+    await answer();
+    expect([menu.clip(), menu.glass()]).toEqual(["", "on"]);
   });
 
-  it("moves the material inside what it and the moved surface share, then to its place", async () => {
+  it("grows the surface of a menu above its button from the bottom edge it stands on", async () => {
     const menu = await standing();
+    menu.place({ y: 60 });
+    await settle();
+    await frame(400);
+    await frame(416);
+    await answer();
+    menu.node.setAttribute("data-side", "top");
+    menu.place({ height: 231 });
+    await settle();
+    expect(asked.at(-1)!.glass.shapes).toMatchObject([{ y: 40, height: 231 }]);
+  });
+
+  it("cuts a moved content to what it and its surface share, until the surface is in its place", async () => {
+    const menu = await standing();
+    const before = asked.length;
     menu.place({ y: 40 });
     await settle();
-    expect(asked.at(-1)!.glass.shapes).toMatchObject([{ y: 40, height: 183 }]);
-    expect(menu.glass()).toBe("on");
-    await answer();
+    expect([asked.length, menu.clip()]).toEqual([before, "inset(0px 0px 28px 0px)"]);
     await frame(400);
     await frame(416);
     expect(asked.at(-1)!.glass.shapes).toMatchObject([{ y: 40, height: 211 }]);
+    expect(menu.clip()).toBe("inset(0px 0px 28px 0px)");
+    await answer();
+    expect(menu.clip()).toBe("");
+  });
+
+  it("cuts the content to what the old and the new surface share while it cannot know which one stands", async () => {
+    const menu = await standing();
+    menu.place({ height: 100 });
+    await settle();
+    await frame(400);
+    await frame(416);
+    // Larger again before the answer: the backend may already have shrunk it.
+    menu.place({ height: 211 });
+    await settle();
+    expect(menu.clip()).toBe("inset(0px 0px 111px 0px)");
+    await answer();
+    await answer();
+    expect([menu.clip(), asked.at(-1)!.glass.shapes[0]!.height]).toEqual(["", 211]);
   });
 
   it("keeps the order of the page: one request on its way, what changed meanwhile in the next", async () => {
@@ -381,6 +442,65 @@ describe("a menu in the menu window that changes while it is open (МО77)", () 
     document.documentElement.setAttribute("data-theme", "light");
     await settle();
     expect(asked.at(-1)!.glass.dark).toBe(false);
+  });
+});
+
+describe("a surface the backend draws is no surface of the page's (МО76а)", () => {
+  const rules = readFileSync("src/styles/glassMenu.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const ruleOf = (selector: string) => {
+    const start = rules.indexOf(`${selector} {`);
+    expect(start, selector).toBeGreaterThanOrEqual(0);
+    return rules.slice(rules.indexOf("{", start) + 1, rules.indexOf("}", start)).replace(/\s+/g, " ").trim();
+  };
+
+  it("has no fill, border or shadow on the page while its paint is in the request", async () => {
+    const menu = await standing();
+    expect(asked.at(-1)!.glass.shapes[0]!.paint).toEqual(PAINT);
+    expect(menu.glass()).toBe("on");
+    const glass = ':root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu]';
+    expect(ruleOf(`${glass}[data-menu-glass="on"],\n${glass}[data-menu-glass="held"]`)).toBe("--floating-menu-fill: transparent; --floating-menu-edge: transparent;");
+    expect(ruleOf(':root[data-menu-panel] [data-floating-menu][data-menu-glass]:not([data-menu-glass="read"])')).toBe("box-shadow: none;");
+  });
+
+  it("is read in one task and marked back as it was", async () => {
+    const menu = await standing();
+    expect(paintOf(menu.node)).toEqual(PAINT);
+    expect(menu.glass()).toBe("on");
+    menu.node.removeAttribute(GLASS_ATTRIBUTE);
+    paintOf(menu.node);
+    expect(menu.glass()).toBeNull();
+  });
+
+  it("reads the colours and the shadows WebKit names, and refuses what it cannot read", () => {
+    expect(colorOf("rgb(255, 0, 51)")).toEqual([1, 0, 0.2, 1]);
+    expect(colorOf("color(srgb 1.2 none -0.1 / 0.5)")).toEqual([1, 0, 0, 0.5]);
+    expect(colorOf("color(srgb 1e-3 0 0)")).toEqual([0.001, 0, 0, 1]);
+    expect(() => colorOf("oklch(0.9 0 0)")).toThrow();
+    expect(() => colorOf("color(display-p3 1 0 0)")).toThrow();
+    expect(shadowsOf("none")).toEqual([]);
+    expect(() => shadowsOf("rgb(0, 0, 0) 0px 1px 2px 0px inset")).toThrow();
+  });
+
+  it("hides the menu's content where the submenu lies over it, with the submenu's own motion (МО76б)", async () => {
+    const menu = await standing();
+    const submenu = surface(SUBMENU, entrance());
+    submenu.add();
+    await settle();
+    // Unseen yet: it covers nothing.
+    expect(menu.covers).toHaveLength(0);
+    await answer();
+    await frame(200);
+    expect(menu.covers).toMatchObject([{ startTime: 200, cancelled: false }]);
+    expect(submenu.covers).toHaveLength(0);
+    submenu.close(exit());
+    await settle();
+    await answer();
+    await frame(400);
+    expect(menu.covers).toMatchObject([{ cancelled: true }, { startTime: 400, cancelled: false }]);
+    await answer();
+    submenu.remove();
+    await settle();
+    expect(menu.covers.every(({ cancelled }) => cancelled)).toBe(true);
   });
 });
 
@@ -416,7 +536,36 @@ describe("a menu in the menu window without the material (МО78, МО79)", () =
     expect(log).toHaveBeenCalledWith("Menu panel: the glass of menu 1 of tab-a did not reach the backend", expect.any(Error));
   });
 
-  it("comes in solid, its material asked away, when its motion cannot be read", async () => {
+  it("comes in solid when its colours cannot be read, and says why in the log", async () => {
+    const menu = surface(MENU, entrance());
+    Object.defineProperty(styles.get(menu.node)!, "boxShadow", { value: "rgb(0, 0, 0) 0px 1px 2px 0px inset" });
+    open(menu);
+    await settle();
+    expect([menu.glass(), asked.length]).toEqual([null, 0]);
+    expect(log).toHaveBeenCalledOnce();
+    await frame(100);
+    expect(shown).toHaveBeenCalledOnce();
+  });
+
+  it("covers a standing menu before its surface is asked away when its submenu is refused: one of the two paints it all the time", async () => {
+    const menu = await standing();
+    const submenu = surface(SUBMENU, entrance());
+    submenu.add();
+    await settle();
+    const before = asked.length;
+    await answer(false);
+    expect([menu.glass(), submenu.glass()]).toEqual(["solid", null]);
+    await frame(200);
+    expect(asked).toHaveLength(before);
+    await frame(216);
+    expect(asked.at(-1)!.glass.shapes).toEqual([]);
+    // The page's own shadow comes once the backend's is gone.
+    expect(menu.glass()).toBe("solid");
+    await answer();
+    expect(menu.glass()).toBeNull();
+  });
+
+  it("comes in solid, its surface asked away, when its motion cannot be read", async () => {
     const motion = new Motion([{ ...AWAY, easing: "steps(4)" }, STANDS]);
     const menu = surface(MENU, motion);
     open(menu);
@@ -436,7 +585,7 @@ describe("a menu in the menu window without the material (МО78, МО79)", () =
     expect(shown).not.toHaveBeenCalled();
   });
 
-  it("never asks in the solid look, and takes the material away when Reduce transparency comes (ГМ6)", async () => {
+  it("never asks in the solid look, and takes the surface over from the backend and gives it back with Reduce transparency (ГМ6)", async () => {
     document.documentElement.removeAttribute("data-top-row-material");
     const motion = entrance();
     const solid = surface(MENU, motion);
@@ -450,13 +599,20 @@ describe("a menu in the menu window without the material (МО78, МО79)", () =
     const menu = await standing();
     document.documentElement.setAttribute("data-reduce-transparency", "");
     await settle();
-    expect(menu.glass()).toBeNull();
+    expect(menu.glass()).toBe("solid");
+    await frame(300);
+    await frame(316);
     expect(asked.at(-1)!.glass.shapes).toEqual([]);
     await answer();
-    // Back: the material comes under the solid menu first.
+    expect(menu.glass()).toBeNull();
+    // Back: the page drops its shadow first, then the backend draws.
     document.documentElement.removeAttribute("data-reduce-transparency");
     await settle();
-    expect(menu.glass()).toBeNull();
+    expect(menu.glass()).toBe("solid");
+    await frame(400);
+    await frame(416);
+    expect(asked.at(-1)!.glass.shapes).toMatchObject([{ ...MENU, seen: true }]);
+    expect(menu.glass()).toBe("solid");
     await answer();
     expect(menu.glass()).toBe("on");
   });

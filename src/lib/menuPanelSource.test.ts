@@ -542,8 +542,8 @@ describe("the order of events about a menu", () => {
       const code = readFileSync(path, "utf8").replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
       expect(code, path).not.toMatch(/setTimeout|setInterval|Date\.now\(\)/);
       // The page's clock is read for the log of an opening's steps, and to
-      // name the moment a surface started to the backend, which moves the
-      // blur under it from the same moment (МО76).
+      // name the moment a surface's content started to the backend, which
+      // moves the surface from the same moment (МО76).
       for (const line of code.split("\n").filter((text) => text.includes("performance."))) {
         expect(line, path).toMatch(/performance\.timeOrigin \+ (performance\.now\(\)|event\.timeStamp|frame|startTime)/);
       }

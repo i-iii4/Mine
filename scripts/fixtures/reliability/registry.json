@@ -7344,11 +7344,14 @@
     {
       "paths": [
         "src/menuPanel/nativeGlass.ts",
-        "src/menuPanel/nativeGlass.test.ts"
+        "src/menuPanel/nativeGlass.test.ts",
+        "src/menuPanel/surfaceCover.ts",
+        "src/menuPanel/surfaceCover.test.ts"
       ],
       "requirement": "SPEC_MENU_WINDOW.md#### 4.9 Стекло меню в окне",
       "tests": [
-        "src/menuPanel/nativeGlass.test.ts"
+        "src/menuPanel/nativeGlass.test.ts",
+        "src/menuPanel/surfaceCover.test.ts"
       ],
       "command": "test:frontend"
     },
