@@ -5855,10 +5855,12 @@
         "src-tauri/src/menu_panel/native.rs",
         "src-tauri/src/menu_panel/spec.rs",
         "src-tauri/src/commands/menu_panel.rs",
+        "src-tauri/src/right_press.rs",
         "src-tauri/tests/menu_panel_window.rs"
       ],
       "requirement": "DESIGN_SYSTEM.md#### Меню в отдельном окне",
       "tests": [
+        "src-tauri/src/right_press.rs",
         "src-tauri/src/menu_panel/mod.rs",
         "src-tauri/src/menu_panel/geometry.rs",
         "src-tauri/src/menu_panel/native.rs",
@@ -5872,6 +5874,7 @@
     {
       "paths": [
         "scripts/menu-panel-audit.mjs",
+        "scripts/menu-lines.mjs",
         "menu-panel.html",
         "src/lib/menuSpec.ts"
       ],
@@ -7323,17 +7326,21 @@
     {
       "paths": [
         "src/styles/glassMenu.css",
-        "src/styles/glassMenu.test.ts"
+        "src/styles/glassMenu.test.ts",
+        "src/components/SearchMenuInput.tsx",
+        "extension/popup/components/menuLines.test.tsx"
       ],
       "requirement": "SPEC_GLASS_MENUS.md#### Материал",
       "tests": [
-        "src/styles/glassMenu.test.ts"
+        "src/styles/glassMenu.test.ts",
+        "extension/popup/components/menuLines.test.tsx"
       ],
       "command": "test:frontend"
     },
     {
       "paths": [
-        "scripts/glass-menu-audit.mjs"
+        "scripts/glass-menu-audit.mjs",
+        "scripts/menu-lines.mjs"
       ],
       "requirement": "SPEC_GLASS_MENUS.md### Что видит человек",
       "tests": [

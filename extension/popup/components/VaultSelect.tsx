@@ -302,7 +302,7 @@ export function VaultSelect({ value, options, onChange, onReveal, onAddSpace, on
               </div>
             )}
           </QuantizedMenuScrollArea>
-          <div className="border-t border-border p-1" data-clipper-space-pinned-actions="">
+          <div className="border-t border-menu-line p-1" data-clipper-space-pinned-actions="">
             <SearchMenuAction
               id={`${actionIdPrefix}-clipper-space-action-${revealActionIndex}`}
               active={rowLit(revealActionIndex)}

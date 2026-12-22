@@ -1197,7 +1197,8 @@ export type MenuPanelCloseReason =
  */
 "source" |
 /**
- * The panel's page drew nothing in time: the tab opens it on the page.
+ * The panel's page drew nothing in time, or the system did not let Mine
+ * forward for the menu: the tab opens it on the page.
  */
 "unresponsive" |
 /**

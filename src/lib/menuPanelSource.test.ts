@@ -80,10 +80,14 @@ beforeEach(() => {
   resetMenuPanelSourceForTests(true);
   vi.mocked(invoke).mockReset();
   backendAnswers();
+  // The person works in this window: jsdom says no of a page nothing in
+  // which was focused.
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
 });
 
 afterEach(() => {
   resetMenuPanelSourceForTests();
+  vi.mocked(document.hasFocus).mockRestore();
   // The page's own guard of a press ends on a timer of its own
   // (src/lib/openMenus.ts): none of it reaches the next test.
   vi.clearAllTimers();
@@ -425,6 +429,39 @@ describe("the window's focus after a menu in the panel", () => {
     blur();
     // A return to the app: at most a reading of the disk too many.
     expect(focus()).toBe(false);
+  });
+
+  // МО61: the right click that opens the menu brings the window forward.
+  it("is a return to the app when the click that opened the menu brought it, and the panel's after the menu", async () => {
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    open();
+    // The window comes forward, then the panel takes the keyboard.
+    expect(focus()).toBe(false);
+    blur();
+    await settle();
+    toSource(1, 1, closed("chosen", true));
+    expect(focus()).toBe(true);
+    blur();
+    expect(focus()).toBe(false);
+  });
+
+  it("is a return to the app after the menu, when WebKit told of the window's coming only then", async () => {
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    open();
+    await settle();
+    toSource(1, 1, closed("chosen", true));
+    expect(focus()).toBe(false);
+  });
+
+  it("is the panel's when a menu replaced one that held the keyboard", async () => {
+    open();
+    await settle();
+    blur();
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    open();
+    await settle();
+    toSource(2, 1, closed("chosen", true));
+    expect(focus()).toBe(true);
   });
 });
 

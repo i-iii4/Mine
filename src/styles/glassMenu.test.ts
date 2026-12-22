@@ -240,11 +240,10 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     expect(ruleOf(globalSheet, '[data-floating-menu][data-state="closed"]')).toBe("animation-fill-mode: forwards;");
   });
 
-  it("a menu's separator is a line of the menu, found by its role, with the line's value (ГМ9)", () => {
-    expect(squeeze(globalSheet)).toContain('[data-floating-menu] [role="separator"] { background-color: var(--floating-menu-line, var(--border)); }');
-    // The wrappers' separator is Radix's, whose role is `separator`.
-    const wrappers = readFileSync("src/components/ui/dropdown-menu.tsx", "utf8");
-    expect(wrappers).toMatch(/<DropdownMenuPrimitive\.Separator\b/);
+  it("every line of a menu takes one colour, the menu's line, and the palette's where no menu sets it (ГМ9)", () => {
+    expect(squeeze(globalSheet)).toContain("--color-menu-line: var(--floating-menu-line, var(--border));");
+    // No rule finds a line by what its element is called.
+    expect(globalSheet).not.toMatch(/\[data-floating-menu\]\s+\[role=/);
   });
 
   it("in the glass look lays every line of a menu over its whole fill, one value at the share a (ГМ9)", () => {
@@ -257,7 +256,7 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     // One share for both appearances, a value of its own.
     expect([...plain.matchAll(/--glass-menu-line-share:/g)]).toHaveLength(1);
     // No surface paints its fill by parts: the fill stays whole under its
-    // border and its separators.
+    // border and its lines.
     expect(plain).not.toMatch(/background-(color|image|position|size|clip)\s*:/);
   });
 

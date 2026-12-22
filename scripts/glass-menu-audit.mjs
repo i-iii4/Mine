@@ -1,6 +1,6 @@
 // The glass menus in headless Chromium (SPEC_GLASS_MENUS.md): the app's own
-// menu, its submenu, a menu taller than the page and the note editor's `[[`
-// list, each opened as a person opens it, over the page's plain background
+// menu, its submenu, a menu taller than the page, the space menu with its
+// search field and pinned rows, and the note editor's `[[` list, each opened as a person opens it, over the page's plain background
 // and over stripes of full contrast, in both themes at 2x.
 //
 // - Solid: every menu is its layer's colour and line, with no blur.
@@ -31,6 +31,7 @@ import { readFileSync } from "node:fs";
 import { chromium, webkit } from "playwright";
 import { PNG } from "pngjs";
 import { COLD_START_MS, startAuditVite } from "./audit-vite.mjs";
+import { menuLines } from "./menu-lines.mjs";
 
 const entry = "/glass-menu-audit-entry.js";
 const route = "/__glass-menu-audit";
@@ -80,6 +81,7 @@ const vite = await startAuditVite([{
     return `import React from "react";
       import {createRoot} from "react-dom/client";
       import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem,DropdownMenuSeparator,DropdownMenuSub,DropdownMenuSubTrigger,DropdownMenuSubContent} from "/src/components/ui/dropdown-menu.tsx";
+      import {SpaceList} from "/src/components/SpaceList.tsx";
       import {applyTopRowMaterial} from "/src/lib/topRowMaterial.ts";
       import "/src/styles/global.css";
       import "/src/styles/editor.css";
@@ -97,12 +99,20 @@ const vite = await startAuditVite([{
               h(DropdownMenuSubContent,{"data-audit-submenu":name},
                 Array.from({length:4},(_,index)=>h(DropdownMenuItem,{key:index},"Inner "+index))))));
       }
+      const none=()=>undefined;
+      function Spaces(){
+        return h(DropdownMenu,null,
+          h(DropdownMenuTrigger,{"data-audit-trigger":"spaces",className:"h-8 px-3 bg-chrome"},"spaces"),
+          h(DropdownMenuContent,{"data-audit-menu":"spaces",align:"start",widthRole:"search",className:"p-0"},
+            h(SpaceList,{spaces:[{path:"/one",name:"One",tab:false},{path:"/two",name:"Two",tab:false}],unavailable:[],tabs:false,open:true,onSwitch:none,onReveal:none,onRequestForget:none,onRevealCurrent:none,onCopyCurrentPath:none,onAddSpace:none})));
+      }
       function Fixture(){
         return h("div",{"data-audit-ground":"",className:"relative h-screen w-screen bg-background"},
           h("div",{style:{position:"absolute",left:40,top:40}},h(Menu,{name:"plain",rows:5,sub:true})),
           h("div",{"data-audit-stripes":"",style:{position:"absolute",left:600,top:0,right:0,bottom:0,background:STRIPES}}),
           h("div",{style:{position:"absolute",left:620,top:40}},h(Menu,{name:"stripes",rows:5,sub:true})),
           h("div",{style:{position:"absolute",left:900,top:40}},h(Menu,{name:"tall",rows:60,sub:false})),
+          h("div",{style:{position:"absolute",left:620,top:400}},h(Spaces)),
           h("div",{className:"mine-note-editor",style:{position:"absolute",left:300,top:420}},
             h("div",{"data-audit-link-menu":"",className:"cm-tooltip cm-tooltip-autocomplete mine-link-menu","data-floating-menu":"search",style:{position:"relative",height:100}})));
       }
@@ -128,7 +138,7 @@ function alphaOf(color) {
 
 /** Each menu surface on the page: its box, fill, line, backdrop, and the
  *  first of its ancestors that would be a backdrop root over it;
- *  `separator` is its first separator's colour. */
+ *  `lines` are the lines drawn inside it. */
 function readMenus() {
   const out = {};
   for (const node of document.querySelectorAll("[data-floating-menu]")) {
@@ -149,10 +159,7 @@ function readMenus() {
       fill: style.backgroundColor,
       radius: parseFloat(style.borderTopLeftRadius),
       line: style.borderTopColor,
-      separator: (() => {
-        const line = Array.from(node.querySelectorAll('[role="separator"]')).find((each) => each.closest("[data-floating-menu]") === node);
-        return line ? getComputedStyle(line).backgroundColor : null;
-      })(),
+      lines: window.__menuLines(node),
       backdrop: style.backdropFilter ?? style.webkitBackdropFilter,
       backdropRoot: root,
       insideMenu: node.parentElement?.closest("[data-floating-menu]") !== null,
@@ -229,6 +236,13 @@ function check(ok, message, detail = "") {
   }
 }
 
+/** Every line drawn inside `menu` is the menu's own line, laid at `share`. */
+function holdLines(where, name, menu, share) {
+  for (const { by, color } of menu.lines) {
+    check(color === menu.line && Math.abs(alphaOf(color) - share) < 0.002, `${where}: a line inside ${name} is the menu's line, laid at ${share}`, `${color}, the menu's ${menu.line}: ${by}`);
+  }
+}
+
 /** A page's ways: let two frames pass; close every menu; open a menu, and
  *  its submenu, as a person does: a press on the button, the pointer onto
  *  the submenu's row. */
@@ -258,6 +272,7 @@ async function fixture(engine, theme) {
   const page = await engine.newPage({ viewport: { width: 1200, height: 760 }, deviceScaleFactor: SCALE });
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
+  await page.addInitScript(`window.__menuLines = ${menuLines};`);
   await page.goto(`${vite.origin}${route}`, { waitUntil: "domcontentloaded", timeout: COLD_START_MS });
   await page.waitForSelector("[data-audit-trigger]", { timeout: COLD_START_MS });
   await page.evaluate((name) => document.documentElement.setAttribute("data-theme", name), theme);
@@ -287,10 +302,7 @@ try {
         const menu = read[name];
         check(menu !== undefined, `${where}: ${name} is on the page`);
         if (!menu) continue;
-        if (menu.separator !== null) {
-          const want = material === "solid" ? 1 : LINE_SHARE;
-          check(Math.abs(alphaOf(menu.separator) - want) < 0.002 && menu.separator === menu.line, `${where}: ${name}'s separator is its line, laid at ${want}`, `${menu.separator} ${menu.line}`);
-        }
+        holdLines(where, name, menu, material === "solid" ? 1 : LINE_SHARE);
         if (material === "solid") {
           check(alphaOf(menu.fill) === 1 && alphaOf(menu.line) === 1, `${where}: ${name} is its layer's colour and line`, `${menu.fill} ${menu.line}`);
           check(menu.backdrop === "none", `${where}: ${name} blurs nothing`, menu.backdrop);
@@ -300,6 +312,7 @@ try {
         }
         check(menu.backdropRoot === null, `${where}: nothing over ${name} is a backdrop root`, String(menu.backdropRoot));
       }
+      check(read.stripes.lines.length === 1, `${where}: the menu's one separator is found`, JSON.stringify(read.stripes.lines));
       check(read["stripes submenu"]?.insideMenu === false, `${where}: the submenu stands beside its menu, not inside it`);
 
       // Over the stripes: glass lets them through blurred, in the menu and
@@ -311,6 +324,13 @@ try {
         else check(step <= NEAR, `${where}: ${name} hides the stripes`, `step ${step}`);
       }
       const stripesShot = await pixels(page, inside(read.stripes.box));
+
+      // The line under a search field and the one over the pinned rows are
+      // the menu's too.
+      await open("spaces", false);
+      const { spaces } = await page.evaluate(readMenus);
+      holdLines(where, "the space menu", spaces, material === "solid" ? 1 : LINE_SHARE);
+      check(spaces.lines.length === 2, `${where}: the space menu's two lines are found`, JSON.stringify(spaces.lines));
 
       // A menu taller than the page scrolls inside; its backdrop stays put.
       await open("tall", false);
@@ -377,7 +397,7 @@ try {
       await open("stripes", true);
       const read = await page.evaluate(readMenus);
       for (const name of ["stripes", "stripes submenu", "link menu"]) {
-        check(alphaOf(read[name].fill) === 1 && alphaOf(read[name].line) === 1 && (read[name].separator === null || alphaOf(read[name].separator) === 1) && read[name].backdrop === "none", `${theme} glass, ${label}: ${name} is solid, its separator too`, `${read[name].fill} ${read[name].separator} ${read[name].backdrop}`);
+        check(alphaOf(read[name].fill) === 1 && alphaOf(read[name].line) === 1 && read[name].lines.every(({ color }) => alphaOf(color) === 1) && read[name].backdrop === "none", `${theme} glass, ${label}: ${name} is solid, its lines too`, `${read[name].fill} ${JSON.stringify(read[name].lines)} ${read[name].backdrop}`);
       }
       await page.keyboard.press("Escape");
       await unset();
@@ -404,9 +424,9 @@ try {
     const panelTint = 1 - through / MATERIAL_SEEN[theme];
     for (const name of ["stripes", "stripes submenu"]) {
       const menu = laid[name];
-      check(alphaOf(drawn[name].fill) === 0 && alphaOf(drawn[name].line) === 0 && drawn[name].separator === menu.separator, `${theme} glass, the menu window's page: ${name} is painted by the backend, its separator by the page`, `${drawn[name].fill} ${drawn[name].line} ${drawn[name].separator}`);
+      check(alphaOf(drawn[name].fill) === 0 && alphaOf(drawn[name].line) === 0 && JSON.stringify(drawn[name].lines) === JSON.stringify(menu.lines), `${theme} glass, the menu window's page: ${name} is painted by the backend, its lines by the page`, `${drawn[name].fill} ${drawn[name].line} ${JSON.stringify(drawn[name].lines)}`);
       check(Math.abs(alphaOf(menu.fill) - panelTint) < 0.003 && Math.abs(alphaOf(menu.line) - LINE_SHARE) < 0.002 && menu.backdrop === "none", `${theme} glass, the menu window's page over the material: ${name} reads its tint at ${panelTint.toFixed(3)}, its line at ${LINE_SHARE}, and draws no backdrop`, `${menu.fill} ${menu.line} ${menu.backdrop}`);
-      if (menu.separator !== null) check(menu.separator === menu.line, `${theme} glass, the menu window's page over the material: ${name}'s separator is its line`, `${menu.separator} ${menu.line}`);
+      holdLines(`${theme} glass, the menu window's page over the material`, name, menu, LINE_SHARE);
     }
     await page.keyboard.press("Escape");
     await page.evaluate(() => document.documentElement.removeAttribute("data-menu-panel"));

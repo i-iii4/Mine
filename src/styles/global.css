@@ -1196,6 +1196,11 @@ body {
   --color-callout-purple: var(--callout-purple);
   --color-border: var(--border);
   --color-border-accent: var(--border-accent);
+  /* A line of a menu: its border, a separator, the line under its search
+     field and over its pinned rows. Every line in a menu takes this colour
+     and no other (SPEC_GLASS_MENUS.md, ГМ9); outside a menu it is the
+     palette's line. */
+  --color-menu-line: var(--floating-menu-line, var(--border));
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
@@ -1850,7 +1855,7 @@ body {
    whatever carries the role of a menu's width, paints them with two values,
    unset in the usual look, so the layer's own colour and the palette's line
    paint it. The glass look sets the two once (glassMenu.css), and the border
-   apart from the separators only where the backend draws it. */
+   apart from the lines inside only where the backend draws it. */
 [data-floating-menu] {
   background-color: var(--floating-menu-fill, var(--popover));
   border-color: var(--floating-menu-edge, var(--floating-menu-line, var(--border)));
@@ -1862,12 +1867,6 @@ body {
    МО77). */
 [data-floating-menu][data-state="closed"] {
   animation-fill-mode: forwards;
-}
-/* A line of a menu, a separator between its rows, found by its role, is a
-   line of the menu as its border is, and takes the same value
-   (SPEC_GLASS_MENUS.md, ГМ9). */
-[data-floating-menu] [role="separator"] {
-  background-color: var(--floating-menu-line, var(--border));
 }
 
 /* The next tooltip, which Radix opens `instant-open` while one was just

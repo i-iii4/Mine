@@ -216,6 +216,7 @@ mod first_press {
 
     use super::{first_press_asks_page, first_press_moves_window, window_drag_question, FirstPress, FirstPressAnswer};
     use crate::frame_context_menu::css_point;
+    use crate::right_press::asks_for_menu;
 
     /// `-[NSView acceptsFirstMouse:]`.
     type AcceptsFirstMouse = unsafe extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> Bool;
@@ -241,8 +242,11 @@ mod first_press {
     /// The left button in `+[NSEvent pressedMouseButtons]`.
     const LEFT_BUTTON: usize = 1 << 0;
 
-    /// Mine's answer: the page's own, unchanged. A press the page refuses
-    /// is one it will never hear (SPEC_TABS.md, В85), so the page is asked
+    /// Mine's answer: the page's own, but for a press that asks for a menu
+    /// (Control with the left button), which the page always hears: the
+    /// right button's press is asked of no one, and the two are one gesture
+    /// (SPEC_TABS.md, В85). Another press the page refuses is one it will
+    /// never hear (SPEC_TABS.md, В85), so the page is asked
     /// here whether the press lies on a place the window is dragged by.
     unsafe extern "C-unwind" fn accepts_first_mouse(this: &AnyObject, cmd: Sel, event: *mut AnyObject) -> Bool {
         let Some(original) = ORIGINAL.get().and_then(Option::as_ref) else {
@@ -252,6 +256,9 @@ mod first_press {
         // signature, on the thread AppKit asks on.
         let accepted = std::mem::transmute::<Imp, AcceptsFirstMouse>(original.accepts)(this, cmd, event);
         if let Some(event) = event.as_ref() {
+            if asks_for_menu(msg_send![event, type], msg_send![event, modifierFlags]) {
+                return Bool::YES;
+            }
             ask_page(this, event, accepted.as_bool());
         }
         accepted
@@ -1584,7 +1591,32 @@ mod tests {
 
         use objc2::rc::Retained;
         use objc2::runtime::{AnyObject, Bool, NSObject};
-        use objc2::{define_class, msg_send, ClassType};
+        use objc2::{class, define_class, msg_send, ClassType};
+        use objc2_foundation::NSPoint;
+
+        /// `NSEventModifierFlagControl`.
+        const CONTROL: usize = 1 << 18;
+
+        /// A press of the left button with `modifiers`, of no window.
+        fn left_press(modifiers: usize) -> Retained<AnyObject> {
+            let nothing: *const AnyObject = std::ptr::null();
+            // SAFETY: the documented class method with a mouse event's type.
+            let event: Option<Retained<AnyObject>> = unsafe {
+                msg_send![
+                    class!(NSEvent),
+                    mouseEventWithType: 1usize,
+                    location: NSPoint::new(10.0, 30.0),
+                    modifierFlags: modifiers,
+                    timestamp: 1.0f64,
+                    windowNumber: 0isize,
+                    context: nothing,
+                    eventNumber: 0isize,
+                    clickCount: 1isize,
+                    pressure: 1.0f32
+                ]
+            };
+            event.expect("AppKit makes a mouse event")
+        }
 
         /// What the page's own `acceptsFirstMouse:` answers.
         static ACCEPTS: AtomicBool = AtomicBool::new(false);
@@ -1632,7 +1664,7 @@ mod tests {
             assert!(!crate::tabs::native::first_press::install(Other::class()));
 
             let page: Retained<Page> = unsafe { msg_send![Page::class(), new] };
-            let event = NSObject::new();
+            let event = left_press(0);
             for accepts in [false, true] {
                 ACCEPTS.store(accepts, Ordering::Relaxed);
                 // SAFETY: the hooked method; the page has no window, so the
@@ -1643,6 +1675,12 @@ mod tests {
                 let answer: bool = unsafe { msg_send![&*page, acceptsFirstMouse: nothing] };
                 assert_eq!(answer, accepts);
             }
+            // Control with the left button asks for a menu, as the right
+            // button does: the page hears it in a window without the focus.
+            ACCEPTS.store(false, Ordering::Relaxed);
+            let menu = left_press(CONTROL);
+            let answer: bool = unsafe { msg_send![&*page, acceptsFirstMouse: &*menu] };
+            assert!(answer);
             assert_eq!(ASKED.load(Ordering::Relaxed), 0);
         }
     }

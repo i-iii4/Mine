@@ -19,7 +19,7 @@ export const SearchMenuInput = forwardRef<HTMLInputElement, SearchMenuInputProps
     ...props
   }, ref) {
     return (
-      <div className={cn("shrink-0 border-b border-border p-surface", wrapperClassName)}>
+      <div className={cn("shrink-0 border-b border-menu-line p-surface", wrapperClassName)}>
         <Input
           ref={ref}
           {...SEARCH_INPUT_SUPPRESSION_PROPS}

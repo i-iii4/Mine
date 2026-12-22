@@ -526,6 +526,7 @@ mod imp {
         static NSApplicationDidBecomeActiveNotification: &'static NSString;
         static NSApplicationDidChangeScreenParametersNotification: &'static NSString;
         static NSMenuDidBeginTrackingNotification: &'static NSString;
+        static NSWindowDidBecomeKeyNotification: &'static NSString;
         static NSWindowDidResignKeyNotification: &'static NSString;
         static NSWorkspaceActiveSpaceDidChangeNotification: &'static NSString;
         static NSAppearanceNameAqua: &'static NSString;
@@ -910,6 +911,21 @@ mod imp {
         std::mem::forget(token);
     }
 
+    /// Run `run` on the main queue's next step, once AppKit is done with the
+    /// change it told of.
+    fn next_step(run: &Rc<dyn Fn()>) {
+        let run = Rc::clone(run);
+        let later = block2::RcBlock::new(move || run());
+        // SAFETY: Foundation's main queue; it copies the closure, made and
+        // run on the main thread.
+        unsafe {
+            let queue: *mut AnyObject = msg_send![objc2::class!(NSOperationQueue), mainQueue];
+            if let Some(queue) = queue.as_ref() {
+                let _: () = msg_send![queue, addOperationWithBlock: &*later];
+            }
+        }
+    }
+
     /// Hear the panel's window lose the keyboard, for the app's run: `run`
     /// goes on the main queue's next step, not inside AppKit's change of
     /// the key window, and by then a later menu may hold the keyboard
@@ -924,13 +940,8 @@ mod imp {
                 if of.is_null() || of as usize != PANEL.load(Ordering::Relaxed) {
                     return;
                 }
-                let run = Rc::clone(&run);
-                let later = block2::RcBlock::new(move || run());
-                let queue: *mut AnyObject = msg_send![objc2::class!(NSOperationQueue), mainQueue];
-                if let Some(queue) = queue.as_ref() {
-                    let _: () = msg_send![queue, addOperationWithBlock: &*later];
-                }
             }
+            next_step(&run);
         });
         let nothing: *mut AnyObject = std::ptr::null_mut();
         // SAFETY: as in `observe`.
@@ -945,11 +956,14 @@ mod imp {
     /// run (МО43, МО44). `on_outside` runs on a press outside the panel
     /// while a menu is up, when the app leaves, when the menu bar starts
     /// tracking, when the desktop or the screens change. `on_active` runs
-    /// when the app comes back. `on_key_lost` runs after the panel's window
-    /// lost the keyboard.
+    /// when the app comes back. `on_here` runs after that, and after a window
+    /// of the app took the keyboard, once AppKit is done with the change: a
+    /// menu that waits for the app opens then (МО61). `on_key_lost` runs
+    /// after the panel's window lost the keyboard.
     pub fn watch(
         on_outside: impl Fn() + 'static,
         on_active: impl Fn() + 'static,
+        on_here: impl Fn() + 'static,
         on_key_lost: impl Fn() + 'static,
     ) -> Result<(), String> {
         if WATCHING.load(Ordering::Relaxed) {
@@ -1003,6 +1017,10 @@ mod imp {
             observe(center, NSMenuDidBeginTrackingNotification, Rc::clone(&on_outside));
             observe(center, NSApplicationDidChangeScreenParametersNotification, Rc::clone(&on_outside));
             observe(center, NSApplicationDidBecomeActiveNotification, Rc::new(on_active));
+            let on_here: Rc<dyn Fn()> = Rc::new(on_here);
+            let here: Rc<dyn Fn()> = Rc::new(move || next_step(&on_here));
+            observe(center, NSApplicationDidBecomeActiveNotification, Rc::clone(&here));
+            observe(center, NSWindowDidBecomeKeyNotification, here);
             observe_key_lost(center, Rc::new(on_key_lost));
             if let Some(workspace) = workspace.as_ref() {
                 let spaces: *mut AnyObject = msg_send![workspace, notificationCenter];
@@ -1538,6 +1556,17 @@ mod imp {
         })
     }
 
+    /// Whether `window` holds the keyboard.
+    pub fn has_key(window: &Window) -> bool {
+        // SAFETY: a live NSWindow on the main thread.
+        ns_window_of(window).is_some_and(|ns_window| unsafe { msg_send![ns_window, isKeyWindow] })
+    }
+
+    /// Whether a menu is up in the panel.
+    pub fn menu_is_up() -> bool {
+        MENU_UP.load(Ordering::Relaxed)
+    }
+
     pub fn app_is_active() -> bool {
         // SAFETY: the shared application, on the main thread.
         unsafe {
@@ -1587,6 +1616,7 @@ mod imp {
     pub fn watch(
         _on_outside: impl Fn() + 'static,
         _on_active: impl Fn() + 'static,
+        _on_here: impl Fn() + 'static,
         _on_key_lost: impl Fn() + 'static,
     ) -> Result<(), String> {
         Err("the menu panel is a macOS window".to_string())
@@ -1609,6 +1639,9 @@ mod imp {
         false
     }
     pub fn make_key(_window: &Window) -> bool {
+        false
+    }
+    pub fn has_key(_window: &Window) -> bool {
         false
     }
     pub fn app_is_active() -> bool {
@@ -1647,9 +1680,10 @@ pub fn adopt(shell: &objc2::runtime::AnyObject, view: &objc2::runtime::AnyObject
 pub fn watch(
     on_outside: impl Fn() + 'static,
     on_active: impl Fn() + 'static,
+    on_here: impl Fn() + 'static,
     on_key_lost: impl Fn() + 'static,
 ) -> Result<(), String> {
-    imp::watch(on_outside, on_active, on_key_lost)
+    imp::watch(on_outside, on_active, on_here, on_key_lost)
 }
 pub fn reveal() {
     imp::reveal();
@@ -1702,6 +1736,13 @@ pub fn is_key() -> bool {
 }
 pub fn make_key(window: &Window) -> bool {
     imp::make_key(window)
+}
+pub fn has_key(window: &Window) -> bool {
+    imp::has_key(window)
+}
+#[cfg(target_os = "macos")]
+pub fn menu_is_up() -> bool {
+    imp::menu_is_up()
 }
 pub fn app_is_active() -> bool {
     imp::app_is_active()

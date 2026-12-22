@@ -42,6 +42,7 @@ import assert from "node:assert/strict";
 import { webkit } from "playwright";
 import { PNG } from "pngjs";
 import { COLD_START_MS, startAuditVite } from "./audit-vite.mjs";
+import { menuLines } from "./menu-lines.mjs";
 
 /** The panel before its first menu (src-tauri/src/menu_panel/geometry.rs,
  *  `REST_WIDTH_PX`, `REST_HEIGHT_PX`). */
@@ -306,6 +307,7 @@ async function record(page) {
     const frames = (window.__auditFrames = []);
     const channel = new MessageChannel();
     let on = true;
+    let drawn = 0;
     window.__auditStop = () => {
       on = false;
     };
@@ -313,6 +315,7 @@ async function record(page) {
     channel.port1.onmessage = () => {
       frames.push({
         at: document.timeline.currentTime,
+        drawn,
         origin: performance.timeOrigin,
         laid: JSON.parse(JSON.stringify(window.__auditLaid ?? { asked: [], answered: [] })),
         surfaces: Array.from(document.querySelectorAll("[data-floating-menu]")).map((node) => {
@@ -326,7 +329,12 @@ async function record(page) {
       });
       if (on) requestAnimationFrame(tick);
     };
-    const tick = () => channel.port2.postMessage(null);
+    const tick = () => {
+      // The time of the frame: on a busy page the timeline has gone on by
+      // the time the message is heard.
+      drawn = document.timeline.currentTime;
+      channel.port2.postMessage(null);
+    };
     requestAnimationFrame(tick);
   });
 }
@@ -428,6 +436,7 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.addInitScript(installTauri);
+    await page.addInitScript(`window.__menuLines = ${menuLines};`);
     await page.addInitScript((theme) => {
       localStorage.setItem("theme", theme);
       // The menu lands at once, at the level the person can choose.
@@ -713,6 +722,48 @@ try {
       if (displayBox === null || Math.abs(displayBox.height - display.size.height) > 0.5) failures.push(`${label}: the Display panel changed its size with a choice`);
       await closeMenu(page, 3);
     }
+    // The lines of every menu and of its submenu in the glass look: each
+    // border and strip drawn inside a surface, whatever its element, is the
+    // surface's own line (SPEC_GLASS_MENUS.md, ГМ9). In the solid look the
+    // menu's line and any other of the palette's are one colour.
+    {
+      await page.evaluate(() => document.documentElement.setAttribute("data-top-row-material", "glass"));
+      let found = 0;
+      const holdLines = async (label) => {
+        await page.waitForFunction(() => Array.from(document.querySelectorAll("[data-floating-menu]")).every((surface) => surface.dataset.menuGlass === "on"));
+        const surfaces = await page.evaluate(() => Array.from(document.querySelectorAll("[data-floating-menu]")).map((surface) => {
+          const lines = window.__menuLines(surface);
+          surface.setAttribute("data-menu-glass", "read");
+          const line = getComputedStyle(surface).borderTopColor;
+          surface.setAttribute("data-menu-glass", "on");
+          return { line, lines };
+        }));
+        const lines = surfaces.flatMap((surface) => surface.lines);
+        found += lines.length;
+        console.log(`${label}: ${lines.length} line(s) inside ${surfaces.length} surface(s)`);
+        for (const { line, lines } of surfaces) {
+          if (alphaOf(line) >= 0.2) failures.push(`${label}: the menu's own line is no glass line: ${line}`);
+          for (const { by, color } of lines) if (color !== line) failures.push(`${label}: a line is ${color}, the menu's is ${line}: ${by}`);
+        }
+      };
+      for (const shape of SHAPES) {
+        const label = `${theme}, the lines, ${shape.name}`;
+        const { submenus, frame } = await prepare(page, shape);
+        await page.setViewportSize(frame);
+        await fire(page);
+        await page.waitForSelector("[data-menu-panel-surface]");
+        await holdLines(label);
+        if (submenus.length > 0) {
+          await page.locator("[data-menu-panel-surface] [role='menuitem'][aria-haspopup='menu']").first().focus();
+          await page.keyboard.press("ArrowRight");
+          await page.waitForSelector("[data-slot='dropdown-menu-sub-content']");
+          await holdLines(`${label}, with its submenu`);
+        }
+        await closeMenu(page);
+      }
+      if (found === 0) failures.push(`${theme}, the lines: no line was found in any menu`);
+      await page.evaluate(() => document.documentElement.removeAttribute("data-top-row-material"));
+    }
     // The glass (SPEC_MENU_WINDOW.md, МО75, МО76): on Radix's real layout,
     // the page asks for each surface of the menu exactly where its content
     // stands, inside the frame, painted as the page's own styles say, and
@@ -774,13 +825,7 @@ try {
       // The menu's separator is its line (SPEC_GLASS_MENUS.md, ГМ9): it is
       // content, and keeps on the page the colour of the border the backend
       // draws, a thin layer.
-      const separators = await page.evaluate(() => {
-        const surface = document.querySelector("[data-floating-menu][data-state='open']");
-        return Array.from(surface.querySelectorAll("[role='separator']")).map((node) => {
-          const { x, y, width, height } = node.getBoundingClientRect();
-          return { color: getComputedStyle(node).backgroundColor, x, y: y + height / 2, right: x + width };
-        });
-      });
+      const separators = await page.evaluate(() => window.__menuLines(document.querySelector("[data-floating-menu][data-state='open']")));
       const { surfaces: [menuSurface] } = await asked();
       console.log(`${label}, the separators over the border ${menuSurface.line}: ${JSON.stringify(separators)}`);
       if (separators.length === 0) failures.push(`${label}: the menu has no separator to check`);
@@ -888,6 +933,7 @@ try {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.addInitScript(installTauri);
+    await page.addInitScript(`window.__menuLines = ${menuLines};`);
     await page.addInitScript((level) => {
       localStorage.setItem("theme", "dark");
       localStorage.setItem("mine.motion", level === "off" ? "off" : "full");
@@ -946,10 +992,10 @@ try {
       for (const shape of motions.values()) {
         const { motion } = shape;
         if (motion.duration !== 150 || motion.curve.join() !== "0.2,0,0,1") failures.push(`${label}: a motion of ${motion.duration} ms by ${motion.curve}, not the menus' own`);
-        for (const { at, read, origin, surfaces } of life) {
+        for (const { drawn, read, origin, surfaces } of life) {
           // The surface this motion is of started in the same moment: WebKit
           // works `timeOrigin` out anew at every reading, to a step of 1 ms.
-          const from = at + origin - motion.start;
+          const from = drawn + origin - motion.start;
           if (from <= 1 || from >= motion.duration - 1) continue;
           // WebKit gives the opacity and the transform of a running animation
           // at the time it is asked, not at the frame's. Asked past the
@@ -962,15 +1008,15 @@ try {
             failures.push(`${label}: ${from.toFixed(0)} ms into its motion no content that started with its surface: ${JSON.stringify(surfaces)}`);
             continue;
           }
-          // The surface was read between `at`, less a step of the page's
-          // clock, and `read`: at one of these moments the backend has it so.
+          // The surface is of a moment between the frame's, less a step of
+          // the page's clock, and `read`: at one of these moments the backend has it so.
           let nearest = Infinity;
-          for (let epoch = origin + at - 1; epoch <= origin + read + 1; epoch += 0.1) {
+          for (let epoch = origin + drawn - 1; epoch <= origin + read + 1; epoch += 0.1) {
             const material = materialAt(shape, epoch);
             const far = Math.max(...["x", "y", "width", "height"].map((side) => Math.abs(surface[side] - material[side])), Math.abs(surface.opacity - material.opacity) * 50);
             nearest = Math.min(nearest, far);
           }
-          if (nearest > 0.5) failures.push(`${label}: ${from.toFixed(0)} ms into its motion the content is ${JSON.stringify(surface)}, ${nearest.toFixed(1)} px off its surface ${JSON.stringify(materialAt(shape, origin + at))}`);
+          if (nearest > 0.5) failures.push(`${label}: ${from.toFixed(0)} ms into its motion the content is ${JSON.stringify(surface)}, ${nearest.toFixed(1)} px off its surface ${JSON.stringify(materialAt(shape, origin + drawn))}`);
         }
       }
       console.log(`${label}: ${compared} frames of ${motions.size} motions compared with what the backend was told`);
@@ -978,14 +1024,15 @@ try {
       // While the submenu comes and goes over its menu, the menu's content
       // under it goes and comes as much as the submenu is there (МО76б).
       let covered = 0;
-      for (const { at, read, origin, surfaces } of life) {
+      for (const { drawn, read, origin, surfaces } of life) {
         const [menu, submenu] = ["dropdown-menu-content", "dropdown-menu-sub-content"].map((name) => surfaces.find(({ slot }) => slot === name));
         if (menu === undefined || submenu === undefined || submenu.opacity <= 0 || submenu.opacity >= 1) continue;
         covered += 1;
         // As above: at one moment of the reading the cover is the motion's.
+        // It is a value of the page's own, worked out for the frame.
         const { motion } = [...motions.values()].find((shape) => slots.get(shape.id) === submenu.slot && Math.abs(submenu.started + origin - shape.motion.start) < 1.01) ?? {};
         let nearest = Infinity;
-        for (let epoch = origin + at - 1; motion !== undefined && epoch <= origin + read + 1; epoch += 0.1) {
+        for (let epoch = origin + drawn - 1; motion !== undefined && epoch <= origin + read + 1; epoch += 0.1) {
           nearest = Math.min(nearest, Math.abs(menu.cover - eased(motion.curve, Math.min(1, Math.max(0, (epoch - motion.start) / motion.duration)))));
         }
         if (menu.mask === "none" || nearest > 0.01) failures.push(`${label}: the submenu is there by ${submenu.opacity}, ${submenu.state}, its menu's cover by ${menu.cover}, ${nearest} off its motion, mask ${menu.mask}`);

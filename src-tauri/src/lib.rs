@@ -52,6 +52,8 @@ mod shutdown;
 #[cfg(feature = "desktop")]
 mod source_video_download;
 #[cfg(feature = "desktop")]
+mod right_press;
+#[cfg(feature = "desktop")]
 mod startup_failure;
 #[cfg(feature = "desktop")]
 mod swipe_gesture;
@@ -358,6 +360,10 @@ pub fn run() {
             // The two-finger swipe is recognised here, where the system
             // describes its phases, and reaches the interface as a decision.
             swipe_gesture::install(app.handle().clone());
+
+            // A right click brings its window and Mine forward, as a left
+            // one does (SPEC_TABS.md, В85).
+            right_press::install(app.handle());
 
             // A right click inside the embedded video player opens Mine's
             // menu instead of WebKit's frame menu.

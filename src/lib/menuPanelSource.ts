@@ -8,7 +8,8 @@
 // anything: the backend shows the panel in that one step. Every failure
 // leaves the menu on the page as before: the panel not made, not found
 // clear or not ready, the backend refusing, a panel that drew nothing in
-// time (`unresponsive`) or could not draw it (`failed`). The caller then
+// time or an app the system did not let forward (`unresponsive`), or a panel
+// that could not draw it (`failed`). The caller then
 // opens its own menu (`onRefused`), the same description drawn on the page.
 //
 // Nothing here is told by time (SPEC_MENU_WINDOW.md, section 5). The page
@@ -210,6 +211,10 @@ let current: Session | null = null;
 let keyReturnPending = false;
 /** The window's last focus was the panel giving the keyboard back. */
 let focusFromPanel = false;
+/** A menu was asked for while the page had no keyboard: a right click in a
+ *  window without the focus brings the window to it (SPEC_MENU_WINDOW.md,
+ *  МО61). The next focus is that coming, not the panel's. */
+let arrivalPending = false;
 let listening: Promise<void> | null = null;
 
 /**
@@ -225,6 +230,11 @@ export function focusReturnsFromMenuPanel(): boolean {
 /** The window got the keyboard. While a menu of this page is up or closing,
  *  or the backend said it gave the keyboard back, the panel gave it. */
 function onWindowFocus(): void {
+  if (arrivalPending) {
+    arrivalPending = false;
+    focusFromPanel = false;
+    return;
+  }
   if (sessions.size === 0 && !keyReturnPending) {
     focusFromPanel = false;
     return;
@@ -287,8 +297,11 @@ function sendUpdate(session: Session, spec: MenuSpec): void {
 }
 
 /** The keyboard the backend gave back brings a focus of the window: unless
- *  it came already, the next one is the panel's. */
+ *  it came already, the next one is the panel's. WebKit tells the page only
+ *  where the keyboard ends up in a step: a window's coming that the panel cut
+ *  short is heard with that next focus, and it is a return to the app. */
 function expectKeyReturn(session: Session, keyReturned: boolean): void {
+  if (arrivalPending) return;
   if (keyReturned && !session.focusSeen) keyReturnPending = true;
 }
 
@@ -436,6 +449,8 @@ export function openMenuPanel(
     if (session.phase !== "shown") return;
     void closeMenuPanel(PAGE, session.menu, "outside").catch(() => undefined);
   });
+  // A keyboard the panel has, or gives back now, is no coming of the window.
+  arrivalPending = sessions.size === 0 && !keyReturnPending && !document.hasFocus();
   sessions.set(session.menu, session);
   current = session;
 
@@ -477,5 +492,6 @@ export function resetMenuPanelSourceForTests(ready = false): void {
   lastMenu = 0;
   keyReturnPending = false;
   focusFromPanel = false;
+  arrivalPending = false;
   panelReady = ready;
 }

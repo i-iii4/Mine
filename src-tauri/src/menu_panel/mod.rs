@@ -27,7 +27,8 @@
 //! what the panel's page asks is carried out in the order of its own count,
 //! and what goes to either page carries a count of its own. A closing is the
 //! last message of its row (МО38). One time is left, `PAINT_DEADLINE`: a page
-//! that draws nothing can only be told by the clock (МО40).
+//! that draws nothing can only be told by the clock (МО40), and so can a
+//! system that does not let Mine come forward (МО61).
 
 pub mod geometry;
 pub(crate) mod native;
@@ -67,8 +68,9 @@ const STATUS_EVENT: &str = "menu-panel-status";
 
 /// A panel whose page draws nothing within this after it was shown gives
 /// the clicks back, and the tab opens its menu on the page (МО40). The one
-/// time of the panel: a page that hangs sends no word to tell it by. Its
-/// value is Doherty's threshold: an answer within 400 ms keeps a person's
+/// time of the panel: a page that hangs sends no word to tell it by, and
+/// neither does a system that leaves Mine in the background after a right
+/// press asked it to come forward (МО61). Its value is Doherty's threshold: an answer within 400 ms keeps a person's
 /// attention, so the menu is there by one way or the other in that time.
 const PAINT_DEADLINE: Duration = Duration::from_millis(400);
 
@@ -128,7 +130,8 @@ pub enum MenuPanelCloseReason {
     Outside,
     /// The tab closed it, another menu took the panel, or the panel went.
     Source,
-    /// The panel's page drew nothing in time: the tab opens it on the page.
+    /// The panel's page drew nothing in time, or the system did not let Mine
+    /// forward for the menu: the tab opens it on the page.
     Unresponsive,
     /// The panel could not draw it: the tab opens it on the page.
     Failed,
@@ -651,6 +654,36 @@ enum Clearness {
     NotClear,
 }
 
+/// A menu asked for by a right press in a window of Mine that had no
+/// focus: it opens once Mine is the active app and the window has the
+/// keyboard (МО61).
+#[derive(Debug, Clone)]
+struct WaitingMenu {
+    source: String,
+    window: String,
+    request: MenuPanelOpenRequest,
+    opened_at: f64,
+    /// The number of the last change of the page's taken into `request`.
+    update: u32,
+}
+
+impl WaitingMenu {
+    fn is(&self, source: &str, menu: u32) -> bool {
+        self.source == source && self.request.menu == menu
+    }
+}
+
+/// Where Mine stands as a menu is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Presence {
+    /// The active app: the menu opens now.
+    Here,
+    /// On its way to the front, brought by a right press.
+    Coming,
+    /// In the background, and nothing brings it forward.
+    Away,
+}
+
 #[derive(Debug, Default)]
 struct PanelBook {
     page_ready: bool,
@@ -667,6 +700,11 @@ struct PanelBook {
     last_shown: Option<OpenMenu>,
     /// The menu whose surfaces the backend draws in the panel, if any (МО75).
     glass: Option<LaidGlass>,
+    /// A right press asked the app to come forward, and it has not come yet
+    /// (МО61).
+    coming: bool,
+    /// The menu that waits for it.
+    waiting: Option<WaitingMenu>,
 }
 
 impl PanelBook {
@@ -741,6 +779,44 @@ impl PanelBook {
         self.last_shown = Some(menu.clone());
         self.open = Some(menu);
         replaced
+    }
+
+    /// A right press brings the app forward with the window pressed: a
+    /// keyboard owed to another window is owed no more.
+    fn comes_forward(&mut self) {
+        self.coming = true;
+        self.key_owed = None;
+    }
+
+    /// Where the app stands for a menu of a window that has the keyboard or
+    /// not (`has_key`). An app on its way is here once both have come: the
+    /// window's keyboard may come after the app's turn, and would take it
+    /// from a menu opened between the two.
+    fn presence(&mut self, active: bool, has_key: bool) -> Presence {
+        if active && (has_key || !self.coming) {
+            self.coming = false;
+            Presence::Here
+        } else if self.coming {
+            Presence::Coming
+        } else {
+            Presence::Away
+        }
+    }
+
+    /// Take the menu that waits for the app, if it is `source`'s `menu`.
+    fn stop_waiting(&mut self, source: &str, menu: u32) -> Option<WaitingMenu> {
+        self.waiting.take_if(|waiting| waiting.is(source, menu))
+    }
+
+    /// The page's change number `number` of its menu that waits: the menu
+    /// opens as it is then. Whether that menu waits.
+    fn waiting_takes(&mut self, source: &str, menu: u32, number: u32, spec: &MenuSpec) -> bool {
+        let Some(waiting) = self.waiting.as_mut().filter(|waiting| waiting.is(source, menu)) else { return false };
+        if number > waiting.update {
+            waiting.update = number;
+            waiting.request.spec = spec.clone();
+        }
+        true
     }
 
     fn open_menu(&mut self, source: &str, menu: u32) -> Option<&mut OpenMenu> {
@@ -987,6 +1063,8 @@ pub fn prepare(app: &AppHandle, caller: &Webview, page: &str) -> MenuPanelStatus
         let orphan = {
             let mut book = state.book();
             let anew = book.source_loaded(&source, page);
+            // A menu the page's former load asked for has no one to open for.
+            book.waiting.take_if(|waiting| anew && waiting.source == source);
             book.open.as_ref().filter(|open| anew && open.source == source).map(|open| open.menu)
         };
         if let Some(menu) = orphan {
@@ -1032,6 +1110,7 @@ pub fn prepare(app: &AppHandle, caller: &Webview, page: &str) -> MenuPanelStatus
     // keep the rules of a menu (МО43, МО46). The menus stay on the page.
     let watch = app.clone();
     let wake = app.clone();
+    let here = app.clone();
     let lost = app.clone();
     let set_up = native::configure(&window).and_then(|()| {
         native::watch(
@@ -1039,6 +1118,7 @@ pub fn prepare(app: &AppHandle, caller: &Webview, page: &str) -> MenuPanelStatus
                 close(&watch, None, MenuPanelCloseReason::Outside);
             },
             move || app_came_back(&wake),
+            move || app_is_here(&here),
             move || panel_lost_key(&lost),
         )
     });
@@ -1164,10 +1244,104 @@ pub fn open(app: &AppHandle, caller: &Webview, request: MenuPanelOpenRequest) ->
         log::warn!("menu panel: menu {} of {source} has no size", request.menu);
         return Err(MenuPanelRefusal::BadMenu);
     }
-    // A right click in a window of an app in the background: the panel
-    // could not take the keyboard without bringing Mine forward (МО61).
-    if !native::app_is_active() {
-        return Err(MenuPanelRefusal::AppInactive);
+    // The panel takes the keyboard only in the active app. A right click in
+    // a window of an app in the background brings Mine forward, and its menu
+    // waits for that; no other opening does (МО61).
+    let has_key = app.get_window(&window).is_some_and(|window| native::has_key(&window));
+    let presence = state.book().presence(native::app_is_active(), has_key);
+    let menu = WaitingMenu { source, window, request, opened_at, update: 0 };
+    match presence {
+        Presence::Here => place(app, caller, menu),
+        Presence::Coming => {
+            wait_for_app(app, menu);
+            Ok(())
+        }
+        Presence::Away => Err(MenuPanelRefusal::AppInactive),
+    }
+}
+
+/// `menu` is asked for before Mine has come forward: it waits, and AppKit's
+/// word that the app is here opens it (`app_is_here`). A system that does
+/// not let Mine forward says nothing: the page opens its menu then.
+fn wait_for_app(app: &AppHandle, menu: WaitingMenu) {
+    let Some(state) = panel_state(app) else { return };
+    let (source, number) = (menu.source.clone(), menu.request.menu);
+    log::info!("menu panel: menu {number} of {source} waits for Mine to come forward");
+    let replaced = state.book().waiting.replace(menu);
+    if let Some(replaced) = replaced {
+        tell_not_shown(app, &replaced, MenuPanelCloseReason::Source);
+    }
+    at_deadline(app, move |app| {
+        let Some(state) = panel_state(app) else { return };
+        let left = state.book().stop_waiting(&source, number);
+        if let Some(left) = left {
+            state.book().coming = false;
+            log::warn!(
+                "menu panel: Mine did not come forward within {} ms, menu {number} of {source} opened on the page",
+                PAINT_DEADLINE.as_millis()
+            );
+            tell_not_shown(app, &left, MenuPanelCloseReason::Unresponsive);
+        }
+    });
+}
+
+/// The page hears that its menu, which waited for the app, closed before it
+/// showed: the one message of its row.
+fn tell_not_shown(app: &AppHandle, menu: &WaitingMenu, reason: MenuPanelCloseReason) {
+    tell_source(
+        app,
+        &menu.source,
+        menu.request.menu,
+        1,
+        MenuPanelToSource::Closed { reason, key_returned: false },
+    );
+}
+
+/// A right press asked the app to come forward (`right_press`): a menu asked
+/// for from now until it has come waits for it.
+#[cfg(target_os = "macos")]
+pub fn app_is_coming(app: &AppHandle) {
+    if let Some(state) = panel_state(app) {
+        state.book().comes_forward();
+    }
+}
+
+/// Whether a menu is up in the panel.
+#[cfg(target_os = "macos")]
+pub fn menu_is_up() -> bool {
+    native::menu_is_up()
+}
+
+/// The app became active, or a window of its own took the keyboard: once
+/// both hold for the window of the menu that waits, the menu opens (МО61).
+fn app_is_here(app: &AppHandle) {
+    let Some(state) = panel_state(app) else { return };
+    let window = state.book().waiting.as_ref().map(|waiting| waiting.window.clone());
+    // With no menu asked for yet any window's keyboard ends the coming; the
+    // panel's own is no window's of the app.
+    let has_key = match &window {
+        Some(window) => app.get_window(window).is_some_and(|window| native::has_key(&window)),
+        None => !native::keyboard_is_unheld(),
+    };
+    if state.book().presence(native::app_is_active(), has_key) != Presence::Here || !has_key {
+        return;
+    }
+    let Some(menu) = state.book().waiting.take() else { return };
+    let Some(caller) = app.get_webview(&menu.source) else { return };
+    let asked = menu.clone();
+    if let Err(why) = place(app, &caller, menu) {
+        log::warn!("menu panel: menu {} of {} waited for Mine and did not open: {why}", asked.request.menu, asked.source);
+        tell_not_shown(app, &asked, MenuPanelCloseReason::Failed);
+    }
+}
+
+/// Put `menu` of the page `caller` on the screen: the app is active.
+fn place(app: &AppHandle, caller: &Webview, menu: WaitingMenu) -> Result<(), MenuPanelRefusal> {
+    let WaitingMenu { source, window, request, opened_at, .. } = menu;
+    let state = panel_state(app).ok_or(MenuPanelRefusal::NotReady)?;
+    // Asked again: the panel may have gone while the menu waited.
+    if !state.book().ready() {
+        return Err(MenuPanelRefusal::NotReady);
     }
     let placed = native::anchor_on_screen(caller, request.anchor).ok_or(MenuPanelRefusal::NoGeometry)?;
     let layout = geometry::layout(request.opener, placed.anchor, request.size, &request.submenus, placed.bound);
@@ -1236,23 +1410,28 @@ pub fn open(app: &AppHandle, caller: &Webview, request: MenuPanelOpenRequest) ->
 
 /// A shown panel whose page draws nothing in time gives the clicks back.
 fn watch_paint(app: &AppHandle, source: String, menu: u32) {
+    at_deadline(app, move |app| {
+        let stalled = panel_state(app).and_then(|state| state.book().unpainted(&source, menu));
+        if let Some(stalled) = stalled {
+            log::warn!(
+                "element menu panel: menu {menu} of {source} drew nothing within {} ms, opened on the page; {stalled}",
+                PAINT_DEADLINE.as_millis()
+            );
+            close(app, Some((&source, menu)), MenuPanelCloseReason::Unresponsive);
+        }
+    });
+}
+
+/// Run `check` on the main thread once `PAINT_DEADLINE` has passed.
+fn at_deadline(app: &AppHandle, check: impl FnOnce(&AppHandle) + Send + 'static) {
     let handle = app.clone();
-    let started = std::thread::Builder::new().name("menu-panel-paint".into()).spawn(move || {
+    let started = std::thread::Builder::new().name("menu-panel-deadline".into()).spawn(move || {
         std::thread::sleep(PAINT_DEADLINE);
         let inner = handle.clone();
-        let _ = handle.run_on_main_thread(move || {
-            let stalled = panel_state(&inner).and_then(|state| state.book().unpainted(&source, menu));
-            if let Some(stalled) = stalled {
-                log::warn!(
-                    "element menu panel: menu {menu} of {source} drew nothing within {} ms, opened on the page; {stalled}",
-                    PAINT_DEADLINE.as_millis()
-                );
-                close(&inner, Some((&source, menu)), MenuPanelCloseReason::Unresponsive);
-            }
-        });
+        let _ = handle.run_on_main_thread(move || check(&inner));
     });
     if let Err(error) = started {
-        log::warn!("menu panel: no watch over the menu's first frame: {error}");
+        log::warn!("menu panel: no watch over a menu's deadline: {error}");
     }
 }
 
@@ -1278,7 +1457,7 @@ pub fn update(app: &AppHandle, caller: &Webview, menu: u32, number: u32, spec: M
     }
     let seq = {
         let mut book = state.book();
-        if !book.takes_update(source, menu, number) {
+        if book.waiting_takes(source, menu, number, &spec) || !book.takes_update(source, menu, number) {
             return;
         }
         book.next_to_page(source, menu)
@@ -1333,6 +1512,12 @@ pub fn close_from_source(app: &AppHandle, caller: &Webview, page: &str, menu: u3
     let Some(state) = panel_state(app) else { return MenuPanelCloseOutcome::default() };
     let source = caller.label();
     state.book().closing_named(source, page, menu);
+    let waiting = state.book().stop_waiting(source, menu);
+    if let Some(waiting) = waiting {
+        // It never showed: the panel and the keyboard are where they were.
+        tell_not_shown(app, &waiting, reason);
+        return MenuPanelCloseOutcome { closed: true, key_returned: false };
+    }
     close(app, Some((source, menu)), reason)
 }
 
@@ -1661,6 +1846,68 @@ mod tests {
         book.closing_named("tab-a", "load-1", 2);
         assert_eq!(book.admit("tab-a", "load-1", 5), Err(MenuPanelRefusal::Superseded));
         assert_eq!(book.admit("tab-a", "load-1", 6), Ok(()));
+    }
+
+    fn waiting(source: &str, menu: u32) -> WaitingMenu {
+        WaitingMenu { source: source.to_string(), window: "win-1".to_string(), request: request(menu), opened_at: 3.0, update: 0 }
+    }
+
+    /// МО61: a right press in the background brings the app, and its menu
+    /// opens once the app is active and the window pressed has the keyboard,
+    /// whichever of the two comes first.
+    #[test]
+    fn a_menu_waits_for_an_app_on_its_way_until_its_window_has_the_keyboard() {
+        for first in [(true, false), (false, true)] {
+            let mut book = ready_book();
+            book.comes_forward();
+            assert_eq!(book.presence(false, false), Presence::Coming);
+            assert_eq!(book.presence(first.0, first.1), Presence::Coming);
+            assert_eq!(book.presence(true, true), Presence::Here);
+            // It has come: the next menu asks nothing of the window, as in
+            // any active app.
+            assert_eq!(book.presence(true, false), Presence::Here);
+            assert_eq!(book.presence(false, false), Presence::Away);
+        }
+    }
+
+    #[test]
+    fn a_menu_no_press_brought_the_app_for_does_not_wait() {
+        let mut book = ready_book();
+        assert_eq!(book.presence(false, false), Presence::Away);
+        assert_eq!(book.presence(false, true), Presence::Away);
+        assert_eq!(book.presence(true, false), Presence::Here);
+    }
+
+    #[test]
+    fn the_window_pressed_keeps_the_keyboard_from_the_window_it_was_owed_to() {
+        let mut book = ready_book();
+        book.key_owed = Some("win-2".to_string());
+        book.comes_forward();
+        assert_eq!(book.key_owed, None);
+    }
+
+    #[test]
+    fn a_menu_that_waits_takes_the_pages_later_changes_and_no_older_one() {
+        let mut book = ready_book();
+        let spec = |role| MenuSpec { role, entries: Vec::new() };
+        assert!(!book.waiting_takes("tab-a", 1, 1, &spec(spec::MenuWidthRole::Search)));
+        book.waiting = Some(waiting("tab-a", 1));
+        assert!(book.waiting_takes("tab-a", 1, 2, &spec(spec::MenuWidthRole::Search)));
+        // An older change is that menu's still, and changes nothing.
+        assert!(book.waiting_takes("tab-a", 1, 1, &spec(spec::MenuWidthRole::Action)));
+        assert!(!book.waiting_takes("tab-a", 2, 3, &spec(spec::MenuWidthRole::Action)));
+        assert!(!book.waiting_takes("tab-b", 1, 3, &spec(spec::MenuWidthRole::Action)));
+        assert_eq!(book.waiting.map(|menu| menu.request.spec), Some(spec(spec::MenuWidthRole::Search)));
+    }
+
+    #[test]
+    fn only_its_own_page_and_number_take_a_waiting_menu_away() {
+        let mut book = ready_book();
+        book.waiting = Some(waiting("tab-a", 1));
+        assert!(book.stop_waiting("tab-a", 2).is_none());
+        assert!(book.stop_waiting("tab-b", 1).is_none());
+        assert!(book.stop_waiting("tab-a", 1).is_some());
+        assert!(book.stop_waiting("tab-a", 1).is_none());
     }
 
     #[test]

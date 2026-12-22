@@ -361,7 +361,7 @@ export function SpaceList({
             />
           ))}
         </QuantizedMenuScrollArea>
-        <div className="border-t border-border p-surface" data-vault-switcher-pinned-actions="">
+        <div className="border-t border-menu-line p-surface" data-vault-switcher-pinned-actions="">
           <SearchMenuAction
             id={`${actionIdPrefix}-space-action-${revealActionIndex}`}
             active={rowLit(revealActionIndex)}
