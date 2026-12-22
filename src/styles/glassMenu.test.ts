@@ -236,6 +236,10 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     expect(plain).not.toMatch(/--surface\s*:|(^|[\s;{])color\s*:|--foreground|font-/);
   });
 
+  it("a closed menu keeps the last frame of its leaving until it is off the page (МО77)", () => {
+    expect(ruleOf(globalSheet, '[data-floating-menu][data-state="closed"]')).toBe("animation-fill-mode: forwards;");
+  });
+
   it("a menu's separator is a line of the menu, found by its role, with the line's value (ГМ9)", () => {
     expect(squeeze(globalSheet)).toContain('[data-floating-menu] [role="separator"] { background-color: var(--floating-menu-line, var(--border)); }');
     // The wrappers' separator is Radix's, whose role is `separator`.

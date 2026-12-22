@@ -1855,6 +1855,14 @@ body {
   background-color: var(--floating-menu-fill, var(--popover));
   border-color: var(--floating-menu-edge, var(--floating-menu-line, var(--border)));
 }
+/* A menu that closes keeps the last frame of its leaving, unseen, until it is
+   off the page. Radix holds that frame by a timer only, and on a busy page
+   the timer comes before React takes the node away: the menu that had gone
+   stood whole again for a frame or more (22.12.2026; SPEC_MENU_WINDOW.md,
+   МО77). */
+[data-floating-menu][data-state="closed"] {
+  animation-fill-mode: forwards;
+}
 /* A line of a menu, a separator between its rows, found by its role, is a
    line of the menu as its border is, and takes the same value
    (SPEC_GLASS_MENUS.md, ГМ9). */

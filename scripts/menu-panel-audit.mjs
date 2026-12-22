@@ -951,6 +951,11 @@ try {
           // works `timeOrigin` out anew at every reading, to a step of 1 ms.
           const from = at + origin - motion.start;
           if (from <= 1 || from >= motion.duration - 1) continue;
+          // WebKit gives the opacity and the transform of a running animation
+          // at the time it is asked, not at the frame's. Asked past the
+          // motion's end, it gives a value no frame has: the frame on the
+          // screen keeps the motion's last one (a video of 22.12.2026).
+          if (read + origin >= motion.start + motion.duration) continue;
           const surface = surfaces.find(({ slot, started }) => started !== null && Math.abs(started + origin - motion.start) < 1.01 && slot === slots.get(shape.id));
           compared += 1;
           if (surface === undefined) {
@@ -1018,6 +1023,40 @@ try {
     }
     if (outside > 0) failures.push(`${label}: the menu's content showed outside its surface ${outside} times while a search changed its height`);
     if (last === null || Math.abs(last.content.height - last.shapes[0].height) > 0.5) failures.push(`${label}: after the search the surface is not its content's: ${JSON.stringify(last)}`);
+
+    // A menu that has left is not seen again while its node waits to be taken
+    // off the page: with work before React's, the frames in between came with
+    // the menu whole (МО77).
+    {
+      await openRecorded(SHAPES[0]);
+      await settled();
+      await page.evaluate(() => {
+        const node = document.querySelector("[data-menu-panel-surface]");
+        const after = (window.__auditAfter = []);
+        let ended = false;
+        document.addEventListener("animationend", ({ target }) => {
+          if (target !== node || ended) return;
+          ended = true;
+          const work = new MessageChannel();
+          work.port1.onmessage = () => {
+            for (const until = performance.now() + 10; performance.now() < until;);
+          };
+          for (let task = 0; task < 12; task += 1) work.port2.postMessage(null);
+        }, true);
+        const look = () => {
+          if (!node.isConnected) return;
+          if (ended) after.push(Number(getComputedStyle(node).opacity));
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      await closeMenu(page);
+      await recorded(page);
+      const after = await page.evaluate(() => window.__auditAfter);
+      console.log(`${label}, a busy page at the end of the leaving: ${after.length} frames before the node went, opacity ${after.join(", ")}`);
+      if (after.length < (level === "full" ? 2 : 1)) failures.push(`${label}: no frame between the end of the leaving and the node's going to check`);
+      if (after.some((opacity) => opacity > 0)) failures.push(`${label}: the menu that had left was seen again: opacity ${after.join(", ")}`);
+    }
 
     if (level === "full") {
       // The look goes solid and comes back while the menu is open (МО79):
