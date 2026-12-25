@@ -2,7 +2,7 @@
 
 **Состояние:** частично: части Ч1 (правила ядра) и Ч2 (чтение в бэкенде) реализованы 01.12.2026, из частей Ч4–Ч9 реализованы Ч4, Ч5, Ч6 и Ч7, части Ч8 и Ч9 не реализованы. Решения приняты пользователем 30.11.2026 (раздел «Решения»), команда на разработку дана 01.12.2026. После Ч1 заметку нового вида не писал ни один писатель, и поведение приложения было прежним (раздел «Части работы», «Состояние после Ч1»). Части Ч4 (запись) и Ч5 (клиппер и YouTube) реализованы 01.12.2026: каждый писатель новой заметки ставит файл элемента вставкой в текст, заметка со страницы YouTube получает строку ролика, обложки роликов текста сохраняются файлами («Состояние после Ч4 и Ч5»); существующие заметки остаются в прежнем виде до включения перевода. После Ч2 бэкенд читает оба вида заметки одинаково и переходит на схему индекса 13 без чтения заметок и без пересборки превью («Состояние после Ч2»). Часть Ч3 (интерфейс открытого элемента) реализована 01.12.2026: открытый элемент читает оба вида заметки и строку YouTube, что удержано до Ч6, записано в «Состоянии после Ч3». Часть Ч6 (действия проигрывателя по ролику строки) реализована 01.12.2026: каждый пункт меню проигрывателя действует на ролик своей строки, загрузки различаются элементом и номером видео («Состояние после Ч6»). Часть Ч7 (перевод существующих заметок) реализована 01.12.2026 и выключена до Ч9: собранное приложение не переводит ни одной заметки («Состояние после Ч7»). Часть Ч8 (проверка на копии основного пространства) прогнана 01.12.2026: пять условий МТ9.12 из шести выполнены, условие 2 не выполнено для 11 строк из 374, у которых обвязка не могла построить превью; в установленном Mine превью этих элементов готово, и во втором прогоне фазы `convert` выполнены все шесть условий («Проверка на копии основного пространства»). Часть Ч9: перевод включён в коде 01.12.2026 (`NOTE_FORMAT_CONVERSION_ENABLED = true`); сборка и установка приложения ждут команды пользователя, копии прежних байт удаляются после приёмки по его решению («Состояние после Ч9»). Установленный Mine при первом открытии после поколения 12 перевёл 195 заметок из 374: очередь читалась, пока пересчёт медиаполей её заполнял; исправлено 01.12.2026, очередь читается после пересчёта (МТ9.3, «Первый проход после поколения 12»). Источник: слова пользователя 30.11.2026 (раздел «Назначение»); PLAN.md, строка 51.82. **Сверка с кодом:** 01.12.2026 для Ч1, `mine-core/src/domain/element.rs`, `note_format.rs`, `video_source.rs`, `source_patch.rs`; 01.12.2026 для Ч2, `src-tauri/src/storage/primary_media.rs`, `index.rs`, `migrations.rs`, `db.rs`, `thumbnails.rs`, `preview_plan.rs`, `derived_preview.rs`, `reconcile.rs`, `reference_spans.rs`, `src-tauri/src/commands/elements.rs`, `scripts/primary-media-readers.mjs`; 01.12.2026 для Ч3, `src/components/Detail.tsx`, `YoutubeSourcePlayer.tsx`, `src/lib/youtubeSource.ts`, `openElementMenus.ts`; 01.12.2026 для Ч4 и Ч5, `mine-core/src/save.rs`, `page_files.rs`, `domain/note_format.rs`, `domain/video_source.rs`, `src-tauri/src/bin/native_host.rs`, `commands/elements.rs` (`create_media_asset_element_inner`), `commands/settings.rs`, `import/importer.rs`, `cli.rs`, `extension/lib/standaloneVault.js`, `pageFiles.js`; 01.12.2026 для Ч6, `src-tauri/src/source_video_download.rs`, `commands/source_video_download.rs`, `commands/elements.rs` (`delete_source_video_inner`, `attach_downloaded_source_video_inner`), `mine-core/src/domain/markdown.rs`, `src/components/YoutubeSourcePlayer.tsx`, `src/lib/commands.ts`; 01.12.2026 для Ч7, `src-tauri/src/storage/note_format.rs`, `commands/note_format.rs`, `commands/freshness.rs`, `commands/vault.rs`, `storage/reconcile.rs` (`project_source_path_with`), `src-tauri/tests/note_format_on_a_copy.rs`; 01.12.2026 для исправления очереди первого прохода, `src-tauri/src/storage/note_format.rs` (`queue`), `storage/index.rs` (`backfill_media_index`), `commands/note_format.rs`, `commands/vault.rs` (`start_index_metadata_backfill`); остальное 30.11.2026, рабочая копия `youtube-referer`, чтение `mine-core/src/save.rs`, `mine-core/src/domain/element.rs`, `mine-core/src/domain/source_patch.rs`, `mine-core/src/page_files.rs`, `src-tauri/src/bin/native_host.rs`, `src-tauri/src/storage/index.rs`, `reconcile.rs`, `derived_preview.rs`, `thumbnails.rs`, `preview_plan.rs`, `note_write.rs`, `search_engine.rs`, `migrations.rs`, `files/replacement_metadata.rs`, `src/components/Detail.tsx`, `src/lib/elementLayout.ts`, `src/lib/youtubeSource.ts`, `src/components/YoutubeSourcePlayer.tsx`, `extension/lib/youtubeSource.js`, `extension/content.js`, `mine-core/src/domain/video_source.rs`; подсчёт заметок в пространствах пользователя 30.11.2026 без чтения выгруженных файлов.
 
-Related documents: [PRINCIPLES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PRINCIPLES.md>) | [ARCHITECTURE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/ARCHITECTURE.md>), решение 044 | [SPEC_ELEMENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT.md>) | [SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OBSIDIAN_WIKILINKS.md>) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OBSIDIAN_MARKDOWN_COMPAT.md>) | [SPEC_DISPLAY_TITLE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_DISPLAY_TITLE.md>) | [SPEC_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_UNIFIED.md>) | [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>) | [SPEC_SAVE_CORE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SAVE_CORE.md>) | [SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>) | [SPEC_INLINE_MEDIA_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_INLINE_MEDIA_EXTRACTION.md>) | [SPEC_ELEMENT_MERGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_MERGE.md>) | [SPEC_THUMBNAILS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_THUMBNAILS.md>) | [SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STORAGE.md>) | [SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLOUD_STORAGE.md>) | [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>) | [SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_IDENTITY_ROBUSTNESS.md>) | [SPEC_AI_ACCESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AI_ACCESS.md>) | [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_NAMING.md>), ЭН6 и ЭН7 | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>) | [SPEC_SEARCH.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SEARCH.md>)
+Related documents: [PRINCIPLES.md](</Users/i_iii/Проекты/Личные проекты/Mine/PRINCIPLES.md>) | [ARCHITECTURE.md](</Users/i_iii/Проекты/Личные проекты/Mine/ARCHITECTURE.md>), решение 044 | [SPEC_ELEMENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT.md>) | [SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OBSIDIAN_WIKILINKS.md>) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OBSIDIAN_MARKDOWN_COMPAT.md>) | [SPEC_DISPLAY_TITLE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_DISPLAY_TITLE.md>) | [SPEC_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_UNIFIED.md>) | [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md>) | [SPEC_SAVE_CORE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SAVE_CORE.md>) | [SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MEDIA_ASSET_ACTIONS.md>) | [SPEC_INLINE_MEDIA_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_INLINE_MEDIA_EXTRACTION.md>) | [SPEC_ELEMENT_MERGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_MERGE.md>) | [SPEC_THUMBNAILS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_THUMBNAILS.md>) | [SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_STORAGE.md>) | [SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLOUD_STORAGE.md>) | [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ICLOUD_CONFLICTS.md>) | [SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_IDENTITY_ROBUSTNESS.md>) | [SPEC_AI_ACCESS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_AI_ACCESS.md>) | [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_NAMING.md>), ЭН6 и ЭН7 | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_EDITING.md>) | [SPEC_SEARCH.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SEARCH.md>)
 
 ## Назначение
 
@@ -15,7 +15,7 @@ Obsidian или где-то еще, то статья адекватно не о
 Заметка Mine должна читаться в Obsidian и в любом редакторе Markdown так же,
 как её показывает Mine: картинка, видео и файл элемента стоят в тексте
 заметки вставкой, а не в свойстве. Это проверка принципа 10
-([PRINCIPLES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PRINCIPLES.md>)):
+([PRINCIPLES.md](</Users/i_iii/Проекты/Личные проекты/Mine/PRINCIPLES.md>)):
 «если я открою этот `.md` в Obsidian, увижу ли я то же самое, что показывает
 Mine? Если нет — баг».
 
@@ -29,10 +29,10 @@ Mine? Если нет — баг».
 
 Документ задаёт новый вид заметки, правило чтения обоих видов, перевод
 существующих заметок и части работы. Он отменяет строку
-[SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OBSIDIAN_WIKILINKS.md>)
+[SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OBSIDIAN_WIKILINKS.md>)
 «writer must not mirror a primary media file into body just to make a media
 element render» и правило
-[SPEC_INLINE_MEDIA_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_INLINE_MEDIA_EXTRACTION.md>)
+[SPEC_INLINE_MEDIA_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_INLINE_MEDIA_EXTRACTION.md>)
 «Write `.md` with canonical `file` and empty body». Обе строки написаны до
 решения 044, когда тело из одной вставки делало элемент статьёй; с 27.08.2026
 такая заметка это медиа-элемент (`derive_element_kind`).
@@ -245,10 +245,10 @@ document» в обоих хранилищах пользователя не ме
   нигде. Видео уже умеет брать первый ролик из текста вместо `file`
   (`videoElementLead`, `omittedEmbed`).
 - Слияние уже переводит `file` во вставку
-  ([SPEC_ELEMENT_MERGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_MERGE.md>),
+  ([SPEC_ELEMENT_MERGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_MERGE.md>),
   «Source Element Content Mapping»), скачанное видео YouTube с 27.09.2026
   пишется вставкой под заголовком, а не в `file`
-  ([SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>)).
+  ([SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MEDIA_ASSET_ACTIONS.md>)).
   Оба случая это эталоны того же вида для решения ниже.
 
 ## Решение
@@ -257,7 +257,7 @@ document» в обоих хранилищах пользователя не ме
 
 **МТ1.1.** Новая заметка не получает свойства `file`. Файл элемента стоит в
 тексте вставкой Obsidian `![[имя.расширение]]` по каноническому синтаксису
-[SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OBSIDIAN_WIKILINKS.md>).
+[SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OBSIDIAN_WIKILINKS.md>).
 Цель вставки это та же строка, которая стояла бы в `file`: кратчайшая
 ссылка `LinkIndex::shortest_link`, с папкой, когда имя не уникально
 (`![[Media/имя.gif]]`). Подписи после `|` нет.
@@ -267,7 +267,7 @@ document» в обоих хранилищах пользователя не ме
 пустая строка и остальной текст, если он есть. Основание: так с 27.09.2026
 стоит скачанное видео YouTube («ролик вставлен в текст сразу под
 заголовком»), и так Mine рисует элемент ленты: медиа, под ним текст
-([SPEC_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_UNIFIED.md>),
+([SPEC_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_UNIFIED.md>),
 Е5).
 
 Точные байты, как у того же эталона (`insert_video_embed`): пустые строки
@@ -429,7 +429,7 @@ document» в обоих хранилищах пользователя не ме
 медиафайла не было, и такой ролик в ленте не играл, хотя ролик заметки со
 свойством `file` и ролик поста с текстом играли. Теперь он играет в ленте
 по тем же правилам и пределам, что видео-элемент со свойством `file`
-([SPEC_FEED_VIDEO.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FEED_VIDEO.md>)).
+([SPEC_FEED_VIDEO.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_FEED_VIDEO.md>)).
 Плитка, постер и миниатюра те же: у плана меняется только признак
 `is_video_poster` плитки, готовые файлы превью берутся с диска. У поста из
 одной картинки план не меняется совсем.
@@ -617,7 +617,7 @@ Are.na (`import/importer.rs`), переименование медиафайла
 Уточнения при реализации Ч2:
 
 - **Поколение индекса** (решение 080 в ARCHITECTURE.md). Правило
-  [SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STORAGE.md>)
+  [SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_STORAGE.md>)
   («Поколения и восстановление индекса») запрещает менять схему базы на
   месте: каждая схема живёт в своём поколении, чтобы сборки разных схем не
   откладывали базы друг друга. Раньше новое поколение всегда строилось из
@@ -673,7 +673,7 @@ YouTube (МТ11.2), план у поста из одного ролика без
 
 **МТ8.5.** `body_hash` заметок без текста сейчас одинаков у всех (хеш пустой
 строки), и узнавание переименования по хешу
-([SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_IDENTITY_ROBUSTNESS.md>))
+([SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_IDENTITY_ROBUSTNESS.md>))
 для них не работает. После перевода хеш у каждой свой.
 
 ### МТ9. Перевод существующих заметок
@@ -759,7 +759,7 @@ YouTube (МТ11.2), план у поста из одного ролика без
 **МТ9.4. Какие заметки.** Только заметки, которые читаются как заметки Mine:
 строгий разбор свойств с `saved_at` (в индексе `origin` не «чужой Markdown»
 и не «повреждённые свойства»,
-[SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OBSIDIAN_MARKDOWN_COMPAT.md>)),
+[SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OBSIDIAN_MARKDOWN_COMPAT.md>)),
 не страница коллекции, и `file` называет существующий файл пространства, не
 заметку. Заметка пользователя со своим свойством `file`, которое не ведёт к
 файлу пространства, не трогается. Правило одно для всех пространств, в том
@@ -775,7 +775,7 @@ YouTube (МТ11.2), план у поста из одного ролика без
 - её называет незавершённая операция сохранения помощника (как в ЭН7.4,
   шаг 1);
 - у неё есть неразобранная версия конфликта iCloud
-  ([SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>));
+  ([SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ICLOUD_CONFLICTS.md>));
 - её изменили меньше `NOTE_FORMAT_QUIET_SECONDS = 60` секунд назад. Новое
   значение: Obsidian сохраняет заметку примерно через 2 секунды после ввода
   (по сообщениям форума Obsidian, в его справке интервала нет), минута
@@ -803,7 +803,7 @@ YouTube (МТ11.2), план у поста из одного ролика без
 
 После прохода вкладкам пространства уходит одно событие со списком
 изменённых элементов
-([SPEC_INTEGRATION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_INTEGRATION.md>),
+([SPEC_INTEGRATION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_INTEGRATION.md>),
 «Список изменённых элементов»). Событий `thumb:updated` нет: картинки те же.
 
 **МТ9.7. Время изменения заметки сохраняется.** Перевод ставит записанному
@@ -1024,7 +1024,7 @@ WASM-ядром. Новая сборка расширения пишет нов�
 пустую строку. `element set-body` заменяет текст целиком: текст без вставки
 убирает медиа из элемента, файл остаётся в пространстве сиротой. Это
 следствие «содержимое в тексте», оно записывается в
-[SPEC_AI_ACCESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AI_ACCESS.md>).
+[SPEC_AI_ACCESS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_AI_ACCESS.md>).
 Номер контракта вывода не меняется: поля прежние.
 
 Уточнения при реализации Ч4:
@@ -1111,7 +1111,7 @@ WASM-ядром. Новая сборка расширения пишет нов�
 элементе нет. Рисует его отрисовка картинок текста
 (`ArticleBodyImage`), в чтении и в редакторе; в редакторе строка под
 курсором видна исходным текстом, как любая картинка
-([SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>)).
+([SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_EDITING.md>)).
 
 Проигрыватель один. Проигрыватель над текстом по свойству `url` рисуется,
 только если в тексте нет ни строки этого ролика, ни своего видео: это
@@ -1210,11 +1210,11 @@ WASM-ядром. Новая сборка расширения пишет нов�
   (обложка из `thumbnail` называется по заметке), слияние переименовывает
   файл по этому правилу (сейчас обложка, не ставшая
   обложкой слитого элемента, вставляется картинкой,
-  [SPEC_ELEMENT_MERGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_MERGE.md>)):
+  [SPEC_ELEMENT_MERGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_MERGE.md>)):
   иначе под проигрывателем стояла бы его же обложка.
 
   Уточнения при реализации Ч2
-  ([SPEC_ELEMENT_MERGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_MERGE.md>),
+  ([SPEC_ELEMENT_MERGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_MERGE.md>),
   «Video Covers»):
 
   - Новое имя файла `<слитая заметка> (poster <номер>).<расширение>`.
@@ -1250,7 +1250,7 @@ WASM-ядром. Новая сборка расширения пишет нов�
   оставшимся удалённой ссылкой (`page_files::inline_media` её пропускает).
 - Обложки всех роликов текста, кроме ролика из `url`, скачиваются при
   сохранении по одному пути файла со страницы
-  ([SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>),
+  ([SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md>),
   «Один путь файла со страницы») вместе с картинками текста, тем же числом
   одновременных запросов. Список роликов и адреса даёт ядро по тексту,
   поэтому оба исполнителя, помощник и папка браузера, делают одно.
@@ -1306,13 +1306,13 @@ WASM-ядром. Новая сборка расширения пишет нов�
 - `Delete Embed`: убирает строки ролика и его обложку (запись и файл, если
   на него никто не ссылается). Если это ролик из `url` заметки, убираются и
   `url` с `thumbnail`, как сейчас
-  ([SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>),
+  ([SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MEDIA_ASSET_ACTIONS.md>),
   «Пункты»). Одна атомарная запись.
 - Загрузки различаются парой «элемент и номер видео»: в одной статье можно
   качать два ролика.
 
 Уточнения при реализации Ч6
-([SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>),
+([SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MEDIA_ASSET_ACTIONS.md>),
 «Меню видео источника»: «Ролик строки», «Пункты», «Download Media»):
 
 - **Чей ролик.** Ролик принадлежит элементу, если его показывает строка
@@ -1351,7 +1351,7 @@ WASM-ядром. Новая сборка расширения пишет нов�
 - **`Delete Embed` и сеансы правки.** Команда теперь пишет текст заметки,
   поэтому перед ней сбрасываются сеансы правки этой заметки, а после неё
   сеансы получают `note-changed`
-  ([SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>),
+  ([SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_EDITING.md>),
   Л4.7).
 - **Переименованный элемент.** Элемент, переименованный вне Mine во время
   загрузки, ищется по своему файлу среди элементов индекса, которые
@@ -1414,7 +1414,7 @@ WASM-ядром. Новая сборка расширения пишет нов�
 - **11, идемпотентность.** МТ9.2 и МТ9.9.
 - **Сохранение байт.** Перевод идёт через `apply_element_changes`, который
   уже держит правило «каждый другой байт остаётся на месте»
-  ([SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AUDIT_FIXES.md>),
+  ([SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_AUDIT_FIXES.md>),
   Ф1).
 
 ## Тесты

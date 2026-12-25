@@ -163,8 +163,8 @@ linger-контракт: за курсором скролла остаётся �
 Край окна отрисовки впереди прокрутки не отступает назад, пока прокрутка идёт
 в одну сторону: он стоит там, куда дошёл, пока прокрутка его не догонит
 (`heldRenderOverscan` в
-[feedScrollReadiness.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/feedScrollReadiness.ts>),
-`getVisibleItems` в [Grid.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Grid.tsx>)).
+[feedScrollReadiness.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/feedScrollReadiness.ts>),
+`getVisibleItems` в [Grid.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/Grid.tsx>)).
 Поэтому элемент, смонтированный впереди, остаётся смонтированным, пока
 прокрутка не оставит его позади. Решение пользователя 24.11.2026: удержание
 остаётся. Оно заменяет отказ 22.11.2026, который опирался на замер прогонов
@@ -182,7 +182,7 @@ linger-контракт: за курсором скролла остаётся �
   остаются на местах. Удержание сбрасывается, когда меняется вид ленты:
   маршрут (коллекция, автор, Everything), ширина и число колонок, отступ или
   представление элементов (`buildLayoutViewKey` в
-  [layoutGeneration.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/layoutGeneration.ts>)).
+  [layoutGeneration.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/layoutGeneration.ts>)).
   Сбрасывается оно и тогда, когда список перестал продолжать прежний: другой
   порядок, изменённый или убранный элемент (`feedSignatureExtends`,
   `carriedRenderEdgeHold`). Ключ поколения раскладки для этого не годится:
@@ -733,7 +733,7 @@ check passed at the current product level.
 
 1. Смонтированные элементы стоят в своём слое рядом с ящиком высоты, а не
    внутри него (`feedItemsLayerStyle` в
-   [Grid.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Grid.tsx>)).
+   [Grid.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/Grid.tsx>)).
    Слой без размеров стоит в области прокрутки на месте ящика: сверху на
    отступ ленты, слева на начале содержимого, поэтому идёт за боковыми
    отступами, когда они меняются. Ящик пропускает указатель к элементам
@@ -744,7 +744,7 @@ check passed at the current product level.
    отрисовки (решение 24.11.2026) не меняется.
 2. Строки пришедшей страницы читаются в задаче ответа
    (`prepareArrivingElements` в
-   [layoutGeneration.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/layoutGeneration.ts>)),
+   [layoutGeneration.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/layoutGeneration.ts>)),
    до смены списка. Прочитанное хранится при строке, и смена списка его не
    повторяет. Чтение занимает 2,1–2,9 мс в WebKit и 0,7 мс в Chromium
    (медианы), проверка судит его тем же пределом.
@@ -752,7 +752,7 @@ check passed at the current product level.
    - `loadNextPage` берёт набор id у индекса ленты (`feedElementIds`);
    - индекс ленты дописывает страницу к строкам прежнего индекса, а не к
      копии (`GrowingRows` в
-     [feedIndex.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/grid/feedIndex.ts>));
+     [feedIndex.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/grid/feedIndex.ts>));
    - рост списка (`listGrowth`) считается один раз на пару списков;
    - воспроизведение строки читается один раз для строки и только у
      смонтированных элементов;

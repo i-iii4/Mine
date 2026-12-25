@@ -3,7 +3,7 @@
 **Состояние:** частично: ЛВ2 (в) решён пользователем 29.11.2026 и реализован (Л3.10), ЛВ2 (а) и (б) отложены до данных журнала, ЛВ3 (вставка) снят решением пользователя 30.11.2026, открытые вопросы ЛВ4–ЛВ8 ждут решений пользователя (раздел «Открытые вопросы»), от них зависят строки 50.24, 50.25 и 50.26, живая приёмка 50.31 открыта. Источник: PLAN.md, Phase 50; строка «Статус» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов. Повторный проход набора и трассировка повторного прохода прокрутки в Л14.3 сверены с `scripts/editing-perf-audit.mjs` 21.11.2026. Л2.8 и Л4.5 (заметка в iCloud) сверены с кодом и тестами 26.11.2026. Л12 (⌘[ ⌘] ⌘K ⌘L, проверки) и Л15 (рамка фокуса) сверены с кодом 29.11.2026. Л3.10 (копия несохранённого текста и журнал) написан вместе с кодом и тестами 29.11.2026. Л2.7 и Л5.3 (строка YouTube, текст под картинкой медиаэлемента) дополнены вместе с кодом и тестами 01.12.2026. Л16 (каретка уходит из текста вместе с фокусом) дополнен вместе с кодом и тестами 13.12.2026. Л1 «Реализация», Л2.7 и Л8.6 переписаны по SPEC_OPEN_ELEMENT_UNIFIED.md вместе с кодом и тестами 13.12.2026; Л8.6 в тот же день возвращён к равенству с чтением, Л5.3 и Л16 дополнены (Escape после набора, запись картинки после Escape).
 
 **Статус:** спецификация и план по команде пользователя 18.10.2026, Phase 50 в
-[PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>).
+[PLAN.md](</Users/i_iii/Проекты/Личные проекты/Mine/PLAN.md>).
 Реализация 18.10.2026: строки 50.3 по 50.11, 50.13 по 50.19, 50.21, 50.20
 (логика и команды; ручки и полосы ждут ЛВ7), 50.22 (без пункта `New note`,
 он ждёт ЛВ4), 50.23, 50.27 (без того, что ждёт ЛВ5 и ЛВ7), 50.28 (пределы,
@@ -27,23 +27,23 @@
 строки плана, которые от них зависят, помечены.
 
 Связанные документы Mine:
-[SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>)
+[SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_READING_MODE.md>)
 (Ч0 по Ч14, открытые вопросы В1 по В3),
-[SPEC_FRONTEND.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FRONTEND.md>)
+[SPEC_FRONTEND.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_FRONTEND.md>)
 («Раскладка открытого элемента», Р1 по Р9),
-[SPEC_DISPLAY_TITLE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_DISPLAY_TITLE.md>),
-[SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OBSIDIAN_MARKDOWN_COMPAT.md>),
-[SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OBSIDIAN_WIKILINKS.md>),
-[SPEC_TEXT_SELECTION_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_TEXT_SELECTION_EXTRACTION.md>),
-[SPEC_INLINE_MEDIA_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_INLINE_MEDIA_EXTRACTION.md>),
-[SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>),
-[SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_KEYBOARD.md>),
-[SPEC_ELEMENT_STATES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_STATES.md>),
-[SPEC_TABS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_TABS.md>),
-[SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>),
-[SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_IDENTITY_ROBUSTNESS.md>),
-[DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>),
-[SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLOR_RULES.md>).
+[SPEC_DISPLAY_TITLE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_DISPLAY_TITLE.md>),
+[SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OBSIDIAN_MARKDOWN_COMPAT.md>),
+[SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OBSIDIAN_WIKILINKS.md>),
+[SPEC_TEXT_SELECTION_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_TEXT_SELECTION_EXTRACTION.md>),
+[SPEC_INLINE_MEDIA_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_INLINE_MEDIA_EXTRACTION.md>),
+[SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MEDIA_ASSET_ACTIONS.md>),
+[SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_KEYBOARD.md>),
+[SPEC_ELEMENT_STATES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_STATES.md>),
+[SPEC_TABS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_TABS.md>),
+[SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ICLOUD_CONFLICTS.md>),
+[SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_IDENTITY_ROBUSTNESS.md>),
+[DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/Mine/DESIGN_SYSTEM.md>),
+[SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLOR_RULES.md>).
 
 Контракты Local MD (папка
 `/Users/i_iii/Проекты/Личные проекты/localfirst-markdown-editor-workspace/localfirst-markdown-editor/`):
@@ -105,10 +105,10 @@ Mine) видна сразу и никогда не теряется молча (
 Открытый элемент только читает, кроме флажка задачи.
 
 - Статью рисует `ArticleBody` в
-  [Detail.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Detail.tsx>)
+  [Detail.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/Detail.tsx>)
   (строки от 3421 до 3713): тело проходит `preprocessWikilinks` (3602) и
   рисуется `ArticleMarkdown` (3682) из
-  [src/components/reading/](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/reading/>);
+  [src/components/reading/](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/reading/>);
   флажки ведёт `useTaskToggles` (3613). Полный элемент читается
   `refreshFullElement` (строки от 522 до 541), после записи флажка открытый
   элемент берёт ответ `handleBodyWritten` (551), после отказа перечитывает
@@ -116,9 +116,9 @@ Mine) видна сразу и никогда не теряется молча (
   (строки от 558 до 567). Прыжок к блоку `^id` ищет элемент в DOM статьи
   (строки от 3618 до 3641).
 - Единственная запись тела из открытого элемента: `toggle_task_item` в
-  [elements.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/elements.rs>)
+  [elements.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/elements.rs>)
   (строки от 1314 до 1371) и шаги в
-  [task_toggle.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/task_toggle.rs>):
+  [task_toggle.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/storage/task_toggle.rs>):
   проверки без чтения содержимого `writable_note` (строки от 177 до 204), сверка
   `body_hash` и замена `toggled_note` (строки от 219 до 272), тело всегда конец
   файла `body_start` (строки от 274 до 280), право записи `may_write`
@@ -126,23 +126,23 @@ Mine) видна сразу и никогда не теряется молча (
   `StagedSourceMutation::stage` и `commit_with_index` (строки от 132 до 154),
   превью текста синхронно `thumbnails::generate_for_element` (строка 156).
 - Проверенная запись: `SourceFileWrite::replace(path, expected, bytes)` в
-  [source_mutation.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/source_mutation.rs>)
+  [source_mutation.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/storage/source_mutation.rs>)
   (строки от 279 до 285) отказывает, если к моменту публикации в файле другое;
   публикация обменом через временный файл `write_atomically_if_unchanged` и
   `exchange_if_unchanged` в
-  [files.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/files.rs>)
+  [files.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/storage/files.rs>)
   (строки от 301 до 331), вытесненная версия гонки уходит в
   `.mine/source-conflicts` (`conflict_dir_for`, строки от 183 до 195).
 - Тело целиком уже пишет команда CLI и MCP `element set-body`
-  ([cli_mutations.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/cli_mutations.rs>),
+  ([cli_mutations.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/cli_mutations.rs>),
   `set_body`, строки от 504 до 562): свойства байт в байт, но в конце файла
   она дописывает перевод строки, если его нет (строки от 543 до 546). Это
   внешний писатель для открытого элемента: агент пользователя через MCP правит
   ту же заметку.
 - Приглушение наблюдателя по времени: `suppress_paths` в
-  [state.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/state.rs>)
+  [state.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/state.rs>)
   (строки от 151 до 166) и фильтр в
-  [watch.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/watcher/watch.rs>)
+  [watch.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/watcher/watch.rs>)
   (строка 164), срок `IN_APP_RENAME_WATCHER_SUPPRESSION_MS = 1500`
   (elements.rs, строка 424). Чужая запись того же файла в эти 1.5 с отбрасывается
   вместе с событием: при сохранении каждую секунду правка из Obsidian во время
@@ -156,16 +156,16 @@ Mine) видна сразу и никогда не теряется молча (
   ([SPEC_INTEGRATION.md](SPEC_INTEGRATION.md), «Пачки событий и точное
   перечитывание»).
 - Другие вкладки пространства узнают о записи команды через `ChangeNews`
-  ([effects.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/effects.rs>),
+  ([effects.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/effects.rs>),
   строки от 269 до 296) событием `vault-changed` без путей.
-- Выход: [shutdown.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/shutdown.rs>)
+- Выход: [shutdown.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/shutdown.rs>)
   (строки от 1 до 12) держит выход, ждёт начатые записи и не начинает новых;
   способа попросить страницы дописать своё нет.
 - Меню Edit: предопределённые Undo, Redo, Cut, Copy, Paste, Select All
-  ([lib.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/lib.rs>),
+  ([lib.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/lib.rs>),
   строки от 421 до 428). Страницы вкладок это дочерние страницы окна
   (`add_child`,
-  [tabs/mod.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/tabs/mod.rs>),
+  [tabs/mod.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/tabs/mod.rs>),
   строки 729 и 792), а `wry` 0.54.4 у дочерней страницы отвечает `NO` на
   `performKeyEquivalent`
   ([wry_web_view.rs](</Users/i_iii/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wry-0.54.4/src/wkwebview/class/wry_web_view.rs>),
@@ -178,7 +178,7 @@ Mine) видна сразу и никогда не теряется молча (
   буфера страницы, и CodeMirror их обрабатывает сам.
 - Клавиши страницы: в редактируемом элементе `App` не обрабатывает ⌘[, ⌘],
   ⌘K и ⌘L
-  ([App.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/App.tsx>),
+  ([App.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/App.tsx>),
   строка 3128 возвращает раньше строк от 3129 до 3146); ⌘F открывает поиск и
   над редактируемым элементом (строки от 3120 до 3126); Escape из
   `contenteditable` открытый элемент не закрывает (`shouldIgnoreDetailEscape` в
@@ -186,14 +186,14 @@ Mine) видна сразу и никогда не теряется молча (
   элемента (Л16).
 - Общие части чтения (решение 062): конвейер `src/lib/reading/`, элементы
   `src/components/reading/`, стили
-  [article.css](</Users/i_iii/Проекты/Личные проекты/local-arena/src/styles/article.css>).
+  [article.css](</Users/i_iii/Проекты/Личные проекты/Mine/src/styles/article.css>).
   Раскладка таблиц `measureTableColumns` и `layoutTableColumns` в
-  [tableLayout.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/reading/tableLayout.ts>)
+  [tableLayout.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/reading/tableLayout.ts>)
   (строки от 110 до 169) чистая, а `ArticleTable`
-  ([ArticleTable.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/reading/ArticleTable.tsx>),
+  ([ArticleTable.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/reading/ArticleTable.tsx>),
   строки от 78 до 146) строит столбцы из дерева hast react-markdown.
 - Редактора нет: CodeMirror и Lezer не стоят в зависимостях
-  ([package.json](</Users/i_iii/Проекты/Личные проекты/local-arena/package.json>),
+  ([package.json](</Users/i_iii/Проекты/Личные проекты/Mine/package.json>),
   `bun.lock`). `Detail` грузится своей частью сборки (`lazy` в App.tsx,
   строка 417). Замер Phase 49: первый экран `main` 616272 Б, сжатием 199636 Б;
   часть `Detail` 442393 Б, сжатием 136087 Б.
@@ -1083,7 +1083,7 @@ is downloading from iCloud. Try again when it has arrived.` Конфликт в�
 
 С 01.12.2026 в первый список входит `delete_source_video` (Delete Embed):
 команда убирает из текста строки ролика YouTube
-([SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+([SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>),
 МТ11.7), а до этого меняла только свойства.
 
 **Л4.8. Переименование.** Внутри Mine: `rename_element_file` после сброса

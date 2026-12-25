@@ -366,7 +366,7 @@ Remove from Element и Delete. По решению пользователя у �
 описывают уровень `Full`. В `Minimal` просмотр появляется подъёмом на 6,67 px от
 95 % за 150 мс и уходит на 40 px к 95 % за 100 мс, как окно элемента, в `Off`
 появляется и уходит сразу
-([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>), ОУ9). Прежнее правило для
+([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>), ОУ9). Прежнее правило для
 «Уменьшить движение» (решение пользователя 05.11.2026: просмотр проявляется на
 месте и гаснет) заменено.
 
@@ -433,7 +433,7 @@ Remove from Element и Delete. По решению пользователя у �
 - Команда с клавиатуры или из нативного меню, на всех уровнях движения:
   картинка уходит в кадре команды, как по Escape, и команда выполняется сразу,
   как любая команда с клавиатуры
-  ([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>), Р4).
+  ([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>), Р4).
 - Щелчок по кнопке бокового меню полосы вкладок в `Full` и `Minimal`: строго
   по очереди. Сначала картинка, панель кнопок и подложка вместе растворяются
   на месте за время ухода Поверхности, 200 мс (`roleMs("surface", "exit")`,
@@ -458,7 +458,7 @@ Remove from Element и Delete. По решению пользователя у �
 Основания значения 200 мс без полёта: это время ухода Поверхности в системе
 продукта, и окно элемента тоже уходит растворением, а не полётом, когда под
 ним меняется место или вид ([SPEC_ELEMENT_PEEK.md](SPEC_ELEMENT_PEEK.md), О4 и О11;
-[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>), ОУ4). Новых
+[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>), ОУ4). Новых
 значений движения нет.
 
 **Как это устроено.**
@@ -485,7 +485,7 @@ Remove from Element и Delete. По решению пользователя у �
   Команды меню поверх ленты идут через `commandGate` у `useSidebarOverlay`.
 - Кнопка поиска полосы вкладок шлёт странице `surface-search-shortcut` со
   значением `main-button`. Это нажатие кнопки, а не клавиша
-  ([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>), УД4, п. 2).
+  ([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>), УД4, п. 2).
 
 **Проверки.**
 
@@ -946,7 +946,7 @@ creates a new element. Reuse is not part of the contract.
 #### Что видит человек после выбора коллекции (решение пользователя 21.11.2026)
 
 Подменю `Create Element` есть в одном меню медиафайла: «…» на картинке,
-правый щелчок по картинке и по видео (`mediaAssetSpec`, [openElementMenus.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/openElementMenus.ts>)).
+правый щелчок по картинке и по видео (`mediaAssetSpec`, [openElementMenus.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/openElementMenus.ts>)).
 Поведение одинаково во всех трёх местах, на странице и в окне меню, и
 согласовано с `Copy Media` («Что видит человек после нажатия»).
 
@@ -971,9 +971,9 @@ creates a new element. Reuse is not part of the contract.
 `Create Element` по встроенной картинке («Create Element from inline image»,
 п. 5: исходная статья остаётся открытой). `Create Element` выделенного текста
 закрывает меню и панель выделения и тоже не открывает новый элемент
-([SPEC_TEXT_SELECTION_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_TEXT_SELECTION_EXTRACTION.md>)). Других знаков созданного элемента
+([SPEC_TEXT_SELECTION_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_TEXT_SELECTION_EXTRACTION.md>)). Других знаков созданного элемента
 спецификация не задаёт: лента и счётчики коллекций перечитываются после
-создания (`reloadAllSnapshots` в [App.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/App.tsx>)), как и раньше.
+создания (`reloadAllSnapshots` в [App.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/App.tsx>)), как и раньше.
 
 Почему так:
 
@@ -983,7 +983,7 @@ creates a new element. Reuse is not part of the contract.
   (независимая проверка 20.11.2026). Требование п. 7 выше не выполнялось.
 - Меню закрывает страница элемента по результату, а не строка при выборе:
   иначе негде показать причину неудачи. Окно меню отправляет выбор без
-  закрытия (МО24 в [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>)), вкладка закрывает меню после
+  закрытия (МО24 в [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MENU_WINDOW.md>)), вкладка закрывает меню после
   создания элемента.
 - Счётчик открытий меню общий с `Copy Media` (`openingRef` в
   `useMediaAssetMenu`): второго механизма «своего открытия» нет.
@@ -991,11 +991,11 @@ creates a new element. Reuse is not part of the contract.
   компонентом `NewElementCollectionPicker`, поэтому его строки тоже мигают.
   Закрытие после создания там было и раньше.
 
-Код: `useMediaAssetMenu` в [Detail.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Detail.tsx>), строки в
-[NewElementCollectionPicker.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/NewElementCollectionPicker.tsx>). Проверки: сценарии человека
+Код: `useMediaAssetMenu` в [Detail.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/Detail.tsx>), строки в
+[NewElementCollectionPicker.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/NewElementCollectionPicker.tsx>). Проверки: сценарии человека
 `page, Create Element`, `page, Create Element of a new collection`,
 `page, Create Element failed`, `window, Create Element` и
-`window, Create Element failed` в [menu-person-audit.mjs](</Users/i_iii/Проекты/Личные проекты/local-arena/scripts/menu-person-audit.mjs>); Vitest
+`window, Create Element failed` в [menu-person-audit.mjs](</Users/i_iii/Проекты/Личные проекты/Mine/scripts/menu-person-audit.mjs>); Vitest
 «Create Element in the file's menu, on the page» и «does not close a menu
 opened after an element was chosen in the last one» в `Detail.test.tsx`, мигание
 строк в `NewElementCollectionPicker.test.tsx`.
@@ -1136,11 +1136,11 @@ unsupported.
 #### Что видит человек после нажатия (решение пользователя 20.11.2026)
 
 Пункт есть в одном меню медиафайла: «…» на картинке, правый щелчок по
-картинке и по видео (`mediaAssetSpec`, [openElementMenus.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/openElementMenus.ts>)).
+картинке и по видео (`mediaAssetSpec`, [openElementMenus.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/openElementMenus.ts>)).
 Поведение одинаково во всех трёх местах, на странице и в окне меню.
 
 1. Пункт мигает при нажатии, как все пункты меню: подсветка гаснет на 75 мс и
-   загорается на 75 мс ([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>), решения
+   загорается на 75 мс ([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>), решения
    13.11.2026 и 20.11.2026). Меню во время мигания открыто.
 2. Копирование начинается после мигания. Меню остаётся открытым, пока
    копирование идёт.
@@ -1149,7 +1149,7 @@ unsupported.
 4. Копирование идёт дольше общей задержки метки облака (1,5 с,
    `CLOUD_BADGE_DELAY_MS`): под строкой `Copy Media` появляется строка
    `Downloading from iCloud` приглушённым цветом. Та же строка стоит внизу
-   картинки ([SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLOUD_STORAGE.md>), Х13). Когда файл пришёл и
+   картинки ([SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLOUD_STORAGE.md>), Х13). Когда файл пришёл и
    скопирован, меню закрывается.
 5. Копирование не удалось: под строкой стоит причина цветом ошибки, меню
    остаётся открытым.
@@ -1164,7 +1164,7 @@ unsupported.
 Почему так:
 
 - Мигание до копирования, а не во время: так выбирается каждый пункт меню
-  (`useMenuItemBlink`, [menuBlink.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/menuBlink.ts>)). Повторное нажатие во время
+  (`useMenuItemBlink`, [menuBlink.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/menuBlink.ts>)). Повторное нажатие во время
   мигания пункт не выбирает, поэтому команда уходит один раз.
 - Меню не закрывается при выборе, а закрывает его страница элемента по
   результату. Ожидание iCloud и ошибку больше негде показать: если меню
@@ -1182,11 +1182,11 @@ unsupported.
 - Граница «быстро или ждёт» та же 1,5 с, что у строки на картинке и у метки
   облака: признака «файл в iCloud» копированию не нужно (Х13).
 
-Код: `useMediaAssetMenu` в [Detail.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Detail.tsx>), вид строки ожидания
-`note` с тоном `waiting` ([menu_panel/spec.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/menu_panel/spec.rs>), [MenuSpecView.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/MenuSpecView.tsx>)).
+Код: `useMediaAssetMenu` в [Detail.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/Detail.tsx>), вид строки ожидания
+`note` с тоном `waiting` ([menu_panel/spec.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/menu_panel/spec.rs>), [MenuSpecView.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/MenuSpecView.tsx>)).
 Проверки: сценарии человека `page, picture`, `page, picture in iCloud`,
 `window, picture`, `window, failed copy`, `window, copy from iCloud` и
-`window, copy from iCloud, menu opened again` в [menu-person-audit.mjs](</Users/i_iii/Проекты/Личные проекты/local-arena/scripts/menu-person-audit.mjs>); Vitest
+`window, copy from iCloud, menu opened again` в [menu-person-audit.mjs](</Users/i_iii/Проекты/Личные проекты/Mine/scripts/menu-person-audit.mjs>); Vitest
 «Copy Media in the file's menu», «closes the panel's menu once Copy Media
 chosen in it is done» и два теста «opens the menu again without…» в
 `Detail.test.tsx`, мигание строки в

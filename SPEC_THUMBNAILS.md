@@ -1429,7 +1429,7 @@ No blocking errors. Pipeline is self-healing at next startup.
 
 ### Current behavior (to be replaced)
 
-`App.tsx` calls `loadPreviews()` → `listChannelPreviews()` → rebuilds the `channelPreviews` Map, keeping every list that did not change. Since 24.10.2026 the read has no limit: every element with a thumbnail per collection and under `__all__`, and each strip draws as many as its width holds from the `micro` level ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>)). Triggered by initial load and by `loadData` on various events. Full refetch, O(channels × 10) IPC.
+`App.tsx` calls `loadPreviews()` → `listChannelPreviews()` → rebuilds the `channelPreviews` Map, keeping every list that did not change. Since 24.10.2026 the read has no limit: every element with a thumbnail per collection and under `__all__`, and each strip draws as many as its width holds from the `micro` level ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SIDEBAR_STRIP.md>)). Triggered by initial load and by `loadData` on various events. Full refetch, O(channels × 10) IPC.
 
 ### New behavior
 
@@ -1555,7 +1555,7 @@ selected elements?` (`DeleteMediaPreviewGrid`), окна `Delete media file?`,
 короткие повторы ленты (250 и 1000 мс) дают ещё два запроса; пять неудач
 оставляют запас медленной сборке и не дают кругу продолжаться.
 
-At app startup, frontend still calls `listChannelPreviews()` once to populate initial state: the full lists, with no limit ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>), ЛМ1). After that, updates happen via events. Initial call needed because startup may load a vault with existing elements that have no pending events.
+At app startup, frontend still calls `listChannelPreviews()` once to populate initial state: the full lists, with no limit ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SIDEBAR_STRIP.md>), ЛМ1). After that, updates happen via events. Initial call needed because startup may load a vault with existing elements that have no pending events.
 
 ## Virtualized Sidebar
 

@@ -2,9 +2,9 @@
 
 **Состояние:** реализовано по строкам 50.86 и 50.88, живая проверка за пользователем; состояние решений 15.11.2026 по источникам не установлено. Источник: PLAN.md, строки 50.86 и 50.88. **Сверка с кодом:** 15.11.2026, существование названных файлов; мигание пунктов меню из описания по коду и тестам 20.11.2026; один выбор в меню по коду и тестам 21.11.2026; Л9 при удержании стрелки по коду и проверке `test:feed-arrow-hold` 02.12.2026; ПУ1, ПУ2 (п. 3) и признак клавиатуры подсказки по коду, тестам и проверке `test:tooltip-motion` 13.12.2026 (PLAN.md, 51.107).
 
-Требования пользователя 11.11.2026, решения пользователя 12.11.2026, 13.11.2026 и 15.11.2026. Главный раздел «Режимы» (решение 13.11.2026): три цельных набора анимации; где остальной текст говорит иначе, действует он. Основа: аудит [AUDIT_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_MOTION_LEVELS.md>) от 11.11.2026, его опись 55 анимаций и устройство настройки. Где аудит расходится с решениями пользователя, действует этот документ.
+Требования пользователя 11.11.2026, решения пользователя 12.11.2026, 13.11.2026 и 15.11.2026. Главный раздел «Режимы» (решение 13.11.2026): три цельных набора анимации; где остальной текст говорит иначе, действует он. Основа: аудит [AUDIT_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_MOTION_LEVELS.md>) от 11.11.2026, его опись 55 анимаций и устройство настройки. Где аудит расходится с решениями пользователя, действует этот документ.
 
-Связанные документы: [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>) (окно элемента, О1 по О17, «Величины»), [SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>) («Движение просмотра изображения»), [SPEC_ELEMENT_STATES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_STATES.md>) (С7.6, С8.4, С8.5), [SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_KEYBOARD.md>) (М5, М8, М11), [SPEC_SETTINGS_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SETTINGS_WINDOW.md>) («Appearance», «Межоконная синхронизация»), [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>) («Роли движения», «Нажатие», «Верхние ряды», «Окна», «Пилюля»), [SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AUDIT_FIXES.md>) (Ф12), [SPEC_GRAPH_VIEW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_GRAPH_VIEW.md>), [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>).
+Связанные документы: [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>) (окно элемента, О1 по О17, «Величины»), [SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MEDIA_ASSET_ACTIONS.md>) («Движение просмотра изображения»), [SPEC_ELEMENT_STATES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_STATES.md>) (С7.6, С8.4, С8.5), [SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_KEYBOARD.md>) (М5, М8, М11), [SPEC_SETTINGS_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SETTINGS_WINDOW.md>) («Appearance», «Межоконная синхронизация»), [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/Mine/DESIGN_SYSTEM.md>) («Роли движения», «Нажатие», «Верхние ряды», «Окна», «Пилюля»), [SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_AUDIT_FIXES.md>) (Ф12), [SPEC_GRAPH_VIEW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_GRAPH_VIEW.md>), [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md>).
 
 ## Зачем
 
@@ -162,7 +162,7 @@
 9. Растворение верхней кромки при прокрутке удалено целиком: эффект, строка `Fade content under the chrome` в `Appearance`, ключ `mine.scrollEdgeFade` и его спецификация. Строка описи Л8 убрана.
 10. Кнопки, которые проявляются при наведении, идут по одному правилу ответов на наведение: появление 150 мс, исчезновение 100 мс, кривая отклика (роль Отклик). Это кнопки строк меню пространств (В2), кнопки над картинкой статьи (В4) и все прочие такие кнопки. Кнопки элемента ленты (`Source`, `More`, плюс `Connect`) поднимаются вместе с элементом и идут по времени подъёма (решение пользователя 06.11.2026), в `Media Only` тоже.
 11. Схема ролей движения: Отклик, Поверхность, Перемещение, Пружина и движения вне ролей; имена ролей и токенов принял пользователь (раздел «Роли движения»).
-12. Вспышку нажатия `--press` получают все нажимаемые кнопки любого варианта: без сдвига, без изменения размера и скругления, мгновенно. Сдвиг на 1 px в стилях Retro и Linear остаётся только у объёмных кнопок ([DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>), «Нажатие»). Вспышка не движение и роли не имеет (РД1).
+12. Вспышку нажатия `--press` получают все нажимаемые кнопки любого варианта: без сдвига, без изменения размера и скругления, мгновенно. Сдвиг на 1 px в стилях Retro и Linear остаётся только у объёмных кнопок ([DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/Mine/DESIGN_SYSTEM.md>), «Нажатие»). Вспышка не движение и роли не имеет (РД1).
 
 ## Решение пользователя 13.11.2026
 
@@ -175,12 +175,12 @@
 ## Решение пользователя 20.11.2026
 
 1. `Copy Media` в меню медиафайла мигает при нажатии, как все пункты меню. До 20.11.2026 пункт считался пунктом, который показывает результат на месте (п. 3 решения 13.11.2026), и не мигал; на месте он показывал что-то только при ожидании iCloud или ошибке, и удачное нажатие ничем себя не показывало.
-2. Пункт меню из описания (`MenuSpecView`) мигает всегда, в том числе с «меню остаётся открытым» (`stays_open`): такой пункт не закрывает меню сам, меню закрывает источник по результату команды. Порядок и причины для `Copy Media`: [SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>), «Что видит человек после нажатия». Строки выбора коллекции для нового элемента (`NewElementCollectionPicker`) с 21.11.2026 тоже мигают, см. «Решение пользователя 21.11.2026».
+2. Пункт меню из описания (`MenuSpecView`) мигает всегда, в том числе с «меню остаётся открытым» (`stays_open`): такой пункт не закрывает меню сам, меню закрывает источник по результату команды. Порядок и причины для `Copy Media`: [SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MEDIA_ASSET_ACTIONS.md>), «Что видит человек после нажатия». Строки выбора коллекции для нового элемента (`NewElementCollectionPicker`) с 21.11.2026 тоже мигают, см. «Решение пользователя 21.11.2026».
 
 ## Решение пользователя 21.11.2026
 
-1. Строки выбора коллекции для нового элемента ([NewElementCollectionPicker.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/NewElementCollectionPicker.tsx>)) мигают при нажатии, как все пункты меню, строка `Create “…”` тоже. До 21.11.2026 они были помечены `staysOpen` и не мигали, а меню после создания элемента оставалось открытым, и человек не видел, что элемент создан.
-2. Строка сама держит меню открытым (`preventDefault` в своём выборе), пока элемент создаётся. Меню закрывает источник, когда элемент создан. Порядок и причины: [SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>), «Что видит человек после выбора коллекции».
+1. Строки выбора коллекции для нового элемента ([NewElementCollectionPicker.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/NewElementCollectionPicker.tsx>)) мигают при нажатии, как все пункты меню, строка `Create “…”` тоже. До 21.11.2026 они были помечены `staysOpen` и не мигали, а меню после создания элемента оставалось открытым, и человек не видел, что элемент создан.
+2. Строка сама держит меню открытым (`preventDefault` в своём выборе), пока элемент создаётся. Меню закрывает источник, когда элемент создан. Порядок и причины: [SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MEDIA_ASSET_ACTIONS.md>), «Что видит человек после выбора коллекции».
 3. После этого у `DropdownMenuItem` не осталось пунктов, которые не мигают, и параметр `staysOpen` убран: мигает каждый выбранный пункт. Не мигают по-прежнему флажки, выбор значения, пункт подменю и недоступный пункт.
 
 ## Один выбор в меню (21.11.2026)
@@ -189,7 +189,7 @@
 
 1. Пока в меню мигает выбранный пункт, выбор другого пункта того же меню, мышью или клавишей, ничего не делает: пункт не мигает, команда не выполняется. Меню здесь — всё дерево от корня `DropdownMenu`, подменю тоже. Флажок и выбор значения под это правило не попадают: они не мигают и не запускают отложенную команду, а переключаются сразу, поэтому двух действий от двух быстрых нажатий не бывает.
 2. Пункт меню, которое закрывается, ничего не выбирает: ни нажатием во время анимации закрытия, ни концом мигания, начатого до закрытия. Пункт, который домигивает в меню, открытом заново, тоже ничего не выбирает.
-3. Правило общее для всех меню с миганием: его держит корень `DropdownMenu` ([dropdown-menu.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ui/dropdown-menu.tsx>)), а пункты читают его через `MenuBlinkScopeContext` ([menuBlink.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/menuBlink.ts>)). Управляемое меню закрывается с момента, когда владелец ставит `open` в false; неуправляемое — по слову Radix о закрытии. Строки меню с полем поиска (`useMenuRowBlink`) держат один выбор сами, как и раньше.
+3. Правило общее для всех меню с миганием: его держит корень `DropdownMenu` ([dropdown-menu.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/ui/dropdown-menu.tsx>)), а пункты читают его через `MenuBlinkScopeContext` ([menuBlink.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/menuBlink.ts>)). Управляемое меню закрывается с момента, когда владелец ставит `open` в false; неуправляемое — по слову Radix о закрытии. Строки меню с полем поиска (`useMenuRowBlink`) держат один выбор сами, как и раньше.
 
 ## Решение пользователя 15.11.2026
 
@@ -204,7 +204,7 @@
 
 ## Команды при открытом просмотре изображения
 
-Решение пользователя 15.11.2026. Какие команды работают при открытом просмотре изображения и что они делают с картинкой, задаёт [SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>), «Команды при открытом просмотре». Здесь движение команд, которые закрывают картинку (К4 описи):
+Решение пользователя 15.11.2026. Какие команды работают при открытом просмотре изображения и что они делают с картинкой, задаёт [SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MEDIA_ASSET_ACTIONS.md>), «Команды при открытом просмотре». Здесь движение команд, которые закрывают картинку (К4 описи):
 
 1. Команда с клавиатуры или из нативного меню на всех уровнях: картинка уходит в кадре команды, как по Escape, и команда выполняется сразу (Р4).
 2. Щелчок по кнопке бокового меню полосы вкладок в `Full`: сначала картинка, панель её кнопок и подложка вместе растворяются за 200 мс, `roleMs("surface", "exit")` по кривой поверхности, без полёта картинки к источнику. Только после этого боковое меню сворачивается или раскрывается своим обычным движением (С1, С2). Одновременно они не движутся.
@@ -325,7 +325,7 @@
 | Перемещение | видимый предмет едет из точки в точку: элементы на новые места, соседи и посадка при перетаскивании строки коллекции, соседи при перетаскивании вкладки, пилюля-переключатель, перестановка строк в списках (пространства в настройках, столбцы бокового меню, Merge), поля ленты при смене Spacing; замена пружины в `Minimal` | перемещения | 200 мс | как `Full` | 0,01 мс; ответы на перетаскивание как `Full` |
 | Пружина | окно элемента (рост и сжатие, из центра, шаг подсказки, смена ширины, переход в полный вид), полёт картинки просмотра, поворот знака строки, окно превью, переход List и таблицы | пружина | пружины как сейчас (РД4) | Перемещение: 200 мс по кривой перемещения (РД4) | сразу |
 
-Подсветка кнопки под указателем и вспышка нажатия не движение и ролей не имеют. Они меняются мгновенно на всех уровнях ([DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>), «Интерактивные состояния», «Нажатие»).
+Подсветка кнопки под указателем и вспышка нажатия не движение и ролей не имеют. Они меняются мгновенно на всех уровнях ([DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/Mine/DESIGN_SYSTEM.md>), «Интерактивные состояния», «Нажатие»).
 
 **РД2. Токены.** Числа времени и кривые ролей стоят в двух местах: в наборе токенов `global.css` и в постоянных `motion.ts` (НС6). Свои числа есть только у пружин (РД4) и у движений вне ролей (РД5).
 
@@ -457,7 +457,7 @@
 
 **УД5. Что настройка не трогает.** На всех уровнях одинаково (требования 9, 10, 11):
 
-- видео и GIF ([SPEC_FEED_VIDEO.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FEED_VIDEO.md>));
+- видео и GIF ([SPEC_FEED_VIDEO.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_FEED_VIDEO.md>));
 - спиннеры (З3);
 - встряхивание имени, которое нельзя сохранить: 320 мс на своей кривой и строка причины на 2,5 с, после Enter тоже (В3, решение пользователя 12.11.2026);
 - полоса загрузки без процента не останавливается: в `Full` и `Minimal` её отрезок проходит дорожку, в `Off` он «дышит» на месте во всю дорожку, как сегодня при системной настройке (З1);
@@ -499,7 +499,7 @@
 - страница каждой вкладки: обработчик `settings-changed` в [App.tsx][app] получает ветку для `mine.motion`;
 - полоса вкладок каждого окна: `useAppearanceSync` в [appearance.ts][tbapp] получает ветку для `mine.motion`. Сейчас он разбирает только тему и шрифт.
 
-Каждый получатель сначала принимает значение (`adoptSettingsChange`), потом перечитывает уровень (`reloadMotionLevel()`). Значение едет в событии по правилу [SPEC_SETTINGS_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SETTINGS_WINDOW.md>), «Межоконная синхронизация».
+Каждый получатель сначала принимает значение (`adoptSettingsChange`), потом перечитывает уровень (`reloadMotionLevel()`). Значение едет в событии по правилу [SPEC_SETTINGS_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SETTINGS_WINDOW.md>), «Межоконная синхронизация».
 
 **НС5. Атрибут на корне страницы.** Действующий уровень стоит атрибутом `data-motion` на `document.documentElement` каждой страницы приложения: страницы вкладки, полосы вкладок, окна настроек. Атрибут есть всегда, значение `full` тоже пишется. Точки входа ставят его до первого рендера вызовом `installMotionLevel()` рядом с применением темы: [main.tsx][mainx], [tabbar/main.tsx][tbmain], [settings/main.tsx][setmain]. Без этого первый кадр новой вкладки идёт с чужим уровнем.
 
@@ -655,7 +655,7 @@ export function scrollBehavior(options?: { byKey?: boolean }): ScrollBehavior;
 
 Номера Л8 нет: растворение верхней кромки удалено (решение 9 от 12.11.2026).
 
-В положении ленты `Media Only` ([SPEC_FEED_DISPLAY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FEED_DISPLAY.md>), Д31) элемент не поднимается ни в одном режиме. Кнопки `Source`, `More` и плюс `Connect` проявляются под указателем на времени подъёма, 200 и 150 мс, одинаково во всех режимах. Рамка, затенение и значок ⌘K под клавиатурным фокусом идут по Л2 и Л3.
+В положении ленты `Media Only` ([SPEC_FEED_DISPLAY.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_FEED_DISPLAY.md>), Д31) элемент не поднимается ни в одном режиме. Кнопки `Source`, `More` и плюс `Connect` проявляются под указателем на времени подъёма, 200 и 150 мс, одинаково во всех режимах. Рамка, затенение и значок ⌘K под клавиатурным фокусом идут по Л2 и Л3.
 
 ### Верхние ряды и полный вид элемента
 
@@ -761,7 +761,7 @@ export function scrollBehavior(options?: { byKey?: boolean }): ScrollBehavior;
 
 ## Окно элемента и просмотр изображения
 
-[SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>) описывает окно в `Full`. Этот раздел задаёт `Minimal`, `Off` и правило клавиатуры для всех уровней.
+[SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>) описывает окно в `Full`. Этот раздел задаёт `Minimal`, `Off` и правило клавиатуры для всех уровней.
 
 Роли движений окна и просмотра (РД1):
 
@@ -952,7 +952,7 @@ export function scrollBehavior(options?: { byKey?: boolean }): ScrollBehavior;
 
 ## Что меняет реализация 50.88
 
-Решения 12.11.2026 в коде ([PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>), 50.88):
+Решения 12.11.2026 в коде ([PLAN.md](</Users/i_iii/Проекты/Личные проекты/Mine/PLAN.md>), 50.88):
 
 1. Роли (РД1 по РД8). Токены ролей и наборы правил уровней в [global.css][gcss], постоянные и `roleMs`, `roleEasing`, `springMotion` в [motion.ts][mot]; `motionMs` и `motionEasing` уходят. Каждое место описи берёт время и кривую своей роли, в том числе классы меню, подсказок и окон, [motionClasses.ts][mcl] и [sortableMotion.ts][som]. Постоянные времени в компонентах уходят: `ELEMENT_MOVE_MS`, `ELEMENT_MOVE_EASING`, `TAG_ROW_SORT_MS`, `TAG_ROW_DROP_MS`, `SORTABLE_MOVE_MS`, `TAB_REORDER_MOTION_MS`, `TAB_REORDER_EASING`, `SIDEBAR_WIDTH_MOTION_MS`, `SIDEBAR_OVERLAY_MOTION_MS`, `IMAGE_PREVIEW_ANIMATION_MS`, `DETAIL_SECONDARY_CHROME_EXIT_MS`, `ELEMENT_PEEK_SWITCH_EXIT_MS`, переменные `--hover-intent-fade-in`, `--hover-intent-fade-out`, `--hover-intent-name-fade`. Нынешние правила `[data-motion="minimal"]` у компонентов уходят (РД6). Тест ролей РД8.
 2. Встряхивание (решение 3). Условие `motionLevel() !== "full"` в [useNameEdit.ts][une] уходит, общее правило `Off` исключает `[data-name-refused]`, как уже исключает правило клавиши.
@@ -963,7 +963,7 @@ export function scrollBehavior(options?: { byKey?: boolean }): ScrollBehavior;
 7. Размытие фона окон и поиска (решение 8). `MODAL_OVERLAY_CLASS`, `MODAL_SCRIM_ENTER_CLASS` и `MODAL_SCRIM_LEAVE_CLASS` в [modal-window.ts][mw] и размытие поиска в [SearchOverlay.tsx][so] берут `--motion-surface-enter` и `--motion-surface-exit`, как само окно.
 8. Растворение верхней кромки (решение 9). Код удаляет реализация 50.88 по списку PLAN.md, 50.88.
 9. Проявляющиеся кнопки (решение 10). [VaultSwitcher.tsx][vs], [mediaControls.ts][mc] и все прочие такие кнопки идут `--motion-enter` и `--motion-exit` по кривой отклика; кнопки элемента ленты остаются на `--lift-up` и `--lift-down`.
-10. Вспышка нажатия (решение 12) по [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>), «Нажатие»: правило в `buttons.css` и `global.css`.
+10. Вспышка нажатия (решение 12) по [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/Mine/DESIGN_SYSTEM.md>), «Нажатие»: правило в `buttons.css` и `global.css`.
 11. Мигание выбранного пункта меню (решение 13.11.2026): [menuBlink.ts][mbl], `DropdownMenuItem` в [dropdown-menu.tsx][dd] (обёртка контекстного меню удалена 16.11.2026: меню по правому щелчку это то же выпадающее меню у точки), правило `[data-menu-blink]` в [global.css][gcss]. Строки меню пространств (решение 15.11.2026): хук `useMenuRowBlink` в [menuBlink.ts][mbl], свойство `blinkOff` у `SearchMenuAction` ([SearchMenuAction.tsx][sma3]) и выбор строки `chooseIndex` в [VaultSwitcher.tsx][vs] для щелчка и Enter. Тот же хук и тот же путь у выбора пространства в клиппере ([VaultSelect.tsx][vsel], решение 15.11.2026, п. 7): состояние строки обе стороны берут из хука (`lit`, `outAt`), своей копии логики нет.
     - Пока строка мигает, подсвечена только она: подсветку держит сама строка, а не указатель и не стрелки. Поэтому во второй половине мигания подсветка горит и после щелчка, и после Enter, куда бы ни ушёл указатель.
     - Хук узнаёт строку по тому, что она такое (пространство или действие под чертой), а не по месту в списке.
@@ -982,14 +982,14 @@ export function scrollBehavior(options?: { byKey?: boolean }): ScrollBehavior;
 - **Передача элемента (О17, п. 2 и п. 3), с 14.12.2026 (PLAN.md, 51.126).** Элемент один на всём пути: полный вид это окно в состоянии полного вида (`data-element-full-page`). Окно в нём разложено по полному виду, линией на 1 px за краями правой части; у поверхности нет заливки, линии, тени и скругления, подложки нет, и нажатия принимает сам элемент (`DetailFrame.ownSurface`). Область окна (`ElementPeekArea`) стоит под верхним рядом страницы, а тело элемента начинается под рядами правой части: их высоту и покрытие область читает с правой части (`--element-peek-full-top`, `--element-peek-full-cover`). Окно сообщает странице через `onHandOver`: `full` в кадре после своего последнего, `window` в задаче нажатия на обратном пути. По этим сообщениям страница убирает и возвращает шапку окна и ряд элемента в верхнем ряду; ряды в кадре передачи встают сразу, с признаком клавиши ([App.tsx][app], `elementHandover`). С 14.12.2026 (PLAN.md, 51.128) передачу, признак клавиши у верхних рядов и скрытые кнопки нижней панели страница держит в хранилищах, которые сама не читает (`src/lib/valueStore.ts`): их читают верхний ряд, область окна, шапка с телом (`src/components/SeenElementView.tsx`) и кнопки панели. Кадр передачи перерисовывает эти части, а не страницу. До 14.12.2026 он перерисовывал страницу дважды, около 1500 компонентов из 2500. С 14.12.2026 (PLAN.md, 51.129) верхний ряд, сменившийся с признаком клавиши, завершает свои затухания в коммите смены: переход начинается со временем кадра, в котором его нарисовали, и до того ряд места в кадре передачи стоял целиком под рядом элемента. Кнопка «свернуть в окно» уходит вместе с рядом, и фокус, который был на ней, переходит в элемент. На пути к полному виду нажатий не принимает только шапка окна (`inert`): элемент остаётся доступным, как на обратном пути, и его стили в кадре передачи не пересчитываются. До 14.12.2026 недоступным на этом пути было всё окно. До 14.12.2026 страница держала полный вид отдельной копией, невидимой на пути, и в кадре передачи подменяла ею окно; до 51.121 она собирала эту копию в кадре передачи заново, 80 мс в отладочной копии.
 - **Обратный путь.** Подготовки нет: элемент уже стоит, и окно в задаче нажатия встаёт на месте полного вида со своей шапкой и раскладкой окна, а края идут к месту окна. До 14.12.2026 окно из полного вида готовилось, как другие открытия, и собирало элемент заново. Закрытие `×` окна, пришедшего из полного вида, в `Full` по-прежнему гасит его на месте (вид `fade`).
 - **Первая помеха последнего кадра.** Меню настроек после `×` есть только у страницы вне вкладки. В приложении каждая страница это вкладка, и помехи нет. Стенд браузерной проверки рисует свой полный вид и её не содержит.
-- **Мигание пункта меню.** Пункт ждёт конца мигания с открытым меню, затем выбирается тем же путём, каким его выбирает меню (`click()`), поэтому меню закрывается и команда выполняется ровно один раз. Мигает каждый выбранный пункт `DropdownMenuItem`, в том числе тот, чей выбор сам оставляет меню открытым (`preventDefault`): после мигания меню остаётся. Так устроены пункты меню из описания с «меню остаётся открытым», `Copy Media` (решение 20.11.2026), и строки выбора коллекции для нового элемента ([NewElementCollectionPicker.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/NewElementCollectionPicker.tsx>), решение 21.11.2026). Исключения `staysOpen` у `DropdownMenuItem` с 21.11.2026 нет. Флажки и выбор значения это другие компоненты и не мигают. Тесты, которые проверяют не мигание, ставят его длину в 0 общим `beforeAll` в `src/test/setup.ts` (`setMenuBlinkMsForTests`).
+- **Мигание пункта меню.** Пункт ждёт конца мигания с открытым меню, затем выбирается тем же путём, каким его выбирает меню (`click()`), поэтому меню закрывается и команда выполняется ровно один раз. Мигает каждый выбранный пункт `DropdownMenuItem`, в том числе тот, чей выбор сам оставляет меню открытым (`preventDefault`): после мигания меню остаётся. Так устроены пункты меню из описания с «меню остаётся открытым», `Copy Media` (решение 20.11.2026), и строки выбора коллекции для нового элемента ([NewElementCollectionPicker.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/NewElementCollectionPicker.tsx>), решение 21.11.2026). Исключения `staysOpen` у `DropdownMenuItem` с 21.11.2026 нет. Флажки и выбор значения это другие компоненты и не мигают. Тесты, которые проверяют не мигание, ставят его длину в 0 общим `beforeAll` в `src/test/setup.ts` (`setMenuBlinkMsForTests`).
 
 ## Открытые вопросы
 
 - Поля ленты при смене Spacing анимируют `padding`, то есть раскладку (Л5).
 - Список коллекций в меню Connect ([CollectionPicker.tsx][cpk]: меню элемента, контекстное меню, открытый элемент, меню выделения) собран из своих кнопок, а не из пунктов меню Radix и не из `SearchMenuAction`. Нажатие на строку подключает или отключает коллекцию, меню остаётся открытым и показывает результат на месте. Решения о мигании этих строк нет, и они не мигают.
-- Браузерные проверки на 15.11.2026: `test:selection-menu`, `test:chrome`, `test:image-preview`, `test:sidebar-strip`, `test:editing-perf` и `test:feed-scroll` проходят. `test:feed-scroll` падал потому, что мерил страницу сервера разработки, то есть React в сборке для разработки: глубокий прыжок прокрутки на 7363 px ждал первого кадра 650–1500 мс с долгими задачами 132–148 мс. С 15.11.2026 проверка собирает страницу для продакшена, и прыжок стоит не больше 57 мс без долгих задач ([SPEC_FEED_SCROLL_PERFORMANCE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FEED_SCROLL_PERFORMANCE.md>)). `test:sidebar-strip` с 15.11.2026 проходит: плитки лент при переходе из List в таблицу ставятся во втором кадре после пересечения, пока ленты прозрачны (решение пользователя 15.11.2026, [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>), ЛМ2). Под нагрузкой машины она падала в одном прогоне из трёх: кадры, где каждая лента у широкого края получает или теряет плитку (около 12 мс на свободной машине), выходили на 16,8–17,9 мс. `test:editing-perf` проходит с 15.11.2026: открытый элемент держит 1,03 копии текста при пределе 1,5 (SPEC_EDITING.md, Л14.3).
-- Переключатель пространства с шевроном по решению 06.10.2026 не мигает при нажатии (у названия места шеврона и меню нет с 31.10.2026); решение 12 от 12.11.2026 об этом исключении ничего не говорит, и оно сохранено ([DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>), «Нажатие»).
+- Браузерные проверки на 15.11.2026: `test:selection-menu`, `test:chrome`, `test:image-preview`, `test:sidebar-strip`, `test:editing-perf` и `test:feed-scroll` проходят. `test:feed-scroll` падал потому, что мерил страницу сервера разработки, то есть React в сборке для разработки: глубокий прыжок прокрутки на 7363 px ждал первого кадра 650–1500 мс с долгими задачами 132–148 мс. С 15.11.2026 проверка собирает страницу для продакшена, и прыжок стоит не больше 57 мс без долгих задач ([SPEC_FEED_SCROLL_PERFORMANCE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_FEED_SCROLL_PERFORMANCE.md>)). `test:sidebar-strip` с 15.11.2026 проходит: плитки лент при переходе из List в таблицу ставятся во втором кадре после пересечения, пока ленты прозрачны (решение пользователя 15.11.2026, [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SIDEBAR_STRIP.md>), ЛМ2). Под нагрузкой машины она падала в одном прогоне из трёх: кадры, где каждая лента у широкого края получает или теряет плитку (около 12 мс на свободной машине), выходили на 16,8–17,9 мс. `test:editing-perf` проходит с 15.11.2026: открытый элемент держит 1,03 копии текста при пределе 1,5 (SPEC_EDITING.md, Л14.3).
+- Переключатель пространства с шевроном по решению 06.10.2026 не мигает при нажатии (у названия места шеврона и меню нет с 31.10.2026); решение 12 от 12.11.2026 об этом исключении ничего не говорит, и оно сохранено ([DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/Mine/DESIGN_SYSTEM.md>), «Нажатие»).
 - Последний кадр перехода окна в полный вид в приложении совпадает с полным видом по коробке элемента (обход линии, «Реализация 13.11.2026»). Различие, которое остаётся: шапка окна это `ElementPeekPlate`, а верхний ряд полного вида это верхний ряд страницы, и их содержимое совпадает только по составу кнопок; его проверяет пользователь вживую (приёмка 19). Прокрутка элемента в окне не переходит в полный вид: полный вид открывается сверху, как прежде при угасании.
 
 ## Тесты
@@ -1117,79 +1117,79 @@ export function scrollBehavior(options?: { byKey?: boolean }): ScrollBehavior;
 
 22. Кнопка бокового меню полосы вкладок в `Full` и `Minimal`: картинка и подложка растворяются, и только потом боковое меню движется. Кнопка поиска: картинка растворяется, размытие стоит, поиск появляется на нём. ⌃⌘S, ⌘F, ⇧⌘F и ⇧⌘N, а в `Off` и кнопки: картинка уходит сразу, результат команды стоит сразу.
 
-[gcss]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/styles/global.css>
-[tbcss]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/tabbar/tabbar.css>
-[grid]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Grid.tsx>
-[gint]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/grid/interaction.ts>
-[element]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/FeedElement.tsx>
-[chm]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ElementHoverMenu.tsx>
-[fvs]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/FeedVideoSurface.tsx>
-[cra]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ElementRowActions.tsx>
-[vs]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/VaultSwitcher.tsx>
-[une]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/hooks/useNameEdit.ts>
-[app]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/App.tsx>
-[det]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Detail.tsx>
-[mc]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/reading/mediaControls.ts>
-[am]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/reading/ArticleMarkdown.tsx>
-[cp]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ElementPeek.tsx>
-[cpl]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/elementPeek.ts>
-[ipo]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ImagePreviewOverlay.tsx>
-[ipm]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/imagePreviewMotion.ts>
-[hpw]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/hoverPreviewWindow.ts>
-[hpwc]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/HoverPreviewWindow.tsx>
-[hint]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/hoverIntent.ts>
-[usr]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/hooks/useSidebarResize.ts>
-[sb]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Sidebar.tsx>
-[sbo]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/SidebarOverlay.tsx>
-[slm]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/sidebarListMorph.ts>
-[lrs]: </Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/tabs/live_resize.rs>
-[wlr]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/windowLiveResize.ts>
-[ci]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/spring.ts>
-[trd]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/tagRowDragOverlay.ts>
-[srh]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/SidebarResizeHandle.tsx>
-[dd]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ui/dropdown-menu.tsx>
-[tt]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ui/tooltip.tsx>
-[plp]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/pointerLeftPage.ts>
-[cnf]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ChromeNameField.tsx>
-[btn]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ui/button.tsx>
-[mtt]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/MenuTextTrigger.tsx>
-[mw]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ui/modal-window.ts>
-[so]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/SearchOverlay.tsx>
-[tabs]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ui/tabs.tsx>
-[ss]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/settings/SpacesSection.tsx>
-[merge]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/MergeElementsDialog.tsx>
-[tb]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/tabbar/TabBar.tsx>
-[tbc]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/tabbar/constants.ts>
-[tbapp]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/tabbar/appearance.ts>
-[tbmain]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/tabbar/main.tsx>
-[mainx]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/main.tsx>
-[setmain]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/settings/main.tsx>
-[gv]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/GraphView.tsx>
-[gph]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/graph/physics.ts>
-[gca]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/graph/cameraAnimation.ts>
-[prog]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ui/progress.tsx>
-[popup]: </Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/PopupApp.tsx>
-[popmain]: </Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/main.tsx>
-[overlay]: </Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/overlay-entry.tsx>
-[cjs]: </Users/i_iii/Проекты/Личные проекты/local-arena/extension/content.js>
-[mot]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/motion.ts>
-[pose]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/poseMotion.ts>
-[min]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/motionInput.ts>
-[cbz]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/cubicBezier.ts>
-[cps]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/elementPeekSource.ts>
-[skf]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/sidebarKeyboardFocus.ts>
-[som]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/sortableMotion.ts>
-[mcl]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/motionClasses.ts>
-[mbl]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/menuBlink.ts>
-[sma3]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/SearchMenuAction.tsx>
-[vsel]: </Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/components/VaultSelect.tsx>
-[cpk]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/components/CollectionPicker.tsx>
-[set]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/settingsChanged.ts>
-[apps]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/settings/AppearanceSection.tsx>
-[cs]: </Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/storedChoice.ts>
-[ipma]: </Users/i_iii/Проекты/Личные проекты/local-arena/scripts/image-preview-motion-audit.mjs>
-[nwa]: </Users/i_iii/Проекты/Личные проекты/local-arena/scripts/narrow-window-audit.mjs>
-[saa]: </Users/i_iii/Проекты/Личные проекты/local-arena/scripts/sidebar-action-audit.mjs>
-[sma]: </Users/i_iii/Проекты/Личные проекты/local-arena/scripts/selection-menu-audit.mjs>
-[sma2]: </Users/i_iii/Проекты/Личные проекты/local-arena/scripts/settings-menu-audit.mjs>
-[sra]: </Users/i_iii/Проекты/Личные проекты/local-arena/scripts/sidebar-reorder-audit.mjs>
+[gcss]: </Users/i_iii/Проекты/Личные проекты/Mine/src/styles/global.css>
+[tbcss]: </Users/i_iii/Проекты/Личные проекты/Mine/src/tabbar/tabbar.css>
+[grid]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/Grid.tsx>
+[gint]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/grid/interaction.ts>
+[element]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/FeedElement.tsx>
+[chm]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/ElementHoverMenu.tsx>
+[fvs]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/FeedVideoSurface.tsx>
+[cra]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/ElementRowActions.tsx>
+[vs]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/VaultSwitcher.tsx>
+[une]: </Users/i_iii/Проекты/Личные проекты/Mine/src/hooks/useNameEdit.ts>
+[app]: </Users/i_iii/Проекты/Личные проекты/Mine/src/App.tsx>
+[det]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/Detail.tsx>
+[mc]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/reading/mediaControls.ts>
+[am]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/reading/ArticleMarkdown.tsx>
+[cp]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/ElementPeek.tsx>
+[cpl]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/elementPeek.ts>
+[ipo]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/ImagePreviewOverlay.tsx>
+[ipm]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/imagePreviewMotion.ts>
+[hpw]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/hoverPreviewWindow.ts>
+[hpwc]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/HoverPreviewWindow.tsx>
+[hint]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/hoverIntent.ts>
+[usr]: </Users/i_iii/Проекты/Личные проекты/Mine/src/hooks/useSidebarResize.ts>
+[sb]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/Sidebar.tsx>
+[sbo]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/SidebarOverlay.tsx>
+[slm]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/sidebarListMorph.ts>
+[lrs]: </Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/tabs/live_resize.rs>
+[wlr]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/windowLiveResize.ts>
+[ci]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/spring.ts>
+[trd]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/tagRowDragOverlay.ts>
+[srh]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/SidebarResizeHandle.tsx>
+[dd]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/ui/dropdown-menu.tsx>
+[tt]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/ui/tooltip.tsx>
+[plp]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/pointerLeftPage.ts>
+[cnf]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/ChromeNameField.tsx>
+[btn]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/ui/button.tsx>
+[mtt]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/MenuTextTrigger.tsx>
+[mw]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/ui/modal-window.ts>
+[so]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/SearchOverlay.tsx>
+[tabs]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/ui/tabs.tsx>
+[ss]: </Users/i_iii/Проекты/Личные проекты/Mine/src/settings/SpacesSection.tsx>
+[merge]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/MergeElementsDialog.tsx>
+[tb]: </Users/i_iii/Проекты/Личные проекты/Mine/src/tabbar/TabBar.tsx>
+[tbc]: </Users/i_iii/Проекты/Личные проекты/Mine/src/tabbar/constants.ts>
+[tbapp]: </Users/i_iii/Проекты/Личные проекты/Mine/src/tabbar/appearance.ts>
+[tbmain]: </Users/i_iii/Проекты/Личные проекты/Mine/src/tabbar/main.tsx>
+[mainx]: </Users/i_iii/Проекты/Личные проекты/Mine/src/main.tsx>
+[setmain]: </Users/i_iii/Проекты/Личные проекты/Mine/src/settings/main.tsx>
+[gv]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/GraphView.tsx>
+[gph]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/graph/physics.ts>
+[gca]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/graph/cameraAnimation.ts>
+[prog]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/ui/progress.tsx>
+[popup]: </Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/PopupApp.tsx>
+[popmain]: </Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/main.tsx>
+[overlay]: </Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/overlay-entry.tsx>
+[cjs]: </Users/i_iii/Проекты/Личные проекты/Mine/extension/content.js>
+[mot]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/motion.ts>
+[pose]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/poseMotion.ts>
+[min]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/motionInput.ts>
+[cbz]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/cubicBezier.ts>
+[cps]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/elementPeekSource.ts>
+[skf]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/sidebarKeyboardFocus.ts>
+[som]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/sortableMotion.ts>
+[mcl]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/motionClasses.ts>
+[mbl]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/menuBlink.ts>
+[sma3]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/SearchMenuAction.tsx>
+[vsel]: </Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/components/VaultSelect.tsx>
+[cpk]: </Users/i_iii/Проекты/Личные проекты/Mine/src/components/CollectionPicker.tsx>
+[set]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/settingsChanged.ts>
+[apps]: </Users/i_iii/Проекты/Личные проекты/Mine/src/settings/AppearanceSection.tsx>
+[cs]: </Users/i_iii/Проекты/Личные проекты/Mine/src/lib/storedChoice.ts>
+[ipma]: </Users/i_iii/Проекты/Личные проекты/Mine/scripts/image-preview-motion-audit.mjs>
+[nwa]: </Users/i_iii/Проекты/Личные проекты/Mine/scripts/narrow-window-audit.mjs>
+[saa]: </Users/i_iii/Проекты/Личные проекты/Mine/scripts/sidebar-action-audit.mjs>
+[sma]: </Users/i_iii/Проекты/Личные проекты/Mine/scripts/selection-menu-audit.mjs>
+[sma2]: </Users/i_iii/Проекты/Личные проекты/Mine/scripts/settings-menu-audit.mjs>
+[sra]: </Users/i_iii/Проекты/Личные проекты/Mine/scripts/sidebar-reorder-audit.mjs>

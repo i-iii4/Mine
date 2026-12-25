@@ -37,7 +37,7 @@ not rewrite user files.
 
 Решение пользователя 24.11.2026: ручной порядок коллекций уходит из страниц в
 файл `.mine/collection-order.json`, страницы коллекций поле `position` больше
-не хранят. Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>); реализовано 24.11.2026, PLAN.md, 51.52. Правила К6 и
+не хранят. Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>); реализовано 24.11.2026, PLAN.md, 51.52. Правила К6 и
 «Место новой коллекции» ниже переписаны по нему.
 
 ## Decision
@@ -84,7 +84,7 @@ Not:
   names users see in Mine and Obsidian.
 - Stop using kebab/lowercase normalized filenames as collection identity.
 - Preserve collection metadata in collection pages. The manual order lives in
-  `.mine/collection-order.json` (decision 24.11.2026, [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>)).
+  `.mine/collection-order.json` (decision 24.11.2026, [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>)).
 - Use a one-time, reviewable migration instead of indefinite legacy support.
 
 ## Non-Goals
@@ -144,7 +144,7 @@ Rules:
 - Mine does not write or read a separate collection `title`; display text comes
   from the filename / wikilink target.
 - Sidebar order is not stored in the page: `.mine/collection-order.json`
-  ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП1). A `position` left by earlier versions is read
+  ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>), КП1). A `position` left by earlier versions is read
   only by the one-time transition (КП12).
 - Future collection metadata such as color, icon, or description belongs on
   the collection page.
@@ -191,7 +191,7 @@ Affected paths:
 - inline media extraction;
 - collection rename;
 - перестановка коллекций: пишет только `.mine/collection-order.json`, страниц
-  не пишет и не создаёт (К6; [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП9).
+  не пишет и не создаёт (К6; [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>), КП9).
 
 Mine must not create or update `frontmatter.tags` for collection membership.
 
@@ -284,7 +284,7 @@ After apply:
 - rebuild the local index;
 - compare collection counts before and after;
 - verify sidebar order from collection page `position` (until 24.11.2026; the
-  order now comes from `.mine/collection-order.json`, [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>));
+  order now comes from `.mine/collection-order.json`, [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>));
 - open sample files in Obsidian and confirm graph links from elements to
   collection pages;
 - verify clipper/app writes produce only canonical wikilink values.
@@ -408,7 +408,7 @@ notes, групповое выделение, переключатель кол�
 заменяет правило 10.10.2026). Перестановка это команда `move_collection`, она
 пишет только `.mine/collection-order.json`. Страницы она не пишет и не
 создаёт. Коллекция без страницы отказывает `CollectionNotFound`. Контракт:
-[SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП9 и КП10. До 24.11.2026 `reorder_channels` писала `position`
+[SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>), КП9 и КП10. До 24.11.2026 `reorder_channels` писала `position`
 в каждую сдвинутую существующую страницу и пропускала элемент без страницы.
 
 **Место новой коллекции** (решение пользователя 24.11.2026, заменяет правило
@@ -416,7 +416,7 @@ notes, групповое выделение, переключатель кол�
 Создание не пишет ни `position`, ни файл порядка: страницы, которой нет в
 файле, правило ядра `collection_order::arrange` ставит выше всех записей
 файла, от нового `saved_at` к старому. Правило одно для всех путей создания и
-для страниц, созданных вне Mine ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП4, КП5 и КП6). До
+для страниц, созданных вне Mine ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>), КП4, КП5 и КП6). До
 24.11.2026 правило ядра `new_collection_position` писало в страницу новой
 коллекции `position` на единицу меньше самой малой.
 
@@ -499,7 +499,7 @@ notes, групповое выделение, переключатель кол�
 
 - приложение: `orderedTags` в [App.tsx](src/App.tsx) строится только из
   `channels` по `position` (с 24.11.2026 это место в порядке файла
-  `.mine/collection-order.json`, [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП11); часть `noPos` (названия из элементов без страницы)
+  `.mine/collection-order.json`, [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>), КП11); часть `noPos` (названия из элементов без страницы)
   убрана. Место вкладки `/channel/<имя>` существует, только если имя есть
   в `channels` (до 10.10.2026 хватало `tags`); иначе место становится
   Everything ([SPEC_TABS.md](SPEC_TABS.md), В18);
@@ -531,7 +531,7 @@ notes, групповое выделение, переключатель кол�
 
 - Формат `Mine Collections`, формат страницы коллекции, `CollectionRef`,
   порядок по `position` (с 24.11.2026 порядок в `.mine/collection-order.json`,
-  [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>)).
+  [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>)).
 - Удаление коллекции в приложении снимает ссылки во всех элементах и
   отправляет страницу в Корзину. С 13.10.2026 это одна команда бэкенда и
   для CLI и MCP (К12).
@@ -551,7 +551,7 @@ Rust:
 - ядро: `list_collections` отдаёт только страницы, пустую со счётчиком 0,
   одинаково нативно и в WASM (общие примеры `save-fixtures.json`);
 - перестановка: не меняет ни одной страницы и не создаёт файлов, кроме
-  `.mine/collection-order.json` ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП-Т9);
+  `.mine/collection-order.json` ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>), КП-Т9);
 - `add_tag` и команды создания элемента в коллекции к имени без страницы:
   `CollectionNotFound`, ничего не записано; `remove_tag` такой ссылки её
   снимает;
@@ -592,7 +592,7 @@ Rust:
   выбора коллекций и графа, файлы элементов не меняются; вернуть файл из
   Корзины: коллекция возвращается со всеми элементами;
 - переставить коллекции: в папке пространства не появляется новых файлов и
-  не меняется ни одна страница ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), «Приёмка пользователем»);
+  не меняется ни одна страница ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>), «Приёмка пользователем»);
 - Reveal in Finder у любой коллекции открывает её страницу.
 
 ### Уточнения реализации (10.10.2026)

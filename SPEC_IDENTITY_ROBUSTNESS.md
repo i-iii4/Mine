@@ -3,7 +3,7 @@
 **Состояние:** реализовано; раздел о конфликтах iCloud заменён SPEC_ICLOUD_CONFLICTS.md. Источник: строка «Статус» ниже. **Сверка с кодом:** 15.11.2026, существование названных файлов.
 
 Актуальные требования к сохранению связей при перестановке файлов:
-[Требования к пространству и сохранению файлов](</Users/i_iii/Проекты/Личные проекты/local-arena/docs/space-storage-requirements.md>).
+[Требования к пространству и сохранению файлов](</Users/i_iii/Проекты/Личные проекты/Mine/docs/space-storage-requirements.md>).
 Они заменяют прежнее допущение, что внешнее переименование может оставлять
 устаревшие ссылки.
 
@@ -11,11 +11,11 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 ## Целевой контракт совместимости
 
-[Требования к совместимости с Obsidian](</Users/i_iii/Проекты/Личные проекты/local-arena/docs/space-storage-requirements.md#совместимость-с-obsidian>) имеют приоритет над описанной ниже текущей реализацией. Действующие связи восстанавливаются из документов без реестра. Mine записывает кратчайшие однозначные Obsidian-ссылки и обеспечивает уникальность новых имён во всём пространстве. Существующие одноимённые файлы сохраняются раздельно.
+[Требования к совместимости с Obsidian](</Users/i_iii/Проекты/Личные проекты/Mine/docs/space-storage-requirements.md#совместимость-с-obsidian>) имеют приоритет над описанной ниже текущей реализацией. Действующие связи восстанавливаются из документов без реестра. Mine записывает кратчайшие однозначные Obsidian-ссылки и обеспечивает уникальность новых имён во всём пространстве. Существующие одноимённые файлы сохраняются раздельно.
 
 Реестр нужен только как история для распознавания внешнего переименования. Он не переопределяет ссылку, изменённую в Obsidian, и не является условием чтения или перемещения файлов с уникальными именами. Найденное новое имя записывается в сами ссылки. Оба приложения должны показывать одну и ту же цель.
 
-Статус: общее ядро, вспомогательная история, безопасное исправление источников и адаптеры сохранения реализованы. Прошли 1045 тестов Rust и 1255 тестов интерфейса. Цели ссылок и перестановка без истории сверены с реальным Obsidian 1.13.7 на временном пространстве. [Протокол проверки](</Users/i_iii/Проекты/Личные проекты/local-arena/docs/obsidian-compatibility-acceptance.md>) отдельно фиксирует границы этого результата.
+Статус: общее ядро, вспомогательная история, безопасное исправление источников и адаптеры сохранения реализованы. Прошли 1045 тестов Rust и 1255 тестов интерфейса. Цели ссылок и перестановка без истории сверены с реальным Obsidian 1.13.7 на временном пространстве. [Протокол проверки](</Users/i_iii/Проекты/Личные проекты/Mine/docs/obsidian-compatibility-acceptance.md>) отдельно фиксирует границы этого результата.
 
 ## Архитектура нового механизма
 
@@ -335,27 +335,27 @@ vault-relative:
 3. **Frontend UX** в `src/components/Sidebar.tsx` через `VaultConflictsBanner`:
    - badge `N conflicts detected` в sidebar header slot;
    - клик открывает диалог `ConflictResolutionDialog`;
-   - для каждого конфликта три варианта (соответствуют `ResolveAction` enum в [`src-tauri/src/commands/conflicts.rs`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/commands/conflicts.rs)):
+   - для каждого конфликта три варианта (соответствуют `ResolveAction` enum в [`src-tauri/src/commands/conflicts.rs`](file:///Users/i_iii/Проекты/Личные%20проекты/Mine/src-tauri/src/commands/conflicts.rs)):
      - `Keep original` (`keep_original`) — удалить conflict file;
      - `Keep conflict version` (`keep_conflict`) — архивировать base в `.arena/conflicts-archive/<slug> (archived <timestamp>).md` и переименовать conflict file поверх base slug;
      - `Dismiss for manual merge` (`dismiss_for_manual_merge`) — закрыть запись в `vault_conflicts` без изменений на диске; пользователь мержит файлы вручную в Obsidian.
 
-> Diff-view как опциональное расширение перед dismiss — backlog ([PLAN.md](file:///Users/i_iii/Проекты/local-arena/PLAN.md) § Backlog → «Conflict diff view»).
+> Diff-view как опциональное расширение перед dismiss — backlog ([PLAN.md](file:///Users/i_iii/Проекты/Личные%20проекты/Mine/PLAN.md) § Backlog → «Conflict diff view»).
 
 ### NFC normalization
 
 **Правило:** все входящие filename паттерны нормализуются в NFC **на boundary**.
 
-**Канонический helper:** [`domain/vault.rs::normalize_filename_stem`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/domain/vault.rs) — предпочтительная точка вызова `.nfc().collect()` для всех path→slug преобразований. При добавлении новой path boundary — переиспользовать helper, не дублировать `.nfc().collect()`. Для slug-генерации из произвольной user-строки (body H1, readable seed, url) доступен второй канал — `domain::element::sanitize_for_filename` (вызывает `.nfc()` внутри и дополнительно фильтрует fs-unsafe символы).
+**Канонический helper:** [`domain/vault.rs::normalize_filename_stem`](file:///Users/i_iii/Проекты/Личные%20проекты/Mine/src-tauri/src/domain/vault.rs) — предпочтительная точка вызова `.nfc().collect()` для всех path→slug преобразований. При добавлении новой path boundary — переиспользовать helper, не дублировать `.nfc().collect()`. Для slug-генерации из произвольной user-строки (body H1, readable seed, url) доступен второй канал — `domain::element::sanitize_for_filename` (вызывает `.nfc()` внутри и дополнительно фильтрует fs-unsafe символы).
 
 **Точки применения** (boundary, где path/slug впервые попадает в runtime):
 
-1. [`watcher/handler.rs::path_to_slug`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/watcher/handler.rs) — превращение path в slug в watcher events и `full_scan` (включая iCloud conflict detection через `detect_icloud_conflict`). Покрывает результат `scan_md_files` и notify-события.
-2. [`storage/files.rs::read_element_file`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/storage/files.rs) — NFC при извлечении slug из `file_stem()` перед возвратом содержимого.
-3. [`commands/elements.rs`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/commands/elements.rs) rename target — NFC при rename операции.
-4. [`domain/vault.rs::validate_slug`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/domain/vault.rs) — NFC при валидации slug перед записью.
-5. [`domain/element.rs::sanitize_for_filename`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/domain/element.rs) — NFC внутри `suggest_slug`. Покрывает весь slug-generation path: clipper native host (`bin/native_host.rs`), Are.na import, IPC команды создания элементов.
-6. [`asset_protocol::decode_request_path`](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/asset_protocol.rs) — NFC при декодировании WebView asset URL (защита от NFD путей с HFS+ или wikilink с кириллицей до нормализации).
+1. [`watcher/handler.rs::path_to_slug`](file:///Users/i_iii/Проекты/Личные%20проекты/Mine/src-tauri/src/watcher/handler.rs) — превращение path в slug в watcher events и `full_scan` (включая iCloud conflict detection через `detect_icloud_conflict`). Покрывает результат `scan_md_files` и notify-события.
+2. [`storage/files.rs::read_element_file`](file:///Users/i_iii/Проекты/Личные%20проекты/Mine/src-tauri/src/storage/files.rs) — NFC при извлечении slug из `file_stem()` перед возвратом содержимого.
+3. [`commands/elements.rs`](file:///Users/i_iii/Проекты/Личные%20проекты/Mine/src-tauri/src/commands/elements.rs) rename target — NFC при rename операции.
+4. [`domain/vault.rs::validate_slug`](file:///Users/i_iii/Проекты/Личные%20проекты/Mine/src-tauri/src/domain/vault.rs) — NFC при валидации slug перед записью.
+5. [`domain/element.rs::sanitize_for_filename`](file:///Users/i_iii/Проекты/Личные%20проекты/Mine/src-tauri/src/domain/element.rs) — NFC внутри `suggest_slug`. Покрывает весь slug-generation path: clipper native host (`bin/native_host.rs`), Are.na import, IPC команды создания элементов.
+6. [`asset_protocol::decode_request_path`](file:///Users/i_iii/Проекты/Личные%20проекты/Mine/src-tauri/src/asset_protocol.rs) — NFC при декодировании WebView asset URL (защита от NFD путей с HFS+ или wikilink с кириллицей до нормализации).
 
 **Верификация** полноты списка:
 

@@ -76,7 +76,7 @@ Contract. Backend-разделы не меняются.
 |---|---|
 | `Cmd+F` (native menu «Find Elements» → событие `surface-search-shortcut: "main"`) | Открыть overlay; если открыт — закрыть |
 | Кнопка `Search elements` (`⌘F`) в нижнем баре | То же, что `Cmd+F`; кнопка остаётся command trigger без pressed-состояния |
-| Кнопка поиска полосы вкладок (событие `surface-search-shortcut: "main-button"`) | То же, что `Cmd+F`. Это щелчок, поэтому overlay появляется по уровню движения, а не сразу, как от клавиши ([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>), УД4, п. 2; с 15.11.2026, до этого страница принимала её за пункт меню) |
+| Кнопка поиска полосы вкладок (событие `surface-search-shortcut: "main-button"`) | То же, что `Cmd+F`. Это щелчок, поэтому overlay появляется по уровню движения, а не сразу, как от клавиши ([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>), УД4, п. 2; с 15.11.2026, до этого страница принимала её за пункт меню) |
 | `Escape` | Закрыть overlay (целиком, независимо от query). Открытое меню строки закрывается первым, overlay следующим нажатием |
 | Клик в backdrop | Закрыть overlay |
 | `Enter` / клик по результату / клик по превью | Открыть элемент в Detail, overlay закрыть. Клик по команде строки элемент не открывает |

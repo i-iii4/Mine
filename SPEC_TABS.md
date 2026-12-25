@@ -567,7 +567,7 @@ Settings (SPEC_DEEP_AUDIT.md, Н11, Е6.10; до 13.10.2026 всё это ухо
 | `TAB_MIN_WIDTH_PX` | 72 | |
 | `TAB_MAX_WIDTH_PX` | 200 | |
 | `TAB_DETACH_THRESHOLD_PX` | 24 | от края полосы по вертикали |
-| `TAB_REORDER_MOTION_MS` | уходит | соседи раздвигаются за время роли Перемещение, `--motion-move` (200 мс в `Full`, до 12.11.2026 150 мс; [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>), «Роли движения») |
+| `TAB_REORDER_MOTION_MS` | уходит | соседи раздвигаются за время роли Перемещение, `--motion-move` (200 мс в `Full`, до 12.11.2026 150 мс; [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>), «Роли движения») |
 | `TAB_ACTIVATION_PAINT_TIMEOUT_MS` | 250 | |
 | `TAB_VIEW_REPORT_DEBOUNCE_MS` | 250 | |
 | `SAVE_WINDOWS_DEBOUNCE_MS` | 500 | |

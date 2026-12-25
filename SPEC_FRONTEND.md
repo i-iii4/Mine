@@ -14,7 +14,7 @@
 
 ## Медиа элемента из текста заметки (01.12.2026)
 
-Часть Ч3 [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>): МТ2.5, МТ2.6, МТ3.4, МТ11.3, МТ11.5. Лента, превью и боковое меню этим разделом не меняются. Реализация: `src/components/Detail.tsx`, `src/components/YoutubeSourcePlayer.tsx`, `src/lib/youtubeSource.ts`, `src/lib/openElementMenus.ts`, правило ширины в `src/styles/global.css`.
+Часть Ч3 [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>): МТ2.5, МТ2.6, МТ3.4, МТ11.3, МТ11.5. Лента, превью и боковое меню этим разделом не меняются. Реализация: `src/components/Detail.tsx`, `src/components/YoutubeSourcePlayer.tsx`, `src/lib/youtubeSource.ts`, `src/lib/openElementMenus.ts`, правило ширины в `src/styles/global.css`.
 
 **Поля строки элемента.** `media_file` это путь главного медиафайла от корня пространства при любом происхождении. `media_file_origin` говорит, где заметка его называет: `property` (свойство `file`) или `body` (единственная вставка текста). Строка, прочитанная до появления поля, читается как `property`. `video_covers` это словарь «номер видео YouTube → путь файла обложки от корня пространства».
 
@@ -710,7 +710,7 @@ List и таблицей и окна превью: `src/lib/spring.ts`. Общи
 
 Группа «Element view» той же панели (Full page или Peek, ширина окна Fit element
 или Fill; `ElementViewMenu.tsx`, состояние в `src/lib/elementView.ts`) описана в
-[SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>), О1.
+[SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>), О1.
 
 ### Sidebar
 
@@ -723,16 +723,16 @@ must not expose a channel display-mode selector.
 [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), раздел «Строка боковой панели: три зоны».
 
 **Переход между List и таблицей** (решение пользователя 01.11.2026; правило,
-времена и приёмка: [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>),
+времена и приёмка: [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/Mine/DESIGN_SYSTEM.md>),
 «Переход между List и таблицей»). Когда список пересекает порог компактных
 строк (366,2 px), строки одним движением раздвигаются из шага List в шаг
 таблицы или сходятся обратно, названия едут со своими строками, части только
 таблицы проявляются во второй половине движения и гаснут в первой трети,
 части только List наоборот. `Sidebar` подключает к области прокрутки списка
-`observeSidebarListMorph` ([sidebarListMorph.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/sidebarListMorph.ts>)).
+`observeSidebarListMorph` ([sidebarListMorph.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/sidebarListMorph.ts>)).
 Вид строк задаёт атрибут `data-sidebar-look` (`compact` или `table`) у
 области прокрутки и у поднятой копии строки
-([sidebarLook.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/sidebarLook.ts>)),
+([sidebarLook.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/sidebarLook.ts>)),
 а не запрос контейнера (решение пользователя 01.11.2026): общая рамка
 компактных строк в `global.css` вложена в
 `:where([data-sidebar-look="compact"])`, правила List в
@@ -754,7 +754,7 @@ must not expose a channel display-mode selector.
 наименьшую ширину по открытой ширине панели, а `useSidebarResize` не меняет
 ширину столбцов `--sidebar-columns-width`, от которой ячейки имени и левая
 направляющая считают столбец имени (`writeSidebarWidth(ширина, столбцы)`,
-[sidebarWidth.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/sidebarWidth.ts>)):
+[sidebarWidth.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/sidebarWidth.ts>)):
 список стоит неподвижно, край панели идёт поверх него, и `observeTextClip` не
 меняет `data-text-clipped` ни в одном кадре движения (решение пользователя
 05.11.2026). В меню поверх ленты ширина не движется, и атрибута нет. Во время движения вид остаётся
@@ -812,10 +812,10 @@ must not expose a channel display-mode selector.
 `src/lib/spring.ts`, `moveCurve`), линейно между ними, и `opacity` частей
 одного вида равномерно. Разворот берёт текущее место и скорость пружины.
 Прокрутка списка человеком во время движения ставит конечный вид. Как
-движутся строки, решает `sidebarMorphMotion` ([sidebarLook.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/sidebarLook.ts>)):
+движутся строки, решает `sidebarMorphMotion` ([sidebarLook.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/sidebarLook.ts>)):
 под перетаскиванием края меню (класс `sidebar-resizing` на `body` от
 нажатия на край до отпускания) и края окна (событие бэкенда
-`window-live-resize`, признак держит [windowLiveResize.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/windowLiveResize.ts>),
+`window-live-resize`, признак держит [windowLiveResize.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/windowLiveResize.ts>),
 его ставит `main.tsx`) на пружине на всех уровнях движения, после клавиши
 сразу, иначе по уровню: пружина в `Full`, Перемещение в `Minimal`, сразу в
 `Off` (SPEC_MOTION_LEVELS.md, Р1, С3; решения пользователя 15.11.2026). Где
@@ -835,7 +835,7 @@ must not expose a channel display-mode selector.
    не пришёл, чтобы на запуске не мелькал `0`) + лента превью-элементов
    (thumbnails): столько, сколько помещается в ширину ленты, `N(W)`, из
    полного списка коллекции; своего предела у числа нет (24.10.2026,
-   PLAN 50.41, [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>)).
+   PLAN 50.41, [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SIDEBAR_STRIP.md>)).
 
 Активный route сохраняется в router state, но sidebar navigation rows,
 включая `Everything` и строки каналов, не получают визуальную hover/active
@@ -855,7 +855,7 @@ opacity, ни layout. Вход/выход text-state анимируется
 `.mine/collection-order.json`, `0` сверху. Решение пользователя 24.11.2026:
 перестановка идёт командой `moveCollection(tag, after)` и пишет только этот
 файл, страницы коллекций не меняются
-([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП9; реализовано, PLAN.md, 51.52).
+([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>), КП9; реализовано, PLAN.md, 51.52).
 `channels` является source of truth для порядка; legacy `tags` используется
 только как физическое имя текущего индекса. Строки списка (`orderedTags` в
 `App`) берутся только из `channels`, то есть из страниц коллекций: названия
@@ -1205,7 +1205,7 @@ preview strip, и только после этого начинает ужима
 
 **Виртуализация.** CSS-native подход: `content-visibility: auto` + `contain-intrinsic-size: auto 42px` на каждом `TagNavItem`. WKWebView на macOS 14.4+ пропускает layout/paint для offscreen channel rows автоматически. Отключается во время любого drag-to-channel (`isDropDragging || isDragging`), чтобы `getBoundingClientRect` в dnd-kit возвращал реальную геометрию. Для sidebar drop-target применяется `sidebarPointerWithin`: фактический row под курсором берётся через `document.elementsFromPoint()` и `[data-sidebar-row]`, после чего fallback идёт в `pointerWithin`. Это защищает drop/hover от stale droppable rects при sidebar scroll/перерисовке и привязывает цель к реальному положению курсора. Drag-over элемента, inline-media или выделенного фрагмента над channel row визуально равен обычному sidebar row hover/focus-mode: `data-sidebar-row-focus-mode`, `data-sidebar-row-focused` и seam accent; отдельный `ring-2 ring-ring ring-inset` для sidebar drop target запрещён. `SortableContext` получает полный список channels IDs независимо от видимости.
 
-**Event-driven previews.** Превью элементов в sidebar обновляются через Tauri events (`element:added`, `element:removed`, `thumb:updated`, `vault-changed`), а не через polling. Initial state и event refresh идут через `listChannelPreviews()`: полный список каждой коллекции и `__all__` без предела ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>), ЛМ1); ответ перерисовывает только строки, чей список изменился; `useChannelPreviewsEvents` коалесцирует события и фильтрует `has_thumb=false` как defense-in-depth. Cache-bust: initial load использует `?m=<mtime>` из SQLite `thumb_mtime`, real-time updates используют `?v=<counter>` (per-slug version counter, инкрементируется на `thumb:updated`). Два механизма дополняют друг друга: `?m=` покрывает межсессионные изменения (Phase 2 worker перезаписал PNG→JPEG), `?v=` покрывает live-обновления внутри сессии.
+**Event-driven previews.** Превью элементов в sidebar обновляются через Tauri events (`element:added`, `element:removed`, `thumb:updated`, `vault-changed`), а не через polling. Initial state и event refresh идут через `listChannelPreviews()`: полный список каждой коллекции и `__all__` без предела ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SIDEBAR_STRIP.md>), ЛМ1); ответ перерисовывает только строки, чей список изменился; `useChannelPreviewsEvents` коалесцирует события и фильтрует `has_thumb=false` как defense-in-depth. Cache-bust: initial load использует `?m=<mtime>` из SQLite `thumb_mtime`, real-time updates используют `?v=<counter>` (per-slug version counter, инкрементируется на `thumb:updated`). Два механизма дополняют друг друга: `?m=` покрывает межсессионные изменения (Phase 2 worker перезаписал PNG→JPEG), `?v=` покрывает live-обновления внутри сессии.
 
 **Нет файла превью** (11.10.2026, SPEC_THUMBNAILS.md, «Нет файла
 миниатюры»). Элемент сохранён только что или превью ещё собирается: ошибка
@@ -1224,7 +1224,7 @@ preview strip, и только после этого начинает ужима
 активных элементов (SPEC_ELEMENT_STATES.md, С10), с галереей из
 `preview_manifest.tiles`, как в ленте. Сама полоса мини-элементов берёт уровень
 `micro` подтверждённой миниатюры, `<slug>.micro.jpg`, с `decoding="async"`, а
-не полную миниатюру 640 px ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>), ЛМ4).
+не полную миниатюру 640 px ([SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SIDEBAR_STRIP.md>), ЛМ4).
 
 **Main secondary top bar + sidebar inset.** На главной под permanent top chrome
 есть второй structural bar `h-8`, split на sidebar/content segments. Sidebar
@@ -2162,7 +2162,7 @@ Image media expansion:
   «Element view» значение «Peek», как выбор в панели Display, и открытый
   элемент сразу встаёт в своё окно. Пока правая часть уже 470 px, кнопки
   нет (решения пользователя 30.10.2026;
-  [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>),
+  [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>),
   О1, О9, О16).
 - Внешний non-compact Detail chrome закрывается как единый top-bar transition,
   а не как серия независимых переключений. `MainSecondaryTopBar` держит main
@@ -2217,7 +2217,7 @@ Image media expansion:
   wrapper; `ArticleBody` itself does not carry a compensating `mt-*` margin.
 - Статья открытого элемента рисуется конвейером чтения (реализация
   18.10.2026, правила Ч0 по Ч14
-  [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>)):
+  [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_READING_MODE.md>)):
   `ArticleBody` в `Detail.tsx` держит выделение текста, действия медиа и
   прыжок к блоку Markdown `^id` и рисует `ArticleMarkdown` из
   `src/components/reading/`; картинки и видео тела он отдаёт ему своим
@@ -2382,7 +2382,7 @@ Image media expansion:
   верхним рядом, затем `pad`, панель `20rem` (`320px`) и `pad` до правого
   края; колонка залита фоном бокового меню `--sidebar` (решения
   пользователя 24.10.2026), в полном виде и в окне элемента
-  ([SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>), О7). Колонка содержимого
+  ([SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>), О7). Колонка содержимого
   своих боковых отступов не добавляет; содержимое уже `W` (видео в колонке
   чтения, файл без превью) стоит по центру колонки, поэтому тоже по центру
   свободного места. Слой прокрутки и неподвижный слой панели строятся по

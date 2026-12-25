@@ -3,16 +3,16 @@
 **Состояние:** реализовано 13.12.2026 по решениям пользователя ОВ1–ОВ4 от 13.12.2026 (раздел «Решения 13.12.2026»); поправки, которые дала реализация, в разделе «Поправки при реализации». Источник: требование пользователя 13.12.2026; PLAN.md, 51.106. **Сверка с кодом:** 13.12.2026, после правки: `src/components/Detail.tsx`, `src/components/reading/ArticleMarkdown.tsx`, `src/lib/reading/remarkMediaLines.ts`, `src/lib/editing/livePreview.ts`, `src/lib/editing/editorBlocks.ts`, `src/lib/editing/noteSurface.ts`, `src/lib/elementLayout.ts`, `mine-core/src/domain/note_format.rs`, `src-tauri/src/storage/element_queries.rs`, `src-tauri/src/storage/primary_media.rs`. Разделы «Как было до правки» и «Сводка» описывают код до правки, HEAD `287c10c7`.
 
 Связанные документы:
-[SPEC_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_UNIFIED.md>) (Е1, Е8, Е15),
-[SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>) (МТ1.2, МТ2, МТ3, МТ4, МТ9, МТ11),
-[SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>) (Л1, Л2, Л5.3, Л8.6, Л12, Л14, Л16),
-[SPEC_FRONTEND.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FRONTEND.md>) («Медиа элемента из текста заметки», «Раскладка открытого элемента»),
-[SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_KEYBOARD.md>) (СК3, СК4, М9),
-[SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>) (Ч0.6, Ч14, Ч15),
-[SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>) (О3, О8),
-[SPEC_ELEMENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT.md>) («Главный медиафайл», «Место вставки и преобразование заметки»),
-[DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>) («Блоки Markdown статьи», «Система отступов поверхностей»),
-[ARCHITECTURE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/ARCHITECTURE.md>) (решение 044).
+[SPEC_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_UNIFIED.md>) (Е1, Е8, Е15),
+[SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>) (МТ1.2, МТ2, МТ3, МТ4, МТ9, МТ11),
+[SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_EDITING.md>) (Л1, Л2, Л5.3, Л8.6, Л12, Л14, Л16),
+[SPEC_FRONTEND.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_FRONTEND.md>) («Медиа элемента из текста заметки», «Раскладка открытого элемента»),
+[SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_KEYBOARD.md>) (СК3, СК4, М9),
+[SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_READING_MODE.md>) (Ч0.6, Ч14, Ч15),
+[SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>) (О3, О8),
+[SPEC_ELEMENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT.md>) («Главный медиафайл», «Место вставки и преобразование заметки»),
+[DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/Mine/DESIGN_SYSTEM.md>) («Блоки Markdown статьи», «Система отступов поверхностей»),
+[ARCHITECTURE.md](</Users/i_iii/Проекты/Личные проекты/Mine/ARCHITECTURE.md>) (решение 044).
 
 ## Требования пользователя
 

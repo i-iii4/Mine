@@ -197,15 +197,15 @@ Settings и `Cmd+,` сохраняются. Прежняя условная те
 странице (режим `web`). Нет ключа значит включена; выключение записывает `web`,
 включение убирает ключ. Выбор рассылается всем окнам и вкладкам
 (`settings-changed`). Режимы и хранение задаёт
-[SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>), МО33.
+[SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MENU_WINDOW.md>), МО33.
 
 Строка `Motion` (решение пользователя 11.11.2026) показывает действующий уровень
 движения, в том числе выбранный системной настройкой, пока пользователь не выбрал
 уровень. Хранение, рассылку и поведение уровней задаёт
-[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>), НС1 по НС5.
+[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>), НС1 по НС5.
 
 Строки `Fade content under the chrome` нет с 12.11.2026: растворение верхней
-кромки удалено ([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>),
+кромки удалено ([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>),
 решение 9). Ключ `mine.scrollEdgeFade` больше не читается.
 
 `Spacing` (`mine.spacing`) с 30.09.2026 живёт в панели `Display` ленты
@@ -375,7 +375,7 @@ Graph View не содержит собственного поиска, scope sw
 Исправлено 30.11.2026. Выбор папки в `Add Space` это выбор человека, и папка
 становится пространством сразу, как при выборе в переключателе пространств
 главного окна и в `Add space` клиппера
-([SPEC_VAULT_LIFECYCLE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_VAULT_LIFECYCLE.md>),
+([SPEC_VAULT_LIFECYCLE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_VAULT_LIFECYCLE.md>),
 П22 и «Выбор папки»; SPEC_AUDIT_FIXES.md, Ф8). Правило одно на все три места
 и живёт в `space_registry.rs`: окно настроек и клиппер зовут
 `list_chosen_folder`, переключатель открывает папку через

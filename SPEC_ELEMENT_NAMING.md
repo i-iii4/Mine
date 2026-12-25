@@ -2,7 +2,7 @@
 
 **Состояние:** в коде и тестах сделано всё: Ч1 сделана 24.11.2026, Ч2–Ч4 и Ч6 сделаны 26.11.2026, Ч5 (переезд папки) сделана 26.11.2026, Ч7 (русский текст документов) и Ч8 (конец переходного срока) сделаны 27.11.2026 («Реализация», Ч5 и Ч8); `baseline.json` удалён. Открыта проверка частей с окнами и браузерами (`verify:part`, `verify:built-app`). Источник: решение пользователя 24.11.2026. **Сверка с кодом:** 27.11.2026 для Ч8, рабочая копия `youtube-referer`: `mine-core/src/legacy_names.rs`, `src-tauri/src/bin/native_host.rs`, `src-tauri/src/runtime_protocol.rs`, `src-tauri/src/storage/element_folder.rs`, `extension/popup/lib/legacyNames.ts`, `extension/popup/lib/protocol.ts`; 26.11.2026 для Ч5; для остального 24.11.2026, подсчёт `git ls-files` и чтение названных файлов.
 
-Related documents: [PRINCIPLES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PRINCIPLES.md>) | [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>), «Словарь сущностей» | [SPEC_VAULT_LIFECYCLE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_VAULT_LIFECYCLE.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>) | [SPEC_AI_ACCESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AI_ACCESS.md>) | [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>) | [SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STORAGE.md>) | [SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_IDENTITY_ROBUSTNESS.md>) | [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>) | [SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLOUD_STORAGE.md>) | [SPEC_SYSTEM_RELIABILITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SYSTEM_RELIABILITY.md>)
+Related documents: [PRINCIPLES.md](</Users/i_iii/Проекты/Личные проекты/Mine/PRINCIPLES.md>) | [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/Mine/DESIGN_SYSTEM.md>), «Словарь сущностей» | [SPEC_VAULT_LIFECYCLE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_VAULT_LIFECYCLE.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>) | [SPEC_AI_ACCESS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_AI_ACCESS.md>) | [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md>) | [SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_STORAGE.md>) | [SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_IDENTITY_ROBUSTNESS.md>) | [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ICLOUD_CONFLICTS.md>) | [SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLOUD_STORAGE.md>) | [SPEC_SYSTEM_RELIABILITY.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SYSTEM_RELIABILITY.md>)
 
 В этом документе старые имена `card`, `block` и русское «карточка» стоят
 только там, где речь о переименовании. Это единственный документ проекта, где
@@ -272,7 +272,7 @@ metadata». Имя `ElementType` занято React, а пара `ElementType` �
 `idx_elements_*`, `idx_element_tags_*`, `idx_search_chunks_element`;
 триггеры `blocks_ai`, `blocks_ad`, `blocks_au`, `projection_blocks_*`,
 `projection_block_tags_*` по тому же правилу. Это новая схема 12 и новое
-поколение `schema-12-semantics-1` ([SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STORAGE.md>),
+поколение `schema-12-semantics-1` ([SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_STORAGE.md>),
 «Поколения и восстановление индекса»; SPEC_SYSTEM_RELIABILITY.md, IDX-01 и
 IDX-06): база строится заново из исходников, прежнее поколение уходит по
 общему правилу уборки. Превью медиафайла в `cache/thumbs/` названо по
@@ -363,7 +363,7 @@ IDX-06): база строится заново из исходников, пр�
 `block_type`, поле `element_count` вместо `block_count`. В переходный срок
 помощник объявлял `save_protocols: [1, 2]` и принимал оба, а расширение
 выбирало 1 у помощника без протокола 2 (согласование `negotiateSaveProtocol`,
-[SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>),
+[SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md>),
 «Журнал операции Save и базовый протокол»).
 
 С части Ч8 протокол один, 2, и он же базовый протокол установки и обновлений
@@ -464,7 +464,7 @@ IDX-06): база строится заново из исходников, пр�
 Поле `Elements` раздела `New files` показывает `Elements`.
 
 **ЭН7.2. Кто и когда.** Переезд делает только приложение Mac, как переход
-порядка коллекций ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>),
+порядка коллекций ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>),
 КП12): после сверки открытия пространства (`index_build_state.ready`) в
 потоке открытия, до проходов миниатюр и сверки превью, чтобы они взяли
 элементы уже по новым путям, и по событию наблюдателя, когда приходит содержимое `.mine/layout.json` или
@@ -639,7 +639,7 @@ SC2), и журнал это говорит.
 - *Два Мака переезжают одновременно:* оба переименовывают одну папку в одно
   имя и пишут одинаковую раскладку. Версии `layout.json` с одинаковыми
   байтами снимаются при проверке конфликтов (`settle`,
-  [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>),
+  [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ICLOUD_CONFLICTS.md>),
   ВК5); разных версий быть не может, раскладка зависит только от цели.
 - Заметка со ссылкой по полному пути, которую обновили оба Мака, может дать
   конфликт iCloud с одинаковым содержимым; его разбирает ВК8. В пространствах

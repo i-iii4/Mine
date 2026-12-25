@@ -152,7 +152,7 @@ Rules:
   `file: name.ext` on read, forever. Since 01.12.2026 new writes put no
   `file` property at all: the element's media file stands in the body as the
   embed `![[name.ext]]`
-  ([SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+  ([SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>),
   МТ1, МТ6). A note whose `file` is the person's own property and names no
   file of the space is never rewritten (МТ9.4).
 

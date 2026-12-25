@@ -20,7 +20,7 @@
 Каждое открытие снимает текущую страницу
 заново, прежние открытия того же адреса на новый клип не влияют. Черновики
 удалены 04.10.2026
-([SPEC_CLIPPER_DRAFTS_REMOVAL.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER_DRAFTS_REMOVAL.md>)).
+([SPEC_CLIPPER_DRAFTS_REMOVAL.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER_DRAFTS_REMOVAL.md>)).
 
 Оверлей не закрывается ни щелчком мимо, ни Escape: закрывают его только
 крестик и Save (Р5). Отдельное окно закрывают Escape, крестик и Save.
@@ -800,7 +800,7 @@ Chrome, сохранением в пространство «Тест», и то
 
 ## Медиа и видео YouTube в тексте заметки (01.12.2026)
 
-Источник: [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+Источник: [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>),
 МТ7.1, МТ10.1, МТ10.2, МТ11.6; части Ч4 и Ч5, реализованы 01.12.2026. Раздел
 действует для обоих исполнителей клипа: помощника и папки браузера. Протокол
 между расширением и помощником не менялся, версия протокола прежняя.
@@ -951,7 +951,7 @@ error 2)» и вечным «Loading collections…», затем не мог с
 перезагрузку не ставил.
 
 Теперь номер сборки вшит в код фона. Сборка расширения
-([build-extension.mjs](</Users/i_iii/Проекты/Личные проекты/local-arena/scripts/build-extension.mjs>))
+([build-extension.mjs](</Users/i_iii/Проекты/Личные проекты/Mine/scripts/build-extension.mjs>))
 пишет его в `dist/build-identity.js` (`globalThis.MineBuildIdentity`) из того
 же значения, что и `dist/runtime-identity.json`, а фон подключает этот файл
 первым через `importScripts` при старте. Браузер хранит подключённые файлы
@@ -1004,7 +1004,7 @@ Instagram краснела, оверлей не находил помощник�
 клиппера и страницу настройки папки, Defuddle, двоичный файл ядра), он
 берёт, только пока `dist/runtime-identity.json` на диске называет его
 собственную сборку
-([extensionBuild.js](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/extensionBuild.js>)).
+([extensionBuild.js](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/extensionBuild.js>)).
 Иначе перезагрузка в сборку на диске ставится в очередь по правилу выше, и:
 
 - открытие клиппера (значок, Alt+A, контекстное меню, кнопки Mine на X и в
@@ -1027,7 +1027,7 @@ Instagram краснела, оверлей не находил помощник�
   читается с диска. Двоичный файл фон читает, только пока на диске его
   сборка, и проверяет её ещё раз после чтения; прочитанный хранит в
   IndexedDB `mine-save-core` под номером своей сборки, только его
-  ([mineCore.js](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/mineCore.js>)).
+  ([mineCore.js](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/mineCore.js>)).
   Перезапущенный фон берёт двоичный файл оттуда, поэтому клиппер, открытый
   до обновления, сохраняет в папку браузера ядром одной сборки. Если
   хранимого нет, а на диске другая сборка, ядро отказывает кодом
@@ -1050,7 +1050,7 @@ Instagram краснела, оверлей не находил помощник�
   ожидающей и откладывается до фона новой сборки, а не отказывает этим
   текстом. Случай: сборка приложения 29.11.2026, стенд открыл клиппер ровно
   тогда, когда фон через секунду после закрытия вкладки сам перезагружался.
-  Тест: [background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.messaging.test.ts>),
+  Тест: [background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.messaging.test.ts>),
   «an opening during the worker's own reload into the build on disk».
 
 Адаптер папки браузера записывает операцию как завершённую только на шаги
@@ -1116,7 +1116,7 @@ content script, отрезанный от расширения (`chrome.runtime.
 проверено.
 
 Проверки:
-[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.messaging.test.ts>)
+[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.messaging.test.ts>)
 (content script манифеста кладётся в открытые вкладки по `matches`,
 скрипты мира страницы только во вкладку X без кэша постов; ничего не
 кладётся в выгруженные вкладки и после обновления браузера;
@@ -1125,11 +1125,11 @@ content script, отрезанный от расширения (`chrome.runtime.
 устаревшее открытие и открытие с другого адреса отбрасываются; Defuddle и
 страница настройки при другой сборке не выдаются; файлы без сборки не
 используются),
-[mineCore.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/mineCore.test.ts>)
+[mineCore.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/mineCore.test.ts>)
 (двоичный файл читается только при своей сборке на диске),
-[standaloneVault.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/standaloneVault.test.ts>)
+[standaloneVault.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/standaloneVault.test.ts>)
 (незнакомый шаг ядра не завершает сохранение),
-[contentScriptHandover.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/contentScriptHandover.test.ts>)
+[contentScriptHandover.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/contentScriptHandover.test.ts>)
 (передача страницы в том же мире, в своём мире после перезагрузки, без
 преемника; кнопка X прежней сборки отвечает и не заменяется; кнопка
 Instagram заменяется); `test:clipper-worker` в Chromium без окна: лента X
@@ -1170,8 +1170,8 @@ Chromium хранит регистрацию фона расширения ме�
 
 Правило: у каждой сборки своя версия манифеста и свой файл фона. Сборка
 расширения
-([build-extension.mjs](</Users/i_iii/Проекты/Личные проекты/local-arena/scripts/build-extension.mjs>),
-[clipper-extension-payload.mjs](</Users/i_iii/Проекты/Личные проекты/local-arena/scripts/clipper-extension-payload.mjs>))
+([build-extension.mjs](</Users/i_iii/Проекты/Личные проекты/Mine/scripts/build-extension.mjs>),
+[clipper-extension-payload.mjs](</Users/i_iii/Проекты/Личные проекты/Mine/scripts/clipper-extension-payload.mjs>))
 пишет их только в полезную нагрузку `build/clipper-extension`, то есть в то,
 что приложение копирует в `clipper/extension` и `clipper/managed-v1`:
 
@@ -1194,7 +1194,7 @@ Chromium хранит регистрацию фона расширения ме�
 исходника, своей версии и обёртки в нём нет.
 
 Установка копий
-([clipper_setup.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/clipper_setup.rs>),
+([clipper_setup.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/clipper_setup.rs>),
 `recognized_worker`) признаёт копию Mine с фоном `background.js` (сборки до
 этого правила) или с обёрткой, имя которой называет версию манифеста, а
 содержимое ровно одна строка импорта `background.js`. Обёртку с другим
@@ -1209,7 +1209,7 @@ Chromium хранит регистрацию фона расширения ме�
 `extensionBuild.js` версию манифеста не читают и от неё не зависят.
 
 Проверки:
-[clipper-extension-payload.test.mjs](</Users/i_iii/Проекты/Личные проекты/local-arena/scripts/clipper-extension-payload.test.mjs>)
+[clipper-extension-payload.test.mjs](</Users/i_iii/Проекты/Личные проекты/Mine/scripts/clipper-extension-payload.test.mjs>)
 (версия и обёртка в полезной нагрузке, прежняя обёртка уходит, исходник не
 меняется, версии растут со временем и допустимы для Chromium); тесты Rust
 `recognized_extension_accepts_its_own_worker_wrapper_only` и
@@ -1294,7 +1294,7 @@ Chromium без окна. Этап перезапуска браузера: ко
 вручную, если тупик уже наступил.
 
 Проверки:
-[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.messaging.test.ts>)
+[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.messaging.test.ts>)
 (клип ушедшего оверлея перезагрузку не держит, переносится и возвращается
 фоном новой сборки; живой оверлей держит перезагрузку, а ждущее открытие
 получает строку на странице и снимается; молчащая вкладка держит
@@ -1388,7 +1388,7 @@ Chromium без окна, настоящий щелчок по значку че
 через 3 секунды, как раньше.
 
 Проверки:
-[background.connection.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.connection.test.ts>)
+[background.connection.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.connection.test.ts>)
 (запросы ушедшего помощника, в том числе сохранение, уходят на новое
 подключение один раз; мёртвый порт сбрасывается при ошибке отправки;
 отказ показывается, только если не прошёл и повтор; поздний разрыв старого
@@ -1399,7 +1399,7 @@ Chromium без окна, настоящий щелчок по значку че
 секунд; перезагрузка ждёт сохранение, порт которого разорвался, и
 выполняется после его повтора или окончательного отказа; запись о своей
 сборке снимается),
-[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.messaging.test.ts>)
+[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.messaging.test.ts>)
 (перезагрузка, записанная до запуска фона, выполняется при запуске или
 ждёт открытое окно клиппера; закрытие вкладки и закрытие окна, страницу
 которого браузер ещё перечисляет, её выполняют). `test:clipper-worker` в
@@ -1461,7 +1461,7 @@ Reveal молчал из-за вложенного `params.path`; помощни
 
 ## Расширение после глубокого аудита (13.10.2026)
 
-Основание: [SPEC_DEEP_AUDIT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_DEEP_AUDIT.md>),
+Основание: [SPEC_DEEP_AUDIT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_DEEP_AUDIT.md>),
 каталог Е3, находки Е3.3 по Е3.19. Правила ниже дополняют разделы, на
 которые ссылаются.
 
@@ -1469,7 +1469,7 @@ Reveal молчал из-за вложенного `params.path`; помощни
   помощника (`native_disconnected`, `native_unavailable`: помощник не
   зарегистрирован или сразу завершился), а пространство Mine раньше не
   выбрано: клиппер показывает экран выбора папки по
-  [SPEC_ONBOARDING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ONBOARDING.md>),
+  [SPEC_ONBOARDING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ONBOARDING.md>),
   О1 и О2, со строкой о связи и автоматическим повтором. Выбранное раньше
   пространство Mine остаётся назначением (О4). Помощник, который запустился,
   но не ответил в срок (`native_timeout`), и остановившийся фон расширения
@@ -1484,7 +1484,7 @@ Reveal молчал из-за вложенного `params.path`; помощни
   следующее открытие не попадают.
 - **Е3.6. Текст поста X.** Проверено на живых ответах X 13.10.2026: GraphQL
   `TweetResultByRestId` и syndication для одних и тех же постов
-  ([xPost.live.test.json](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xPost.live.test.json>)).
+  ([xPost.live.test.json](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xPost.live.test.json>)).
   В `legacy.full_text` и в `text` syndication X экранирует `&`, `<`, `>`
   как `&amp;`, `&lt;`, `&gt;`; текст длинного поста (`note_tweet`) приходит
   без экранирования. Упоминания, с которых начинается ответ, и ссылка медиа
@@ -1569,22 +1569,22 @@ Reveal молчал из-за вложенного `params.path`; помощни
   остаётся ограниченным 10 МБ.
 
 Проверки:
-[xThread.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xThread.test.ts>)
+[xThread.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xThread.test.ts>)
 (живые ответы X: сущности, упоминания ответа, текст syndication; адрес
 поста X),
-[xFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xFeedButton.test.ts>)
+[xFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xFeedButton.test.ts>)
 (запасной путь кнопки X на живом ответе syndication),
-[captureSource.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/captureSource.test.ts>)
+[captureSource.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/captureSource.test.ts>)
 (хост, оканчивающийся на x.com; пост X Pro; кнопки Mine на время снимка),
-[instagramFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/instagramFeedButton.test.ts>),
-[standaloneVault.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/standaloneVault.test.ts>)
+[instagramFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/instagramFeedButton.test.ts>),
+[standaloneVault.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/standaloneVault.test.ts>)
 (чтение заметок по изменениям, один обход при сохранении),
-[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.messaging.test.ts>)
+[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.messaging.test.ts>)
 (квота хранилища сеанса, `finishViewportCapture`),
-[overlay-entry.mount.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/overlay-entry.mount.test.tsx>),
-[messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/messaging.test.ts>),
-[socialContent.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/socialContent.test.ts>),
-[PopupApp.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/PopupApp.test.tsx>),
+[overlay-entry.mount.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/overlay-entry.mount.test.tsx>),
+[messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/messaging.test.ts>),
+[socialContent.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/socialContent.test.ts>),
+[PopupApp.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/PopupApp.test.tsx>),
 тесты `useClipperState` (папка без помощника, доступ вернулся, клип
 обрезки, Content у Save link, клип не помещается); `test:clipper-worker` в
 Chromium без окна: оверлей со стилями на странице `file://`, окно клиппера
@@ -1592,7 +1592,7 @@ Chromium без окна: оверлей со стилями на страниц
 
 ## Помощник после глубокого аудита (13.10.2026)
 
-Основание: [SPEC_DEEP_AUDIT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_DEEP_AUDIT.md>),
+Основание: [SPEC_DEEP_AUDIT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_DEEP_AUDIT.md>),
 каталог Е4, находки Е4.1 по Е4.16, контракты Н7, Н9, Н10, Н11, Н12, Н14.
 Правила ниже дополняют разделы протокола, на которые ссылаются.
 
@@ -1712,24 +1712,24 @@ Chromium без окна: оверлей со стилями на страниц
   (`reconcile::project_source_path`): следующая сверка знает его
   неизменённым и не читает. Без штампа первая же сверка считала заметку
   новой, и действие в пространстве iCloud ждало её загрузки
-  ([SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLOUD_STORAGE.md>), Х12).
+  ([SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLOUD_STORAGE.md>), Х12).
 
 Проверки: тесты помощника
-[e4_tests.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/native_host_tests/e4_tests.rs>)
+[e4_tests.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/native_host_tests/e4_tests.rs>)
 на временных папках и подставном вебе
-([fake_web.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/native_host_tests/fake_web.rs>):
+([fake_web.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/native_host_tests/fake_web.rs>):
 ответ с типом, коды отказа, обрыв, медленная передача; никакой тест не
 ходит в настоящую сеть), проверка настоящего бинарника помощника
-[native_host_requests.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/tests/native_host_requests.rs>)
+[native_host_requests.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/tests/native_host_requests.rs>)
 со своим HOME и подставным `osascript` первым на `PATH` (запросы во время
 Save и открытого выбора папки, сбой выбора папки и строка журнала), тесты
 `net.rs` (порции загрузки), `save_operations` через Save с занятым именем,
 `clipper_setup.rs` (уборка пакетов, принятая копия без журнала, самопроверка
 обеих копий), тесты фона
-[background.connection.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.connection.test.ts>)
+[background.connection.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.connection.test.ts>)
 (срок по признакам работы), клиппера
-[messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/messaging.test.ts>)
-и [PopupApp.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/PopupApp.test.tsx>)
+[messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/messaging.test.ts>)
+и [PopupApp.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/PopupApp.test.tsx>)
 (число медиа, оставшихся ссылками).
 
 ## Скрипты страницы по требованию (29.11.2026)
@@ -1787,7 +1787,7 @@ X и Instagram или поставленный прежним вызовом в 
 **СП3. Зонд открытого клипа.** Пока хотя бы одна вкладка держит клип
 оверлея (`mineOpenClipTabs` не пуст), фон держит зарегистрированным через
 `chrome.scripting.registerContentScripts` скрипт
-[openClipProbe.js](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/openClipProbe.js>):
+[openClipProbe.js](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/openClipProbe.js>):
 идентификатор `mine-open-clip-probe`, страницы `http`, `https` и `file`,
 верхний кадр, `document_idle`, `persistAcrossSessions: false`. Зонд при
 загрузке документа и при возврате документа из кэша истории просит фон
@@ -1844,7 +1844,7 @@ Instagram не загружает оверлей 830 КБ, пока его не 
 числа в отчёт (`pageReader`).
 
 **Проверки.**
-[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.messaging.test.ts>),
+[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.messaging.test.ts>),
 раздел «page scripts on demand»: манифест объявляет скрипты только для X и
 Instagram и оверлей нигде (СП1); вызов на обычной странице ставит читатель,
 потом оверлей, а следующий вызов в том же документе только оверлей (СП2);
@@ -1857,17 +1857,17 @@ Instagram и оверлей нигде (СП1); вызов на обычной �
 30 секунд и с закрытием вкладки (СП4); обрезка из окна клиппера ставит
 читатель, обрезка оверлея нет. Там же тест вкладок до обновления: скрипты
 манифеста кладутся только во вкладки X и Instagram.
-[openClipRestore.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/openClipRestore.test.ts>):
+[openClipRestore.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/openClipRestore.test.ts>):
 зонд просит клип при загрузке и при возврате из кэша истории, из вложенного
 кадра не просит, читатель сам не просит.
-[contentScriptHandover.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/contentScriptHandover.test.ts>):
+[contentScriptHandover.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/contentScriptHandover.test.ts>):
 `alive()` отвечает «да», пока читатель владеет страницей, и «нет» после
 замены и после отрезания.
-[overlay-entry.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/overlay-entry.test.tsx>):
+[overlay-entry.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/overlay-entry.test.tsx>):
 уходящий документ с открытым оверлеем сообщает `openClipPageHidden`, без
 оверлея молчит. Все они падают на коде до 29.11.2026.
 `test:clipper-worker` на собранном расширении
-([clipper-worker-smoke.mjs](</Users/i_iii/Проекты/Личные проекты/local-arena/scripts/clipper-worker-smoke.mjs>)):
+([clipper-worker-smoke.mjs](</Users/i_iii/Проекты/Личные проекты/Mine/scripts/clipper-worker-smoke.mjs>)):
 на обычной странице после загрузки нет ни читателя, ни зарегистрированных
 скриптов; вызовы на одном документе, с открытым оверлеем и после его
 закрытия, ставят один читатель и один оверлей; Р7 и сохранение со снимком
@@ -1996,7 +1996,7 @@ Popup / overlay → background → выбранный исполнитель
 
 Картинка страницы сохраняется файлом элемента и с 01.12.2026 стоит в тексте
 заметки вставкой под заголовком, а не в свойстве `file`
-([SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+([SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>),
 МТ3.1). Адрес в текст не дописывается, он остаётся в `url`. Превью такой
 ссылки это её картинка, как и раньше: заметка прежнего вида со свойством
 `file` читается так же ([SPEC_ELEMENT.md](SPEC_ELEMENT.md), ElementKind).
@@ -2117,7 +2117,7 @@ Save-инварианты:
 
 ### 3c. Source-specific content extractor chain
 
-Реализовано [извлечение товарных страниц](/Users/i_iii/Проекты/Личные%20проекты/local-arena/SPEC_PRODUCT_EXTRACTION.md). Отдельный обработчик перед общим Defuddle собирает подтверждённый товар Shopify и его галерею изображений. При неоднозначном распознавании или наличии видео сохраняется прежний общий путь. Автоматический выбор режима сохранения не меняется.
+Реализовано [извлечение товарных страниц](/Users/i_iii/Проекты/Личные%20проекты/Mine/SPEC_PRODUCT_EXTRACTION.md). Отдельный обработчик перед общим Defuddle собирает подтверждённый товар Shopify и его галерею изображений. При неоднозначном распознавании или наличии видео сохраняется прежний общий путь. Автоматический выбор режима сохранения не меняется.
 
 `ArticleData` остаётся единственным контрактом результата для Content preview и
 Save path: `title`, `byline/author`, `content`, `excerpt`,
@@ -2215,12 +2215,12 @@ timeline articles и не должны попадать в body.
 пользователя цитаты; на запасном пути ответ syndication `quoted_tweet.user`,
 а без него элемент `User-Name` внутри элемента цитаты.
 
-Проверки: [xThread.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xThread.test.ts>)
+Проверки: [xThread.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xThread.test.ts>)
 (пост с цитатой с видео, тред с цитатой в одной из частей, прежние тесты
-тредов), [twitterTweetContent.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/twitterTweetContent.test.ts>)
-(автор цитаты из разметки), [PopupApp.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/PopupApp.test.tsx>)
+тредов), [twitterTweetContent.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/twitterTweetContent.test.ts>)
+(автор цитаты из разметки), [PopupApp.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/PopupApp.test.tsx>)
 (видео на месте в теле, полосы нет), Rust-тест плиток цитаты в
-[index.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/index.rs>).
+[index.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/storage/index.rs>).
 
 #### Кнопка Mine в ленте X (10.10.2026)
 
@@ -2253,7 +2253,7 @@ timeline articles и не должны попадать в body.
    стилей и значений у кнопки нет. У копии сняты `id`, `data-*`, `aria-*` и
    тексты X, подпись для чтения с экрана `Save to Mine`. В значке X заменён
    только рисунок: знак Mine из
-   [MineLogo.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/MineLogo.tsx>)
+   [MineLogo.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/MineLogo.tsx>)
    с его `viewBox`; размер и цвет значку дают классы X через `currentColor`.
    Наведение X рисует своим скриптом, и копия его сама не получает. Поэтому
    при наведении на образец (на «…» поста или на кнопку заголовка стека)
@@ -2360,7 +2360,7 @@ timeline articles и не должны попадать в body.
    проверено). Кнопка content script сборки до 13.10.2026 остаётся на месте,
    и на её нажатие отвечает новый content script.
 
-Проверки: [xFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xFeedButton.test.ts>)
+Проверки: [xFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xFeedButton.test.ts>)
 (вставка в шапку обычного поста, репоста, поста с цитатой и поста
 X Pro с абсолютной ссылкой; одна кнопка на пост; после первого прохода
 изменение одного поста не трогает остальные и не перебирает страницу; копия
@@ -2368,21 +2368,21 @@ X Pro с абсолютной ссылкой; одна кнопка на пос�
 фон при сервисе, который отказывает странице по CORS, как настоящий, отказ;
 место в шапке и заголовке стека проверяют тесты раздела «Доработки
 после живого просмотра»),
-[xThread.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xThread.test.ts>)
+[xThread.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xThread.test.ts>)
 (посты ответа ленты, исходный пост репоста),
-[xThreadPage.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xThreadPage.test.ts>)
+[xThreadPage.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xThreadPage.test.ts>)
 (кэш из ответа `ListLatestTweetsTimeline` через fetch и XHR, ленты
 `Bookmarks`, `Likes`, `UserVideoTimeline`, `UserRepliesTimeline` на x.com и
 pro.x.com, предел кэша,
 второй запуск на странице не меняет ни кэш, ни перехват),
-[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.messaging.test.ts>)
+[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.messaging.test.ts>)
 (проверки отправителя `readXPost`; `readXSyndication`: запрос без куки по
 ID из цифр, отказ сервиса, сбой запроса, предел 10 секунд),
-[messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/messaging.test.ts>)
-и [twitterPhotoLightbox.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/twitterPhotoLightbox.test.ts>)
+[messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/messaging.test.ts>)
+и [twitterPhotoLightbox.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/twitterPhotoLightbox.test.ts>)
 (клиппер спрашивает ответ syndication у фона, собственный запрос оверлея
 отклонён по CORS),
-[useClipperState.standalone.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/hooks/useClipperState.standalone.test.tsx>)
+[useClipperState.standalone.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/hooks/useClipperState.standalone.test.tsx>)
 (принесённый пост проходит сборку превью и сохраняется как показан, отказ
 не сохраняет пустое); `test:clipper-worker` в Chromium без окна, где
 подставной сервис отвечает как настоящий, только
@@ -2632,12 +2632,12 @@ ID из цифр, отказ сервиса, сбой запроса, преде
      читает мир страницы, а не content script статьи. Без образца разбор
      не пишется.
 
-Проверки: [xWebApp.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xWebApp.test.ts>),
-[xThreadPage.webApp.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xThreadPage.webApp.test.ts>),
-[xWebFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xWebFeedButton.test.ts>)
+Проверки: [xWebApp.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xWebApp.test.ts>),
+[xThreadPage.webApp.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xThreadPage.webApp.test.ts>),
+[xWebFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xWebFeedButton.test.ts>)
 (кнопка на образцах ленты и страницы поста, content script: кэш, syndication,
 отказ правила 7, разметка поста),
-[articleExtractionState.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/articleExtractionState.test.ts>)
+[articleExtractionState.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/articleExtractionState.test.ts>)
 (текст отказа) и сценарии человека в собранном расширении
 `scripts/x-web-smoke.mjs` (`bun run test:x-thread`): (а) пост с фото открыт
 напрямую — превью показывает картинку, Save кладёт её файлом; (б) пост с
@@ -2773,9 +2773,9 @@ pro.x.com. Реализованы 10.10.2026, срезы от 43.4 до 43.8 в 
   ряду. До исправления 11.10.2026 кнопка без Grok вставала перед коробкой
   «…», то есть в столбец без классов, и стояла над «…»; разметка-образец
   повторяла упрощённый замер, и тесты этого не ловили. Теперь образец
-  [xFeed.fixtures.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xFeed.fixtures.ts>)
+  [xFeed.fixtures.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xFeed.fixtures.ts>)
   повторяет живую цепочку для x.com и X Pro, а
-  [xFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xFeedButton.test.ts>)
+  [xFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xFeedButton.test.ts>)
   проверяет место без Grok, короткие цепочки и повторный проход.
 - **Р2. Открытый пост X Pro.** Заголовок стека это `[data-testid="root"]`,
   у которого не меньше трёх детей, один ребёнок держит `h1[role="heading"]`,
@@ -2803,7 +2803,7 @@ pro.x.com. Реализованы 10.10.2026, срезы от 43.4 до 43.8 в 
   стека.
 - **Р5. Оверлей не мешает странице.** Щелчок мимо оверлея не закрывает его ни
   с правками, ни без; это заменяет Ч10
-  [SPEC_CLIPPER_DRAFTS_REMOVAL.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER_DRAFTS_REMOVAL.md>).
+  [SPEC_CLIPPER_DRAFTS_REMOVAL.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER_DRAFTS_REMOVAL.md>).
   Escape оверлей тоже не закрывает: закрывают только крестик и Save (после
   удачного Save без предупреждения оверлей закрывается сам, как прежде).
   Слоистый Escape внутри панели (поиск, открытый список) работает как прежде.
@@ -2854,7 +2854,7 @@ pro.x.com. Реализованы 10.10.2026, срезы от 43.4 до 43.8 в 
 - **Р9. Screenshot после перехода.** Снимок экрана снимает то, что вкладка
   показывает сейчас, и прикладывается к клипу; адрес, заголовок и
   содержимое элемента остаются от исходной страницы. Это заменяет сверку
-  адреса Б4.5 ([SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AUDIT_FIXES.md>))
+  адреса Б4.5 ([SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_AUDIT_FIXES.md>))
   и для оверлея, и для отдельного окна: фон снимает вкладку, только пока она
   впереди в своём окне, и отбрасывает кадр, если за время съёмки вкладка ушла
   назад или сменила адрес (`The page changed while the screenshot was taken. Retake it.`).
@@ -2868,12 +2868,12 @@ pro.x.com. Реализованы 10.10.2026, срезы от 43.4 до 43.8 в 
 - **Р10. Перетаскивание и размер.** Шапка клиппера (строка пространства,
   строка папки браузера, заголовок настройки) перетаскивает панель по
   правилу хрома окна Mine: общий жест `usePressDragGesture`
-  ([usePressDragGesture.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/hooks/usePressDragGesture.ts>)),
+  ([usePressDragGesture.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/hooks/usePressDragGesture.ts>)),
   на котором стоит и `useChromeDragGesture` приложения, без зависимости от
   Tauri. Нажатие ловится на фазе захвата по всей шапке, включая кнопку
   названия пространства. Сдвиг указателя от точки нажатия на 4 px и больше
   (`DEFAULT_CHROME_DRAG_THRESHOLD_PX`, порог хрома окна, В60
-  [SPEC_TABS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_TABS.md>))
+  [SPEC_TABS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_TABS.md>))
   начинает перетаскивание: панель захватывает указатель, идёт за ним в
   пределах окна с отступом 16 px от каждого его края, а щелчок после отпускания гасится, поэтому меню
   пространства не открывается. Нажатие без такого сдвига остаётся обычным
@@ -2980,7 +2980,7 @@ pro.x.com. Реализованы 10.10.2026, срезы от 43.4 до 43.8 в 
      перевели клавиатуру на выбранный сегмент, и после снимка она
      возвращается на него. Тип выбирают только нажатие, Enter, пробел и
      стрелки; фокус на сегменте тип не выбирает (`activationMode="manual"`
-     у `Tabs` в [TypeSwitcher.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/components/TypeSwitcher.tsx>)).
+     у `Tabs` в [TypeSwitcher.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/components/TypeSwitcher.tsx>)).
 
   Разные сборки оверлея и фона: content script и фон браузер держит с
   последней загрузки расширения, а `dist/overlay.js` читает с диска при
@@ -2992,42 +2992,42 @@ pro.x.com. Реализованы 10.10.2026, срезы от 43.4 до 43.8 в 
   `__mineCrop.start` номер обрезки вторым аргументом, а первым `null`;
   content script первый аргумент не читает.
 
-Проверки доработок: [xFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/xFeedButton.test.ts>)
+Проверки доработок: [xFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/xFeedButton.test.ts>)
 (место перед Grok, перед «…», при «Подписаться», колонка X Pro, заголовок
 стека и главный пост стека, ответы стека, ID главного поста, наблюдатель,
-переключатель X), [instagramFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/instagramFeedButton.test.ts>)
-(переключатель Instagram), [overlayBounds.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/overlayBounds.test.ts>)
+переключатель X), [instagramFeedButton.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/instagramFeedButton.test.ts>)
+(переключатель Instagram), [overlayBounds.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/overlayBounds.test.ts>)
 (пределы, сдвиг и возврат, каждый угол, неподвижный противоположный угол у
 пределов и края окна, отступ 16 px при перетаскивании к каждому краю, у
 каждого угла и при изменении окна, наибольшая высота без 32 px, низкое и
-узкое окно), [OverlayShell.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/OverlayShell.test.tsx>)
+узкое окно), [OverlayShell.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/OverlayShell.test.tsx>)
 (перетаскивание за шапку и за название пространства, щелчок и сдвиг меньше
 4 px открывают меню, «…» и закрытие не тянут, четыре угла, запоминание,
-изменение окна, отступ 16 px у краёв), [VaultSelect.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/components/VaultSelect.test.tsx>)
+изменение окна, отступ 16 px у краёв), [VaultSelect.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/components/VaultSelect.test.tsx>)
 (меню по щелчку, а не по нажатию, закрытие щелчком, клавиатура как прежде,
 длинное название: разметка и классы обрезки, кнопки после названия в
-строке), [MenuTextTrigger.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/MenuTextTrigger.test.tsx>)
+строке), [MenuTextTrigger.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/MenuTextTrigger.test.tsx>)
 (гибкая подложка названия в шапке клиппера),
-[overlay-entry.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/overlay-entry.test.tsx>)
+[overlay-entry.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/overlay-entry.test.tsx>)
 (щелчок мимо, фокус, восстановление, возврат узла),
-[useClipperState.openClip.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/hooks/useClipperState.openClip.test.tsx>)
+[useClipperState.openClip.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/hooks/useClipperState.openClip.test.tsx>)
 (снимок клипа, восстановление, Screenshot и Content после перехода,
 Screenshot клипа ссылки без адреса в запросе, оверлей прячется после события
 выбора типа),
-[openClip.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/openClip.test.ts>)
+[openClip.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/openClip.test.ts>)
 (какой снимок оверлей открывает),
-[openClipRestore.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/openClipRestore.test.ts>)
+[openClipRestore.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/openClipRestore.test.ts>)
 (новый документ просит клип только при открытом оверлее где-то в браузере),
-[PopupApp.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/PopupApp.test.tsx>)
+[PopupApp.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/PopupApp.test.tsx>)
 (Escape и Cmd+Enter остаются странице, фокус на сегменте тип не выбирает),
-[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.messaging.test.ts>)
+[background.messaging.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.messaging.test.ts>)
 (запись клипа вкладки, восстановление, снимок и обрезка текущей страницы
 для любого клипа, адрес в запросе не читается),
-[cropCapture.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/cropCapture.test.ts>)
+[cropCapture.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/cropCapture.test.ts>)
 (обрезка просит снимок без адреса, номер обрезки вторым аргументом),
-[ClipperOverflowMenu.test.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/components/ClipperOverflowMenu.test.tsx>)
+[ClipperOverflowMenu.test.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/components/ClipperOverflowMenu.test.tsx>)
 (переключатели), сценарий собранного расширения
-[clipper-worker-smoke.mjs](</Users/i_iii/Проекты/Личные проекты/local-arena/scripts/clipper-worker-smoke.mjs>)
+[clipper-worker-smoke.mjs](</Users/i_iii/Проекты/Личные проекты/Mine/scripts/clipper-worker-smoke.mjs>)
 (локальная страница в отдельном Chromium без окна: страница под оверлеем
 работает, переход с новой загрузкой сохраняет клип, Screenshot новой
 страницы; клип Save link из контекстного меню: Screenshot после Content
@@ -3120,12 +3120,12 @@ syndication API отвечает анонимному вызову заглуш�
 Для каждого ролика используется его собственный постер либо кадр из MP4.
 Общая `og:image` страницы X не подставляется вместо видеокадра.
 
-Проверка регрессии: [twitterMedia.test.ts](/Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/twitterMedia.test.ts)
-и [useClipperState.standalone.test.tsx](/Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/hooks/useClipperState.standalone.test.tsx)
+Проверка регрессии: [twitterMedia.test.ts](/Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/twitterMedia.test.ts)
+и [useClipperState.standalone.test.tsx](/Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/hooks/useClipperState.standalone.test.tsx)
 покрывают неполный набор, отказ транспорта, цитаты, фото, варианты качества
 и совпадение предпросмотра с запросом сохранения.
 Запись помощником проверяет тест `an_x_posts_video_and_gif_are_saved_as_two_local_files`
-в [e4_tests.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/native_host_tests/e4_tests.rs>):
+в [e4_tests.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/native_host_tests/e4_tests.rs>):
 тело контрольного поста `2103621844733714547` с двумя MP4 сохраняется во
 временное пространство двумя локальными файлами в порядке тела, байты совпадают
 с ответом сервера. Сервер X в тесте подменён (`fake_web`): живой CDN и доступ в
@@ -3357,7 +3357,7 @@ use the existing overlay listener and must return failure rather than opening
 dropped, so the post never reaches a later clipper.
 
 Пост Instagram, кадр Reels и историю читает одна функция, `readInstagramPost`
-в [content.js](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/content.js>):
+в [content.js](</Users/i_iii/Проекты/Личные проекты/Mine/extension/content.js>):
 её вызывают и кнопка в ленте, и клиппер на странице поста. Запрос идёт на
 `https://www.instagram.com/api/v1/media/<id>/info/`, тот же хост, с которого
 читает посты сам сайт. Хост приложений `i.instagram.com` с 19.12.2026 или
@@ -3392,7 +3392,7 @@ dropped, so the post never reaches a later clipper.
 ручной порядок берётся из `.mine/collection-order.json`, а не из `position`
 страниц. Помощник и папка браузера этот файл только читают; новая коллекция
 клиппера пишет страницу без `position` и встаёт первой по правилу ядра
-([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП5 и КП16; реализовано 24.11.2026, PLAN.md, 51.52). Коллекция существует только как
+([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>), КП5 и КП16; реализовано 24.11.2026, PLAN.md, 51.52). Коллекция существует только как
 страница (решение пользователя 10.10.2026,
 [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md), К1 и
 К9): имена, которые называют только элементы, в список не входят
@@ -3491,8 +3491,8 @@ Save автономного режима берёт папку, привязку
 оверлея новой сборки пережило бы это скрытие прежним content script, и
 клиппер попал бы в снимок.
 
-Проверки: [cropLayerPageCss.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/cropLayerPageCss.test.ts>)
-на [shopifyDawnProduct.fixtures.html](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/shopifyDawnProduct.fixtures.html>)
+Проверки: [cropLayerPageCss.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/cropLayerPageCss.test.ts>)
+на [shopifyDawnProduct.fixtures.html](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/shopifyDawnProduct.fixtures.html>)
 (правило Dawn дословно, его вариант с `!important`, скрытие перед снимком) и
 `test:clipper-worker` (`checkCropOnPageHidingEmptyElements`): на той же
 странице слой обрезки виден и берёт мышь, рамка 300 × 200 становится кадром,
@@ -3524,7 +3524,7 @@ WebKit без окна на странице с открытым `showModal()`: 
   У окна клиппера и слоя выбора области, которые нажимают, слой это
   `<dialog>`; у уведомления, которое только видно, это элемент
   `popover="manual"` (М7).
-  Слой один для всех: [topLayer.js](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/topLayer.js>)
+  Слой один для всех: [topLayer.js](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/topLayer.js>)
   (`MineTopLayer`), его подключают и content script, и окно клиппера.
 - **М2. Когда слой модальный.** Если на странице открыто модальное окно
   (`document.querySelector(":modal")` находит элемент: окно, открытое
@@ -3597,7 +3597,7 @@ WebKit без окна на странице с открытым `showModal()`: 
   таким окном. Узел страницы `popover`, открытый после слоя, рисуется
   поверх обычного слоя, как и до 24.11.2026.
 
-Проверки: [topLayer.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/topLayer.test.ts>)
+Проверки: [topLayer.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/topLayer.test.ts>)
 (М2, М3, М5, М7, возврат хоста, `cancel`, конец слежения; верхний слой браузера
 в jsdom заменён стопкой) и `test:clipper-worker`
 (`checkClipperOverPageModal` и `checkCropNoticeOverPageModal`, собранное
@@ -3728,7 +3728,7 @@ idempotence, preview/save agreement, selection and social extraction. Приём
 реальный MP4 objkt в disposable vault, локальный wikilink, ненулевой media-файл и
 проверка воспроизведения без запросов к исходному серверу. Постоянная проверка
 записи: тест помощника `an_objkt_video_without_a_file_type_is_saved_as_a_local_mp4`
-в [e4_tests.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/native_host_tests/e4_tests.rs>)
+в [e4_tests.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/native_host_tests/e4_tests.rs>)
 с подменённым сервером objkt (`fake_web`): тип файла из ответа сервера, один MP4
 в папке медиа, локальный wikilink вместо удалённого адреса, байты ответа.
 
@@ -3953,7 +3953,7 @@ dropdown рендерится через `QuantizedMenuScrollArea` с clipper ro
 action.
 
 Выбранная строка мигает один раз, как строка меню пространств приложения
-(решение пользователя 15.11.2026; [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>),
+(решение пользователя 15.11.2026; [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>),
 «Решение пользователя 15.11.2026»). Щелчок по строке и Enter в поле выбирают
 её одним путём: подсветка гаснет на 75 мс и горит 75 мс, затем список
 закрывается и выполняется команда строки, ровно один раз. Так мигают все три
@@ -4214,7 +4214,7 @@ pending-операции идёт через `?mode=setup&binding_id=…`; вы�
 
 ### Журнал операции Save и базовый протокол
 
-[saveOperation.ts](/Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/saveOperation.ts)
+[saveOperation.ts](/Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/saveOperation.ts)
 держит журнал операции Save в `chrome.storage.local`
 (`minePendingSaveOperation:<id>`). Перед отправкой операции устойчиво
 фиксируется её полный снимок: материал, выбранные коллекции, исполнитель,
@@ -4240,15 +4240,15 @@ was made for “A”. It will be saved to “B”.»: назначение ме�
 Черновики прежних версий (`mineDurableDraft:`, `mineDurableDraftRecord:`,
 `mineDurableDraftIndex:`, `mineDurableDraftMigration:` и ключ сеанса
 `mineDraftBrowserSession`) фон удаляет при установке или обновлении
-расширения; журнал, настройки и папка браузера не трогаются ([SPEC_CLIPPER_DRAFTS_REMOVAL.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER_DRAFTS_REMOVAL.md>), Ч6).
+расширения; журнал, настройки и папка браузера не трогаются ([SPEC_CLIPPER_DRAFTS_REMOVAL.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER_DRAFTS_REMOVAL.md>), Ч6).
 
-[protocol.ts](/Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/protocol.ts)
+[protocol.ts](/Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/protocol.ts)
 согласует протокол сохранения и обязательные возможности `save_operation_v1`
 и `operation_lookup_v1`, независимо от версии приложения. Протокол один,
 `2`, он же базовый. Прежний протокол `1` отличается от `2` только прежними
 именами и ушёл с концом переходного срока 27.11.2026
-([SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_NAMING.md>),
-ЭН5.3, ЭН6.3; прежние имена названы в [legacyNames.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/legacyNames.ts>)).
+([SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_NAMING.md>),
+ЭН5.3, ЭН6.3; прежние имена названы в [legacyNames.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/legacyNames.ts>)).
 Помощник, фон расширения (рукопожатие виджета `clipperHandshake`) и папка
 браузера объявляют `save_protocols: [2]`. Расширение выбирает `2`, если его
 объявили и помощник, и фон расширения. У помощника без протокола `2` или без
@@ -4268,7 +4268,7 @@ Mine. Расширение отправляет каждый запрос с `sa
 Явно неизвестный протокол или обязательная возможность отклоняются до доступа
 к папке и журналу.
 
-**Папка элементов и её переезд** ([SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_NAMING.md>),
+**Папка элементов и её переезд** ([SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_NAMING.md>),
 ЭН5.1, ЭН5.4, ЭН7.5; реализовано 26.11.2026, часть Ч5). Папку элементов
 называет ключ `elements` в `.mine/layout.json`; раскладку прежней версии с
 прежним ключом читает общее ядро, в том числе в папке браузера через WASM.
@@ -4747,7 +4747,7 @@ vault от битых media-элементов без своего файла. �
 
 ##### Article inline-media pipeline
 
-`frontmatter_type=article` со `body`, содержащим `![alt](https://...)` — тяжёлая операция: native host получает каждую inline-картинку и переписывает body на Obsidian-wikilink `![[name|alt]]`. Файлы к нему приходят от браузера в `browser_files`, а сам он скачивает только то, что браузер не получил (раздел «Один путь файла со страницы», Б4, Б8, Б9). Реализовано как **three-phase алгоритм** в `localize_body_images` ([src-tauri/src/bin/native_host.rs](file:///Users/i_iii/Проекты/local-arena/src-tauri/src/bin/native_host.rs)):
+`frontmatter_type=article` со `body`, содержащим `![alt](https://...)` — тяжёлая операция: native host получает каждую inline-картинку и переписывает body на Obsidian-wikilink `![[name|alt]]`. Файлы к нему приходят от браузера в `browser_files`, а сам он скачивает только то, что браузер не получил (раздел «Один путь файла со страницы», Б4, Б8, Б9). Реализовано как **three-phase алгоритм** в `localize_body_images` ([src-tauri/src/bin/native_host.rs](file:///Users/i_iii/Проекты/Личные%20проекты/Mine/src-tauri/src/bin/native_host.rs)):
 
 1. **Phase A — scan_inline_tasks**: картинки берутся из событий `Tag::Image` разборщика CommonMark `pulldown-cmark` с их байтовыми диапазонами (общий модуль `mine-core/src/domain/markdown_images.rs`, им же пользуется `localize-remote-media`); переписывается только диапазон самой картинки, текст, код, экранирование и вики-ссылки остаются байт в байт. Картинки с подписью `"t"` и через определение `[ref]: url` остаются как написаны: форма `![[name|alt]]` не передаёт их целиком (SPEC_AUDIT_FIXES.md, В4.1). Далее для каждого внешнего адреса расчёт детерминистичного per-kind индекса (image/video/file) в ядре (`mine_core::page_files::inline_media`), формирование `Vec<InlineTask>`. Предела на число медиа нет (Б11). Адрес, повторённый в теле, это один файл и один запрос: задача держит все его места в тексте. Тип файла берётся из расширения в ссылке; если ссылка расширения не несёт (API-адреса вроде `com.atproto.sync.getBlob`), тип говорит `content_type` загрузки браузера, а для файла, который браузер не получил, выполняется HEAD-запрос и тип определяется по `Content-Type`. Проба передаётся параметром, поэтому сама функция остаётся чистой, а сеть задействуется только на пути сохранения и только для таких ссылок. Если проба не дала ответа, действует прежнее допущение `jpg`. Это расширение только заявленное: после загрузки помощник сверяет его с первыми байтами файла и, если картинка другого формата, переименовывает файл в staging по содержимому до публикации (`name_inline_media_by_content`, SPEC_SAVE_CORE.md, «Имя медиафайла по содержимому», 11.10.2026).
 2. **Phase B — run_parallel_downloads**: задача с загрузкой из `browser_files` копирует её в staging, задача с отказом следует таблице Б8, остальные скачиваются. Фиксированный пул из `MAX_PARALLEL_DOWNLOADS = 3` worker-thread'ов выполняет задачи через shared `VecDeque` queue. Per-domain ограничение `MAX_PER_DOMAIN = 2` через `DomainLimiter` (Mutex+Condvar) — защита от 429 при инлайне с одного CDN. Per-request `INLINE_REQUEST_TIMEOUT = 15s` на каждый `ureq.call()`.
@@ -4759,7 +4759,7 @@ vault от битых media-элементов без своего файла. �
 
 Заметки, испорченные прежним потолком, чинятся разово: `cargo run -p mine --bin localize-remote-media --features tooling -- --dry-run <vault>` показывает, что осталось удалённым, `--apply` докачивает и переписывает ссылки на wikilink. Перед загрузкой выполняется HEAD: тело статьи содержит и ссылки-сокращалки (`t.co`), которые ведут на страницу, а не на медиа, и скачивать их нельзя.
 
-Срок ответа помощника считает фон ([background.js](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.js>), `timeoutForAction`): Save ждёт 60 секунд от последнего признака работы помощника с `save_progress_v1` и 180 секунд от начала у помощника без этой возможности, выбор папки 300 секунд, остальные запросы 30 секунд. Клиппер ([messaging.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/messaging.ts>)) держит те же сроки, кроме Save: Save ждёт ответа фона (раздел «Помощник после глубокого аудита», Н9). До 13.10.2026 Save ждал 180 секунд от начала при потолке файла 500 МиБ.
+Срок ответа помощника считает фон ([background.js](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.js>), `timeoutForAction`): Save ждёт 60 секунд от последнего признака работы помощника с `save_progress_v1` и 180 секунд от начала у помощника без этой возможности, выбор папки 300 секунд, остальные запросы 30 секунд. Клиппер ([messaging.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/messaging.ts>)) держит те же сроки, кроме Save: Save ждёт ответа фона (раздел «Помощник после глубокого аудита», Н9). До 13.10.2026 Save ждал 180 секунд от начала при потолке файла 500 МиБ.
 
 Per-kind индексы могут содержать gap'ы при failed/dup (например, `image 1, image 3`) — функционально допустимо, UX-вопрос (tight numbering — backlog).
 
@@ -5008,7 +5008,7 @@ Pending upload хранит исходный payload, binding и свидете�
 Браузер запускает установленную копию в `Application Support`, независимо от
 открытого окна Mine. После первого интерактивного кадра (без кадра через 15
 секунд после запуска) Mine сравнивает маленькие build/install manifests. Отсутствующий или устаревший host
-устанавливается фоновым обслуживанием. [clipper_setup.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/clipper_setup.rs)
+устанавливается фоновым обслуживанием. [clipper_setup.rs](/Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/clipper_setup.rs)
 готовит полный неизменяемый пакет, проверяет SHA-256 и размеры, синхронизирует
 записи и захватывает межпроцессную блокировку. До регистрации копия исполнителя
 отвечает на `--runtime-probe` за 5 секунд: проверяются версия, объявленный
@@ -5063,7 +5063,7 @@ Settings показывает дату ДД.ММ.ГГГГ и местное вр
 проверка читает маркер, метаданные и проверяет запуск неизменяемого исполнителя;
 полный пересчёт SHA-256 выполняется при изменениях, отсутствии компонентов или
 по истечении 7 суток. Полный контракт запуска:
-[SPEC_STARTUP_PERFORMANCE.md](/Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STARTUP_PERFORMANCE.md).
+[SPEC_STARTUP_PERFORMANCE.md](/Users/i_iii/Проекты/Личные проекты/Mine/SPEC_STARTUP_PERFORMANCE.md).
 
 ### Имя нового элемента
 
@@ -5082,7 +5082,7 @@ Settings показывает дату ДД.ММ.ГГГГ и местное вр
 - Dia: `~/Library/Application Support/Dia/User Data/NativeMessagingHosts/com.mine.clipper.v1.json`
 
 Manifests используют один protocol name и установленный native-host binary.
-Публичный ключ [manifest.json](/Users/i_iii/Проекты/Личные проекты/local-arena/extension/manifest.json) фиксирует development ID
+Публичный ключ [manifest.json](/Users/i_iii/Проекты/Личные проекты/Mine/extension/manifest.json) фиксирует development ID
 `eioalidaccoahofcggkbinalibpajokh`. `allowed_origins` содержит ровно этот origin,
 без wildcard или автоматически доверенного произвольного ID. Production
 Web Store ID пока не задан и не подменяется development ID.
@@ -5095,7 +5095,7 @@ Rust-алгоритму через явный режим разработки; J
 пользовательские каталоги самостоятельно.
 
 Существующую распакованную установку по пути `clipper/extension`
-[clipper_setup.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/clipper_setup.rs)
+[clipper_setup.rs](/Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/clipper_setup.rs)
 обновляет на том же пути. Первое принятие разрешено только для распознанного
 старого расширения Mine с MV3, фиксированным ID
 `eioalidaccoahofcggkbinalibpajokh`, исполнителем `background.js` и именем

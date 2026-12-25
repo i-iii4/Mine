@@ -1011,9 +1011,9 @@ not recolor or dim the graph». Код:
 
 **ПН3. Величина.** Приглушение одно для элементов и рёбер в обеих темах:
 непрозрачность 25 %, постоянная закона цвета `GRAPH_CONTEXT_OPACITY` в
-[colorLaw.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/lib/colorLaw.ts>)
+[colorLaw.ts](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/lib/colorLaw.ts>)
 (К13 и закон 3.9.4 в
-[SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/SPEC_COLOR_RULES.md>)).
+[SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/SPEC_COLOR_RULES.md>)).
 Коллекции не приглушаются никогда. Решение пользователя 16.10.2026: при
 доле 0.6 приглушение элементов не было видно, а коллекции приглушать не
 нужно. Эталоны делятся на три яруса:

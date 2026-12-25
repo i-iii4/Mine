@@ -124,7 +124,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 ### Заметка нового элемента (01.12.2026)
 
-Источник: [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+Источник: [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>),
 МТ7.1, МТ10.4, МТ11.6. `build_capture` остаётся единственным местом, где
 строится заметка нового элемента, для помощника клиппера, приложения,
 утилиты `mine` и папки браузера. С 01.12.2026 она пишет заметку, содержимое

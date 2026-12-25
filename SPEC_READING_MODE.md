@@ -3,7 +3,7 @@
 **Состояние:** реализовано 18.10.2026, живая приёмка за пользователем. Источник: PLAN.md, Phase 49; строка «Статус» ниже. **Сверка с кодом:** 29.11.2026, существование названных файлов; Ч0.7, п. 11 и Ч15.5 (строка YouTube) написаны вместе с кодом и тестами 01.12.2026; Ч0.2 (вики-ссылка целиком до `]]`) вместе с кодом и тестами 05.12.2026. Ч15.6 и образец текста в Ч0.6 написаны вместе с кодом и тестами 13.12.2026.
 
 **Статус:** спецификация и план по команде пользователя 18.10.2026, Phase 49 в
-[PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>).
+[PLAN.md](</Users/i_iii/Проекты/Личные проекты/Mine/PLAN.md>).
 Реализация 18.10.2026: строки от 49.2 до 49.17, 49.19, 49.22 и документы
 49.20; детали, которые решила реализация, записаны в правилах абзацами
 «Реализация». Вопросы В1, В2 и В3 пользователь решил 18.10.2026 (раздел
@@ -16,15 +16,15 @@
 после щелчка, в пределе 100 мс; исключение проверки (Ч14) снято.
 
 Связанные документы:
-[SPEC_FRONTEND.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FRONTEND.md>)
+[SPEC_FRONTEND.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_FRONTEND.md>)
 («Раскладка открытого элемента», Р1 по Р9),
-[SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OBSIDIAN_WIKILINKS.md>),
-[SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OBSIDIAN_MARKDOWN_COMPAT.md>),
-[SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLOR_RULES.md>),
-[DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DESIGN_SYSTEM.md>),
-[SPEC_TEXT_SELECTION_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_TEXT_SELECTION_EXTRACTION.md>),
-[SPEC_ELEMENT_STATES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_STATES.md>),
-[SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLOUD_STORAGE.md>),
+[SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OBSIDIAN_WIKILINKS.md>),
+[SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OBSIDIAN_MARKDOWN_COMPAT.md>),
+[SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLOR_RULES.md>),
+[DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/Mine/DESIGN_SYSTEM.md>),
+[SPEC_TEXT_SELECTION_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_TEXT_SELECTION_EXTRACTION.md>),
+[SPEC_ELEMENT_STATES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_STATES.md>),
+[SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLOUD_STORAGE.md>),
 правила таблиц Local MD
 [SPEC_TABLE_SIZING.md](</Users/i_iii/Проекты/Личные проекты/localfirst-markdown-editor-workspace/localfirst-markdown-editor/SPEC_TABLE_SIZING.md>)
 и Mermaid Local MD
@@ -61,16 +61,16 @@ Obsidian: текст не вылезает из колонки, код, табл
 ## Как сейчас
 
 Статью рисует `ArticleBody` в
-[Detail.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/Detail.tsx>):
+[Detail.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/Detail.tsx>):
 
 - конвейер: `ReactMarkdown` с одним `remarkPlugins={[remarkGfm]}` и
   `urlTransform={safeMarkdownUrl}` (строки от 3814 до 3820), внутри
   `prose prose-sm max-w-none` с `data-article-body` и `data-content-font`
   (строка 3810); `react-markdown` 10.1.0 и `remark-gfm` 4.0.1 в
-  [package.json](</Users/i_iii/Проекты/Личные проекты/local-arena/package.json>)
+  [package.json](</Users/i_iii/Проекты/Личные проекты/Mine/package.json>)
   (строки 86 и 88);
 - перед разбором тело проходит `preprocessWikilinks` (строка 3582) из
-  [markdownWikilinks.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/markdownWikilinks.ts>):
+  [markdownWikilinks.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/markdownWikilinks.ts>):
   строковая замена по выражениям `WIKILINK_EMBED` и `WIKILINK_LINK`
   (строки 23 и 24, функция от 67 до 84), которая не отличает код и формулы
   от текста; обратный пересчёт позиций `markdownSourceOffset` (строки от 91
@@ -83,7 +83,7 @@ Obsidian: текст не вылезает из колонки, код, табл
   открывает заметку через `resolveNoteLink`, любая другая ссылка получает
   `target="_blank"`;
 - цвета Tailwind Typography переопределены в
-  [global.css](</Users/i_iii/Проекты/Личные проекты/local-arena/src/styles/global.css>)
+  [global.css](</Users/i_iii/Проекты/Личные проекты/Mine/src/styles/global.css>)
   (строки от 35 до 47) только для 11 из 18 переменных `--tw-prose-*`: у
   `--tw-prose-pre-bg`, `--tw-prose-pre-code`, `--tw-prose-quote-borders`,
   `--tw-prose-kbd`, `--tw-prose-kbd-shadows`, `--tw-prose-captions` и
@@ -109,11 +109,11 @@ Mermaid, таблицы» и разбор кода 18.10.2026):
 | Вики-ссылка внутри кода, формулы или Mermaid переписывается | `preprocessWikilinks` меняет `[[…]]` везде: `A[[Sub]]` в Mermaid и `$[[1,2],[3,4]]$` ломаются, в блоке кода видно `[x](#mine-wikilink:x)` |
 
 Путь записи тела, на который опирается Ч12: `delete_text_selection` в
-[elements.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/elements.rs>)
+[elements.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/elements.rs>)
 (строки от 1233 до 1311 и `delete_text_selection_inner` от 1614 до 1724):
 сверка `body_hash`, смещения в байтах тела, `source_body_start_offset`,
 `SourceFileWrite::replace(path, expected, bytes)` из
-[source_mutation.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/source_mutation.rs>)
+[source_mutation.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/storage/source_mutation.rs>)
 (строки от 279 до 285: файл, в котором к моменту публикации лежит другое,
 не перезаписывается, ошибка `Changed`, строки от 354 до 357),
 `commit_with_index`, приглушение наблюдателя `suppress_paths`, оповещение
@@ -157,7 +157,7 @@ Mermaid, таблицы» и разбор кода 18.10.2026):
 своих элементов, а не плагинами конвейера: конвейер react-markdown
 синхронный, а статья без кода, диаграмм и формул не должна их грузить.
 `Detail` уже грузится по требованию (`lazy` в
-[App.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/App.tsx>),
+[App.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/App.tsx>),
 строки от 417 до 420), поэтому лёгкие части конвейера идут в его часть
 сборки, а не в первый экран.
 
@@ -205,7 +205,7 @@ Mermaid, таблицы» и разбор кода 18.10.2026):
 (`wikilinksInText`): вики-ссылка внутри уже взятой не берётся. В адресе
 замены кодируются пробел, скобки, `%` и `\`: обратная косая в адресе
 экранировала бы следующий знак, а в имени внутри `[[…]]` экранирования нет.
-[SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OBSIDIAN_WIKILINKS.md>),
+[SPEC_OBSIDIAN_WIKILINKS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OBSIDIAN_WIKILINKS.md>),
 «Render path» и инвариант 3 («никаких custom extensions»), переписываются
 при реализации: свои расширения в конвейере есть, и вики-ссылка в коде не
 меняется.
@@ -235,7 +235,7 @@ Tailwind не доходит до экрана:
 за правилом выделения текста.
 
 **Ч0.5. Один разбор тела на открытие элемента.** Правило 15.11.2026
-([AUDIT_PERFORMANCE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_PERFORMANCE.md>),
+([AUDIT_PERFORMANCE.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_PERFORMANCE.md>),
 О1, первый шаг; PLAN.md, 51.12). Поведение чтения и правки этим правилом не
 меняется: статья рисуется та же, позиции те же.
 
@@ -321,7 +321,7 @@ HTML (Ч0.2). Конвейер разбирал переписанный тек�
 Правило 15.11.2026 (AUDIT_PERFORMANCE.md, О2; PLAN.md, 51.12). Страница
 вкладки грузит часть сборки `Detail` и часть редактора заранее при любом
 виде открытого элемента, а не только при «Peek», как до 15.11.2026
-([SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>), О12).
+([SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>), О12).
 Причина: часть, которую `lazy` встречает впервые, приостанавливает отрисовку,
 и React держит раскрытую границу Suspense около 300 мс. Без предзагрузки
 первый элемент вкладки показывал целую статью на 300 мс позже, а редактор
@@ -334,7 +334,7 @@ HTML (Ч0.2). Конвейер разбирал переписанный тек�
   `src/lib/startup.ts`), и на кадр позже, чтобы загрузка не начиналась в
   кадре, который показывает элементы. Первые элементы это конец работы,
   которую страница обязана сделать первой
-  ([SPEC_STARTUP_PERFORMANCE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STARTUP_PERFORMANCE.md>));
+  ([SPEC_STARTUP_PERFORMANCE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_STARTUP_PERFORMANCE.md>));
   отдельного сигнала свободного времени у WebKit нет
   (`requestIdleCallback` в нём не определён, проверено в WebKit 26.4);
 - если страница элементов не нарисовала (граф, экран ошибки), через 1 000 мс
@@ -580,7 +580,7 @@ DESIGN_SYSTEM.md, «Шрифты»), на тихой заливке.
 клавиши в подсказке. Она считается от `--surface`, поэтому код в строке
 виден одинаково на странице и в выноске (`--card`). Поле `px-1` (4 px,
 шкала отступов), скругление `rounded-1`, как у клавиши в подсказке (`kbd` в
-[tooltip.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/ui/tooltip.tsx>),
+[tooltip.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/ui/tooltip.tsx>),
 строка 80). Размер: 12/14 размера текста вокруг, то есть ровно `text-sm`
 (12 px) в абзаце 14 px; в заголовке и сноске та же доля. Цвет текста
 наследуется (в ссылке и заголовке как у них).
@@ -820,7 +820,7 @@ py-1.5`. Линии сетки 1 px `--border`, углы прямые. Стро�
 (`detailMediaControlsClasses`). Копирует точный текст кода из узла разбора
 (без последнего перевода строки), а не текст страницы, через
 `copyTextToClipboard`
-([clipboard.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/clipboard.ts>)):
+([clipboard.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/clipboard.ts>)):
 системный буфер через нативную часть, потому что WKWebView отказывает
 `navigator.clipboard` без фокуса. После копирования значок становится
 `Check` и остаётся им, пока указатель на блоке; своих таймеров нет. Сбой
@@ -892,7 +892,7 @@ swift, typescript, xml, yaml и другие; `tsx` и `jsx` это псевдо
 `punctuation`, `tag`, `link`, `char.escape_`), стоят цветом текста блока.
 Значения живут токенами в тематических блоках `global.css`; источник и
 контраст записаны в
-[SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLOR_RULES.md>),
+[SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLOR_RULES.md>),
 3.10. Значок `Check` уходит, когда указатель уходит с блока или фокус
 клавиатуры уходит из него. Сбой загрузки грамматик пишется в журнал под
 `Could not load code highlighting`, блок остаётся текстом. `<pre>` из HTML
@@ -994,7 +994,7 @@ Mermaid Pele не берёт сам, но часть настроек всё р�
 кругу; восьмая снова красная, так что круг из семи сохраняется до восьмой
 серии, девятая у Pele берёт первую. Серия это площадь под основным текстом
 диаграммы, поэтому её светлота своя: К5 с основным цветом текста своей темы
-([SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLOR_RULES.md>),
+([SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLOR_RULES.md>),
 3.8). Текст, который Pele кладёт на серию или полосу (подписи долей, полос
 Gantt, ветвей git, разделов timeline, листьев treemap), Pele красит цветом
 фона; `article.css` красит его `--foreground`, иначе тёмная тема дала бы
@@ -1156,7 +1156,7 @@ Obsidian («any unsupported type defaults to the note type»).
 тому же закону, что эти два: тон и насыщенность от системного цвета macOS,
 светлота по роли текста (К5 на холсте в светлой теме, по 3.4 в тёмной),
 насыщенность до охвата sRGB
-([SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLOR_RULES.md>),
+([SPEC_COLOR_RULES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLOR_RULES.md>),
 К12 и 3.8).
 
 Заливки цветом типа, как у Obsidian (`rgba(цвет, 0.1)`), нет: такой
@@ -1310,7 +1310,7 @@ Mermaid на Pele 24.10.2026 (Ч7) эта причина ушла; версия 
 читается по правилу `split_link_fragment`.
 
 **Ч11.2. Элемент.** `ReadOnlyElementPreview` из
-[FeedElement.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/FeedElement.tsx>)
+[FeedElement.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/FeedElement.tsx>)
 (строки от 773 до 803): элемент ленты в итоговом виде наведения без
 активных элементов (SPEC_ELEMENT_STATES.md, С10), с текущим видом `Show`,
 рядом коллекций, без тени (`shadow="none"`: элемент стоит в статье, а не
@@ -1519,7 +1519,7 @@ Obsidian, путь заголовков, заголовки только вер�
 
 Уведомление это уведомление сбоя действия вкладки (`reportActionError`,
 новый вид `task-toggle` в
-[actionFailures.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/actionFailures.ts>)),
+[actionFailures.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/actionFailures.ts>)),
 следующий успех его снимает. Слова уведомлений это предложение, их
 утверждает пользователь, как тексты окон.
 
@@ -1767,7 +1767,7 @@ YouTube с пробелами между ними) становятся абза
 пустую строку. Строка, текст которой написан иначе, чем показан
 (экранированный знак), своего места не получает, остальные получают.
 Реализация: `remarkMediaLines` в
-[remarkMediaLines.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/lib/reading/remarkMediaLines.ts>),
+[remarkMediaLines.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/lib/reading/remarkMediaLines.ts>),
 последнее преобразование дерева (`READING_TREE_TRANSFORMS` в
 `src/lib/reading/pipeline.ts`); в редакторе то же правило даёт
 `mediaLineRuns` в `src/lib/editing/editorBlocks.ts` (SPEC_EDITING.md,
@@ -1781,15 +1781,15 @@ YouTube с пробелами между ними) становятся абза
 
 Реализация 19.10.2026. `mediaLayout`, `paragraphMediaLayout` и
 `listItemMediaLayout` в
-[ArticleMarkdown.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/src/components/reading/ArticleMarkdown.tsx>):
+[ArticleMarkdown.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/src/components/reading/ArticleMarkdown.tsx>):
 `br` разделяет медиа; пункт из одних медиа рисует их стопкой, вложенные
 списки после неё; пункт, который начинается с медиа (из одних медиа или
 свободного списка с абзацем медиа первым), кладёт всё своё содержимое в
 блок `data-list-item-media`. Стили:
-[article.css](</Users/i_iii/Проекты/Личные проекты/local-arena/src/styles/article.css>)
+[article.css](</Users/i_iii/Проекты/Личные проекты/Mine/src/styles/article.css>)
 (раздел Ч15: поля пункта, строчный блок его содержимого, поля первого и
 последнего внутри) и
-[global.css](</Users/i_iii/Проекты/Личные проекты/local-arena/src/styles/global.css>)
+[global.css](</Users/i_iii/Проекты/Личные проекты/Mine/src/styles/global.css>)
 (`br` в стопке не рисуется). Маркер в WKWebView не проверен: браузерные
 проверки идут в Chromium.
 

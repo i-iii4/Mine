@@ -14,7 +14,7 @@ file, and sidebar drag uses the generalized `media_asset` payload.
 
 Статус 01.12.2026: правило шага 7 раздела «Rust behavior» ниже («Write `.md`
 with canonical `file` and empty body») отменено
-[SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+[SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>),
 МТ1 и МТ7.2. Элемент из медиа статьи создаёт `create_media_asset_element`
 ([SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md)); его заметка
 называет файл вставкой `![[media_ref]]` в тексте и не имеет свойства `file`.

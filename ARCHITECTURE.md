@@ -1,40 +1,40 @@
 # Architecture: Mine
 
-Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md) | [SPEC_OPEN_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OPEN_ELEMENT_UNIFIED.md>) (открытый элемент без веток по типу, реализовано 13.12.2026) | [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_GLASS_ROW.md](SPEC_GLASS_ROW.md) | [SPEC_GLASS_MENUS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_GLASS_MENUS.md>) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_EDITING.md>) | [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_CODE_QUALITY.md>) | [AUDIT_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_KEYBOARD.md>) (аудит клавиатурных команд и их подсказок, 08.12.2026) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>) | [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_NAMING.md>) | [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>) (решения 30.11.2026, реализовано в коде 01.12.2026, PLAN 51.82) | [SPEC_PRODUCT_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_PRODUCT_EXTRACTION.md>)
+Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md) | [SPEC_OPEN_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OPEN_ELEMENT_UNIFIED.md>) (открытый элемент без веток по типу, реализовано 13.12.2026) | [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_GLASS_ROW.md](SPEC_GLASS_ROW.md) | [SPEC_GLASS_MENUS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_GLASS_MENUS.md>) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_EDITING.md>) | [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_CODE_QUALITY.md>) | [AUDIT_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_KEYBOARD.md>) (аудит клавиатурных команд и их подсказок, 08.12.2026) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>) | [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_NAMING.md>) | [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>) (решения 30.11.2026, реализовано в коде 01.12.2026, PLAN 51.82) | [SPEC_PRODUCT_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_PRODUCT_EXTRACTION.md>)
 
 ## Context
 
 ### Целостность клипа и восстановление
 
-[SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>) разделяет три независимых состояния: захват, связь с обработчиком и назначение сохранения. Задержка связи не сбрасывает выбранное пространство. Проверка состояния может ждать предыдущую последовательную операцию обработчика; тайм-аут не доказывает отсутствие приложения.
+[SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md>) разделяет три независимых состояния: захват, связь с обработчиком и назначение сохранения. Задержка связи не сбрасывает выбранное пространство. Проверка состояния может ждать предыдущую последовательную операцию обработчика; тайм-аут не доказывает отсутствие приложения.
 
-Клип живёт только в открытом клиппере, в памяти его страницы; до Save в постоянное хранилище браузера ничего не пишется, и каждое открытие снимает страницу заново ([SPEC_CLIPPER_DRAFTS_REMOVAL.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER_DRAFTS_REMOVAL.md>)). Исключение с 10.10.2026 (Ч12): пока оверлей открыт, фон держит снимок его клипа в хранилище сеанса под вкладкой, и оверлей возвращается с тем же клипом после перехода и новой загрузки страницы. Оверлей не закрывается ни кликом мимо, ни Escape и не забирает фокус; повторный запуск без нового материала оставляет клип с правками: признак правок (`ClipperEdits`) редактор ставит, а оверлей читает вне React. Черновики прежних версий фон удаляет при установке или обновлении расширения.
+Клип живёт только в открытом клиппере, в памяти его страницы; до Save в постоянное хранилище браузера ничего не пишется, и каждое открытие снимает страницу заново ([SPEC_CLIPPER_DRAFTS_REMOVAL.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER_DRAFTS_REMOVAL.md>)). Исключение с 10.10.2026 (Ч12): пока оверлей открыт, фон держит снимок его клипа в хранилище сеанса под вкладкой, и оверлей возвращается с тем же клипом после перехода и новой загрузки страницы. Оверлей не закрывается ни кликом мимо, ни Escape и не забирает фокус; повторный запуск без нового материала оставляет клип с правками: признак правок (`ClipperEdits`) редактор ставит, а оверлей читает вне React. Черновики прежних версий фон удаляет при установке или обновлении расширения.
 
 Ответ загрузки скриншота применяется только к тем байтам и поколению, для которых он запрошен. Ответ прежнего назначения сохранения не меняет текущее. Неизвестная версия операции другой страницы сохраняется отдельно и не блокирует текущую страницу.
 
 Журнал операции Save содержит полный снимок материала и назначения; невозможность его подтвердить запрещает отправку исполнителю. После подтверждённого результата запись получает квитанцию и сразу удаляется; запись с квитанцией, пережившая отказ удаления, снимается при следующем открытии клиппера и не показывает панель прежней операции. Проверка записи сравнивает JSON-содержимое без учёта порядка ключей объектов, но с учётом порядка массивов.
 
-Аудит текущей итерации завершён: пять обнаруженных дефектов исправлены в соответствующих механизмах; ревью исправлений новых архитектурных дефектов не выявило. Дополнительная перестройка этих механизмов не запланирована. Основание принятия: воспроизводящие тесты и автоматическая цепочка от собранного клиппера до исходников и производственной сетки, включая потерю ответа, перезапуски и независимые редакторы. Результаты и границы проверки закреплены в [DEVLOG.md](</Users/i_iii/Проекты/Личные проекты/local-arena/DEVLOG.md>).
+Аудит текущей итерации завершён: пять обнаруженных дефектов исправлены в соответствующих механизмах; ревью исправлений новых архитектурных дефектов не выявило. Дополнительная перестройка этих механизмов не запланирована. Основание принятия: воспроизводящие тесты и автоматическая цепочка от собранного клиппера до исходников и производственной сетки, включая потерю ответа, перезапуски и независимые редакторы. Результаты и границы проверки закреплены в [DEVLOG.md](</Users/i_iii/Проекты/Личные проекты/Mine/DEVLOG.md>).
 
 Метаданные и асинхронное извлечение несут поколение навигации. Разбор YouTube общий для расширения и интерфейса; Rust проверяет эквивалентность по тем же примерам. Текущий идентификатор ролика определяет обложку и канонический источник.
 
-[SPEC_FRONTEND.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_FRONTEND.md>) отделяет внешний источник видео от типа содержимого: расшифровка остаётся статьёй, проигрыватель открывается по нажатию. Локальное основное видео имеет приоритет. Версия рецепта превью обновляет производные данные, не исходные заметки.
+[SPEC_FRONTEND.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_FRONTEND.md>) отделяет внешний источник видео от типа содержимого: расшифровка остаётся статьёй, проигрыватель открывается по нажатию. Локальное основное видео имеет приоритет. Версия рецепта превью обновляет производные данные, не исходные заметки.
 
 Браузерный выбор папки использует отдельную компактную страницу разрешения. Повторный запрос фокусирует существующую страницу, включая перезапуск обработчика расширения. Выбор через установленную Mine использует системный диалог приложения.
 
-Related documents: [SPEC_SYSTEM_RELIABILITY.md](/Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SYSTEM_RELIABILITY.md).
+Related documents: [SPEC_SYSTEM_RELIABILITY.md](/Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SYSTEM_RELIABILITY.md).
 
 Изоляция поколений индекса и ограниченное восстановление реализованы в общем ядре Rust. Требования к согласованной доставке компонентов и приёмка интерфейса остаются отдельными частями контракта, реализация индекса не подтверждает их завершение.
 
-Для медиа X [SPEC_CLIPPER.md](/Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md)
+Для медиа X [SPEC_CLIPPER.md](/Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md)
 закрепляет промежуточную структуру постов и цитат `ArticleData.twitterPosts`.
-Модуль [twitterMedia.ts](/Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/twitterMedia.ts)
+Модуль [twitterMedia.ts](/Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/twitterMedia.ts)
 восстанавливает видео по ID каждого поста. Общий `MineXThread.compose`
 формирует тело после восстановления, а предпросмотр читает тот же набор медиа.
 Сопоставление вариантов качества действует внутри поста; фото, цитаты и
 намеренные повторы в разных постах сохраняются.
 
-Извлечение [товарных страниц](/Users/i_iii/Проекты/Личные%20проекты/local-arena/SPEC_PRODUCT_EXTRACTION.md) использует изолированный обработчик подтверждённой структуры Shopify перед общим Defuddle. Галерея изображений и описание преобразуются через существующий Markdown-конвертер; контракт результата и сохранения прежний. Неоднозначные структуры и галереи с видео переходят к общему обработчику. Фильтры остальных страниц не меняются.
+Извлечение [товарных страниц](/Users/i_iii/Проекты/Личные%20проекты/Mine/SPEC_PRODUCT_EXTRACTION.md) использует изолированный обработчик подтверждённой структуры Shopify перед общим Defuddle. Галерея изображений и описание преобразуются через существующий Markdown-конвертер; контракт результата и сохранения прежний. Неоднозначные структуры и галереи с видео переходят к общему обработчику. Фильтры остальных страниц не меняются.
 
 Clipper `open_app.path` routes a registered space through macOS file-open events.
 `commands/app_open.rs` validates file URLs against the shared space registry and
@@ -277,13 +277,13 @@ fallback only; new write paths do not create it.
 
 ### Поколения и владелец индекса
 
-[vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs) задаёт поколение по совместимости схемы и смысла проекции, без зависимости domain от storage. [db.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/db.rs) выбирает совместимую базу под межпроцессной блокировкой; приложение, CLI, нативный обработчик и FFI используют этот общий путь. Старая общая база, чужая схема, неизвестная версия и повреждённая база сохраняются на месте, даже при открытых соединениях другой версии. Журналы и вспомогательная история не удаляются ради пересборки. Полный контракт хранения: [SPEC_STORAGE.md](/Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STORAGE.md).
+[vault.rs](/Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/domain/vault.rs) задаёт поколение по совместимости схемы и смысла проекции, без зависимости domain от storage. [db.rs](/Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/storage/db.rs) выбирает совместимую базу под межпроцессной блокировкой; приложение, CLI, нативный обработчик и FFI используют этот общий путь. Старая общая база, чужая схема, неизвестная версия и повреждённая база сохраняются на месте, даже при открытых соединениях другой версии. Журналы и вспомогательная история не удаляются ради пересборки. Полный контракт хранения: [SPEC_STORAGE.md](/Users/i_iii/Проекты/Личные проекты/Mine/SPEC_STORAGE.md).
 
 Только ошибки SQLite `CORRUPT` и `NOTADB` запускают одну чистую пересборку с повтором чтения. Ошибки доступа, диска или блокировки возвращаются без пересборки. Сохранение исходников не входит в повтор. Проверки схемы используют метаданные, а повреждение страницы данных обнаруживается фактическим запросом, без полного обхода базы при каждом открытии.
 
-[state.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/state.rs) связывает активное пространство, выбранную базу и наблюдатель. Результат восстановления принимается только для актуального корня и базы; прежний запрос не заменяет переключённое пространство. [vault.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/vault.rs) выполняет выбор и дисковые операции открытия через `spawn_blocking`, сериализует выбор и публикует только последний запрос. Наблюдатель готовится до публикации, прежние ресурсы освобождаются после снятия блокировок состояния.
+[state.rs](/Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/state.rs) связывает активное пространство, выбранную базу и наблюдатель. Результат восстановления принимается только для актуального корня и базы; прежний запрос не заменяет переключённое пространство. [vault.rs](/Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/vault.rs) выполняет выбор и дисковые операции открытия через `spawn_blocking`, сериализует выбор и публикует только последний запрос. Наблюдатель готовится до публикации, прежние ресурсы освобождаются после снятия блокировок состояния.
 
-[reconcile.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/storage/reconcile.rs) разделяет чистую пересборку индекса и обычное согласование исходников. Чистая пересборка не меняет Markdown, медиа или историю. Обычное согласование отдельно восстанавливает подтверждённые ссылки после внешнего переименования, в том числе при выключенном приложении. Маркер готовности публикуется после полного успешного прохода и повторной проверки исходников; незавершённый проход продолжается при открытии. Это устройство ядра, не подтверждение приёмки интерфейса или установленных версий.
+[reconcile.rs](/Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/storage/reconcile.rs) разделяет чистую пересборку индекса и обычное согласование исходников. Чистая пересборка не меняет Markdown, медиа или историю. Обычное согласование отдельно восстанавливает подтверждённые ссылки после внешнего переименования, в том числе при выключенном приложении. Маркер готовности публикуется после полного успешного прохода и повторной проверки исходников; незавершённый проход продолжается при открытии. Это устройство ядра, не подтверждение приёмки интерфейса или установленных версий.
 
 ### Filesystem-first visibility contract
 
@@ -308,15 +308,15 @@ watcher пропустил событие или native host сохранял cl
 
 ### Идентичность и перенос
 
-Согласованный [контракт совместимости с Obsidian](</Users/i_iii/Проекты/Личные проекты/local-arena/docs/space-storage-requirements.md#совместимость-с-obsidian>) разделяет три роли: файлы содержат действующие связи, каталог путей позволяет их разрешить, история помогает восстановить отсутствующее старое имя. История не переопределяет действующую ссылку.
+Согласованный [контракт совместимости с Obsidian](</Users/i_iii/Проекты/Личные проекты/Mine/docs/space-storage-requirements.md#совместимость-с-obsidian>) разделяет три роли: файлы содержат действующие связи, каталог путей позволяет их разрешить, история помогает восстановить отсутствующее старое имя. История не переопределяет действующую ссылку.
 
-[Общее ядро ссылок](</Users/i_iii/Проекты/Личные проекты/local-arena/mine-core/src/links.rs>) принимает снимок путей через `LinkIndex::new`. `resolve(source_path, target, syntax)` возвращает `Resolved`, `Missing` или `Ambiguous`. `shortest_link` формирует кратчайшую ссылку, которая разрешается обратно в выбранную цель. Нативный код и WASM используют этот модуль, без отдельных правил в JavaScript.
+[Общее ядро ссылок](</Users/i_iii/Проекты/Личные проекты/Mine/mine-core/src/links.rs>) принимает снимок путей через `LinkIndex::new`. `resolve(source_path, target, syntax)` возвращает `Resolved`, `Missing` или `Ambiguous`. `shortest_link` формирует кратчайшую ссылку, которая разрешается обратно в выбранную цель. Нативный код и WASM используют этот модуль, без отдельных правил в JavaScript.
 
 `NoteMoves` применяет то же разрешение к переименованию и слиянию: ссылка переписывается, если до операции она разрешалась в перемещённую заметку, включая короткую форму `[[Foo]]` для `Elements/Foo.md`; новый текст ссылки выбирает `shortest_link`.
 
-[Патчер исходника](</Users/i_iii/Проекты/Личные проекты/local-arena/mine-core/src/domain/source_patch.rs>) единственный путь изменения существующей заметки: `apply_element_changes(исходный текст, прочитанная модель, изменённая модель)` переносит в текст только изменённые поля Mine и тело и сверяет результат повторным чтением. `serialize_element` собирает только новые заметки. Запись публикуется со сверкой байтов (SPEC_STORAGE.md, раздел Checked publication).
+[Патчер исходника](</Users/i_iii/Проекты/Личные проекты/Mine/mine-core/src/domain/source_patch.rs>) единственный путь изменения существующей заметки: `apply_element_changes(исходный текст, прочитанная модель, изменённая модель)` переносит в текст только изменённые поля Mine и тело и сверяет результат повторным чтением. `serialize_element` собирает только новые заметки. Запись публикуется со сверкой байтов (SPEC_STORAGE.md, раздел Checked publication).
 
-[Определитель типа изображения](</Users/i_iii/Проекты/Личные проекты/local-arena/mine-core/src/domain/media_type.rs>) единственное место, где Mine узнаёт формат картинки по первым байтам: протокол `asset://` берёт из него MIME, конвейер превью решает с его помощью, что декодирует Rust и что лежит в файле превью, ядро сохранения выбирает расширение нового медиафайла. Имя файла и `Content-Type` используются, только когда байты ответа не дают (SPEC_SAVE_CORE.md, «Имя медиафайла по содержимому»; SPEC_THUMBNAILS.md, П7).
+[Определитель типа изображения](</Users/i_iii/Проекты/Личные проекты/Mine/mine-core/src/domain/media_type.rs>) единственное место, где Mine узнаёт формат картинки по первым байтам: протокол `asset://` берёт из него MIME, конвейер превью решает с его помощью, что декодирует Rust и что лежит в файле превью, ядро сохранения выбирает расширение нового медиафайла. Имя файла и `Content-Type` используются, только когда байты ответа не дают (SPEC_SAVE_CORE.md, «Имя медиафайла по содержимому»; SPEC_THUMBNAILS.md, П7).
 
 Obsidian-ссылки сначала проверяются как существующий адрес от корня, затем как однозначный суффикс. Устаревший путь восстанавливается по имени только при единственной цели. Обычные Markdown-ссылки разрешаются относительно исходного документа. Каталог строится один раз на пакет обработки. Новые имена выбираются во всём пространстве, существующие одноимённые файлы не объединяются.
 
@@ -326,7 +326,7 @@ Obsidian-ссылки сначала проверяются как сущест�
 
 Исправление существующих ссылок сохраняет посторонние свойства и текст. На macOS атомарный обмен позволяет проверить фактически вытесненную версию при конкурирующем сохранении заменой файла. Конфликтная версия сохраняется для восстановления, а исправление не подтверждается как успешное. Это не межприложенческая блокировка и не обещание защиты от любых записей через давно открытый файловый дескриптор.
 
-Подробные алгоритмы и критерии проверки: [спецификация идентичности](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_IDENTITY_ROBUSTNESS.md#архитектура-нового-механизма>). Статус приёмки фиксируется отдельно в [плане](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md#совместимость-с-obsidian-и-вспомогательная-история-переименований>).
+Подробные алгоритмы и критерии проверки: [спецификация идентичности](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_IDENTITY_ROBUSTNESS.md#архитектура-нового-механизма>). Статус приёмки фиксируется отдельно в [плане](</Users/i_iii/Проекты/Личные проекты/Mine/PLAN.md#совместимость-с-obsidian-и-вспомогательная-история-переименований>).
 
 ## Current Critical Path Reset
 
@@ -1143,7 +1143,7 @@ payload элемента всегда передаёт `{ type: "element", slug,
 
 Имена, которые набирает пользователь, проверяет одно правило (05.10.2026):
 `normalize_typed_name` и `name_problem` в
-[vault.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/domain/vault.rs>).
+[vault.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/domain/vault.rs>).
 Ему следуют имя файла элемента (`normalize_requested_stem`) и название
 коллекции. Коллекция отказывает типизированной ошибкой
 `CommandError::NameRefused` (`{ kind: "name_refused", message }`), текст
@@ -1152,13 +1152,13 @@ payload элемента всегда передаёт `{ type: "element", slug,
 файл с таким именем в папке страницы коллекции. Создание и переименование
 проходят ту же предварительную проверку (`new_collection_name`,
 `CollectionRename::plan` в
-[channels.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/channels.rs>)),
+[channels.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/channels.rs>)),
 что и команда `check_collection_name`: она отвечает, пока имя набирается, и
 ничего не записывает. Новая коллекция, имя которой занято заметкой в другой
 папке, по-прежнему получает первое свободное имя с числом
-([SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_IDENTITY_ROBUSTNESS.md>)).
+([SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_IDENTITY_ROBUSTNESS.md>)).
 Боковое меню ведёт правку имени через `useNameEdit`
-([useNameEdit.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/src/hooks/useNameEdit.ts>)),
+([useNameEdit.ts](</Users/i_iii/Проекты/Личные проекты/Mine/src/hooks/useNameEdit.ts>)),
 а `handleRenameTag` и `createCollection` в App.tsx возвращают отказ команды
 полю; Enter в фильтре и диалог создания по-прежнему только записывают его в
 журнал.
@@ -1887,7 +1887,7 @@ opens cannot publish and pagination cannot combine two generations. The common
 The band at the top edge of scrollable surfaces and its setting
 (`mine.scrollEdgeFade`, Appearance «Fade content under the chrome») are removed
 by the user's decision of 12.11.2026
-([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>),
+([SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>),
 decision 9; PLAN.md, 50.88). The horizontal edges of the tab strip, the narrow
 window's bottom bar and wide article tables keep their masks
 ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), «Растворение кромок»).
@@ -2237,7 +2237,7 @@ Canvas перезапускает симуляцию всякий раз, ког
 остаётся внутри бэкенда и в протоколе клиппера как режим сохранения.
 
 13.12.2026 решение распространено на открытый элемент
-([SPEC_OPEN_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OPEN_ELEMENT_UNIFIED.md>)):
+([SPEC_OPEN_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OPEN_ELEMENT_UNIFIED.md>)):
 он рисует текст заметки в редакторе, медиа стоит на месте своей вставки,
 колонка 680 у любого элемента, вида по `element_kind` нет. Части заметки
 прежнего вида, которых нет в тексте (`file`, строка ролика по `url`), стоят
@@ -2835,7 +2835,7 @@ iCloud и реализация 11.10.2026 в Phase 45 ([PLAN.md](PLAN.md), эт�
 ### 062: Конвейер чтения статьи отдельными модулями, тяжёлое по требованию
 
 Команда пользователя 18.10.2026, реализация 18.10.2026. Контракт:
-[SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_READING_MODE.md>),
+[SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_READING_MODE.md>),
 Ч0 и Ч13. Код: `src/lib/reading/`, `src/components/reading/`,
 `src/styles/article.css`.
 
@@ -2908,7 +2908,7 @@ Phase 50 в [PLAN.md](PLAN.md). Источник требований: конт�
 ### 064: Окно элемента рисуется по частям и движется одной пружиной
 
 Требования пользователя 23.10.2026 и 24.10.2026. Контракт:
-[SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_PEEK.md>), О1 по О16.
+[SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>), О1 по О16.
 Вид «Peek» группы «Element view» панели Display рядом с полным видом; функция
 продукта по решению пользователя 15.11.2026 (до него проба). Код:
 `src/components/ElementPeek.tsx` (замеры и запись в DOM), `src/lib/elementPeek.ts`
@@ -2985,7 +2985,7 @@ Tauri по умолчанию), приложение и native-host 11.0 (зна
 ### 066: Уровни движения: один читатель, уровень атрибутом на корне, клавиша сразу
 
 Требования пользователя 11.11.2026. Контракт:
-[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>).
+[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>).
 Настройка `Motion` (`Full`, `Minimal`, `Off`) в разделе `Appearance` окна
 настроек выбирает, как интерфейс отвечает на действия мышью; с клавиатуры всё
 сразу на всех уровнях.
@@ -3045,7 +3045,7 @@ Tauri по умолчанию), приложение и native-host 11.0 (зна
 ### 067: Роли движения: время и кривая только из токенов роли
 
 Решение пользователя 12.11.2026. Контракт:
-[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>),
+[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>),
 «Роли движения»; токены в [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), «Роли движения».
 
 1. **Четыре роли.** Каждое движение принадлежит роли Отклик, Поверхность,
@@ -3132,7 +3132,7 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 ### 070: Режимы движения: ответы одинаковы, режим меняет только результат щелчка
 
 Решение пользователя 13.11.2026. Контракт:
-[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>),
+[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>),
 «Режимы». Оно заменяет в решениях 066 и 067 правило «уровень сокращает
 движения»: сокращённый до 150 мс ответ на указатель был резким, а сокращённый
 до нуля давал скачок.
@@ -3160,7 +3160,7 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 ### 071: Значения движения: основание своего вида и отношения системы
 
 Решение пользователя 14.11.2026. Контракт:
-[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MOTION_LEVELS.md>),
+[SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>),
 «Основания значений», «Отношения системы».
 
 1. **Основание своего вида.** Значение движения берётся у эталона того же
@@ -3263,13 +3263,21 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
    в каждом сообщении, а все сообщения идут через бэкенд и считаются по
    порядку ([menuPanelProtocol.ts](src/lib/menuPanelProtocol.ts),
    `MessageRow`; раздел 5 спецификации). Команды панели синхронные и
-   выполняются в главном потоке: он задаёт порядок. Единственный срок это
-   400 мс на первый кадр страницы панели (МО40).
+   выполняются в главном потоке: он задаёт порядок. Срок один, 400 мс
+   (`PAINT_DEADLINE`), и действует в двух случаях: страница панели не
+   нарисовала первый кадр (МО40) или система не вывела Mine вперёд после
+   правого щелчка (МО61).
 7. **Нажатие мимо меню гасит бэкенд.** Пока меню открыто, монитор событий
    мыши приложения (`NSEvent.addLocalMonitorForEvents`) закрывает меню по
    нажатию вне панели и не пускает это нажатие к окнам; подписки на уход из
    приложения, строку меню macOS, смену рабочего стола и экранов закрывают
    меню ([native.rs](src-tauri/src/menu_panel/native.rs); МО43, МО44).
+   **Правый щелчок передаёт фокус.** Правая кнопка или левая с Control
+   выводит вперёд Mine и окно, по которому щёлкнули. Это делает второй
+   монитор событий, один на все окна
+   ([right_press.rs](src-tauri/src/right_press.rs); SPEC_TABS.md, В85). Меню
+   ждёт, пока приложение станет активным и окно получит клавиатуру, и
+   открывается по уведомлениям AppKit (МО61).
 8. **Закрытые зависимости.** `_setWindowOcclusionDetectionEnabled:` и ключ
    `drawsBackground` у `WKWebView`: публичной замены нет, отказ обоих виден
    (предупреждение в журнале; проверка прозрачности). Чтение
@@ -3307,8 +3315,8 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 
 ### 075: Ручной порядок коллекций в одном файле `.mine/`
 
-Решение пользователя 24.11.2026. Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>); реализовано 24.11.2026
-([PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>), 51.52). Модули: правило и формат
+Решение пользователя 24.11.2026. Контракт: [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>); реализовано 24.11.2026
+([PLAN.md](</Users/i_iii/Проекты/Личные проекты/Mine/PLAN.md>), 51.52). Модули: правило и формат
 `mine-core/src/domain/collection_order.rs`; файл, копия этого Мака, блокировка,
 переход и слияние `src-tauri/src/storage/collection_order.rs`; общая копия
 служебного файла `.mine/` `src-tauri/src/storage/mine_file_copy.rs`; команда
@@ -3348,7 +3356,7 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 
 Решение пользователя 24.11.2026: «Мне вообще не нужен айфон, просто удали
 полностью». Реализовано 24.11.2026
-([PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>), 51.55).
+([PLAN.md](</Users/i_iii/Проекты/Личные проекты/Mine/PLAN.md>), 51.55).
 
 1. **Mine — приложение для macOS.** Приложение на SwiftUI, его Rust-мост на
    UniFFI (крейт `mine-ffi`), сборка библиотеки для iPhone и спецификации
@@ -3371,7 +3379,7 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 
 ### 077: Одно имя сущности: элемент
 
-Решение пользователя 24.11.2026. Контракт: [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ELEMENT_NAMING.md>); не реализовано ([PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>), 51.56).
+Решение пользователя 24.11.2026. Контракт: [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_NAMING.md>); не реализовано ([PLAN.md](</Users/i_iii/Проекты/Личные проекты/Mine/PLAN.md>), 51.56).
 
 1. **Одно имя на всех слоях.** Сущность называется «элемент» в документах,
    `Element` в интерфейсе и `element` в коде, данных и командах. Прежние
@@ -3522,7 +3530,7 @@ WebKit. Страница получает `style-src` приложения с no
 ### 079: Содержимое элемента стоит в тексте заметки
 
 Решено пользователем 30.11.2026, команда на разработку 01.12.2026
-([SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>), PLAN 51.82).
+([SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>), PLAN 51.82).
 Заметка Mine должна читаться в Obsidian так же, как её показывает Mine
 (принцип 10). Поэтому файл элемента стоит в тексте вставкой `![[имя]]`, а не
 в свойстве `file`. Видео YouTube стоит в тексте строкой
@@ -3581,7 +3589,7 @@ WebKit. Страница получает `style-src` приложения с no
 ### 080: Новое поколение индекса начинается с копии прежнего
 
 Решение 01.12.2026, часть Ч2 работы 51.82. Полное правило:
-[SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STORAGE.md>),
+[SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_STORAGE.md>),
 «Первая база поколения из базы прежнего поколения».
 
 **Что было.** Каждое изменение схемы индекса давало новое поколение
@@ -3622,7 +3630,7 @@ WebKit. Страница получает `style-src` приложения с no
 
 ### 081: Копия элемента в другое пространство
 
-Решено пользователем 02.12.2026 ([SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_OUTSIDE_WINDOW.md>), ПК9; PLAN 51.87).
+Решено пользователем 02.12.2026 ([SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OUTSIDE_WINDOW.md>), ПК9; PLAN 51.87).
 Элемент, брошенный в окно другого пространства или скопированный пунктом
 `Copy to Space`, получает там копию: заметку и все файлы, которые она
 показывает. Это первый путь записи из одного пространства в другое.
@@ -3648,7 +3656,7 @@ WebKit. Страница получает `style-src` приложения с no
 
 ### 082: Медиа наружу системным сеансом перетаскивания AppKit
 
-Решено пользователем 02.12.2026 ([SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MEDIA_ASSET_ACTIONS.md>), «Медиа наружу»; PLAN 51.83).
+Решено пользователем 02.12.2026 ([SPEC_MEDIA_ASSET_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MEDIA_ASSET_ACTIONS.md>), «Медиа наружу»; PLAN 51.83).
 Картинка или видео открытого элемента, вытянутые за край окна, уходят в
 другую программу самим файлом пространства.
 
@@ -3672,7 +3680,7 @@ WebKit. Страница получает `style-src` приложения с no
 
 ### 083: Доступность команд нижней панели одной функцией
 
-Решено пользователем 08.12.2026 ([SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_KEYBOARD.md>), «Доступность команд»; [AUDIT_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/local-arena/AUDIT_KEYBOARD.md>), раздел 5; PLAN 51.95).
+Решено пользователем 08.12.2026 ([SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_KEYBOARD.md>), «Доступность команд»; [AUDIT_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_KEYBOARD.md>), раздел 5; PLAN 51.95).
 Нижняя панель показывает запись команды тогда, когда клавиша команды действует.
 
 - **Почему.** Аудит нашёл 16 расхождений подсказок с клавишами. Причина у них
@@ -3710,7 +3718,7 @@ WebKit. Страница получает `style-src` приложения с no
 
 ### 084: Размытие под рядом страницы рисует сама страница
 
-Решено с пользователем 13.12.2026 ([SPEC_GLASS_ROW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_GLASS_ROW.md>); PLAN 51.101).
+Решено с пользователем 13.12.2026 ([SPEC_GLASS_ROW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_GLASS_ROW.md>); PLAN 51.101).
 Стеклянный вид ряда под полосой вкладок рисует страница вкладки стандартными
 средствами WebKit, а не система.
 
@@ -3758,7 +3766,7 @@ WebKit. Страница получает `style-src` приложения с no
 
 ### 085: Стеклянные меню: подкраска ряда по роли меню, размытие системного материала
 
-Команда пользователя 13.12.2026 ([SPEC_GLASS_MENUS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_GLASS_MENUS.md>); PLAN 51.112).
+Команда пользователя 13.12.2026 ([SPEC_GLASS_MENUS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_GLASS_MENUS.md>); PLAN 51.112).
 
 - **Одна точка.** Стили `src/styles/glassMenu.css` действуют под тем же
   атрибутом корня `data-top-row-material="glass"`, что и ряд, и находят меню
@@ -3784,14 +3792,16 @@ WebKit. Страница получает `style-src` приложения с no
   (`src/menuPanel/surfaceCover.ts`). Страница держит меню на первом,
   невидимом кадре, пока поверхность не встала, и передаёт бэкенду движение:
   начало, длительность, кривую, точку масштаба, первый и последний кадр.
-  Бэкенд ведёт поверхность тем же движением средствами Core Animation ([SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_MENU_WINDOW.md>), 4.9).
+  Бэкенд ведёт поверхность тем же движением средствами Core Animation ([SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MENU_WINDOW.md>), 4.9).
   Закрытых методов это не добавляет, перечень закрытых зависимостей не
   меняется.
-- **Линии меню.** Рамка и разделитель (`role="separator"` внутри
-  поверхности) красятся одним значением линии. В стеклянном виде линия
+- **Линии меню.** Рамка и все линии внутри меню (разделители, линия под
+  полем поиска и над закреплёнными строками) красятся одним значением.
+  Линию определяет её цвет `menu-line`, а не роль узла: в меню другого цвета
+  линии нет, вне меню он равен `--border`. В стеклянном виде линия
   это тонкий слой поверх целой заливки: цвет `c` с долей `a` = 0.07,
   такой, что над ровным фоном выходит `--border`; стили считают его сами.
   Кода на странице, наблюдателей и замеров нет (SPEC_GLASS_MENUS.md, ГМ9;
-  PLAN 51.117).
+  PLAN 51.117, 51.137).
 
 Новой зависимости нет.

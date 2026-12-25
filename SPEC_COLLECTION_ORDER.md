@@ -1,8 +1,8 @@
 # Порядок коллекций в `.mine/`
 
-**Состояние:** реализовано 24.11.2026 в коде и тестах, живая приёмка за пользователем; уточнения реализации в разделе «Реализация». Источник: решение пользователя 24.11.2026; [PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>), 51.52. **Сверка с кодом:** 24.11.2026, по рабочей копии после коммита `30e86b0c`.
+**Состояние:** реализовано 24.11.2026 в коде и тестах, живая приёмка за пользователем; уточнения реализации в разделе «Реализация». Источник: решение пользователя 24.11.2026; [PLAN.md](</Users/i_iii/Проекты/Личные проекты/Mine/PLAN.md>), 51.52. **Сверка с кодом:** 24.11.2026, по рабочей копии после коммита `30e86b0c`.
 
-Related documents: [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTIONS_OBSIDIAN_LINKS.md>) | [SPEC_VAULT_LIFECYCLE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_VAULT_LIFECYCLE.md>) | [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>) | [SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_IDENTITY_ROBUSTNESS.md>) | [SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLOUD_STORAGE.md>) | [SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STORAGE.md>) | [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>) | [SPEC_AI_ACCESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AI_ACCESS.md>) | [ARCHITECTURE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/ARCHITECTURE.md>), 075
+Related documents: [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTIONS_OBSIDIAN_LINKS.md>) | [SPEC_VAULT_LIFECYCLE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_VAULT_LIFECYCLE.md>) | [SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ICLOUD_CONFLICTS.md>) | [SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_IDENTITY_ROBUSTNESS.md>) | [SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLOUD_STORAGE.md>) | [SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_STORAGE.md>) | [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md>) | [SPEC_AI_ACCESS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_AI_ACCESS.md>) | [ARCHITECTURE.md](</Users/i_iii/Проекты/Личные проекты/Mine/ARCHITECTURE.md>), 075
 
 ## Назначение
 
@@ -18,11 +18,11 @@ Related documents: [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проек
 | Место | Как устроено |
 |---|---|
 | Страница коллекции | Поле `position` (`i64`) во frontmatter; меньше значит выше |
-| Перестановка | `reorder_channels` пишет `position` в каждую сдвинутую страницу ([channels.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/channels.rs>)); фронтенд нумерует позиции от самой малой (`reorderedPositions` в `src/lib/collectionOrder.ts`) |
+| Перестановка | `reorder_channels` пишет `position` в каждую сдвинутую страницу ([channels.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/channels.rs>)); фронтенд нумерует позиции от самой малой (`reorderedPositions` в `src/lib/collectionOrder.ts`) |
 | Новая коллекция | Правило ядра `new_collection_position` (`mine-core/src/domain/channel.rs`): на единицу меньше самой малой позиции |
 | Индекс | `channels.position`; страница без поля читается как `0` |
 | Ядро без индекса | `list_collections` (`mine-core/src/domain/collection.rs`); страница без поля встаёт последней (`i64::MAX`), не как в индексе |
-| Помощник клиппера | `create_channel` берёт позицию из индекса или с диска (`page_positions_on_disk` в [native_host.rs](</Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/bin/native_host.rs>)) |
+| Помощник клиппера | `create_channel` берёт позицию из индекса или с диска (`page_positions_on_disk` в [native_host.rs](</Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/bin/native_host.rs>)) |
 | Папка браузера | Команда ядра `collection` получает `positions` от `standaloneVault.js` |
 
 Данные пользователя на 24.11.2026 (только чтение): в пространстве
@@ -79,7 +79,7 @@ Related documents: [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проек
 - `version`: целое, сейчас `1`.
 - `collections`: порядок сверху вниз, как в боковом меню.
 - `name`: `CollectionRef` коллекции, то есть цель ссылки в `Mine Collections`
-  ([SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTIONS_OBSIDIAN_LINKS.md>),
+  ([SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTIONS_OBSIDIAN_LINKS.md>),
   «Identity»). У двух страниц с одним именем это имя с папкой (К4).
 - `saved_at`: значение `saved_at` страницы на момент записи файла, без
   изменений; `null`, если у страницы его нет. Нужно для узнавания
@@ -118,12 +118,12 @@ Related documents: [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проек
 браузера. Разбор и правила только в ядре
 (КП4).
 
-- **Никто не ждёт iCloud** ([SPEC_DEEP_AUDIT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_DEEP_AUDIT.md>),
+- **Никто не ждёт iCloud** ([SPEC_DEEP_AUDIT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_DEEP_AUDIT.md>),
   Н7). Каждое чтение файла приложением, пока содержимое на этом Маке,
   оставляет копию в производном хранилище: `vaults/<vault-id>/collection-order-copy.json`
   (отпечаток: размер и время изменения, плюс разобранный порядок). Устроено
   как копия раскладки (`storage/layout_copy.rs`,
-  [SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLOUD_STORAGE.md>), Х12):
+  [SPEC_CLOUD_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLOUD_STORAGE.md>), Х12):
   отпечаток, запись и чтение копии выносятся в общий модуль копии служебного
   файла `.mine/`, которым пользуются оба файла, а не копируются.
 - Содержимое файла в iCloud: читатель берёт копию этого Мака и просит iCloud
@@ -191,7 +191,7 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 
 Создание коллекции файл порядка не пишет. Новой страницы в файле нет, поэтому
 по КП4, шаг 4 она встаёт первой: её `saved_at` самый поздний в пространстве.
-Правило одно для всех путей создания ([SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTIONS_OBSIDIAN_LINKS.md>), К5):
+Правило одно для всех путей создания ([SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTIONS_OBSIDIAN_LINKS.md>), К5):
 приложение (все места интерфейса), `mine collection create`, MCP
 `collection_create`, импорт Are.na, `create_channel` помощника клиппера,
 команда ядра `collection` в папке браузера. Страница новой коллекции пишется
@@ -238,7 +238,7 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
   сохраняет шаг 2 КП4: у переименованной страницы прежний `saved_at`. Это
   работает на любом устройстве, у любого читателя и без истории.
 - **Страница без `saved_at`** (создана в Obsidian). Узнаёт переименование
-  история этого Мака ([SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_IDENTITY_ROBUSTNESS.md>),
+  история этого Мака ([SPEC_IDENTITY_ROBUSTNESS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_IDENTITY_ROBUSTNESS.md>),
   «История переименований на этом Маке»). Когда наблюдатель или сверка
   получили подтверждённый перенос заметки (`IdentityRefresh::moved_markdown`)
   и обе её стороны это страницы коллекции, приложение пишет файл с
@@ -268,7 +268,7 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 Фронтенд:
 
 - перетаскивание: `after` это строка над новым местом в новом порядке или
-  `null`; клавиши ⌘⇧↑↓ ([SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_KEYBOARD.md>),
+  `null`; клавиши ⌘⇧↑↓ ([SPEC_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_KEYBOARD.md>),
   М11) вычисляют `after` так же;
 - `reorderChannels` и `reorderedPositions` удаляются, вместо них
   `moveCollection(tag, after)` в `src/lib/commands.ts`;
@@ -346,7 +346,7 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
   `NULL` без поля) и `page_saved_at TEXT` (`saved_at` страницы как записан,
   `NULL` без поля; `created_at` остаётся, он подставляет время, когда поля
   нет). Изменение схемы идёт по общему правилу: новая версия схемы и новый
-  ключ поколения индекса ([SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_STORAGE.md>),
+  ключ поколения индекса ([SPEC_STORAGE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_STORAGE.md>),
   «Поколения и восстановление индекса»).
 - `apply_collection_order` вызывается в той же транзакции индекса, что любое
   добавление, удаление и переименование строки `channels` (наблюдатель,
@@ -424,7 +424,7 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
 Версии сливаются, а не выбирается одна. Пользователь этого не видит: окна
 конфликтов для файла порядка нет, слияние пишется в журнал.
 
-**Как приходят версии** ([SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>),
+**Как приходят версии** ([SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ICLOUD_CONFLICTS.md>),
 «Как iCloud оформляет конфликты»):
 
 - неразрешённые версии `NSFileVersion` у `.mine/collection-order.json`, если
@@ -647,7 +647,7 @@ pub fn arrange(pages: &[CollectionFacts], order: Option<&OrderFile>) -> Vec<Stri
   страницы без `position` и показывает их по своему старому правилу. Её
   перестановки снова пишут `position` в страницы; новая версия эти значения
   не читает как порядок. У пользователя второго Мака нет
-  ([SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ICLOUD_CONFLICTS.md>), «Статус»).
+  ([SPEC_ICLOUD_CONFLICTS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ICLOUD_CONFLICTS.md>), «Статус»).
 - **Страница ещё не доехала.** Если запись файла (КП10) случилась на
   устройстве, где страницы коллекции ещё нет, запись о ней уходит по КП7, и
   коллекция потом встаёт первой как новая. Так требует решение пользователя

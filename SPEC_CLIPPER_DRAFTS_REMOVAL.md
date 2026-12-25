@@ -8,7 +8,7 @@
 Дополнено 10.10.2026: исключение Ч12 для открытого оверлея, Ч10 заменён,
 Ч11 уточнён (SPEC_CLIPPER.md, «Доработки после живого просмотра»).
 
-Related documents: [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>) | [SPEC_SYSTEM_RELIABILITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SYSTEM_RELIABILITY.md>) | [SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AUDIT_FIXES.md>) | [SPEC_ONBOARDING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ONBOARDING.md>) | [SPEC_SAVE_CORE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SAVE_CORE.md>) | [PLAN.md](</Users/i_iii/Проекты/Личные проекты/local-arena/PLAN.md>)
+Related documents: [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md>) | [SPEC_SYSTEM_RELIABILITY.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SYSTEM_RELIABILITY.md>) | [SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_AUDIT_FIXES.md>) | [SPEC_ONBOARDING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ONBOARDING.md>) | [SPEC_SAVE_CORE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SAVE_CORE.md>) | [PLAN.md](</Users/i_iii/Проекты/Личные проекты/Mine/PLAN.md>)
 
 ## 1. Решение
 
@@ -37,11 +37,11 @@ renamed, moved or is on a disconnected drive. Choose a space.». Папку
   `cea575…` по новому пути; старый путь «Mine!» не записан нигде: ни в
   `config.json`, ни в `owner-path.json` хранилищ;
 - клиппер пишет черновик для каждого открытого клипа, даже без правок
-  ([useClipperState.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/hooks/useClipperState.ts>),
+  ([useClipperState.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/hooks/useClipperState.ts>),
   строки от 873 до 930);
 - в новом сеансе браузера при открытии того же адреса клиппер забирает
   черновик прошлого сеанса
-  ([draftStore.js](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/lib/draftStore.js>),
+  ([draftStore.js](</Users/i_iii/Проекты/Личные проекты/Mine/extension/lib/draftStore.js>),
   строки от 78 до 90) и восстанавливает из него превью, текст, пространство и
   привязку (useClipperState.ts, строки от 823 до 846);
 - до 28.09.2026 23:14 (коммит ac52f717) клиппер привязывал пространство по
@@ -62,15 +62,15 @@ renamed, moved or is on a disconnected drive. Choose a space.». Папку
 
 - перезагрузка расширения ради обновления ждёт, пока закрыты все клипперы и
   закончены записи (`anyEditorOpen`, `reloadWaits` в
-  [background.js](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/background.js>),
+  [background.js](</Users/i_iii/Проекты/Личные проекты/Mine/extension/background.js>),
   К4, В4.6);
 - надёжность Save держит журнал операции
-  ([saveOperation.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/saveOperation.ts>)).
+  ([saveOperation.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/saveOperation.ts>)).
 
 ### 2.3 Что черновики стоят
 
 - 316 строк в двух модулях: draftStore.js (193) и
-  [draft.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/lib/draft.ts>) (123);
+  [draft.ts](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/lib/draft.ts>) (123);
 - 13 ссылок состояния, два эффекта, функции записи и подтверждения в
   useClipperState.ts; шесть действий фонового обработчика и ключ сеанса в
   background.js;
@@ -84,7 +84,7 @@ renamed, moved or is on a disconnected drive. Choose a space.». Папку
 ### 2.4 Ошибки, найденные при разборе
 
 1. **Чужой клип по адресу страницы.** Описан в 2.1. Спецификация противоречит
-   себе: [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>),
+   себе: [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md>),
    строка 11, требует находить правки по адресу после перезапуска браузера, а
    пункт 2 в строке 20 говорит, что черновик принадлежит захвату, а не адресу.
 2. **Квитанция Save не удаляется без черновика.** После успешного Save запись
@@ -107,7 +107,7 @@ renamed, moved or is on a disconnected drive. Choose a space.». Папку
 
 Черновики ввели 26.09.2026 (коммит 16288d3d) ради одного сценария:
 обновления расширения при открытом клиппере
-([SPEC_SYSTEM_RELIABILITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SYSTEM_RELIABILITY.md>), UPD-05).
+([SPEC_SYSTEM_RELIABILITY.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SYSTEM_RELIABILITY.md>), UPD-05).
 Mine подменяет копию расширения и перезагружает его, и открытый клиппер
 погибал вместе с правками. С 30.09.2026 (коммит 188b1519) перезагрузка ждёт,
 пока закрыты все клипперы (`anyEditorOpen` в background.js), и этот сценарий
@@ -127,7 +127,7 @@ Mine подменяет копию расширения и перезагруж�
 Регрессы, которые закрывают Ч10 и Ч11:
 
 1. Клик мимо клиппера его закрывает
-   ([overlay-entry.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/extension/popup/overlay-entry.tsx>), строки
+   ([overlay-entry.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/extension/popup/overlay-entry.tsx>), строки
    от 236 до 243). Сейчас правки возвращает черновик при повторном открытии;
    без него случайный клик по странице стёр бы название и коллекции.
 2. Повторный Alt+A или клик по иконке пересоздаёт клиппер (там же, строки от
@@ -192,7 +192,7 @@ background.js (строка 1147), панель прежней операции 
 `lib/draftStore.js` удаляется и там.
 
 Ч10. Заменено 10.10.2026 решением Р5
-([SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>),
+([SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md>),
 «Доработки после живого просмотра»): оверлей не закрывается кликом мимо ни с
 правками, ни без, и не закрывается Escape; закрывают его только крестик и
 Save. Отдельное окно по-прежнему закрывают Escape, крестик и Save. Прежний
@@ -261,7 +261,7 @@ Escape, крестик и Save.
 
 ## 5. Документы
 
-- [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_CLIPPER.md>):
+- [SPEC_CLIPPER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_CLIPPER.md>):
   в разделе «Исправление целостности захвата и восстановления» убираются
   правила черновика (строки от 9 до 11, пункты 2 и 3, приёмка в строке 25);
   правила захвата (пункт 1), выбора пространства (пункт 4) и незавершённой
@@ -269,18 +269,18 @@ Escape, крестик и Save.
   от 1220 до 1234, 2074 и 2252. Раздел «Устойчивый черновик и базовый
   протокол» становится «Журнал операции Save и базовый протокол»; ссылка на
   заголовок в реестре проверок меняется вместе с ним.
-- [SPEC_SYSTEM_RELIABILITY.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SYSTEM_RELIABILITY.md>):
+- [SPEC_SYSTEM_RELIABILITY.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SYSTEM_RELIABILITY.md>):
   строки 48, 184, 192, 193, 213, 229, 259, 366 и требования A10, A12, A20.
   Гарантия при обновлении становится такой: открытый клиппер не
   перезагружается, а незавершённая операция Save переживает обновление через
   журнал.
-- [SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_AUDIT_FIXES.md>):
+- [SPEC_AUDIT_FIXES.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_AUDIT_FIXES.md>):
   у Б4.1, В4.4 и Г3.2 пометка «черновики удалены 04.10.2026», история находок
   не переписывается.
-- [SPEC_SAVE_CORE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SAVE_CORE.md>)
-  (строка 317), [SPEC_ONBOARDING.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_ONBOARDING.md>)
+- [SPEC_SAVE_CORE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SAVE_CORE.md>)
+  (строка 317), [SPEC_ONBOARDING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ONBOARDING.md>)
   (строки 34 и от 86 до 94), `docs/save-core-acceptance.md` (строка 24),
-  [ARCHITECTURE.md](</Users/i_iii/Проекты/Личные проекты/local-arena/ARCHITECTURE.md>)
+  [ARCHITECTURE.md](</Users/i_iii/Проекты/Личные проекты/Mine/ARCHITECTURE.md>)
   (абзацы о жизненном цикле черновика, строки от 9 до 19).
 - Реестр `scripts/fixtures/reliability/registry.json`: удалённые файлы
   остаются в `paths`, удалённые тесты уходят из `tests`; правятся записи A10,

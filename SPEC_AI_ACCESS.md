@@ -224,7 +224,7 @@ JSON, и его описание называет `name` именем резул
 | Тело | `mine element body <slug>` — чтение; `mine element set-body <slug>` (stdin/файл) — замена целиком |
 
 **Медиа элемента в тексте заметки (01.12.2026,
-[SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_NOTE_BODY_CONTENT.md>),
+[SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>),
 МТ10.3, МТ11.8).** Номер контракта вывода не меняется: поля прежние.
 
 - `mine element create --file` пишет файл вставкой `![[имя]]` в текст заметки,
@@ -334,7 +334,7 @@ watcher приложения видит те же изменения и сход
     встаёт первой; `rename`, `mine element rename` и `element_rename` страницы
     переименовывают её запись в `.mine/collection-order.json` той же
     мутацией; вывод `mine collections` по-прежнему по числу элементов
-    ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_COLLECTION_ORDER.md>), КП8 и КП16; реализовано 24.11.2026, PLAN.md, 51.52).
+    ([SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>), КП8 и КП16; реализовано 24.11.2026, PLAN.md, 51.52).
 
 Подавление watcher-а (`suppress_paths`) в inner-функциях выполняется только
 при наличии `AppState` — из CLI-процесса watcher приложения обязан видеть

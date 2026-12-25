@@ -6,7 +6,7 @@ Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [ARCHITECTURE.md](ARCHITECTU
 
 ## Status
 
-26.09.2026 подготовлен [SPEC_SYSTEM_RELIABILITY.md](/Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SYSTEM_RELIABILITY.md): возобновлена работа над доставкой и совместимостью компонентов. Локальная установка компонентов, их базовый протокол и устойчивые черновики реализованы в коде и проверены целевыми тестами. Публичная публикация, действующая регистрация браузера и матрица разных выпущенных версий не проверены. Телеметрия не включается автоматически; исходные файлы не откатываются.
+26.09.2026 подготовлен [SPEC_SYSTEM_RELIABILITY.md](/Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SYSTEM_RELIABILITY.md): возобновлена работа над доставкой и совместимостью компонентов. Локальная установка компонентов, их базовый протокол и устойчивые черновики реализованы в коде и проверены целевыми тестами. Публичная публикация, действующая регистрация браузера и матрица разных выпущенных версий не проверены. Телеметрия не включается автоматически; исходные файлы не откатываются.
 
 **Deferred by product decision on 10.07.2026.** Signing, notarization, updater,
 release hosting and telemetry are not part of the active architecture plan or
@@ -100,7 +100,7 @@ Developer ID certificate и Tauri updater signing key — разные ключ�
 недействительным; его проверку нельзя обходить.
 
 Локальная воспроизводимая команда: `bun run build:local-app`.
-Она завершает сборку через [finalize-local-bundle.mjs](/Users/i_iii/Проекты/Личные проекты/local-arena/scripts/finalize-local-bundle.mjs).
+Она завершает сборку через [finalize-local-bundle.mjs](/Users/i_iii/Проекты/Личные проекты/Mine/scripts/finalize-local-bundle.mjs).
 Для уже собранного артефакта: `bun run finalize:local-app`. Подпись здесь
 специально локальная ad-hoc, без сертификата Apple и без нотариального заверения.
 
@@ -245,7 +245,7 @@ Update failure не должен повреждать source vault и не до�
 
 ### D8.1. Локальное обновление компонентов
 
-[clipper_setup.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/commands/clipper_setup.rs)
+[clipper_setup.rs](/Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/commands/clipper_setup.rs)
 реализует отдельный локальный контракт установки клипера: межпроцессную
 блокировку, неизменяемые пакеты, проверку SHA-256, ограниченную 5 секундами
 проверку запуска исполнителя и устойчивый журнал этапов. Браузеры запускают
@@ -271,7 +271,7 @@ Update failure не должен повреждать source vault и не до�
 `managed-v1/extension` браузером не реализован автоматически и не проверен.
 Матрица реально запущенных разных версий приложения, расширения и старого
 виджета остаётся открытой частью приёмки
-[SPEC_SYSTEM_RELIABILITY.md](/Users/i_iii/Проекты/Личные проекты/local-arena/SPEC_SYSTEM_RELIABILITY.md).
+[SPEC_SYSTEM_RELIABILITY.md](/Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SYSTEM_RELIABILITY.md).
 
 Публичная доставка не проверена: адрес канала обновлений, ключ updater и
 сертификат Apple отсутствуют. Локальная установка не заменяет подпись,
@@ -280,7 +280,7 @@ Update failure не должен повреждать source vault и не до�
 
 ### D8.2. Локальная установка CLI
 
-[runtime_installation.rs](/Users/i_iii/Проекты/Личные проекты/local-arena/src-tauri/src/runtime_installation.rs)
+[runtime_installation.rs](/Users/i_iii/Проекты/Личные проекты/Mine/src-tauri/src/runtime_installation.rs)
 задаёт общие для клипера и CLI правила SemVer, блокировку установки, сохранение
 неизменяемых исполняемых файлов и проверку фактической сборки. `cli:install`
 собирает только CLI и вызывает узкий Rust-адаптер; сборка расширения не требуется.

@@ -8,16 +8,16 @@
 Свод полный: каждое значение цвета в обеих темах вычисляется из небольшого
 набора постоянных по законам ниже. Сотри любое число из кода, и оно
 восстанавливается по этому документу. Правила интерфейса, которые на нём
-стоят: [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/DESIGN_SYSTEM.md>)
+стоят: [DESIGN_SYSTEM.md](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/DESIGN_SYSTEM.md>)
 («Архитектура цвета: три роли», «Цвет от того, что под элементом», «Цвет
 текста и значков», «Поверхности», «Границы», «Недоступно», «Объём кнопки»),
 закон в коде:
-[colorLaw.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/lib/colorLaw.ts>),
+[colorLaw.ts](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/lib/colorLaw.ts>),
 токены палитры: тематические разделы
-[global.css](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/styles/global.css>),
+[global.css](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/styles/global.css>),
 лицевая сторона и стили кнопок:
-[buttons.css](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/styles/buttons.css>),
-проверка чисел: [colorLaw.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/styles/colorLaw.test.ts>).
+[buttons.css](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/styles/buttons.css>),
+проверка чисел: [colorLaw.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/styles/colorLaw.test.ts>).
 
 **Ярче** значит дальше от фона страницы к основному цвету текста: в тёмной
 теме светлее, в светлой темнее (решение пользователя 05.10.2026). Всякое
@@ -285,7 +285,7 @@ on the canvas, never from the light correction».
 коробке, уровень 1. Серии диаграмм (`--series-*`) это площади под основным
 текстом; единственный текст, который Pele красит акцентом, номер задачи на
 доске kanban (`.pele-ticket`), берёт `--callout-blue`
-([article.css](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/styles/article.css>)).
+([article.css](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/styles/article.css>)).
 Вторичный текст диаграмм непрозрачен (Pele не складывает цвета), поэтому
 `--pele-muted` это вторичная ступень, сложенная с самой тёмной поверхностью
 диаграммы, `--muted` (уровень 2): 4.69:1 на ней, выше на узле и холсте; до
@@ -380,7 +380,7 @@ text at K5 on each surface it stands on, in both themes» (там же выно�
    16.10.2026). До того доля бралась как 1 минус доля подложки
    `--scrim-color` (0.68); подложка это слой над страницей, и связь снята.
    Число живёт в
-   [colorLaw.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/lib/colorLaw.ts>)
+   [colorLaw.ts](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/lib/colorLaw.ts>)
    (`GRAPH_CONTEXT_OPACITY`) и закреплено в `colorLaw.test.ts`; токена в
    `global.css` нет, потому что граф рисуется на холсте и долю читает код.
    Основной цвет под приглушением даёт 1.79:1 в светлой теме и 2.09:1 в
@@ -574,20 +574,20 @@ GitHub Light и GitHub Dark точно. Источник: файлы `styles/git
 
 | Место | В коде | По правилам |
 |---|---|---|
-| [contracts.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/components/graph/contracts.ts>), `GRAPH_PALETTE` | запасное ребро #d8d8d8 и #282828 (узел с 09.10.2026 по решению пользователя берёт `--chrome`, DESIGN_SYSTEM.md, «Элемент на графе») | ребро 3 s линейной формы от хрома (светлая 220, тёмная 45). Палитра читается из токенов, как остальные цвета графа |
-| [canvas.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/components/graph/canvas.ts>), запасные цвета и обводка наведения | запасные шестнадцатеричные числа | запасные вычисляются из постоянных через `colorLaw.ts`. Обводка наведения узла `--component-fill-hover` с 09.10.2026 по решению пользователя: рамка кнопки `secondary` (DESIGN_SYSTEM.md, «Элемент на графе»), а не `--border-accent` |
-| [main.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/main.tsx>), кнопка экрана аварии | #333, #fff, #555 | тёмная тема числами: лицевая сторона L 0.23, текст К2, рамка L 0.243 (экран рисуется без стилей приложения, поэтому числа, но выведенные) |
-| [thumbWorker.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/workers/thumbWorker.ts>), фон превью статьи | #ffffff | холст светлой темы К1 (превью это содержимое) |
-| [SearchOverlay.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/components/SearchOverlay.tsx>), тень | чёрный 12% и 40% | ступень К11 |
-| [SearchOverlay.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/components/SearchOverlay.tsx>), затемнение | общая подложка `.modal-scrim` с 16.10.2026 (до неё `bg-black/50`) | решено: подложка по 3.9.1 |
-| [DeleteElementDialog.tsx](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/components/DeleteElementDialog.tsx>), подпись файла поверх миниатюры | холст 80% (`bg-background/80`) | закона для подписи поверх изображения нет |
-| Маски: [tabbar.css](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/tabbar/tabbar.css>), [edgeFade.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/lib/edgeFade.ts>) | чёрный как носитель прозрачности | вне правил цвета (3.9) |
+| [contracts.ts](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/components/graph/contracts.ts>), `GRAPH_PALETTE` | запасное ребро #d8d8d8 и #282828 (узел с 09.10.2026 по решению пользователя берёт `--chrome`, DESIGN_SYSTEM.md, «Элемент на графе») | ребро 3 s линейной формы от хрома (светлая 220, тёмная 45). Палитра читается из токенов, как остальные цвета графа |
+| [canvas.ts](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/components/graph/canvas.ts>), запасные цвета и обводка наведения | запасные шестнадцатеричные числа | запасные вычисляются из постоянных через `colorLaw.ts`. Обводка наведения узла `--component-fill-hover` с 09.10.2026 по решению пользователя: рамка кнопки `secondary` (DESIGN_SYSTEM.md, «Элемент на графе»), а не `--border-accent` |
+| [main.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/main.tsx>), кнопка экрана аварии | #333, #fff, #555 | тёмная тема числами: лицевая сторона L 0.23, текст К2, рамка L 0.243 (экран рисуется без стилей приложения, поэтому числа, но выведенные) |
+| [thumbWorker.ts](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/workers/thumbWorker.ts>), фон превью статьи | #ffffff | холст светлой темы К1 (превью это содержимое) |
+| [SearchOverlay.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/components/SearchOverlay.tsx>), тень | чёрный 12% и 40% | ступень К11 |
+| [SearchOverlay.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/components/SearchOverlay.tsx>), затемнение | общая подложка `.modal-scrim` с 16.10.2026 (до неё `bg-black/50`) | решено: подложка по 3.9.1 |
+| [DeleteElementDialog.tsx](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/components/DeleteElementDialog.tsx>), подпись файла поверх миниатюры | холст 80% (`bg-background/80`) | закона для подписи поверх изображения нет |
+| Маски: [tabbar.css](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/tabbar/tabbar.css>), [edgeFade.ts](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/lib/edgeFade.ts>) | чёрный как носитель прозрачности | вне правил цвета (3.9) |
 
 ## 6. Самопроверка
 
 Каждый токен из `global.css` и каждый цвет вне токенов проверен вопросом
 «восстановится ли число по документу». Числа палитры пересчитываются из
-постоянных в [colorLaw.test.ts](</Users/i_iii/Проекты/Личные проекты/local-arena/.claude/worktrees/youtube-referer/src/styles/colorLaw.test.ts>):
+постоянных в [colorLaw.test.ts](</Users/i_iii/Проекты/Личные проекты/Mine/.claude/worktrees/youtube-referer/src/styles/colorLaw.test.ts>):
 уровни зон, шаг зоны светлой темы, правило линии, уровень плавающего слоя,
 лицевая сторона кнопки, ступени текста, порог вторичного и красного текста
 на каждой поверхности плавающего слоя в обеих темах, тихие сигналы по форме, сильные
