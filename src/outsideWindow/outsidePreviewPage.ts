@@ -14,7 +14,13 @@ import {
   type HoverPreviewTarget,
 } from "@/lib/hoverPreviewPresenter";
 import { MessageRow } from "@/lib/menuPanelProtocol";
+import { parseCubicBezier } from "@/lib/cubicBezier";
+import { roleEasing, roleMs } from "@/lib/motion";
+import { DRAG_CAPTION_REST } from "@/lib/dragCaption";
 import type {
+  CaptionPlace,
+  DragAction,
+  DragViewSize,
   ElementStack,
   OutsideLook,
   OutsidePageMessage,
@@ -40,12 +46,30 @@ export interface OutsidePreviewSession {
   presenter: HoverPreviewPresenter<OutsidePreviewTarget, PreviewContent>;
 }
 
-/** A dragged element (SPEC_OUTSIDE_WINDOW.md, ПК1): its front element's top left on
- *  the page and what it is drawn of. */
+/** A dragged element (SPEC_OUTSIDE_WINDOW.md, ПК1): where the cursor's tip stands
+ *  on the page and what it is drawn of. */
 export interface OutsideDrag {
   id: number;
-  at: ScreenPoint;
+  tip: ScreenPoint;
   stack: ElementStack;
+  look: OutsideDragLook;
+  growth: OutsideDragGrowth | null;
+}
+
+/** The new window it was dropped to (SPEC_DRAG_ACTIONS.md, ДП17): its frame on
+ *  the page, and how far its picture is. */
+export interface OutsideDragGrowth {
+  to: ScreenRect;
+  stage: "growing" | "revealing" | "fading";
+}
+
+/** What letting the dragged element go now would do, and its caption's place
+ *  (SPEC_DRAG_ACTIONS.md, ДП12, ДП14), by the backend's number: 0 as the drag
+ *  begins. */
+export interface OutsideDragLook {
+  number: number;
+  action: DragAction | null;
+  place: CaptionPlace;
 }
 
 interface Running extends OutsidePreviewSession {
@@ -98,9 +122,34 @@ export class OutsidePreviewPage {
   /** The dragged element on this page now, or none. */
   drag = (): OutsideDrag | null => this.dragging;
 
-  /** The dragged element is drawn, its pictures in or out of time (ПК2). */
-  dragDrawn(id: number): void {
-    if (this.dragging?.id === id) this.tell({ kind: "drag_shown", session: id });
+  /** The dragged element is drawn, its pictures with it (ПК2). */
+  dragDrawn(id: number, size: DragViewSize): void {
+    if (this.dragging?.id === id) this.tell({ kind: "drag_shown", session: id, size });
+  }
+
+  /** The look `number` is in the frame about to be shown: the backend counts
+   *  its time from the pointer's move (SPEC_DRAG_ACTIONS.md, ДП15). */
+  dragLookDrawn(id: number, number: number): void {
+    if (this.dragging?.id === id) this.tell({ kind: "drag_look_shown", session: id, number });
+  }
+
+  /** The dropped element's picture has begun to grow into its window: how that
+   *  window is to come through over it (ДП21). */
+  dragGrowing(id: number): void {
+    const curve = parseCubicBezier(roleEasing("surface"));
+    if (this.dragging?.id !== id || curve === null) return;
+    this.tell({ kind: "drag_growing", session: id, reveal: { ms: roleMs("surface", "enter"), curve: [...curve] } });
+  }
+
+  dragGrown(id: number): void {
+    if (this.dragging?.id === id) this.tell({ kind: "drag_grown", session: id });
+  }
+
+  /** The dragged element is gone from the page. */
+  endDrag(id: number): void {
+    if (this.dragging?.id !== id) return;
+    this.dragging = null;
+    this.emit();
   }
 
   /** A message of the backend. */
@@ -120,15 +169,39 @@ export class OutsidePreviewPage {
       }
       case "drag":
         this.drop();
-        this.dragging = { id: message.session, at: message.at, stack: message.stack };
+        this.dragging = {
+          id: message.session,
+          tip: message.tip,
+          stack: message.stack,
+          look: { number: 0, action: null, place: DRAG_CAPTION_REST },
+          growth: null,
+        };
         publishCollectionOrder(message.stack.look.collection_order);
         reloadFeedDisplay();
         this.emit();
         return;
-      case "drag_end":
-        if (this.dragging?.id !== message.session) return;
-        this.dragging = null;
+      case "drag_look": {
+        const dragging = this.dragging;
+        // A look that comes after a later one is not shown (НО7).
+        if (dragging?.id !== message.session || message.number <= dragging.look.number) return;
+        const { number, action, place } = message;
+        this.dragging = { ...dragging, look: { number, action, place } };
         this.emit();
+        return;
+      }
+      case "drag_open":
+        this.grow(message.session, { to: message.to, stage: "growing" });
+        return;
+      case "drag_reveal":
+      case "drag_fade": {
+        const growth = this.dragging?.growth;
+        // It never began to grow: nothing of it is there to go.
+        if (!growth) return void this.endDrag(message.session);
+        this.grow(message.session, { to: growth.to, stage: message.kind === "drag_reveal" ? "revealing" : "fading" });
+        return;
+      }
+      case "drag_end":
+        this.endDrag(message.session);
         return;
       case "end":
         if (this.running?.id !== message.session) return;
@@ -141,6 +214,12 @@ export class OutsidePreviewPage {
 
   dispose(): void {
     this.drop();
+  }
+
+  private grow(id: number, growth: OutsideDragGrowth): void {
+    if (this.dragging?.id !== id) return;
+    this.dragging = { ...this.dragging, growth };
+    this.emit();
   }
 
   private begin(id: number, area: PageArea, look: OutsideLook): void {

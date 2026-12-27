@@ -1,15 +1,17 @@
 // The glass menus in headless Chromium (SPEC_GLASS_MENUS.md): the app's own
 // menu, its submenu, a menu taller than the page, the space menu with its
-// search field and pinned rows, and the note editor's `[[` list, each opened as a person opens it, over the page's plain background
-// and over stripes of full contrast, in both themes at 2x.
+// search field and pinned rows, and the note editor's `[[` list, each opened
+// as a person opens it, over the page's plain background and over stripes of
+// full contrast, in both themes at 2x; and the page's row over its feed.
 //
-// - Solid: every menu is its layer's colour and line, with no blur.
-// - Glass: every menu blurs its backdrop by the row's wide blur and
-//   saturation, and lays its fill at 1 - t, t the row's share seen through
-//   as glassRow.css holds it (ГМ1–ГМ3), and its lines, its border and its
-//   separators, over the fill at the line's share a (ГМ9). Over the stripes the menu
-//   is not the solid one, and no edge of a stripe shows sharp through the
-//   menu, its submenu or the tall menu scrolled (ГМ2, ГМ4).
+// - Solid, under Reduce transparency (the root's mark): every menu is its
+//   layer's colour and line, with no blur (ГМ6).
+// - Glass, always otherwise: every menu blurs its backdrop by the material's
+//   blur and saturation, and lays its fill at 1 - t, t the share seen through
+//   as glassMenu.css holds it (ГМ1 to ГМ3), and its lines, its border and its
+//   separators, over the fill at the line's share a (ГМ9). Over the stripes
+//   the menu is not the solid one, and no edge of a stripe shows sharp
+//   through the menu, its submenu or the tall menu scrolled (ГМ2, ГМ4).
 // - Over flat ground, in WebKit: over the plain background the menu's
 //   pixels, its border and round corners too, are the solid menu's within
 //   one level (ГМ3, ГМ9).
@@ -18,33 +20,32 @@
 //   Through the fill t is seen, through a separator t * (1 - a), measured
 //   over a black and a white ground; over the page's background the
 //   separator is the solid one's line within one level (ГМ9).
-// - Reduce transparency (the root's mark), Increase contrast (the media
-//   query) and the menu window's page are solid (ГМ5, ГМ6).
+// - Increase contrast (the media query) and the menu window's page are
+//   solid (ГМ5, ГМ6).
+// - The page's row is solid (DESIGN_SYSTEM.md, «Поверхность ряда»), on the app's
+//   built page in WebKit: the feed and the sidebar's list start right under
+//   the row's line, and the feed scrolled under it changes no pixel of it.
 //
-// Headless WebKit draws no backdrop blur on its snapshots
-// (SPEC_GLASS_ROW.md, «Проверки»), so the blur is Chromium's; the computed
-// values are the same rules in either engine. Over flat ground a blur and
-// a saturation of grey change nothing, and there the pixels are WebKit's,
-// the app's engine.
+// Headless WebKit draws no backdrop blur on its snapshots, so the blur is
+// Chromium's; the computed values are the same rules in either engine. Over
+// flat ground a blur and a saturation of grey change nothing, and there the
+// pixels are WebKit's, the app's engine.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium, webkit } from "playwright";
 import { PNG } from "pngjs";
+import { installBackend, painted, spaceElements } from "./app-backend-stand-in.mjs";
 import { COLD_START_MS, startAuditVite } from "./audit-vite.mjs";
+import { PAGES, serveBuiltApp } from "./built-app-pages.mjs";
 import { menuLines } from "./menu-lines.mjs";
 
 const entry = "/glass-menu-audit-entry.js";
 const route = "/__glass-menu-audit";
 
-/** The row's value the menus take (glassRow.css): the share seen through,
- *  per theme. The menus' own (glassMenu.css): the blur and the saturation
- *  of the system's HUD material, per theme (ГМ2). */
-const ROW_SHEET = readFileSync(new URL("../src/styles/glassRow.css", import.meta.url), "utf8");
-const THROUGH = (() => {
-  const values = [...ROW_SHEET.matchAll(/--glass-row-through:\s*([\d.]+);/g)].map((match) => Number(match[1]));
-  return { light: values[0], dark: values[1] };
-})();
+/** The menus' values (glassMenu.css): the share seen through (ГМ1), the blur
+ *  and, per theme, the saturation of the system's HUD material (ГМ2). */
 const MENU_SHEET = readFileSync(new URL("../src/styles/glassMenu.css", import.meta.url), "utf8");
+const THROUGH = Number(/--glass-menu-seen:\s*([\d.]+);/.exec(MENU_SHEET)[1]);
 const MENU_BLUR = /--glass-blur:\s*([\d.]+px);/.exec(MENU_SHEET)[1];
 const SATURATION = (() => {
   const values = [...MENU_SHEET.matchAll(/--glass-saturation:\s*([\d.]+);/g)].map((match) => match[1]);
@@ -60,18 +61,17 @@ const MATERIAL_SEEN = (() => {
 const LINE_SHARE = Number(/--glass-menu-line-share:\s*([\d.]+);/.exec(MENU_SHEET)[1]);
 const SCALE = 2;
 /** The most the bottom corners of a glass menu are off the solid ones over
- *  the page's background, per theme (ГМ9): as measured in WebKit on the
- *  code before the line's rule (commit 12220198, 13.12.2026), 9 and 4, the
- *  same as after it. */
-const BOTTOM_CORNERS = { light: 9, dark: 4 };
+ *  the page's background, per theme (ГМ9): as measured in WebKit at
+ *  t = 0.24 (26.12.2026). */
+const BOTTOM_CORNERS = { light: 8, dark: 3 };
 /** One level of 255: WebKit and Chromium lay layers in 8 bits. */
 const NEAR = 1;
 /** The most a step between two neighbouring pixels of a menu's empty row
  *  may be over the stripes, a third of a stripe's edge seen sharp through
- *  the menu, which is t of 255 (25 levels at t = 0.098). Under the wide
+ *  the menu, which is t of 255 (61 levels at t = 0.24). Under the wide
  *  blur Chromium's steps are up to 5 levels: its blur of a large radius
  *  works on a smaller copy of the backdrop, and the copy's pixels show. */
-const smooth = (through) => Math.round((through * 255) / 3);
+const SMOOTH = Math.round((THROUGH * 255) / 3);
 
 const vite = await startAuditVite([{
   name: "glass-menu-audit",
@@ -82,11 +82,10 @@ const vite = await startAuditVite([{
       import {createRoot} from "react-dom/client";
       import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem,DropdownMenuSeparator,DropdownMenuSub,DropdownMenuSubTrigger,DropdownMenuSubContent} from "/src/components/ui/dropdown-menu.tsx";
       import {SpaceList} from "/src/components/SpaceList.tsx";
-      import {applyTopRowMaterial} from "/src/lib/topRowMaterial.ts";
       import "/src/styles/global.css";
+      import "/src/styles/glassMenu.css";
       import "/src/styles/editor.css";
       const h=React.createElement;
-      window.auditMaterial=applyTopRowMaterial;
       const STRIPES="repeating-linear-gradient(90deg,#000 0 20px,#fff 20px 40px,#e00 40px 60px,#0b0 60px 80px)";
       function Menu({name,rows,sub}){
         return h(DropdownMenu,null,
@@ -266,6 +265,10 @@ function controls(page) {
   return { settle, closeAll, open };
 }
 
+/** The menus of `page` solid, by the root's mark of Reduce transparency, or
+ *  glass, as they are without it. */
+const wear = (page, material) => page.evaluate((solid) => document.documentElement.toggleAttribute("data-reduce-transparency", solid), material === "solid");
+
 /** The fixture in `engine`, in `theme`, the motion off: the menus land at
  *  once, and what is measured is the menu at rest. */
 async function fixture(engine, theme) {
@@ -282,17 +285,17 @@ async function fixture(engine, theme) {
 
 let browser;
 let flat;
+let app;
 try {
   browser = await chromium.launch({ headless: true });
   for (const theme of ["light", "dark"]) {
     const { page, errors } = await fixture(browser, theme);
     const { settle, closeAll, open } = controls(page);
-    const through = THROUGH[theme];
-    const tint = 1 - through;
+    const tint = 1 - THROUGH;
 
     let solidShots = null;
     for (const material of ["solid", "glass"]) {
-      await page.evaluate((value) => window.auditMaterial(value), material);
+      await wear(page, material);
       await settle();
       const where = `${theme} ${material}`;
 
@@ -320,7 +323,7 @@ try {
       for (const name of ["stripes", "stripes submenu"]) {
         const box = read[name].box;
         const step = largestStep(await pixels(page, emptyRow(box)), 0);
-        if (material === "glass") check(step <= smooth(through), `${where}: no stripe shows sharp through ${name}`, `step ${step}`);
+        if (material === "glass") check(step <= SMOOTH, `${where}: no stripe shows sharp through ${name}`, `step ${step}`);
         else check(step <= NEAR, `${where}: ${name} hides the stripes`, `step ${step}`);
       }
       const stripesShot = await pixels(page, inside(read.stripes.box));
@@ -348,7 +351,7 @@ try {
       check(scrolled.tall.box.y === tallBox.y && scrolled.tall.box.height === tallBox.height, `${where}: the tall menu keeps its place while it scrolls`);
       // Right of the rows' short names, half way down the menu.
       const tallStep = largestStep(await pixels(page, { x: tallBox.x + tallBox.width * 0.6, y: tallBox.y + tallBox.height / 2, width: tallBox.width * 0.4 - 8, height: 1 }), 0);
-      check(tallStep <= (material === "glass" ? smooth(through) : NEAR), `${where}: no stripe shows sharp through the scrolled tall menu`, `step ${tallStep}`);
+      check(tallStep <= (material === "glass" ? SMOOTH : NEAR), `${where}: no stripe shows sharp through the scrolled tall menu`, `step ${tallStep}`);
       await page.keyboard.press("Escape");
 
       if (material === "solid") {
@@ -384,12 +387,11 @@ try {
     await closeAll();
     const moving = shots.filter((shot) => shot.opacity < 1);
     check(moving.length >= 2, `${theme} glass: the entrance is caught in motion`, JSON.stringify(shots));
-    check(shots.every((shot) => shot.step <= (1 - shot.opacity) * 255 + smooth(through)), `${theme} glass: no frame of the entrance shows the stripes sharper than its fade does`, JSON.stringify(shots));
+    check(shots.every((shot) => shot.step <= (1 - shot.opacity) * 255 + SMOOTH), `${theme} glass: no frame of the entrance shows the stripes sharper than its fade does`, JSON.stringify(shots));
 
-    // Glass, but solid: the root's mark of Reduce transparency, the media
-    // query of Increase contrast, the menu window's page.
+    // Solid too: the media query of Increase contrast, the menu window's
+    // page while the backend draws no surface.
     for (const [label, set, unset] of [
-      ["Reduce transparency", () => page.evaluate(() => document.documentElement.setAttribute("data-reduce-transparency", "")), () => page.evaluate(() => document.documentElement.removeAttribute("data-reduce-transparency"))],
       ["Increase contrast", () => page.emulateMedia({ contrast: "more" }), () => page.emulateMedia({ contrast: null })],
       ["the menu window's page", () => page.evaluate(() => document.documentElement.setAttribute("data-menu-panel", "")), () => page.evaluate(() => document.documentElement.removeAttribute("data-menu-panel"))],
     ]) {
@@ -421,7 +423,7 @@ try {
     const shadows = await page.evaluate(() => Array.from(document.querySelectorAll("[data-floating-menu]")).map((surface) => getComputedStyle(surface).boxShadow));
     check(shadows.length > 0 && shadows.every((shadow) => shadow === "none"), `${theme} glass, the menu window's page: a surface of the backend's has no shadow on the page`, JSON.stringify(shadows));
     // The material lets through `seen`, the tint t / seen of it: t in all.
-    const panelTint = 1 - through / MATERIAL_SEEN[theme];
+    const panelTint = 1 - THROUGH / MATERIAL_SEEN[theme];
     for (const name of ["stripes", "stripes submenu"]) {
       const menu = laid[name];
       check(alphaOf(drawn[name].fill) === 0 && alphaOf(drawn[name].line) === 0 && JSON.stringify(drawn[name].lines) === JSON.stringify(menu.lines), `${theme} glass, the menu window's page: ${name} is painted by the backend, its lines by the page`, `${drawn[name].fill} ${drawn[name].line} ${JSON.stringify(drawn[name].lines)}`);
@@ -437,10 +439,9 @@ try {
   for (const theme of ["light", "dark"]) {
     const { page, errors } = await fixture(flat, theme);
     const { settle, open } = controls(page);
-    const through = THROUGH[theme];
     const shots = {};
     for (const material of ["solid", "glass"]) {
-      await page.evaluate((value) => window.auditMaterial(value), material);
+      await wear(page, material);
       await settle();
       const where = `${theme} ${material}, WebKit`;
 
@@ -493,7 +494,7 @@ try {
         // the top corners stay within that, over the page's background,
         // which the solid shot shows at its corner, the menu at its middle.
         // At the bottom corners the shadow lies under the curve, and they
-        // are held to what the code before the line's rule gave.
+        // are held to what was measured.
         const solidShot = shots.solid.plain[0];
         const ground = solidShot.data[0];
         const menuColour = solidShot.data[(Math.floor(solidShot.height / 2) * solidShot.width + 4) * 4];
@@ -509,7 +510,7 @@ try {
         const line = Math.max(...grounds.page.line.map((value, channel) => Math.abs(value - shots.solid.grounds.page.line[channel])));
         check(line <= NEAR, `${where}: over the page's background the separator is the solid one's line`, `glass ${grounds.page.line} solid ${shots.solid.grounds.page.line}`);
         for (const part of ["fill", "line"]) {
-          const want = part === "line" ? through * (1 - LINE_SHARE) : through;
+          const want = part === "line" ? THROUGH * (1 - LINE_SHARE) : THROUGH;
           const seen = grounds["#fff"][part].map((value, channel) => (value - grounds["#000"][part][channel]) / 255);
           check(seen.every((value) => Math.abs(value - want) <= 2 / 255), `${where}: through the ${part === "line" ? "separator" : "fill"} ${want.toFixed(4)} is seen`, `seen ${seen.map((value) => value.toFixed(4)).join(" ")}`);
         }
@@ -519,10 +520,44 @@ try {
     await page.close();
   }
 
+  // The page's row over its feed.
+  app = await serveBuiltApp({ name: "glass-menu-audit" });
+  for (const theme of ["light", "dark"]) {
+    const page = await flat.newPage({ viewport: { width: 1200, height: 760 }, deviceScaleFactor: SCALE });
+    await page.addInitScript(installBackend, { elements: spaceElements(), collections: ["Web"], storage: { theme, "mine.motion": "off" } });
+    await page.goto(`${app.origin}${PAGES.tab}`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("[data-feed-grid-item-slug] [data-element-slug]");
+    await painted(page);
+    const where = `${theme}, the page's row`;
+    const boxes = await page.evaluate(() => {
+      const of = (selector) => {
+        const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      return { row: of("header.chrome-row"), feed: of("[data-grid-scroll]"), list: of("[data-sidebar-scroll]") };
+    });
+    // The row and its line, a pixel tall.
+    const row = { ...boxes.row, height: boxes.row.height + 1 };
+    check(boxes.feed.y === row.y + row.height, `${where}: the feed starts right under the row's line`, JSON.stringify(boxes));
+    check(boxes.list.y >= row.y + row.height, `${where}: the sidebar's list starts under the row's line`, JSON.stringify(boxes));
+    const before = await pixels(page, row);
+    const scrolled = await page.evaluate(() => {
+      const feed = document.querySelector("[data-grid-scroll]");
+      feed.scrollTop = 220;
+      return feed.scrollTop;
+    });
+    await painted(page, 4);
+    check(scrolled > 0, `${where}: the feed scrolls`);
+    const differs = largestDifference(before, await pixels(page, row));
+    check(differs === 0, `${where}: nothing of the feed is seen through it`, `most ${differs}`);
+    await page.close();
+  }
+
   assert.deepEqual(failures, []);
   console.log("PASS the glass menus");
 } finally {
   await browser?.close();
   await flat?.close();
+  await app?.close();
   await vite.close();
 }

@@ -2929,11 +2929,11 @@ describe("the element lift's motion in global.css (SPEC_ELEMENT_STATES.md, С8.4
   });
 
   it("keeps a preview unfolded from its first frame", () => {
-    for (const selector of ["[data-element-preview] [data-element-lift]", "[data-element-preview] [data-element-lift-fade]", "[data-element-preview] [data-element-media-outline]"]) {
+    for (const selector of ["[data-element-preview]:not([data-drag-raised]) [data-element-lift]", "[data-element-preview]:not([data-drag-raised]) [data-element-lift-fade]", "[data-element-preview]:not([data-drag-raised]) [data-element-media-outline]"]) {
       expect(bodyOf(selector), selector).toContain("transition: none");
     }
     // Later than the lift's own rules of the same weight, so it outranks them.
-    expect(css.indexOf("[data-element-preview] [data-element-lift],")).toBeGreaterThan(css.lastIndexOf('[data-element-lift-pinned] [data-element-lift="caption"]'));
+    expect(css.indexOf("[data-element-preview]:not([data-drag-raised]) [data-element-lift],")).toBeGreaterThan(css.lastIndexOf('[data-element-lift-pinned] [data-element-lift="caption"]'));
   });
 });
 
@@ -3278,8 +3278,8 @@ describe("Element previews show the feed element in its final hover state (SPEC_
 
   it("stops every lift transition inside a preview in global.css", () => {
     const css = readFileSync("src/styles/global.css", "utf8");
-    const rule = css.split("}").find((part) => part.includes("[data-element-preview] [data-element-lift],"));
-    expect(rule).toContain("[data-element-preview] [data-element-lift-fade]");
+    const rule = css.split("}").find((part) => part.includes("[data-element-preview]:not([data-drag-raised]) [data-element-lift],"));
+    expect(rule).toContain("[data-element-preview]:not([data-drag-raised]) [data-element-lift-fade]");
     expect(rule).toContain("transition: none");
   });
 });

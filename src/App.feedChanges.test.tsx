@@ -176,6 +176,7 @@ vi.mock("@/lib/commands", async (importOriginal) => {
     reportTabView: vi.fn(async () => {}),
     reportTabHistory: vi.fn(async () => {}),
     tabPainted: vi.fn(async () => {}),
+    tabElementPainted: vi.fn(async () => {}),
     setWindowSidebar: vi.fn(async () => {}),
     reportSidebarOverlay: vi.fn(async () => {}),
     reportWindowSurface: vi.fn(async () => {}),

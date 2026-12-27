@@ -26,7 +26,7 @@ import {
 const marked = () => document.documentElement.hasAttribute(REDUCE_TRANSPARENCY_ATTRIBUTE);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-describe("reduce transparency (SPEC_GLASS_ROW.md, СР11)", () => {
+describe("reduce transparency (SPEC_GLASS_MENUS.md, ГМ6)", () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.removeAttribute(REDUCE_TRANSPARENCY_ATTRIBUTE);

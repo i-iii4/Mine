@@ -16,7 +16,9 @@ type DetailModule = typeof import("./Detail");
 let loadedDetail: DetailModule["Detail"] | null = null;
 let detailModule: Promise<DetailModule> | null = null;
 
-function loadDetail(): Promise<DetailModule> {
+/** Loads the open element's module: a page that starts with its element open
+ *  asks for it at once. */
+export function loadDetail(): Promise<DetailModule> {
   detailModule ??= import("./Detail").then((module) => {
     loadedDetail = module.Detail;
     return module;

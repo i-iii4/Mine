@@ -26,7 +26,7 @@ import { setMotionLevel } from "@/test/motionLevel";
 import { MemoryRouter, Router, createPath, type Navigator, type To } from "react-router";
 import { isTauri } from "@tauri-apps/api/core";
 
-import type { ChannelDto, CollectionDeleted, DeleteElementMedia, DeleteElementOutcome, DeleteElementPlan, DeleteElementsOutcome, DeleteElementsPlan, GridSnapshot, IndexedElement, LightElement, SidebarLayout, SidebarOverlay, TabBootstrap, TabLocation, TabView, TaxonomySnapshot, VaultOpenResult } from "@/types";
+import type { ChannelDto, CollectionDeleted, DeleteElementMedia, DeleteElementOutcome, DeleteElementPlan, DeleteElementsOutcome, DeleteElementsPlan, DragAction, GridSnapshot, IndexedElement, LightElement, SidebarLayout, SidebarOverlay, TabBootstrap, TabLocation, TabView, TaxonomySnapshot, VaultOpenResult } from "@/types";
 import { App, AppWithVault } from "./App";
 import { GRAPH_COLLECTION_ENTRY_STORAGE_KEY, reloadGraphCollectionEntry } from "@/lib/graphCollectionEntry";
 import { APP_MAIN_MIN_WIDTH_PX, APP_MIN_WIDTH_PX } from "@/lib/appLayout";
@@ -111,6 +111,7 @@ const commandMocks = vi.hoisted(() => ({
   reportTabView: vi.fn<(view: TabView) => Promise<void>>(async () => {}),
   reportTabHistory: vi.fn<(back: boolean, forward: boolean) => Promise<void>>(async () => {}),
   tabPainted: vi.fn<() => Promise<void>>(async () => {}),
+  tabElementPainted: vi.fn<() => Promise<void>>(async () => {}),
   setWindowSidebar: vi.fn<(sidebar: SidebarLayout) => Promise<void>>(async () => {}),
   reportSidebarOverlay: vi.fn<(overlay: SidebarOverlay) => Promise<void>>(async () => {}),
   startWindowDrag: vi.fn<() => Promise<void>>(async () => {}),
@@ -118,6 +119,17 @@ const commandMocks = vi.hoisted(() => ({
   reportWindowSurface: vi.fn<(color: string) => Promise<void>>(async () => {}),
   newTab: vi.fn<(vaultId?: string) => Promise<void>>(async () => {}),
   activateAdjacentTab: vi.fn<(forward: boolean) => Promise<void>>(async () => {}),
+  createMediaAssetElement: vi.fn(async (_input: unknown) => ({}) as IndexedElement),
+  // Elements dragged past the window (SPEC_OUTSIDE_WINDOW.md, ПК8;
+  // SPEC_DRAG_ACTIONS.md, ДП12, ДП13).
+  elementDragHanded: vi.fn(async (_seq: number) => undefined),
+  beginElementDrag: vi.fn(async (_seq: number, _begin: unknown) => undefined),
+  updateElementDrag: vi.fn(async (_seq: number, _update: unknown) => undefined),
+  endElementDrag: vi.fn(async (_seq: number) => undefined),
+  reportElementAction: vi.fn(async (_seq: number, _action: DragAction | null) => undefined),
+  elementDropIsHere: vi.fn(async () => true),
+  openDroppedElements: vi.fn(async () => undefined),
+  copyElementsHere: vi.fn(async (_vault: string, _slugs: string[], _collection: string | null) => ({ copied: [], failed: [] })),
 }));
 
 const sidebarResizeState = vi.hoisted(() => ({
@@ -230,6 +242,7 @@ vi.mock("@/lib/commands", () => ({
   reportTabView: commandMocks.reportTabView,
   reportTabHistory: commandMocks.reportTabHistory,
   tabPainted: commandMocks.tabPainted,
+  tabElementPainted: commandMocks.tabElementPainted,
   setWindowSidebar: commandMocks.setWindowSidebar,
   reportSidebarOverlay: commandMocks.reportSidebarOverlay,
   startWindowDrag: commandMocks.startWindowDrag,
@@ -237,6 +250,15 @@ vi.mock("@/lib/commands", () => ({
   reportWindowSurface: commandMocks.reportWindowSurface,
   newTab: commandMocks.newTab,
   activateAdjacentTab: commandMocks.activateAdjacentTab,
+  createMediaAssetElement: commandMocks.createMediaAssetElement,
+  elementDragHanded: commandMocks.elementDragHanded,
+  beginElementDrag: commandMocks.beginElementDrag,
+  updateElementDrag: commandMocks.updateElementDrag,
+  endElementDrag: commandMocks.endElementDrag,
+  reportElementAction: commandMocks.reportElementAction,
+  elementDropIsHere: commandMocks.elementDropIsHere,
+  openDroppedElements: commandMocks.openDroppedElements,
+  copyElementsHere: commandMocks.copyElementsHere,
 }));
 
 vi.mock("@/lib/articleAudioDesktopGateway", () => ({
@@ -340,7 +362,7 @@ const feedKeyboardFocus = vi.hoisted(() => ({
 
 // The element thumbnails the Sidebar mock shows in its collection rows.
 const sidebarMockState = vi.hoisted(() => ({
-  thumbnails: [] as Array<{ tag: string; slug: string; dragId?: string }>,
+  thumbnails: [] as Array<{ tag: string; slug: string; dragId?: string; data?: Record<string, unknown> }>,
 }));
 
 vi.mock("@/components/Grid", async () => {
@@ -705,11 +727,12 @@ vi.mock("@/components/Sidebar", async () => {
   }
   /// A strip thumbnail as the real Sidebar drags it (Sidebar.test.tsx checks
   /// that shape): only the element's slug and the row's collection. `dragId`
-  /// stands in another draggable under its own id, a feed element's.
-  function MockThumbnail({ tag, slug, dragId }: { tag: string; slug: string; dragId?: string }) {
+  /// stands in another draggable under its own id, a feed element's, and
+  /// `data` what that one carries.
+  function MockThumbnail({ tag, slug, dragId, data }: { tag: string; slug: string; dragId?: string; data?: Record<string, unknown> }) {
     const { listeners, setNodeRef } = useDraggable({
       id: dragId ?? `sidebar-thumbnail:tag:${tag}:${slug}:0`,
-      data: { type: "element", slug, sourceTag: tag },
+      data: data ?? { type: "element", slug, sourceTag: tag, sourceRow: `tag:${tag}` },
     });
     return <span ref={setNodeRef} {...listeners} data-sidebar-mock-thumbnail={slug} />;
   }
@@ -806,6 +829,7 @@ vi.mock("@/components/Sidebar", async () => {
                       tag={thumbnail.tag}
                       slug={thumbnail.slug}
                       dragId={thumbnail.dragId}
+                      data={thumbnail.data}
                     />
                   ))}
                 {/* `Delete collection?`'s `Delete`: the window closed on it. */}
@@ -3347,7 +3371,7 @@ describe("AppWithVault", () => {
     const topSidebarSegment = document.querySelector("[data-app-top-sidebar-segment]") as HTMLElement | null;
     expect(topSidebarSegment?.parentElement).toHaveAttribute("data-top-row-surface", "");
     expect(topSidebarSegment).toHaveStyle({ width: "var(--sidebar-width)" });
-    // The segment ends with the sidebar's edge, a line of the row (SPEC_GLASS_ROW.md, СР8).
+    // The segment ends with the sidebar's edge, a line of the row (DESIGN_SYSTEM.md, «Поверхность ряда»).
     expect(topSidebarSegment?.querySelector(':scope > [data-top-row-line="sidebar-edge"]')).toBeInTheDocument();
     const spaceSwitcher = topSidebarSegment?.querySelector("[data-vault-switcher]") as HTMLElement | null;
     expect(spaceSwitcher).toHaveAttribute("data-vault-switcher-surface", "topChrome");
@@ -4584,6 +4608,95 @@ describe("AppWithVault", () => {
       expect(document.querySelector("[data-element-preview]")).not.toHaveTextContent("gamma-element");
     });
 
+    /// SPEC_DRAG_ACTIONS.md, ДП11: for every action the drop does what stood
+    /// in the caption as the button went up, and nothing else.
+    describe("what the caption says, the drop does", () => {
+      /// Away from the press and from everything that takes an element.
+      const FAR = { clientX: 700, clientY: 500 };
+      const caption = () => document.querySelector("[data-drag-caption][data-shown] [data-named]")?.textContent ?? null;
+      const field = () => document.querySelector("[data-sidebar-search-drop]")!;
+      const rowOf = (tag: string) => document.querySelector(`[data-sidebar-row-key="tag:${tag}"]`)!;
+      const element = (extra: Record<string, unknown> = {}) => ({ type: "element", slug: "alpha-element", ...extra });
+
+      async function carry(data: Record<string, unknown>, point: { clientX: number; clientY: number }, found?: () => Element) {
+        sidebarMockState.thumbnails = [{ tag: "alpha", slug: "gamma-element", dragId: "dragged", data }];
+        const node = await renderWithThumbnail();
+        pickUp(node);
+        await waitFor(() => expect(document.querySelector("[data-drag-view]")).not.toBeNull());
+        nodesUnderPointer = found ? [found()] : [];
+        fireEvent.pointerMove(document, { isPrimary: true, ...point });
+      }
+      async function letGo(point: { clientX: number; clientY: number }) {
+        fireEvent.pointerUp(document, { isPrimary: true, ...point });
+        // The element and the caption are gone before any answer.
+        await act(async () => undefined);
+        expect(document.querySelector("[data-drag-view]")).toBeNull();
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+      }
+      const ran = () => ({
+        connect: commandMocks.addTag.mock.calls.length + commandMocks.setElementsMembership.mock.calls.length,
+        found: commandMocks.createUntitledChannel.mock.calls.length,
+        window: commandMocks.openDroppedElements.mock.calls.length,
+        created: commandMocks.createMediaAssetElement.mock.calls.length + commandMocks.extractTextSelection.mock.calls.length,
+      });
+      const NOTHING = { connect: 0, found: 0, window: 0, created: 0 };
+
+      beforeEach(() => {
+        commandMocks.createUntitledChannel.mockResolvedValue({ tag: "Untitled Collection" } as ChannelDto);
+        commandMocks.extractTextSelection.mockResolvedValue(indexedElement(9, "from-text"));
+      });
+
+      it("Connect over a row, one element and a group", async () => {
+        await carry(element({ dragSlugs: ["alpha-element", "beta-element"] }), FAR, () => rowOf("beta"));
+        expect(caption()).toBe("Connect");
+        await letGo(FAR);
+        expect(commandMocks.setElementsMembership).toHaveBeenCalledWith(["alpha-element", "beta-element"], "beta", true);
+        expect(ran()).toEqual({ ...NOTHING, connect: 1 });
+      });
+
+      const PICTURE = { type: "media_asset", asset: { source_slug: "alpha-element", media_ref: "a.png" }, imageSrc: "asset://a.png" };
+      const TEXT = {
+        type: "text_selection",
+        sourceSlug: "alpha-element",
+        selectedText: "Words",
+        selectedMarkdown: "Words",
+      };
+
+      it("Create Element for a picture over a row", async () => {
+        await carry(PICTURE, FAR, () => rowOf("beta"));
+        expect(caption()).toBe("Create Element");
+        await letGo(FAR);
+        expect(commandMocks.createMediaAssetElement).toHaveBeenCalledWith({ source_slug: "alpha-element", media_ref: "a.png", target_tag: "beta" });
+      });
+
+      it("Create Element for a text over a row", async () => {
+        await carry(TEXT, FAR, () => rowOf("beta"));
+        expect(caption()).toBe("Create Element");
+        await letGo(FAR);
+        expect(ran()).toMatchObject({ created: 1, found: 0 });
+      });
+
+      it("New Collection for a picture over the field, and nothing for it over free place", async () => {
+        await carry(PICTURE, FAR, field);
+        expect(caption()).toBe("New Collection");
+        nodesUnderPointer = [];
+        fireEvent.pointerMove(document, { isPrimary: true, ...FAR, clientX: 710 });
+        expect(caption()).toBeNull();
+        await letGo(FAR);
+        expect(ran()).toEqual(NOTHING);
+      });
+
+      it("a collection's row has no caption", async () => {
+        await renderWithThumbnail();
+        pickUp(document.querySelector('[data-sidebar-mock-row-handle="alpha"]') as HTMLElement);
+        await waitFor(() => expect(document.querySelector("[data-sidebar-mock-row-preview]")).not.toBeNull());
+        fireEvent.pointerMove(document, { isPrimary: true, ...FAR });
+        expect(document.querySelector("[data-drag-view]")).toBeNull();
+      });
+    });
+
     describe("on the open collection's feed or graph (SPEC_FRONTEND.md, «Бросок миниатюры в открытую коллекцию»)", () => {
       /// Where the right part of the window stands; jsdom lays nothing out.
       const MAIN_RECT = { x: 300, y: 64, left: 300, top: 64, right: 1200, bottom: 800, width: 900, height: 736 };
@@ -4639,10 +4752,12 @@ describe("AppWithVault", () => {
         placeDropTarget("beta");
 
         pickUp(thumbnail);
+        // The drag read the element, and its caption says it is there already.
+        await waitFor(() => expect(document.querySelector("[data-element-preview]")).not.toBeNull());
+        moveOverFeed();
+        await waitFor(() => expect(document.querySelector("[data-drag-caption][data-shown] [data-named]")).toHaveTextContent("Connected"));
         dropOnFeed();
 
-        // The drop reads the element's collections from the index, then stops.
-        await waitFor(() => expect(commandMocks.getElement).toHaveBeenCalledTimes(2));
         await act(async () => {
           await Promise.resolve();
         });
@@ -4981,7 +5096,7 @@ describe("AppWithVault", () => {
       expect(shell?.querySelector("header [data-top-row-bar]")).not.toBeNull();
       // The second row is placed in the row's half over the feed, which starts
       // where the feed does (SPEC_NARROW_WINDOW.md, У10).
-      expect(shell?.querySelector("[data-top-row-bar]")?.parentElement).toHaveAttribute("data-glass-row-pane", "feed");
+      expect(shell?.querySelector("[data-top-row-bar]")?.parentElement).toHaveAttribute("data-top-row-surface", "");
 
       // A window's resize squeezes it at once (SPEC_NARROW_WINDOW.md, У1).
       sidebarResizeState.widthAnimating = false;
@@ -7655,6 +7770,23 @@ describe("AppWithVault", () => {
       }, { timeout: 2000 });
     });
 
+    it("reports the element it started with once it is drawn, or cannot be read, and once (SPEC_DRAG_ACTIONS.md, ДП21)", async () => {
+      const open = tabView({ open_element: { slug: "alpha-element", title: "alpha-element" } });
+      const shown: boolean[] = [];
+      commandMocks.tabElementPainted.mockImplementation(async () => {
+        shown.push(screen.queryByTestId("detail-title") !== null);
+      });
+      const drawn = renderTab({ restore: { path: "/vault", view: open, saved: open } });
+      await waitFor(() => expect(shown).toEqual([true]));
+      await waitReportInterval();
+      expect(shown).toEqual([true]);
+      drawn.unmount();
+
+      commandMocks.getElement.mockResolvedValue(null);
+      renderTab({ restore: { path: "/vault", view: open, saved: open } });
+      await waitFor(() => expect(shown).toEqual([true, false]));
+    });
+
     it("hands the feed its scroll anchor once the element is loaded, and keeps it in memory until then", async () => {
       const view = tabView({ scroll_anchor: { slug: "beta-element", offset_px: 120 } });
       renderTab({ restore: { path: "/vault", view, saved: tabView() } });
@@ -7846,6 +7978,110 @@ describe("AppWithVault", () => {
         });
 
         expect(screen.getByTestId("grid-slugs")).toHaveTextContent(/^alpha-element — merged$/);
+      });
+    });
+
+    describe("elements dragged between windows (SPEC_DRAG_ACTIONS.md, ДП12, ДП13)", () => {
+      const over = (point: { x: number; y: number } | null, extra: Record<string, unknown> = {}) => (
+        act(async () => {
+          send("element-drag-over", { point, copy: false, connected: [], ...extra });
+        })
+      );
+      const drop = (extra: Record<string, unknown> = {}) => (
+        act(async () => {
+          send("element-drag-drop", { point: { x: 5, y: 5 }, slugs: ["gamma-element"], from_vault: null, connected: [], ...extra });
+        })
+      );
+      const said = () => commandMocks.reportElementAction.mock.calls.map(([, action]) => action);
+      const rowOf = (tag: string) => document.querySelector(`[data-sidebar-row-key="tag:${tag}"]`)!;
+      const feed = () => document.querySelector<HTMLElement>("[data-open-collection-drop]")!;
+      /// On the open collection's feed; jsdom lays nothing out.
+      const ON_FEED = { x: 600, y: 400 };
+      let found: Element[] = [];
+
+      beforeEach(async () => {
+        found = [];
+        Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: () => found });
+        sidebarMockState.thumbnails = [{ tag: "alpha", slug: "gamma-element" }];
+        renderTab({}, "/channel/beta");
+        await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("beta:1"));
+        feed().getBoundingClientRect = () => new DOMRect(300, 64, 900, 736);
+      });
+      afterEach(() => {
+        Reflect.deleteProperty(document, "elementsFromPoint");
+      });
+
+      it("answers for another window's elements as they move over it, only as the answer changes, and anew once they are back", async () => {
+        await over({ x: 5, y: 5 });
+        await over({ x: 6, y: 5 });
+        found = [rowOf("beta")];
+        await over({ x: 7, y: 5 });
+        await over({ x: 7, y: 5 }, { connected: ["beta"] });
+        await over({ x: 7, y: 5 }, { copy: true });
+        await over(null);
+        await over({ x: 7, y: 5 }, { copy: true });
+        found = [];
+        await over(ON_FEED);
+        expect(said()).toEqual(["open_in_new_window", "connect", "connected", "copy_to_space", "copy_to_space", "connect"]);
+        const seqs = commandMocks.reportElementAction.mock.calls.map(([seq]) => seq);
+        expect(seqs).toEqual([...new Set(seqs)].sort((a, b) => a - b));
+      });
+
+      it("answers anew when the list moves under elements at rest (ДП12)", async () => {
+        found = [rowOf("beta")];
+        await over({ x: 5, y: 5 }, { connected: ["beta"] });
+        found = [rowOf("alpha")];
+        await act(async () => {
+          window.dispatchEvent(new Event("scroll"));
+        });
+        await over(null);
+        window.dispatchEvent(new Event("scroll"));
+        expect(said()).toEqual(["connected", "connect"]);
+      });
+
+      it("does with their drop what it answered", async () => {
+        await drop();
+        expect(commandMocks.openDroppedElements).toHaveBeenCalledTimes(1);
+        found = [rowOf("beta")];
+        await drop({ connected: ["beta"] });
+        expect(commandMocks.addTag).not.toHaveBeenCalled();
+        await drop();
+        expect(commandMocks.addTag).toHaveBeenCalledWith("gamma-element", "beta");
+        await drop({ from_vault: "other" });
+        expect(commandMocks.copyElementsHere).toHaveBeenCalledWith("other", ["gamma-element"], "beta");
+        found = [];
+        await drop({ from_vault: "other" });
+        expect(commandMocks.copyElementsHere).toHaveBeenLastCalledWith("other", ["gamma-element"], null);
+        // The open collection's feed takes them as its row does (ПК4).
+        await drop({ point: ON_FEED });
+        expect(commandMocks.addTag).toHaveBeenCalledTimes(2);
+        expect(commandMocks.addTag).toHaveBeenLastCalledWith("gamma-element", "beta");
+        expect(commandMocks.openDroppedElements).toHaveBeenCalledTimes(1);
+      });
+
+      it("tells other windows what holds its element, and leaves it to the outside window to draw (ДП2, ДП12, ПК2)", async () => {
+        // A thumbnail of alpha's row, its element in beta too.
+        commandMocks.getElement.mockImplementation(async (slug: string) => ({ ...indexedElement(7, slug), tags: ["alpha", "beta"] }));
+        const thumbnail = document.querySelector('[data-sidebar-mock-thumbnail="gamma-element"]')!;
+        fireEvent.pointerDown(thumbnail, { isPrimary: true, button: 0, clientX: 10, clientY: 10 });
+        fireEvent.pointerMove(document, { isPrimary: true, clientX: 30, clientY: 10 });
+        await waitFor(() => {
+          expect(commandMocks.updateElementDrag.mock.calls.at(-1)?.[1]).toMatchObject({ connected: ["alpha", "beta"] });
+        });
+        fireEvent.pointerMove(document, { isPrimary: true, clientX: ON_FEED.x, clientY: ON_FEED.y });
+        await waitFor(() => expect(said().at(-1)).toBe("connected"));
+        found = [rowOf("alpha")];
+        fireEvent.pointerMove(document, { isPrimary: true, clientX: 100, clientY: 100 });
+        await waitFor(() => expect(said().at(-1)).toBeNull());
+        await act(async () => {
+          send("element-drag-view", { seq: commandMocks.beginElementDrag.mock.calls.at(-1)?.[0], outside: true });
+        });
+        expect(document.querySelector("[data-drag-view]")).toHaveStyle({ visibility: "hidden" });
+        fireEvent.pointerUp(document, { isPrimary: true, clientX: 100, clientY: 100 });
+        // dnd-kit lets go of the document's clicks 50 ms after.
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 51));
+        });
       });
     });
 

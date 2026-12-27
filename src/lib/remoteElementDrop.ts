@@ -3,6 +3,9 @@
 // this page, and this page finds what of it is there. The events are the
 // backend's (src-tauri/src/tabs/drag.rs).
 
+import { NO_DRAG_TARGET, type DragTarget } from "./dragAction";
+import { SIDEBAR_SEARCH_DROP_ID, sidebarDropIdFromPoint, sidebarPanelCovers } from "./sidebarDndCollision";
+
 /** Dragged elements are over this page, or left it (`ElementDragOver`). */
 export const ELEMENT_DRAG_OVER_EVENT = "element-drag-over";
 /** Dragged elements were let go over this page (`ElementDragDrop`). */
@@ -14,31 +17,24 @@ export const ELEMENT_TABS_CONFIRM_EVENT = "element-tabs-confirm";
  *  or `null`: the drop target of its right part (`data-open-collection-drop`,
  *  App.tsx), which stands only while a collection is open and no element covers
  *  it. The target lets the pointer through, so it is found by its box, not by
- *  `elementsFromPoint`. */
-export function openCollectionAt(x: number, y: number): string | null {
+ *  `elementsFromPoint`; a narrow window's sidebar panel over it hides it. */
+function openCollectionAt(x: number, y: number): string | null {
   const target = document.querySelector<HTMLElement>("[data-open-collection-drop]");
-  if (!target) return null;
+  if (!target || sidebarPanelCovers({ x, y })) return null;
   const box = target.getBoundingClientRect();
   const inside = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
   return inside ? target.dataset.openCollectionDrop ?? null : null;
 }
 
-/** Whether the sidebar's filter is at (`x`, `y`) on this page: elements dropped
- *  on it found an untitled collection (decision of 16.11.2026). */
-export function sidebarSearchAt(x: number, y: number): boolean {
-  return document.elementsFromPoint(x, y).some((node) => node.closest("[data-sidebar-search-drop]") !== null);
-}
-
-/** The collection row of the sidebar at (`x`, `y`) on this page, by its key
- *  (`tag:<name>`), or `null` over anything else: only a collection's row
- *  takes elements from another window (ПК4). The row is found as the drag of
- *  this page finds it, the topmost row under the point (`sidebarPointerWithin`). */
-export function collectionRowAt(x: number, y: number): string | null {
-  for (const node of document.elementsFromPoint(x, y)) {
-    const row = node.closest<HTMLElement>("[data-sidebar-row]");
-    if (!row) continue;
-    const key = row.dataset.sidebarRowKey ?? null;
-    return key?.startsWith("tag:") ? key : null;
-  }
-  return null;
+/** What of this page takes elements at (`x`, `y`): a row of collections or the
+ *  sidebar's field, found as the drag of this page finds them
+ *  (`sidebarDropIdFromPoint`), then, with `feed`, the open collection's feed or
+ *  graph (SPEC_DRAG_ACTIONS.md, ДП12). One rule for this page's own drag and
+ *  for elements dragged in another window. */
+export function dropTargetAt(x: number, y: number, { feed }: { feed: boolean }): DragTarget {
+  const id = sidebarDropIdFromPoint({ x, y });
+  if (id === SIDEBAR_SEARCH_DROP_ID) return { kind: "new_collection" };
+  if (id !== null) return { kind: "collection", tag: id.slice("tag:".length), at: "row" };
+  const open = feed ? openCollectionAt(x, y) : null;
+  return open === null ? NO_DRAG_TARGET : { kind: "collection", tag: open, at: "feed" };
 }

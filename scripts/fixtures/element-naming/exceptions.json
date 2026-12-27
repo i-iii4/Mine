@@ -15,6 +15,16 @@
     "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
   },
   {
+    "file": "AGENTS.md",
+    "text": "одно имя сущности `element` на всех слоях вместо `card` и `block`",
+    "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
+    "file": "AGENTS.md",
+    "text": "переезд `Cards/` в `Elements/`, команды `mine` без синонимов",
+    "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
     "file": "CLAUDE.md",
     "text": "одно имя сущности `element` на всех слоях вместо `card` и `block`",
     "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
@@ -43,6 +53,36 @@
     "file": "PLAN.md",
     "text": "Ч5 переезд `Cards/` в `Elements/`",
     "reason": "the decision of 24.11.2026 names the old names as old (SPEC_ELEMENT_NAMING.md, ЭН9.4)"
+  },
+  {
+    "file": "SPEC_DRAG_ACTIONS.md",
+    "text": "«Когда я начинаю перетаскивание, то у меня под карточкой должна появиться подпись по аналогии того, как проявляется по ховеру под кнопками. И эта подпись сообщает о том, какое действие будет произведено»",
+    "reason": "the user's words of 26.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_DRAG_ACTIONS.md",
+    "text": "«Когда я начинаю двигать карточку… подписи под ней нет. Когда я смещаю ее достаточно сильно для того, чтобы открыть ее, то карточка как бы немного увеличивается… И появляется подпись»",
+    "reason": "the user's words of 26.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_DRAG_ACTIONS.md",
+    "text": "«Если я… добавляю в новую коллекцию или в новый таб, то карточка, наоборот, уменьшается. Немного, и появляется соответствующая подпись»",
+    "reason": "the user's words of 26.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_DRAG_ACTIONS.md",
+    "text": "«Размер открывающегося окна был таким, которое совершает переход на полноэкранное отображение карточки. То есть нужно его уменьшить. По ширине и высоте»",
+    "reason": "the user's words of 26.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_DRAG_ACTIONS.md",
+    "text": "«До начала перетаскивания размер карточки должен быть как в ленте»",
+    "reason": "the user's words of 26.12.2026, quoted as said"
+  },
+  {
+    "file": "SPEC_DRAG_ACTIONS.md",
+    "text": "«Можем ли мы открыть в новом окне, сделать не так, чтобы карточка исчезала и на её месте появлялось окно, а так, чтобы карточка превращалась в окно»",
+    "reason": "the user's words of 26.12.2026, quoted as said"
   },
   {
     "file": "src/styles/uiVocabulary.test.ts",

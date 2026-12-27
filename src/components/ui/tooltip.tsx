@@ -6,6 +6,7 @@ import { Tooltip as TooltipPrimitive } from "radix-ui"
 import { FLOATING_LAYER_EDGE_PX, MENU_PLATE_GAP_PX, menuPlateOf, plateSideOffset } from "@/lib/floatingLayer"
 import { followsMotionInput, MOTION_KEY_ATTRIBUTE, useMotionKeyRef } from "@/lib/motionInput"
 import { onPointerLeftPage } from "@/lib/pointerLeftPage"
+import { TOOLTIP_SURFACE_CLASS } from "@/lib/tooltipSurface"
 import { cn } from "@/lib/utils"
 
 /** Whether a provider stands above: a tooltip without one brings its own,
@@ -312,7 +313,8 @@ function TooltipContent({
         sideOffset={sideOffset ?? plateOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          "bg-card text-card-foreground transition-none animate-in fade-in-0 zoom-in-95 duration-(--motion-enter) ease-(--motion-surface-ease) data-[state=closed]:animate-out data-[state=closed]:duration-(--motion-enter) data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 flex w-fit items-center gap-2 origin-(--radix-tooltip-content-transform-origin) rounded-1 border px-2 py-1 text-sm text-balance shadow-md",
+          "transition-none animate-in fade-in-0 zoom-in-95 duration-(--motion-enter) ease-(--motion-surface-ease) data-[state=closed]:animate-out data-[state=closed]:duration-(--motion-enter) data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 origin-(--radix-tooltip-content-transform-origin)",
+          TOOLTIP_SURFACE_CLASS,
           className
         )}
         {...props}

@@ -24,8 +24,11 @@
 //! what the element is; the backend frames the window at the pointer, above the
 //! menu bar and the Dock, and moves it with the pointer in the handler of
 //! each move of the mouse (`tabs::drag`; ПК1, ПК3). The page of the outside
-//! window draws the element once and tells when its pictures are in, so the
-//! source page can stop drawing its own (ПК2).
+//! window draws the element as its page lifted it and tells when its pictures are
+//! in; the source page then stops drawing its own and says so (ПК2). Only then
+//! the outside page hears what the drop would do and where the caption of it
+//! stands, and again each time either changes: the element begins to move once
+//! one window alone draws it (SPEC_DRAG_ACTIONS.md, ДП12, ДП14).
 //!
 //! Every command runs on the main thread: each one reads or moves a window,
 //! and one thread is the one place that sets the order of what is said.
@@ -35,20 +38,24 @@ pub(crate) mod native;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Webview, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use crate::commands::space_events::emit_to_labels;
+use crate::domain::drag_action::DragAction;
+use crate::domain::windows::WindowFrame;
 use crate::menu_panel::geometry::{ScreenPoint, ScreenRect};
 use crate::menu_panel::native::anchor_on_screen;
 use crate::storage::index::{LightElement, TagCount};
+use crate::tabs::drag::{dragged_drawn_outside, lose_element_drag, DragLoss};
+use crate::tabs::element_window;
 use geometry::{
-    drag_frame, drag_frame_origin, drag_stack_on_page, on_page, preview_column_left, preview_frame, preview_page_area,
+    caption_place, on_page, preview_column_left, preview_frame, preview_page_area, CaptionPlace, DragFrame, DragViewSize,
     PageArea, PreviewSide, SHADOW_FIELD_PX,
 };
-use native::OutsideUse;
+use native::{OutsideUse, SystemChange};
 
 /// The outside window's Tauri label; the capability `default` names it.
 pub const OUTSIDE_LABEL: &str = "outside-window";
@@ -57,9 +64,6 @@ const OUTSIDE_PAGE: &str = "outside-window.html";
 pub const TO_PAGE_EVENT: &str = "outside-window-message";
 /// What the backend tells a source page (`OutsideSourceMessage`).
 pub const TO_SOURCE_EVENT: &str = "outside-window-report";
-/// The dragged element is drawn outside: the source page stops drawing its own
-/// (`ElementDragViewShown`; ПК2).
-pub const DRAG_VIEW_EVENT: &str = "element-drag-view";
 /// The one time here (НО9): a preview whose first frame has not come by
 /// then is drawn in the app window. The threshold of Doherty, as the menu
 /// panel's `PAINT_DEADLINE` (МО40).
@@ -212,16 +216,20 @@ pub struct PreviewReport {
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct ElementStack {
     pub elements: Vec<LightElement>,
+    /// How wide the element is where it was taken, and the point of it the
+    /// button went down on, from its top left corner (SPEC_DRAG_ACTIONS.md,
+    /// ДП1).
+    pub width: f64,
+    pub grab: ScreenPoint,
+    /// How far the pointer had gone from there as the drag began: the element
+    /// is drawn first that far behind the hand, on its place in the feed.
+    pub slack: ScreenPoint,
+    /// How far the feed had raised it under the pointer, 0 to 1
+    /// (SPEC_ELEMENT_STATES.md, С10.5).
+    pub raised: f64,
     /// Each element's rebuilt thumbnail's version, where the page keeps one.
     pub thumb_versions: Vec<Option<u32>>,
     pub look: OutsideLook,
-}
-
-/// `element-drag-view`: the dragged element of the page's drag `seq` is drawn
-/// outside.
-#[derive(Debug, Clone, Copy, Serialize, specta::Type)]
-pub struct ElementDragViewShown {
-    pub seq: u32,
 }
 
 /// Why a showing ended here and not by its window.
@@ -250,8 +258,19 @@ pub enum OutsidePageMessage {
     PreviewStep { session: u32, number: u32, step: PreviewStep },
     /// The showing ended here: the window goes at once.
     End { session: u32, reason: OutsideCloseReason },
-    /// A dragged element: its front element's top left on the page.
-    Drag { session: u32, at: ScreenPoint, stack: ElementStack },
+    /// A dragged element: where the cursor's tip stands on the page.
+    Drag { session: u32, tip: ScreenPoint, stack: ElementStack },
+    /// What letting it go now would do, and where its caption stands
+    /// (SPEC_DRAG_ACTIONS.md, ДП1, ДП9).
+    /// Numbered within its drag (НО7).
+    DragLook { session: u32, number: u32, action: Option<DragAction>, place: CaptionPlace },
+    /// The element was let go: it grows into the window at `to` on the page
+    /// (ДП17).
+    DragOpen { session: u32, to: ScreenRect },
+    /// The window comes through over the grown picture: its drawn shadow goes.
+    DragReveal { session: u32 },
+    /// No window came: the picture fades where it is.
+    DragFade { session: u32 },
     /// The drag is over: the element goes at once.
     DragEnd { session: u32 },
 }
@@ -267,8 +286,23 @@ pub enum OutsidePageReport {
     Preview { session: u32, number: u32, report: PreviewReport },
     /// The session's first frame with the window on screen.
     FirstFrame { session: u32 },
-    /// The dragged element is drawn, its pictures in or out of time.
-    DragShown { session: u32 },
+    /// The dragged element is drawn, its pictures in or out of time, this large.
+    DragShown { session: u32, size: DragViewSize },
+    /// The look `number` of the dragged element is on the screen (ДП15).
+    DragLookShown { session: u32, number: u32 },
+    /// The element grows, this frame on the screen; how the window is to come
+    /// through after (ДП21).
+    DragGrowing { session: u32, reveal: RevealMotion },
+    /// It has grown to the window's frame.
+    DragGrown { session: u32 },
+}
+
+/// How a window comes through: the page's own role of motion (РД1).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, specta::Type)]
+pub struct RevealMotion {
+    pub ms: f64,
+    /// The four numbers of its `cubic-bezier`.
+    pub curve: [f64; 4],
 }
 
 /// What the backend tells a source page.
@@ -304,8 +338,51 @@ struct Session {
 struct DragView {
     id: u32,
     source: String,
-    seq: u32,
-    height: f64,
+    frame: DragFrame,
+    /// The source page draws the element no longer: this window's may move.
+    handed: bool,
+    /// The screens as the drag began: the caption keeps to the one under the
+    /// pointer.
+    screens: Vec<ScreenRect>,
+    cursor: ScreenPoint,
+    /// Known once the page has drawn it.
+    size: Option<DragViewSize>,
+    action: Option<DragAction>,
+    place: CaptionPlace,
+    /// When the pointer was last heard to move: a look counts its time from
+    /// there (ДП15).
+    moved_at: Instant,
+    /// The latest look told to the page, and the move it came of.
+    look: (u32, Instant),
+    /// From that move to the frame of each look, in the log at the drag's end.
+    looks: Vec<Duration>,
+    /// Let go to become a window: `tabs::element_window` ends it.
+    held: bool,
+}
+
+/// The middle and the largest of `times`.
+fn middle_and_largest(times: &[Duration]) -> Option<(Duration, Duration)> {
+    let mut sorted = times.to_vec();
+    sorted.sort_unstable();
+    Some((*sorted.get(sorted.len() / 2)?, *sorted.last()?))
+}
+
+impl DragView {
+    /// The caption's place for the pointer now; whether it is another one.
+    fn place_caption(&mut self) -> bool {
+        let Some(size) = self.size else { return false };
+        let on = |screen: &&ScreenRect| {
+            self.cursor.x >= screen.x
+                && self.cursor.x < screen.x + screen.width
+                && self.cursor.y >= screen.y
+                && self.cursor.y < screen.y + screen.height
+        };
+        let Some(bound) = self.screens.iter().find(on).copied() else { return false };
+        let place = caption_place(self.cursor, size, bound, self.place);
+        let moved = place != self.place;
+        self.place = place;
+        moved
+    }
 }
 
 #[derive(Debug)]
@@ -396,7 +473,30 @@ pub fn prepare(app: &AppHandle, caller: &Webview, page: &str) -> OutsideWindowSt
     status()
 }
 
+/// Hear once, for the app's run, what of the system ends a showing (ПН9) and a
+/// drag (ПК5), whether or not the outside window can be used (НО9).
+fn watch_system(app: &AppHandle) {
+    if std::mem::replace(&mut book().watching_system, true) {
+        return;
+    }
+    let handle = app.clone();
+    native::watch(move |change| {
+        end_current(&handle, OutsideCloseReason::System);
+        // Brightness is news of the screens too, and changes nothing here.
+        let same_screens = book().drag.as_ref().is_some_and(|drag| drag.screens == native::screens());
+        if change != SystemChange::Screens || !same_screens {
+            element_window::stop(&handle);
+        }
+        match change {
+            SystemChange::Hidden => {}
+            SystemChange::Desktop => lose_element_drag(&handle, DragLoss::Desktop),
+            SystemChange::Screens => lose_element_drag(&handle, DragLoss::Screens(native::screens())),
+        }
+    });
+}
+
 fn make(app: &AppHandle) {
+    watch_system(app);
     let rest = geometry::PREVIEW_WIDTH_PX + 2.0 * SHADOW_FIELD_PX;
     // At rest in a corner of the main display, or of the check screen in the
     // native shell check (SPEC_SYSTEM_RELIABILITY.md, INV-05).
@@ -439,13 +539,7 @@ fn make(app: &AppHandle) {
             if let Err(error) = window.destroy() {
                 log::warn!("outside window not taken away: {error}");
             }
-            return;
         }
-    }
-    let watching = std::mem::replace(&mut book().watching_system, true);
-    if !watching {
-        let handle = app.clone();
-        native::watch(move || end_current(&handle, OutsideCloseReason::System));
     }
 }
 
@@ -504,11 +598,26 @@ pub fn page_report(app: &AppHandle, caller: &Webview, report: OutsidePageReport)
         return;
     }
     match report {
-        OutsidePageReport::Ready => page_ready(app),
-        OutsidePageReport::DragShown { session } => {
-            let source = book().drag.as_ref().filter(|drag| drag.id == session).map(|drag| (drag.source.clone(), drag.seq));
-            if let Some((source, seq)) = source {
-                emit_to_labels(app, [source], DRAG_VIEW_EVENT, ElementDragViewShown { seq });
+        OutsidePageReport::Ready => {
+            // Its page loaded anew draws nothing of what grew.
+            element_window::stop(app);
+            page_ready(app);
+        }
+        OutsidePageReport::DragGrowing { session, reveal } => element_window::growing(app, session, reveal),
+        OutsidePageReport::DragGrown { session } => element_window::grown(app, session),
+        OutsidePageReport::DragShown { session, size } => {
+            let drawn = book().drag.as_mut().filter(|drag| drag.id == session).map(|drag| {
+                drag.size = Some(size);
+                drag.place_caption();
+                drag.source.clone()
+            });
+            if let Some(source) = drawn {
+                dragged_drawn_outside(app, &source);
+            }
+        }
+        OutsidePageReport::DragLookShown { session, number } => {
+            if let Some(drag) = book().drag.as_mut().filter(|drag| drag.id == session && drag.look.0 == number) {
+                drag.looks.push(drag.look.1.elapsed());
             }
         }
         OutsidePageReport::FirstFrame { session } => {
@@ -575,6 +684,7 @@ pub fn open_preview(app: &AppHandle, caller: &Webview, request: PreviewOpenReque
     if let Some(earlier) = earlier {
         end(app, earlier, OutsideCloseReason::Superseded);
     }
+    element_window::stop(app);
     if let Err(why) = native::place_window(&window, frame, OutsideUse::Preview) {
         log::warn!("outside window: showing {} of {source} not placed, drawn in the app window: {why}", request.show);
         return Err(OutsideRefusal::NotPlaced);
@@ -654,20 +764,21 @@ pub fn preview_step(app: &AppHandle, caller: &Webview, request: PreviewStepReque
     emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, OutsidePageMessage::PreviewStep { session, number: request.number, step });
 }
 
-/// Draw the element the tab page `source` drags, its drag `seq`, in the outside
-/// window at the pointer `cursor` (ПК1). Whether the window took it: if not,
-/// the page keeps drawing its own (НО9).
-pub fn begin_drag(app: &AppHandle, source: &str, seq: u32, stack: ElementStack, cursor: ScreenPoint) -> bool {
+/// Draw the element the tab page `source` drags in the outside window at the
+/// pointer `cursor`, as the page lifted it (ПК1). Whether the window took it:
+/// if not, the page draws its own to the end (НО9).
+pub fn begin_drag(app: &AppHandle, source: &str, stack: ElementStack, cursor: ScreenPoint) -> bool {
     if !book().ready() {
         return false;
     }
     let Some(window) = app.get_webview_window(OUTSIDE_LABEL) else { return false };
-    let Some(tallest) = native::tallest_screen() else { return false };
+    let screens = native::screens();
+    let Some(tallest) = screens.iter().map(|screen| screen.height).reduce(f64::max) else { return false };
     // A drag closes the preview at once (С7.8).
     end_current(app, OutsideCloseReason::Superseded);
     end_drag(app);
-    let frame = drag_frame(cursor, tallest);
-    if let Err(why) = native::place_window(&window, frame, OutsideUse::Drag) {
+    let frame = DragFrame::new(stack.width, stack.grab, stack.slack, tallest);
+    if let Err(why) = native::place_window(&window, frame.at(cursor), OutsideUse::Drag) {
         log::warn!("outside window: the dragged element of {source} not placed, drawn in its page: {why}");
         return false;
     }
@@ -675,31 +786,141 @@ pub fn begin_drag(app: &AppHandle, source: &str, seq: u32, stack: ElementStack, 
         let mut book = book();
         book.last_session += 1;
         let id = book.last_session;
-        book.drag = Some(DragView { id, source: source.to_string(), seq, height: frame.height });
+        book.drag = Some(DragView {
+            id,
+            source: source.to_string(),
+            frame,
+            handed: false,
+            screens,
+            cursor,
+            size: None,
+            action: None,
+            place: CaptionPlace::default(),
+            moved_at: Instant::now(),
+            look: (0, Instant::now()),
+            looks: Vec::new(),
+            held: false,
+        });
         id
     };
-    emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, OutsidePageMessage::Drag { session, at: drag_stack_on_page(), stack });
+    emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, OutsidePageMessage::Drag { session, tip: frame.tip, stack });
     true
 }
 
-/// Whether the outside window draws an element the page `source` drags.
-pub fn drags_for(source: &str) -> bool {
-    book().drag.as_ref().is_some_and(|drag| drag.source == source)
-}
-
-/// The dragged element follows the pointer, in the handler of its move (ПК3).
-pub fn move_drag(app: &AppHandle, cursor: ScreenPoint) {
-    let Some(height) = book().drag.as_ref().map(|drag| drag.height) else { return };
-    if let Some(window) = app.get_webview_window(OUTSIDE_LABEL) {
-        native::move_window(&window, drag_frame_origin(cursor), height);
+/// The page `source` stopped drawing its dragged element: from here it moves on
+/// this window's page, from the pose it was lifted in (ПК2).
+pub fn drag_handed(app: &AppHandle, source: &str) {
+    let handed = book()
+        .drag
+        .as_mut()
+        .filter(|drag| drag.source == source)
+        .is_some_and(|drag| !std::mem::replace(&mut drag.handed, true));
+    if handed {
+        tell_drag_look(app);
     }
 }
 
-/// The drag is over: the dragged element goes in this frame.
+/// The dragged element follows the pointer, in the handler of its move (ПК3).
+/// Its caption stays where it stands by it but at the edges of the screen
+/// (SPEC_DRAG_ACTIONS.md, ДП9).
+pub fn move_drag(app: &AppHandle, cursor: ScreenPoint) {
+    let Some((frame, moved)) = book().drag.as_mut().map(|drag| {
+        drag.cursor = cursor;
+        drag.moved_at = Instant::now();
+        (drag.frame, drag.place_caption())
+    }) else {
+        return;
+    };
+    if let Some(window) = app.get_webview_window(OUTSIDE_LABEL) {
+        native::move_window(&window, frame.origin(cursor), frame.height);
+    }
+    if moved {
+        tell_drag_look(app);
+    }
+}
+
+/// What letting the dragged element go now would do (SPEC_DRAG_ACTIONS.md, ДП12).
+pub fn set_drag_action(app: &AppHandle, action: Option<DragAction>) {
+    let changed = book().drag.as_mut().is_some_and(|drag| std::mem::replace(&mut drag.action, action) != action);
+    if changed {
+        tell_drag_look(app);
+    }
+}
+
+/// The page hears the action and the caption's place once it alone draws the
+/// element: `drag_handed` tells what they are by then.
+fn tell_drag_look(app: &AppHandle) {
+    let look = book().drag.as_mut().filter(|drag| drag.handed).map(|drag| {
+        drag.look = (drag.look.0 + 1, drag.moved_at);
+        OutsidePageMessage::DragLook { session: drag.id, number: drag.look.0, action: drag.action, place: drag.place }
+    });
+    if let Some(look) = look {
+        emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, look);
+    }
+}
+
+/// The element was let go and stays where it is, its growth to come
+/// (`tabs::element_window`); the drag's number, none with nothing drawn here.
+pub fn hold_drag() -> Option<u32> {
+    book().drag.as_mut().map(|drag| {
+        drag.held = true;
+        drag.id
+    })
+}
+
+/// The held element grows into the window at `to`. Whether it can: this
+/// window, which moves no more, covers all of it.
+pub fn grow_drag(app: &AppHandle, to: WindowFrame) -> bool {
+    let Some(session) = book().drag.as_ref().map(|drag| drag.id) else { return false };
+    let frame = app.get_webview_window(OUTSIDE_LABEL).and_then(|window| native::frame_of(&window));
+    let Some(frame) = frame else { return false };
+    let to = on_page(ScreenRect { x: to.x, y: to.y, width: to.width, height: to.height }, frame);
+    if to.x < 0.0 || to.y < 0.0 || to.x + to.width > frame.width || to.y + to.height > frame.height {
+        return false;
+    }
+    emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, OutsidePageMessage::DragOpen { session, to });
+    true
+}
+
+/// `window` comes through over the grown picture, which stands under it from
+/// here on.
+pub fn reveal_over_drag(app: &AppHandle, window: &tauri::Window) {
+    let Some(session) = book().drag.as_ref().map(|drag| drag.id) else { return };
+    if let Some(outside) = app.get_webview_window(OUTSIDE_LABEL) {
+        native::stand_under(&outside, window);
+    }
+    emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, OutsidePageMessage::DragReveal { session });
+}
+
+/// No window came of the held element: it fades where it is.
+pub fn fade_drag(app: &AppHandle) {
+    if let Some(faded) = book().drag.take() {
+        emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, OutsidePageMessage::DragFade { session: faded.id });
+    }
+}
+
+/// The drag is over: the dragged element goes in this frame, unless it is
+/// held to become a window.
 pub fn end_drag(app: &AppHandle) {
+    if book().drag.as_ref().is_some_and(|drag| !drag.held) {
+        clear_drag(app);
+    }
+}
+
+/// The dragged element, held or not, goes in this frame.
+pub fn clear_drag(app: &AppHandle) {
     let ended = book().drag.take();
     if let Some(ended) = ended {
         emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, OutsidePageMessage::DragEnd { session: ended.id });
+        if let Some((middle, largest)) = middle_and_largest(&ended.looks) {
+            log::info!(
+                "outside window: drag {}: {} looks, from the pointer's move to the frame {:.1} ms in the middle, {:.1} ms at most",
+                ended.id,
+                ended.looks.len(),
+                middle.as_secs_f64() * 1000.0,
+                largest.as_secs_f64() * 1000.0
+            );
+        }
     }
 }
 

@@ -1,11 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { beginElementDrag, endElementDrag, updateElementDrag } from "@/lib/commands";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { beginElementDrag, elementDragHanded, elementDropIsHere, endElementDrag, reportElementAction, updateElementDrag } from "@/lib/commands";
+import { reportElements } from "@/lib/elementReports";
+import type { DragDrawer, PageDrag } from "@/lib/pageDrag";
 import { listenPage } from "@/lib/pageEvents";
 import { logTabBarFailure } from "@/lib/tabBarFailure";
-import type { ElementDragViewShown, ElementStack, TabView } from "@/types";
+import type { DragAction, ElementDragDrawer, ElementDragPlace, ElementStack, ScreenPoint, TabView } from "@/types";
 
-/** The backend's word that the dragged element is drawn outside (`DRAG_VIEW_EVENT`). */
+/** The backend's word of who draws the dragged element to the drag's end
+ *  (`ELEMENT_DRAG_VIEW_EVENT` in src-tauri/src/tabs/drag.rs). */
 export const ELEMENT_DRAG_VIEW_EVENT = "element-drag-view";
+/** The backend's word of where the dragged elements are (`ELEMENT_DRAG_PLACE_EVENT`). */
+export const ELEMENT_DRAG_PLACE_EVENT = "element-drag-place";
+
+/** The backend's word that it cancelled the drag (`ELEMENT_DRAG_LOST_EVENT`). */
+export const ELEMENT_DRAG_LOST_EVENT = "element-drag-lost";
 
 /** What the page drags, as the backend needs it. */
 export interface ElementDragAcrossInput {
@@ -15,19 +23,23 @@ export interface ElementDragAcrossInput {
   views: TabView[];
   slugs: string[];
   confirm: boolean;
+  /** The collections that hold every dragged element already. */
+  connected: string[];
+  /** Where the button went down on the page. */
+  press: ScreenPoint;
   /** The element as the outside window draws it; `null` until the page has it. */
   stack: ElementStack | null;
 }
 
 /** What the page does with elements dragged past its own edges. */
 export interface ElementDragAcross {
-  /** Asked as the drag ends: the button went up outside this page, over its
-   *  window's bar, another window or none. The backend took that drop; the
-   *  page's own targets take nothing. */
-  releasedOutside: () => boolean;
-  /** The dragged element is drawn in the outside window: the page's own goes
-   *  unseen (SPEC_OUTSIDE_WINDOW.md, ПК2). */
-  shownOutside: boolean;
+  /** Asked as the elements are let go: whether that was over this page, which
+   *  then does what its caption said. Over its window's bar, another window
+   *  or none the backend took the drop. */
+  letGo: () => Promise<boolean>;
+  /** Who draws the dragged element to the drag's end: drawn in the outside window,
+   *  the page's own goes unseen (SPEC_OUTSIDE_WINDOW.md, ПК2). */
+  drawer: DragDrawer;
 }
 
 function logFailure(error: unknown): void {
@@ -41,27 +53,34 @@ function logFailure(error: unknown): void {
  * The page owns the drag. As it begins the backend hears what is dragged and
  * follows the pointer over every window until the button goes up: it draws
  * the element outside, tells the bar or another window's page under the pointer,
- * and lands the elements where they are let go. This page hears that the element is
- * drawn outside, and tells the backend what came of the element after the drag
- * began (its title and look once read) and that the drag ended. Every report
- * is numbered, above the one before: calls may arrive out of order (В10).
+ * and lands the elements where they are let go. This page tells the backend
+ * what a drop on it would do (`pageDrag`, SPEC_DRAG_ACTIONS.md, ДП12), what
+ * came of the element after the drag began (its title and look once read) and
+ * that the drag ended; it hears who draws the element to the end, and what a
+ * drop elsewhere would do. Once its own is unseen it says so, and the outside
+ * window begins to move the element: never both. Every report is numbered and waits for the one
+ * before (`reportElements`).
  */
 export function useElementDragAcrossWindows({
   enabled,
   drag,
+  pageDrag,
+  onLost,
 }: {
   enabled: boolean;
   drag: ElementDragAcrossInput | null;
+  pageDrag: PageDrag;
+  /** The backend cancelled the drag: another desktop or other screens
+   *  (SPEC_OUTSIDE_WINDOW.md, ПК5). */
+  onLost: () => void;
 }): ElementDragAcross {
-  const seq = useRef(0);
   /** The report that began the running drag, or `null` with none. */
   const begun = useRef<number | null>(null);
   const latest = useRef(drag);
   latest.current = drag;
-  const released = useRef<{ x: number; y: number } | null>(null);
-  /** What the backend has of the running drag: its title, and its look. */
-  const told = useRef<{ title: string; stack: boolean }>({ title: "", stack: false });
-  const [shownOutside, setShownOutside] = useState(false);
+  /** What the backend has of the running drag. */
+  const told = useRef<{ title: string; connected: string[]; stack: boolean }>({ title: "", connected: [], stack: false });
+  const [drawer, setDrawer] = useState<DragDrawer>("undecided");
 
   const running = enabled && drag !== null ? drag.drag : null;
 
@@ -69,61 +88,84 @@ export function useElementDragAcrossWindows({
     if (running === null) return;
     const input = latest.current;
     if (!input) return;
-    seq.current += 1;
-    begun.current = seq.current;
-    released.current = null;
-    told.current = { title: input.title, stack: input.stack !== null };
-    beginElementDrag(seq.current, {
-      title: input.title,
-      views: input.views,
-      slugs: input.slugs,
-      confirm: input.confirm,
-      stack: input.stack,
-    }).catch(logFailure);
-    const release = (event: PointerEvent) => {
-      released.current = { x: event.clientX, y: event.clientY };
+    const { title, views, slugs, confirm, connected, press, stack } = input;
+    told.current = { title, connected, stack: stack !== null };
+    let ended = false;
+    reportElements((seq) => {
+      if (!ended) begun.current = seq;
+      return beginElementDrag(seq, { title, views, slugs, confirm, connected, press, stack });
+    }).catch((error: unknown) => {
+      logFailure(error);
+      if (!ended) setDrawer("page");
+    });
+    let action: DragAction | null = null;
+    const tellAction = () => {
+      // The end of the drag names nothing: the drop is asked for.
+      if (pageDrag.shown() === null) return;
+      const now = pageDrag.ownAction();
+      if (now === action) return;
+      action = now;
+      reportElements((seq) => reportElementAction(seq, now)).catch(logFailure);
     };
-    // Capture on the window runs before the drag library's own listeners on
-    // the document, so the release point is known when the drag ends.
-    window.addEventListener("pointerup", release, true);
+    const stopTelling = pageDrag.subscribe(tellAction);
+    tellAction();
     return () => {
-      window.removeEventListener("pointerup", release, true);
+      ended = true;
       begun.current = null;
-      setShownOutside(false);
-      seq.current += 1;
-      endElementDrag(seq.current).catch(logFailure);
+      stopTelling();
+      setDrawer("undecided");
+      reportElements((seq) => endElementDrag(seq)).catch(logFailure);
     };
-  }, [running]);
+  }, [pageDrag, running]);
 
-  // An element read after the drag began: its title, and its look for outside.
-  const title = drag?.title ?? "";
-  const hasStack = drag?.stack != null;
+  // An element read after the drag began: its title, its collections, and its
+  // look for outside.
   useEffect(() => {
-    const input = latest.current;
-    if (running === null || begun.current === null || !input) return;
+    if (running === null || drag === null) return;
+    const { title, connected, stack } = drag;
     const sent = told.current;
-    if (input.title === sent.title && (sent.stack || input.stack === null)) return;
-    told.current = { title: input.title, stack: sent.stack || input.stack !== null };
-    seq.current += 1;
-    updateElementDrag(seq.current, { title: input.title, stack: input.stack }).catch(logFailure);
-  }, [hasStack, running, title]);
+    const sameCollections = connected.length === sent.connected.length && connected.every((tag) => sent.connected.includes(tag));
+    if (title === sent.title && sameCollections && (sent.stack || stack === null)) return;
+    told.current = { title, connected, stack: sent.stack || stack !== null };
+    reportElements((seq) => updateElementDrag(seq, { title, connected, stack })).catch(logFailure);
+  }, [drag, running]);
 
   useEffect(() => {
     if (!enabled) return;
-    const subscription = listenPage<ElementDragViewShown>(ELEMENT_DRAG_VIEW_EVENT, (event) => {
-      const first = begun.current;
-      if (first !== null && event.payload.seq >= first) setShownOutside(true);
-    }).catch(() => null);
+    const subscriptions = [
+      listenPage<ElementDragDrawer>(ELEMENT_DRAG_VIEW_EVENT, (event) => {
+        if (event.payload.seq === begun.current) setDrawer(event.payload.outside ? "outside" : "page");
+      }),
+      listenPage<ElementDragPlace>(ELEMENT_DRAG_PLACE_EVENT, (event) => {
+        if (event.payload.seq === begun.current) pageDrag.hearPlace(event.payload);
+      }),
+      listenPage<number>(ELEMENT_DRAG_LOST_EVENT, (event) => {
+        if (event.payload === begun.current) onLost();
+      }),
+    ];
     return () => {
-      void subscription.then((unlisten) => unlisten?.());
+      for (const subscription of subscriptions) void subscription.then((unlisten) => unlisten(), () => undefined);
     };
+  }, [enabled, onLost, pageDrag]);
+
+  // The page's element is unseen from this frame on: the outside window's goes on.
+  useLayoutEffect(() => {
+    if (drawer !== "outside") return;
+    const frame = requestAnimationFrame(() => {
+      reportElements((seq) => elementDragHanded(seq)).catch(logFailure);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [drawer]);
+
+  const letGo = useCallback((): Promise<boolean> => {
+    // No tab's page: nothing follows its drags past the window.
+    if (!enabled) return Promise.resolve(true);
+    return reportElements(() => elementDropIsHere()).catch((error: unknown) => {
+      logFailure(error);
+      return false;
+    });
   }, [enabled]);
 
-  const releasedOutside = useCallback((): boolean => {
-    const point = released.current;
-    if (point === null) return false;
-    return point.x < 0 || point.y < 0 || point.x > window.innerWidth || point.y > window.innerHeight;
-  }, []);
-
-  return { releasedOutside, shownOutside };
+  // No tab's page: nothing but the page draws its drags.
+  return { letGo, drawer: enabled ? drawer : "page" };
 }

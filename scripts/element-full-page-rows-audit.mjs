@@ -1,5 +1,5 @@
 // The element's row on the way between its window and the full page
-// (SPEC_ELEMENT_PEEK.md, О9, О17; SPEC_GLASS_ROW.md), frame by frame, on the
+// (SPEC_ELEMENT_PEEK.md, О9, О17), frame by frame, on the
 // app's tab page built for production (scripts/built-app-pages.mjs) in WebKit
 // without a window at 1052 × 634 and scale 2.
 //
@@ -11,8 +11,7 @@
 // so a fade the key's mark makes near zero still draws its first value in it,
 // and only there is that frame seen whatever the machine's pace.
 // Both ways, by the button and by the app's width crossing the narrow window
-// (О16), in Full and Minimal, in the solid and the glass rows. In every frame
-// the audit holds:
+// (О16), in Full and Minimal. In every frame the audit holds:
 // - the page's top row shows one row: never the place's name and view switch
 //   together with the element's row. Until 14.12.2026 the frame the window
 //   gave way to the full page drew both: the place's layers, leaving with
@@ -84,7 +83,7 @@ function installRowWatch() {
     return opacity;
   };
   const rows = () => {
-    const pane = document.querySelector('[data-glass-row-pane="feed"]');
+    const pane = document.querySelector("header.chrome-row > [data-top-row-surface]:not([data-app-top-sidebar-segment])");
     const detail = pane?.querySelector("[data-secondary-detail-top-menu]") ?? null;
     const place = pane ? [...pane.querySelectorAll("[data-top-row-fade], [data-main-secondary-main-layer]")] : [];
     return {
@@ -125,7 +124,7 @@ function readFrame() {
     // top row's own.
     edges: plate ? box(surface) : box(pane),
     window: plate ? box(surface) : null,
-    header: plate && { fill: box(plate.querySelector('[data-glass-row-pane="element"]')), ...rowOf(plate) },
+    header: plate && { fill: box(plate.querySelector(":scope > [data-top-row-surface]")), ...rowOf(plate) },
     place,
     row: rowShown >= 0.02 ? rowOf(detail) : null,
     rowShown,
@@ -286,11 +285,9 @@ try {
     await page.waitForTimeout(1000);
     judge(`${label}, wider: back to the window`, await way(() => page.setViewportSize(VIEWPORT)), rest);
   };
-  for (const [look, lookStorage] of [["solid", {}], ["glass", { "mine.topRowMaterial": "glass" }]]) {
-    for (const [level, levelStorage] of [["Full", {}], ["Minimal", { "mine.motion": "minimal" }]]) {
-      await scenario(`${look} ${level}, button`, { ...lookStorage, ...levelStorage }, byButton);
-      await scenario(`${look} ${level}, width`, { ...lookStorage, ...levelStorage }, byWidth);
-    }
+  for (const [level, storage] of [["Full", {}], ["Minimal", { "mine.motion": "minimal" }]]) {
+    await scenario(`${level}, button`, storage, byButton);
+    await scenario(`${level}, width`, storage, byWidth);
   }
 } finally {
   await browser?.close();

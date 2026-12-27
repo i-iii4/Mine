@@ -321,13 +321,12 @@ describe("the scroll of an arrow's step (SPEC_KEYBOARD.md, «Feed»)", () => {
     expect(scrollTopRevealing(place(10, 300), 500, VIEWPORT, 0)).toBe(0);
   });
 
-  it("brings the focus into the height it is given: the feed as seen below the rows over it (SPEC_GLASS_ROW.md, СР5)", () => {
-    // The scrolling area is 680 tall and the glass rows cover 80 of it.
+  it("brings the focus into the scrolling area's own height", () => {
     const node = document.createElement("div");
-    Object.defineProperty(node, "clientHeight", { value: VIEWPORT + 80 });
+    Object.defineProperty(node, "clientHeight", { value: VIEWPORT });
     const scrollTo = vi.fn();
     node.scrollTo = scrollTo;
-    scrollPositionIntoView(node, place(700, 900), VIEWPORT, 0);
+    scrollPositionIntoView(node, place(700, 900), 0);
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 900 - VIEWPORT + 32 }));
   });
 

@@ -7,8 +7,9 @@
 //   background is clear, in both themes. The panel's first run in the app
 //   (15.11.2026) stood as an opaque square the size of the panel: global.css
 //   paints `#root` with the theme's background by its id;
-// - a drawn menu is opaque, its shadow is drawn by the page and lies whole
-//   inside the panel's frame, and everything else stays clear;
+// - a menu the page draws whole (under the system's Reduce transparency,
+//   SPEC_GLASS_MENUS.md, ГМ6) is opaque, its shadow is drawn by the page and
+//   lies whole inside the panel's frame, and everything else stays clear;
 // - the menu as laid out is the size the page it came from counts from its
 //   description (`menuSpecSize`): the backend sets the panel's frame by that
 //   count before the panel's page has drawn anything (МО28, МО29). A menu
@@ -23,7 +24,7 @@
 //   for it (МО30);
 // - the keys work in the page (МО49 to МО51): the arrows, Enter, Escape, the
 //   search field's own Escape, typing;
-// - in the glass look the backend draws a menu's surfaces and the page their
+// - otherwise the backend draws a menu's surfaces and the page their
 //   content alone (МО76а): the page paints no fill, border or shadow of a
 //   surface the backend has, and tells it the ones its own styles give. The
 //   two are one thing in every frame (МО76, МО77): the content is never seen
@@ -451,6 +452,8 @@ try {
     console.log(`${theme}: at rest ${restOpaque} of ${rest.width * rest.height} pixels not clear; html, body, #root: ${backgrounds.join(", ")}`);
     if (restOpaque !== 0) failures.push(`${theme}: the page at rest is not clear`);
 
+    // The menus the page draws whole, until the glass below.
+    await page.evaluate(() => document.documentElement.setAttribute("data-reduce-transparency", ""));
     for (const shape of SHAPES) {
       const label = `${theme}, ${shape.name}`;
       const { size, submenus, frame } = await prepare(page, shape);
@@ -722,12 +725,12 @@ try {
       if (displayBox === null || Math.abs(displayBox.height - display.size.height) > 0.5) failures.push(`${label}: the Display panel changed its size with a choice`);
       await closeMenu(page, 3);
     }
-    // The lines of every menu and of its submenu in the glass look: each
-    // border and strip drawn inside a surface, whatever its element, is the
-    // surface's own line (SPEC_GLASS_MENUS.md, ГМ9). In the solid look the
-    // menu's line and any other of the palette's are one colour.
+    // The lines of every menu and of its submenu on the glass: each border
+    // and strip drawn inside a surface, whatever its element, is the
+    // surface's own line (SPEC_GLASS_MENUS.md, ГМ9). On a solid menu its
+    // line and any other of the palette's are one colour.
+    await page.evaluate(() => document.documentElement.removeAttribute("data-reduce-transparency"));
     {
-      await page.evaluate(() => document.documentElement.setAttribute("data-top-row-material", "glass"));
       let found = 0;
       const holdLines = async (label) => {
         await page.waitForFunction(() => Array.from(document.querySelectorAll("[data-floating-menu]")).every((surface) => surface.dataset.menuGlass === "on"));
@@ -762,7 +765,6 @@ try {
         await closeMenu(page);
       }
       if (found === 0) failures.push(`${theme}, the lines: no line was found in any menu`);
-      await page.evaluate(() => document.documentElement.removeAttribute("data-top-row-material"));
     }
     // The glass (SPEC_MENU_WINDOW.md, МО75, МО76): on Radix's real layout,
     // the page asks for each surface of the menu exactly where its content
@@ -771,7 +773,6 @@ try {
     // takes them away.
     {
       const label = `${theme}, the glass`;
-      await page.evaluate(() => document.documentElement.setAttribute("data-top-row-material", "glass"));
       const { frame } = await prepare(page, SHAPES[0]);
       await page.setViewportSize(frame);
       await fire(page);
@@ -918,14 +919,13 @@ try {
       await closeMenu(page);
       const last = await asked();
       if (last.shapes === null || last.shapes.length !== 0) failures.push(`${label}: the closing did not take the surfaces away: ${JSON.stringify(last.shapes)}`);
-      await page.evaluate(() => document.documentElement.removeAttribute("data-top-row-material"));
     }
 
     assert.deepEqual(errors, [], `${theme}: page errors`);
     await page.close();
   }
 
-  // One motion (МО76, МО77): every frame of a menu's life in the glass look,
+  // One motion (МО76, МО77): every frame of a menu's life on the glass,
   // as painted, with the backend answering two frames later.
   for (const level of ["full", "off", "key"]) {
     const page = await browser.newPage({ viewport: REST, deviceScaleFactor: 1 });
@@ -941,7 +941,6 @@ try {
     }, level);
     await page.goto(`${vite.origin}/menu-panel.html`, { waitUntil: "networkidle" });
     await page.waitForFunction(() => window.__auditCommands.some(({ command }) => command === "menu_panel_ready"));
-    await page.evaluate(() => document.documentElement.setAttribute("data-top-row-material", "glass"));
 
     const label = `the glass in motion, ${level}`;
     const openRecorded = async (shape) => {

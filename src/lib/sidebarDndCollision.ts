@@ -4,6 +4,7 @@ import {
   type CollisionDetection,
   type UniqueIdentifier,
 } from "@dnd-kit/core";
+import { isOpenCollectionDropId } from "./elementDrag";
 
 function findDroppableContainer(
   args: Parameters<CollisionDetection>[0],
@@ -42,6 +43,25 @@ export function sidebarDropIdFromPoint(
   }
 
   return null;
+}
+
+/** The key of the sidebar's row at (`x`, `y`), whether it takes a drop or not. */
+export function sidebarRowKeyFromPoint({ x, y }: { x: number; y: number }): string | null {
+  if (typeof document.elementsFromPoint !== "function") return null;
+  for (const node of document.elementsFromPoint(x, y)) {
+    const row = node.closest<HTMLElement>("[data-sidebar-row]");
+    if (row) return row.dataset.sidebarRowKey ?? null;
+  }
+  return null;
+}
+
+/** Whether the sidebar's panel stands over the feed at (`x`, `y`): in a narrow
+ *  window it hides the open collection, which then takes nothing there. The
+ *  strip beside the panel shows the feed. */
+export function sidebarPanelCovers({ x, y }: { x: number; y: number }): boolean {
+  if (typeof document.elementsFromPoint !== "function") return false;
+  const [top] = document.elementsFromPoint(x, y);
+  return Boolean(top?.closest("[data-sidebar-overlay-panel]"));
 }
 
 export function isCollectionSortDrag(activeId: UniqueIdentifier): boolean {
@@ -98,5 +118,16 @@ export const sidebarPointerWithin: CollisionDetection = (args) => {
     }
   }
 
-  return pointerWithin(args);
+  // The point above found no row and no field. Their boxes measured at the
+  // press may still hold it: a row scrolled away, or one behind the panel's
+  // bars. A drop there would not do what the row's highlight says
+  // (SPEC_DRAG_ACTIONS.md, ДП11), so only other targets are left.
+  if (typeof document.elementsFromPoint !== "function") return pointerWithin(args);
+  const covered = args.pointerCoordinates !== null && sidebarPanelCovers(args.pointerCoordinates);
+  return pointerWithin({
+    ...args,
+    droppableContainers: args.droppableContainers.filter(({ id }) => (
+      !isCollectionSortDrag(id) && id !== SIDEBAR_SEARCH_DROP_ID && !(covered && isOpenCollectionDropId(id))
+    )),
+  });
 };

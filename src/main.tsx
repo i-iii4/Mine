@@ -8,7 +8,6 @@ import { installMotionInput } from "@/lib/motionInput";
 import { installFocusRingLog } from "@/lib/focusRingLog";
 import { followWindowLiveResize } from "@/lib/windowLiveResize";
 import { applyElementRadius, getStoredElementRadius } from "@/lib/elementRadius";
-import { applyTopRowMaterial, getStoredTopRowMaterial } from "@/lib/topRowMaterial";
 import { installReduceTransparency } from "@/lib/reduceTransparency";
 import { applyDensity, getStoredDensity } from "@/lib/density";
 import { followWindowButtonStyle } from "@/lib/buttonStyle";
@@ -28,6 +27,7 @@ import { followMenuPanel } from "@/lib/menuPanelSource";
 import { followOutsideWindow } from "@/lib/outsidePreviewSource";
 import { afterTwoFrames } from "@/lib/tabPage";
 import "./styles/global.css";
+import "./styles/glassMenu.css";
 import { installPageStyleNonce } from "@/lib/pageStyleNonce";
 
 // Libraries that insert a `<style>` carry the page's nonce, or the CSP
@@ -63,19 +63,12 @@ installMotionInput();
 // The browser's focus ring, where it still shows, named in Mine's log
 // (DESIGN_SYSTEM.md, «Своя рамка фокуса у каждого элемента»).
 installFocusRingLog();
-// The debug copy only: each action's frame cost in the dev server's output
-// (SPEC_GLASS_ROW.md, СР19).
-if (import.meta.env.DEV) {
-  void import("@/dev/frameCostProbe").then(({ installFrameCostProbe }) => installFrameCostProbe("tab"));
-}
 // The person holding the window's edge: the sidebar crosses its threshold
 // on the spring at every level (SPEC_MOTION_LEVELS.md, С3).
 followWindowLiveResize();
 applyElementRadius(getStoredElementRadius());
-// The row's material before the first frame (SPEC_GLASS_ROW.md, СР13).
-applyTopRowMaterial(getStoredTopRowMaterial());
-// «Reduce transparency» of the system: the glass row is solid under it
-// (SPEC_GLASS_ROW.md, СР11).
+// «Reduce transparency» of the system: the menus are solid under it
+// (SPEC_GLASS_MENUS.md, ГМ6).
 installReduceTransparency();
 applyDensity(getStoredDensity());
 applyInterfaceFont(getStoredInterfaceFont());

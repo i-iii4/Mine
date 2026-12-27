@@ -2300,6 +2300,7 @@ const SidebarPreviewThumbnail = memo(function SidebarPreviewThumbnail({
         <SidebarThumbnailDrag
           dragId={sidebarThumbnailDragId(target.key)}
           slug={target.slug}
+          rowKey={rowKey}
           sourceTag={sourceTag}
           tileRef={tileRef}
           pointerListenerRef={dragPointerListenerRef}
@@ -2321,6 +2322,7 @@ type SidebarThumbnailPointerListener = (event: ReactPointerEvent<HTMLDivElement>
 function SidebarThumbnailDrag({
   dragId,
   slug,
+  rowKey,
   sourceTag,
   tileRef,
   pointerListenerRef,
@@ -2328,13 +2330,14 @@ function SidebarThumbnailDrag({
 }: {
   dragId: string;
   slug: string;
+  rowKey: string;
   sourceTag?: string;
   /** The thumbnail's node, the draggable one. */
   tileRef: { current: HTMLDivElement | null };
   pointerListenerRef: { current: SidebarThumbnailPointerListener | undefined };
   onDraggingChange: (dragging: boolean) => void;
 }) {
-  // Only the slug: the element itself is the feed's, or is read when the drag
+  // The element itself is not here: it is the feed's, or is read when the drag
   // begins (App, handleDndStart).
   const { listeners, setNodeRef, isDragging } = useDraggable({
     id: dragId,
@@ -2342,6 +2345,7 @@ function SidebarThumbnailDrag({
       type: "element",
       slug,
       sourceTag,
+      sourceRow: rowKey,
     } satisfies ElementDragData,
   });
   useLayoutEffect(() => {

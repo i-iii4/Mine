@@ -8,6 +8,7 @@
 use tauri::{AppHandle, Webview, Window};
 
 use crate::domain::edit_menu::EditMenuCommand;
+use crate::outside_window::RevealMotion;
 
 /// A colour `#rrggbb` as three channels from 0 to 1.
 pub fn parse_hex_color(hex: &str) -> Option<(f64, f64, f64)> {
@@ -746,12 +747,13 @@ mod imp {
     use std::sync::OnceLock;
 
     use objc2::rc::{Allocated, Retained};
-    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::runtime::{AnyClass, AnyObject, Imp, MessageReceiver, Sel};
     use objc2_app_kit::{NSColor, NSView, NSWindow, NSWindowOrderingMode};
     use objc2_foundation::{NSNumber, NSString, NSUserDefaults};
     use tauri::{AppHandle, Webview, Window};
 
     use crate::domain::edit_menu::EditMenuCommand;
+    use crate::outside_window::RevealMotion;
 
     /// The system's setting of a double click on a title bar, as the user
     /// left it: `None` when it was never touched.
@@ -1052,6 +1054,48 @@ mod imp {
             ns_window.setBackgroundColor(Some(&color));
         });
     }
+
+    pub fn set_window_alpha(window: &Window, alpha: f64) {
+        let Ok(ptr) = window.ns_window() else { return };
+        // SAFETY: the live NSWindow of this window, on the main thread.
+        unsafe {
+            let ns_window: &AnyObject = &*(ptr as *const AnyObject);
+            let _: () = objc2::msg_send![ns_window, setAlphaValue: alpha];
+        }
+    }
+
+    pub fn fade_in_window(window: &Window, motion: RevealMotion, done: impl Fn() + 'static) {
+        let Ok(ptr) = window.ns_window() else {
+            done();
+            return;
+        };
+        // SAFETY: the live NSWindow of this window, on the main thread;
+        // AppKit runs the changes at once and `done` on the main thread, and
+        // copies both closures.
+        unsafe {
+            let Some(ns_window) = Retained::retain(ptr.cast::<AnyObject>()) else {
+                done();
+                return;
+            };
+            #[allow(clippy::cast_possible_truncation)]
+            let [x1, y1, x2, y2] = motion.curve.map(|number| number as f32);
+            let changes = block2::RcBlock::new(move |context: *mut AnyObject| {
+                // `msg_send!` takes no selector with nameless parts.
+                let curve: *mut AnyObject = objc2::class!(CAMediaTimingFunction)
+                    .send_message(objc2::sel!(functionWithControlPoints::::), (x1, y1, x2, y2));
+                let _: () = objc2::msg_send![context, setDuration: motion.ms / 1000.0];
+                let _: () = objc2::msg_send![context, setTimingFunction: curve];
+                let window: *mut AnyObject = objc2::msg_send![&*ns_window, animator];
+                let _: () = objc2::msg_send![window, setAlphaValue: 1.0_f64];
+            });
+            let done = block2::RcBlock::new(done);
+            let _: () = objc2::msg_send![
+                objc2::class!(NSAnimationContext),
+                runAnimationGroup: &*changes,
+                completionHandler: &*done
+            ];
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -1115,6 +1159,7 @@ mod imp {
     use tauri::{AppHandle, Webview, Window};
 
     use crate::domain::edit_menu::EditMenuCommand;
+    use crate::outside_window::RevealMotion;
 
     pub fn send_edit_action(_app: &AppHandle, _command: EditMenuCommand) {}
     pub fn title_double_click_setting() -> Option<String> {
@@ -1126,6 +1171,10 @@ mod imp {
     pub fn set_page_seen(_page: &Webview, _seen: bool) {}
     pub fn keyboard_to_page(_window: &Window, _page: &Webview) {}
     pub fn set_window_background(_window: &Window, _rgb: (f64, f64, f64)) {}
+    pub fn set_window_alpha(_window: &Window, _alpha: f64) {}
+    pub fn fade_in_window(_window: &Window, _motion: RevealMotion, done: impl Fn() + 'static) {
+        done();
+    }
     pub fn set_compact_title_bar(_window: &Window) {}
     pub fn hide_toolbar_in_full_screen(_window: &Window) {}
     pub fn hover_in_background() {}
@@ -1204,6 +1253,24 @@ pub fn set_page_seen(page: &Webview, seen: bool) {
 pub fn set_window_background(window: &Window, hex: &str) {
     if let Some(rgb) = parse_hex_color(hex) {
         imp::set_window_background(window, rgb);
+    }
+}
+
+/// How much of `window` is seen, from 0 to 1. A window at 0 is as live as any
+/// other: it draws its page, holds the keyboard and takes the mouse. Main
+/// thread only.
+pub fn set_window_alpha(window: &Window, alpha: f64) {
+    imp::set_window_alpha(window, alpha);
+}
+
+/// Bring `window` through to whole by `motion`, then run `done`. Main thread
+/// only.
+pub fn fade_in_window(window: &Window, motion: RevealMotion, done: impl Fn() + 'static) {
+    if motion.ms > 0.0 {
+        imp::fade_in_window(window, motion, done);
+    } else {
+        imp::set_window_alpha(window, 1.0);
+        done();
     }
 }
 

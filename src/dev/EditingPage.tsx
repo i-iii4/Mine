@@ -19,7 +19,9 @@
 // full page (SPEC_KEYBOARD.md, «Списки элементов открытого элемента»).
 // `?body=lone-picture|lone-video|picture-and-text|pdf-in-text|empty` gives the
 // notes of SPEC_OPEN_ELEMENT_UNIFIED.md (ОЭ9), `?body=pictures-and-paragraph`
-// two pictures with a paragraph between them, blank lines round it (Л8.6), and `?form=earlier` gives such a
+// two pictures with a paragraph between them, blank lines round it (Л8.6),
+// `?body=video-and-text|video-in-words` a video on its line or among words,
+// a paragraph over and under it (Л5.3), and `?form=earlier` gives such a
 // note in the earlier form: its leading embed is its `file` property, which
 // the row carries as a part of the earlier form at its place (ОЭ5).
 
@@ -78,6 +80,10 @@ function fixtureBody(): string {
       return `![[${OPEN_VIDEO}]]\n`;
     case "picture-and-text":
       return `![[${OPEN_PICTURE}]]\n\nТекст под картинкой.\n`;
+    case "video-and-text":
+      return `Абзац над видео.\n\n![[${OPEN_VIDEO}]]\n\nАбзац под видео.\n`;
+    case "video-in-words":
+      return `Абзац над видео.\n\nСлова ![[${OPEN_VIDEO}]] среди слов.\n\nАбзац под видео.\n`;
     case "pdf-in-text":
       return `Текст над файлом.\n\n![[${OPEN_PDF}]]\n\nТекст под файлом.\n`;
     case "pictures-and-paragraph":

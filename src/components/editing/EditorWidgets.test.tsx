@@ -1,4 +1,4 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useContext, type ComponentProps } from "react";
 import type { ExtraProps } from "react-markdown";
@@ -221,5 +221,102 @@ describe("editor block widgets (SPEC_EDITING.md, Л8)", () => {
     ]);
     portals.unmount(first);
     expect(portals.current().map(([dom]) => dom)).toEqual([second]);
+  });
+});
+
+/** The host's medium in the frame the open element stands it in: the system's
+ *  player for a video, a picture otherwise. */
+function FramedMedium({ src }: ComponentProps<"img"> & ExtraProps) {
+  return (
+    <div data-detail-media-action-frame="">
+      {src?.endsWith(".mp4") ? <video src={src} controls tabIndex={-1} /> : <img src={src} alt="" />}
+    </div>
+  );
+}
+
+describe("a press on a video of the text (Л5.3, Л11.3)", () => {
+  const PLACES = [
+    ["on its own line", (name: string) => `Intro.\n\n![[${name}]]\n\nEnd.`],
+    ["among words", (name: string) => `Intro.\n\nWords ![[${name}]] go on.\n\nEnd.`],
+  ] as const;
+
+  /** The note in the editor, the caret and the focus in its last paragraph. */
+  async function openWith(body: string, medium: "video" | "img") {
+    vi.mocked(beginNoteEdit).mockResolvedValue(indexedElement({ slug: SLUG, body, body_hash: "hash-0" }));
+    vi.mocked(noteBodyState).mockResolvedValue({ body, body_hash: "hash-0" });
+    const { container } = render(
+      <NoteEditor
+        slug={SLUG}
+        body={body}
+        bodyHash="hash-0"
+        fileName="Widgets.md"
+        vaultPath="/vault"
+        thumbsRootPath="/thumbs"
+        noteEmbeds={new NoteEmbedLookups(SLUG)}
+        image={FramedMedium}
+        onOpenNote={vi.fn()}
+        onSaved={vi.fn()}
+        fallback={null}
+      />,
+    );
+    const node = await waitFor(() => {
+      const found = container.querySelector<HTMLElement>(`.cm-content [data-detail-media-action-frame] ${medium}`);
+      if (!found) throw new Error(`no ${medium} yet`);
+      return found;
+    });
+    const content = container.querySelector<HTMLElement>(".cm-content");
+    const view = content ? EditorView.findFromDOM(content) : null;
+    const beside = node.closest<HTMLElement>("[data-detail-media-action-frame]")?.parentElement;
+    if (!content || !view || !beside) throw new Error("an editor and the room beside its medium");
+    const caret = view.state.doc.length;
+    act(() => {
+      view.focus();
+      view.dispatch({ selection: { anchor: caret }, userEvent: "select" });
+    });
+    return { node, content, view, beside, caret };
+  }
+
+  // `fireEvent` answers `false` for an event whose default action was cancelled.
+  it.each(PLACES)("leaves the press and the click to the player of a video %s", async (_place, body) => {
+    const { node: video, content, view, caret } = await openWith(body("clip.mp4"), "video");
+    expect(fireEvent.mouseDown(video)).toBe(true);
+    // The press's default action focuses the player: the text has it back.
+    act(() => video.focus());
+    expect(document.activeElement).toBe(content);
+    fireEvent.mouseUp(video);
+    expect(fireEvent.click(video)).toBe(true);
+    expect(view.state.selection.main.head).toBe(caret);
+  });
+
+  it.each(PLACES)("puts no caret by a slider let go beside a video %s", async (_place, body) => {
+    const { node: video, view, beside, caret } = await openWith(body("clip.mp4"), "video");
+    fireEvent.mouseDown(video);
+    // The browser's click goes to what holds both ends of the press.
+    fireEvent.mouseUp(beside);
+    fireEvent.click(beside);
+    expect(view.state.selection.main.head).toBe(caret);
+  });
+
+  it.each(PLACES)("puts the caret on the line by a press beside a video %s", async (_place, body) => {
+    const { node: video, view, beside } = await openWith(body("clip.mp4"), "video");
+    // After a press on the player, too: each press is judged by itself.
+    fireEvent.mouseDown(video);
+    fireEvent.click(video);
+    expect(fireEvent.mouseDown(beside)).toBe(false);
+    fireEvent.click(beside);
+    expect(view.state.selection.main.head).toBe(view.state.doc.toString().indexOf("![["));
+  });
+
+  it("lets the keyboard focus the player", async () => {
+    const { node: video } = await openWith(PLACES[0][1]("clip.mp4"), "video");
+    fireEvent.mouseDown(video);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    act(() => video.focus());
+    expect(document.activeElement).toBe(video);
+  });
+
+  it.each(PLACES)("holds a press on a picture %s", async (_place, body) => {
+    const { node: picture } = await openWith(body("photo.png"), "img");
+    expect(fireEvent.mouseDown(picture)).toBe(false);
   });
 });

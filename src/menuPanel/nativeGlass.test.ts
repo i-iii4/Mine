@@ -209,7 +209,6 @@ beforeEach(() => {
     }
   });
   document.body.innerHTML = "";
-  document.documentElement.setAttribute("data-top-row-material", "glass");
   document.documentElement.removeAttribute("data-reduce-transparency");
   document.documentElement.setAttribute("data-theme", "dark");
 });
@@ -219,7 +218,7 @@ afterEach(() => {
   glass = null;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  document.documentElement.removeAttribute("data-top-row-material");
+  document.documentElement.removeAttribute("data-reduce-transparency");
   document.documentElement.removeAttribute("data-theme");
 });
 
@@ -457,7 +456,7 @@ describe("a surface the backend draws is no surface of the page's (МО76а)", (
     const menu = await standing();
     expect(asked.at(-1)!.glass.shapes[0]!.paint).toEqual(PAINT);
     expect(menu.glass()).toBe("on");
-    const glass = ':root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu]';
+    const glass = ':root[data-menu-panel] [data-floating-menu]';
     expect(ruleOf(`${glass}[data-menu-glass="on"],\n${glass}[data-menu-glass="held"]`)).toBe("--floating-menu-fill: transparent; --floating-menu-edge: transparent;");
     expect(ruleOf(':root[data-menu-panel] [data-floating-menu][data-menu-glass]:not([data-menu-glass="read"])')).toBe("box-shadow: none;");
   });
@@ -585,8 +584,8 @@ describe("a menu in the menu window without the material (МО78, МО79)", () =
     expect(shown).not.toHaveBeenCalled();
   });
 
-  it("never asks in the solid look, and takes the surface over from the backend and gives it back with Reduce transparency (ГМ6)", async () => {
-    document.documentElement.removeAttribute("data-top-row-material");
+  it("never asks under Reduce transparency, and takes the surface over from the backend and gives it back as the option changes (ГМ6)", async () => {
+    document.documentElement.setAttribute("data-reduce-transparency", "");
     const motion = entrance();
     const solid = surface(MENU, motion);
     open(solid);
@@ -595,7 +594,7 @@ describe("a menu in the menu window without the material (МО78, МО79)", () =
     solid.remove();
     glass!.dispose();
     glass = null;
-    document.documentElement.setAttribute("data-top-row-material", "glass");
+    document.documentElement.removeAttribute("data-reduce-transparency");
     const menu = await standing();
     document.documentElement.setAttribute("data-reduce-transparency", "");
     await settle();

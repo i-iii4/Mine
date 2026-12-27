@@ -1,0 +1,101 @@
+/* What is dragged at the pointer: its size says the kind of what a drop would
+   do, its caption names it (SPEC_DRAG_ACTIONS.md, ДП1, ДП7 to ДП10). The page
+   and the outside window draw it alike (src/components/DragView.tsx). Its size
+   and place are src/lib/dragPose.ts, what the caption says and where
+   src/lib/dragCaptionPlate.ts. It answers a drag in hand, so it moves the same
+   at every level (Р1). */
+
+[data-drag-view] {
+  position: relative;
+  width: max-content;
+  pointer-events: none;
+}
+
+[data-drag-view-element] {
+  transform-origin: 0 0;
+}
+
+/* An element taken from under the pointer is held as the feed had raised it:
+   --drag-raised is the share of the way each part of it had gone (global.css,
+   «The element lift»). Once it is known who draws it to the end, the rules of
+   the lift take it down to rest, by the feed's own times and curve
+   (SPEC_ELEMENT_STATES.md, С10.5). One that does not lift had its buttons
+   alone brought up (SPEC_FEED_DISPLAY.md, Д31). */
+[data-drag-held] [data-drag-raised] :is([data-element-lift], [data-element-lift-fade], [data-element-media-outline], [data-element-hover-more-action], [data-element-hover-connect-action]) {
+  /* A caption tells how far the element rises once it is laid out: it stands
+     there at once. */
+  transition: none;
+}
+[data-drag-held] [data-drag-raised="lift"] :is([data-element-lift="text"], [data-element-lift="window"], [data-element-media-outline="on-lift"]) {
+  transform: translateY(calc(-1 * var(--element-lift) * var(--drag-raised)));
+}
+[data-drag-held] [data-drag-raised="lift"] [data-element-lift="plane"] {
+  transform: translateY(calc((var(--element-lift) - var(--element-lift-drift)) * var(--drag-raised)));
+}
+[data-drag-held] [data-drag-raised="lift"] [data-element-lift="tray"] {
+  transform: translateY(calc(var(--element-lift) * (1 - var(--drag-raised))));
+  opacity: var(--drag-raised);
+}
+[data-drag-held] [data-drag-raised="lift"] [data-element-lift="caption"] {
+  transform: translateY(calc(100% * (1 - var(--drag-raised))));
+  opacity: var(--drag-raised);
+}
+[data-drag-held] [data-drag-raised="lift"] [data-element-lift-fade] {
+  -webkit-mask-position: 0 calc(-24px * (1 - var(--drag-raised)));
+  mask-position: 0 calc(-24px * (1 - var(--drag-raised)));
+}
+[data-drag-held] [data-drag-raised] :is([data-element-hover-more-action], [data-element-hover-connect-action]) {
+  opacity: var(--drag-raised);
+}
+
+/* The point the caption hangs from: it moves with the element's edge, and
+   keeps the caption at its own size. */
+[data-drag-caption-anchor] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+[data-drag-caption-place] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+}
+[data-drag-caption-place="above"] {
+  top: auto;
+  bottom: 0;
+}
+/* No room on the right: its right edge at the cursor's tip. */
+[data-drag-caption-place][data-beside] {
+  left: auto;
+  right: 0;
+}
+
+/* It comes and goes by its opacity alone, from what is on the screen: the
+   pointer may turn back halfway. The curve is a tooltip's. */
+[data-drag-caption] {
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--motion-exit) var(--motion-surface-ease);
+}
+[data-drag-caption][data-shown] {
+  opacity: 1;
+  transition-duration: var(--motion-enter);
+}
+
+/* The words of every action in one place, from its left edge; the action's
+   own are seen (src/lib/dragCaptionPlate.ts plays their change). */
+[data-drag-caption-lines] {
+  display: grid;
+  justify-items: start;
+}
+[data-drag-caption-words] {
+  grid-area: 1 / 1;
+  opacity: 0;
+}
+[data-drag-caption-words][data-named] {
+  opacity: 1;
+}

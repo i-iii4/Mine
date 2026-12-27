@@ -10,10 +10,8 @@
 @import "./buttons.css";
 /* The article's reading styles (SPEC_READING_MODE.md). */
 @import "./article.css";
-/* The glass row: the second look of the page's row (SPEC_GLASS_ROW.md). */
-@import "./glassRow.css";
-/* The glass menus: the menus of the glass look (SPEC_GLASS_MENUS.md). */
-@import "./glassMenu.css";
+/* What is dragged: its size and its caption (SPEC_DRAG_ACTIONS.md). */
+@import "./dragView.css";
 
 /* `dark:` follows Mine's theme, not only the system's: dark when the person
    chose Dark (`data-theme="dark"`), or chose System and macOS is dark. The
@@ -723,10 +721,11 @@ select,
 
 /* An element preview (hover, search) stands unfolded from its first frame
    (SPEC_ELEMENT_STATES.md, С10): nothing in it moves, neither when it appears
-   nor when it changes elements, with or without reduced motion. */
-[data-element-preview] [data-element-lift],
-[data-element-preview] [data-element-lift-fade],
-[data-element-preview] [data-element-media-outline] {
+   nor when it changes elements, with or without reduced motion. A dragged
+   element taken raised goes down by the feed's own times (dragView.css). */
+[data-element-preview]:not([data-drag-raised]) [data-element-lift],
+[data-element-preview]:not([data-drag-raised]) [data-element-lift-fade],
+[data-element-preview]:not([data-drag-raised]) [data-element-media-outline] {
   transition: none;
 }
 
@@ -1798,22 +1797,19 @@ body {
   @apply surface-fills;
 }
 
-/* The top row's surface (SPEC_GLASS_ROW.md, СР17). A part of the page's row
+/* The top row's surface (DESIGN_SYSTEM.md, «Поверхность ряда»). A part of the page's row
    under the tab bar names the zone it is, the chrome or, with a value of
    `sidebar`, the sidebar's, and is painted with it here and nowhere else; a
-   line of the row is marked as one and painted here too.
-   `--top-row-fill` and `--top-row-line` are not set in the row's usual look,
-   so the part's own zone and the line's own colour paint them; a look of the
-   row sets the two values once and every part and line follows, one added
-   later too. The zone stays the part's surface in every look: what stands
-   in the row lifts from it as before. No part has a border: a line of the
+   line of the row is marked as one and painted here too. The zone is the
+   part's surface: what stands in the row lifts from it. The row is solid:
+   nothing scrolls under it. No part has a border: a line of the
    row is an element of its own, or a shadow below the part (the second
    row's), so no fill is clipped short of its box. WebKit snaps a box's fill
    to whole pixels of the screen, but not a fill clipped to its padding box,
    and two such fills meeting between pixels would leave a seam. */
 [data-top-row-surface] {
   --surface: var(--chrome);
-  background-color: var(--top-row-fill, var(--surface));
+  background-color: var(--surface);
   @apply surface-fills;
 }
 [data-top-row-surface="sidebar"] {
@@ -1821,22 +1817,15 @@ body {
 }
 /* A line of the row: the palette's line, unless the line names another. */
 [data-top-row-line] {
-  background-color: var(--top-row-line, var(--top-row-line-color, var(--border)));
+  background-color: var(--top-row-line-color, var(--border));
 }
 /* The sidebar's segment ends with the sidebar's own line, the one its panel
-   ends with below the row. In the glass look the panel runs up under the
-   row but its edge stops at the row (glassRow.css), so under this line lies
-   what the panel lies on: the window's background beside the feed, the
-   panel's own surface over the feed (SPEC_GLASS_ROW.md, СР8). */
+   ends with below the row. */
 [data-top-row-line="sidebar-edge"] {
   --top-row-line-color: var(--sidebar-border);
-  --glass-row-under: var(--background);
-}
-[data-sidebar-overlay-panel] [data-top-row-line="sidebar-edge"] {
-  --glass-row-under: var(--sidebar);
 }
 [data-top-row-surface] + [data-chrome-divider] {
-  background-color: var(--top-row-line, var(--border));
+  background-color: var(--border);
 }
 
 /* Floating layers (SPEC_COLOR_RULES.md, 3.3): menus, submenus and tooltips
@@ -1853,8 +1842,8 @@ body {
 }
 /* A menu's fill and line (SPEC_GLASS_MENUS.md, ГМ3): every menu surface,
    whatever carries the role of a menu's width, paints them with two values,
-   unset in the usual look, so the layer's own colour and the palette's line
-   paint it. The glass look sets the two once (glassMenu.css), and the border
+   unset on a solid menu, so the layer's own colour and the palette's line
+   paint it. The glass sets the two once (glassMenu.css), and the border
    apart from the lines inside only where the backend draws it. */
 [data-floating-menu] {
   background-color: var(--floating-menu-fill, var(--popover));
@@ -2604,8 +2593,8 @@ body {
   /* The row's fill and line, as the row's own parts take them
      (`[data-top-row-surface]` above). The line is a shadow under the row,
      not a border, so the fill is never clipped short of the box. */
-  box-shadow: 0 1px var(--top-row-line, var(--border));
-  background-color: var(--top-row-fill, var(--chrome));
+  box-shadow: 0 1px var(--border);
+  background-color: var(--chrome);
 }
 [data-top-row="two"] [data-below-top-row] {
   margin-top: var(--top-second-row-height);

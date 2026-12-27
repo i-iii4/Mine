@@ -249,7 +249,7 @@ export function VaultSwitcher({
           // The filter row may narrow the name first (useSidebarRowFit.ts).
           data-row-fit-name={isTopChrome ? "" : undefined}
           // In the top row the trigger's box is the row's part up to the
-          // search's line (SPEC_GLASS_ROW.md, СР17); its pill stays its own.
+          // search's line; its pill stays its own.
           data-top-row-surface={isTopChrome ? "" : undefined}
           {...(isTopChrome ? topChromeTrigger.triggerProps : {})}
           // The menu is open in the menu panel: the trigger looks as it does

@@ -150,6 +150,7 @@ pub fn run() {
             commands::tabs::get_tabbar_bootstrap,
             commands::tabs::report_tab_view,
             commands::tabs::tab_painted,
+            commands::tabs::tab_element_painted,
             commands::tabs::report_tab_history,
             commands::tabs::open_place,
             commands::tabs::step_tab_history,
@@ -175,7 +176,11 @@ pub fn run() {
             commands::tabs::open_places,
             commands::tabs::begin_element_drag,
             commands::tabs::update_element_drag,
+            commands::tabs::element_drag_handed,
             commands::tabs::end_element_drag,
+            commands::tabs::report_element_action,
+            commands::tabs::element_drop_is_here,
+            commands::tabs::open_dropped_elements,
             commands::tabs::answer_element_tabs,
             #[cfg(feature = "article-audio")]
             commands::article_audio::get_article_audio_state,
@@ -300,8 +305,6 @@ pub fn run() {
             commands::menu_panel::menu_panel_close,
             commands::menu_panel::menu_panel_request,
             commands::menu_panel::menu_panel_painted,
-            #[cfg(debug_assertions)]
-            commands::frame_cost::frame_cost_focus,
             commands::menu_panel::menu_panel_progress,
             commands::menu_panel::menu_panel_glass,
             commands::outside_window::outside_window_prepare,
@@ -334,7 +337,7 @@ pub fn run() {
                 log::warn!("reads of files in iCloud follow the inherited policy: {error}");
             }
             updater::initialize(app.handle());
-            // «Reduce transparency» reaches every page (SPEC_GLASS_ROW.md, СР11).
+            // «Reduce transparency» reaches every page (SPEC_GLASS_MENUS.md, ГМ6).
             commands::display_options::watch(app.handle());
             // The lock is keyed by the build's identifier: a side instance
             // (`bun run dev:side`, identifier `com.mine.app.dev`) runs next to

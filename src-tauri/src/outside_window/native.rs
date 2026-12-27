@@ -84,7 +84,7 @@ mod imp {
     use objc2_foundation::{NSNumber, NSPoint, NSRect, NSSize, NSString};
     use tauri::WebviewWindow;
 
-    use super::{level_of, Dressed, OutsideUse, ScreenPoint, ScreenRect};
+    use super::{level_of, Dressed, OutsideUse, ScreenPoint, ScreenRect, SystemChange};
 
     /// `CanJoinAllSpaces | Transient | IgnoresCycle | FullScreenAuxiliary`,
     /// as the menu panel's (МО55).
@@ -227,6 +227,18 @@ mod imp {
         }
     }
 
+    pub fn stand_under(window: &AnyObject, upper: &AnyObject) {
+        /// `NSWindowBelow`.
+        const BELOW: isize = -1;
+        // SAFETY: two live NSWindows on the main thread.
+        unsafe {
+            let level: isize = msg_send![upper, level];
+            let number: isize = msg_send![upper, windowNumber];
+            let _: () = msg_send![window, setLevel: level];
+            let _: () = msg_send![window, orderWindow: BELOW, relativeTo: number];
+        }
+    }
+
     pub fn cursor() -> Option<ScreenPoint> {
         let primary = primary_height()?;
         // SAFETY: a class message of AppKit on the main thread.
@@ -234,23 +246,29 @@ mod imp {
         Some(ScreenPoint { x: at.x, y: primary - at.y })
     }
 
-    pub fn tallest_screen() -> Option<f64> {
+    pub fn screens() -> Vec<ScreenRect> {
+        let Some(primary) = primary_height() else { return Vec::new() };
         // SAFETY: class messages of AppKit on the main thread.
         unsafe {
             let screens: *mut AnyObject = msg_send![objc2::class!(NSScreen), screens];
-            let screens = screens.as_ref()?;
+            let Some(screens) = screens.as_ref() else { return Vec::new() };
             let count: usize = msg_send![screens, count];
             (0..count)
                 .filter_map(|index| {
                     let screen: *mut AnyObject = msg_send![screens, objectAtIndex: index];
                     let frame: NSRect = msg_send![screen.as_ref()?, frame];
-                    Some(frame.size.height)
+                    Some(ScreenRect {
+                        x: frame.origin.x,
+                        y: primary - (frame.origin.y + frame.size.height),
+                        width: frame.size.width,
+                        height: frame.size.height,
+                    })
                 })
-                .reduce(f64::max)
+                .collect()
         }
     }
 
-    pub fn window_at(point: ScreenPoint, below: isize) -> isize {
+    fn window_at(point: ScreenPoint, below: isize) -> isize {
         let Some(primary) = primary_height() else { return 0 };
         // SAFETY: a class message of NSWindow on the main thread; it reads
         // the window server's order, every app's windows among it.
@@ -263,30 +281,30 @@ mod imp {
         }
     }
 
-    pub fn mine_window_at(point: ScreenPoint, below: isize) -> bool {
+    pub fn window_taking_mouse_at(point: ScreenPoint, below: isize) -> isize {
         let mut below = below;
         // A few windows of Mine let the mouse through (the outside window,
         // a menu window at rest); more than that lie under nothing.
         for _ in 0..8 {
             let number = window_at(point, below);
             if number == 0 {
-                return false;
+                return 0;
             }
             // SAFETY: class and instance messages of AppKit on the main
             // thread; the app knows only its own windows by number.
             unsafe {
                 let app: *mut AnyObject = msg_send![objc2::class!(NSApplication), sharedApplication];
-                let Some(app) = app.as_ref() else { return false };
+                let Some(app) = app.as_ref() else { return number };
                 let window: *mut AnyObject = msg_send![app, windowWithWindowNumber: number];
-                let Some(window) = window.as_ref() else { return false };
+                let Some(window) = window.as_ref() else { return number };
                 let through: bool = msg_send![window, ignoresMouseEvents];
                 if !through {
-                    return true;
+                    return number;
                 }
             }
             below = number;
         }
-        false
+        0
     }
 
     pub fn number_and_frame(window: &AnyObject) -> Option<(isize, ScreenRect)> {
@@ -315,8 +333,8 @@ mod imp {
     }
 
     /// Hear `name` from `center` for the app's run.
-    fn observe(center: &AnyObject, name: &NSString, run: Rc<dyn Fn()>) {
-        let callback = block2::RcBlock::new(move |_note: *mut AnyObject| run());
+    fn observe(center: &AnyObject, name: &NSString, change: SystemChange, run: Rc<dyn Fn(SystemChange)>) {
+        let callback = block2::RcBlock::new(move |_note: *mut AnyObject| run(change));
         let nothing: *mut AnyObject = std::ptr::null_mut();
         // SAFETY: a notification centre on the main thread; the closure is
         // copied by the centre and runs on the posting thread, the main one
@@ -328,20 +346,20 @@ mod imp {
         std::mem::forget(token);
     }
 
-    pub fn watch(on_lost: impl Fn() + 'static) {
-        let run: Rc<dyn Fn()> = Rc::new(on_lost);
+    pub fn watch(on_lost: impl Fn(SystemChange) + 'static) {
+        let run: Rc<dyn Fn(SystemChange)> = Rc::new(on_lost);
         // SAFETY: the default centres, read on the main thread.
         unsafe {
             let app_center: *mut AnyObject = msg_send![objc2::class!(NSNotificationCenter), defaultCenter];
             let workspace: *mut AnyObject = msg_send![objc2::class!(NSWorkspace), sharedWorkspace];
             let space_center: *mut AnyObject = workspace.as_ref().map_or(std::ptr::null_mut(), |w| msg_send![w, notificationCenter]);
             if let Some(center) = app_center.as_ref() {
-                observe(center, NSApplicationDidHideNotification, Rc::clone(&run));
-                observe(center, NSApplicationDidChangeScreenParametersNotification, Rc::clone(&run));
-                observe(center, NSWindowDidMiniaturizeNotification, Rc::clone(&run));
+                observe(center, NSApplicationDidHideNotification, SystemChange::Hidden, Rc::clone(&run));
+                observe(center, NSApplicationDidChangeScreenParametersNotification, SystemChange::Screens, Rc::clone(&run));
+                observe(center, NSWindowDidMiniaturizeNotification, SystemChange::Hidden, Rc::clone(&run));
             }
             if let Some(center) = space_center.as_ref() {
-                observe(center, NSWorkspaceActiveSpaceDidChangeNotification, run);
+                observe(center, NSWorkspaceActiveSpaceDidChangeNotification, SystemChange::Desktop, run);
             }
         }
     }
@@ -426,6 +444,18 @@ pub fn move_window(window: &WebviewWindow, origin: ScreenPoint, height: f64) {
     let _ = (window, origin, height);
 }
 
+/// The window stands right under `upper`, at its level: `upper` comes through
+/// over what is drawn here (SPEC_DRAG_ACTIONS.md, ДП21). `place_window` lifts
+/// it back.
+pub fn stand_under(window: &WebviewWindow, upper: &tauri::Window) {
+    #[cfg(target_os = "macos")]
+    if let (Some(window), Some(upper)) = (imp::ns_window_of(window), imp::tauri_ns_window(upper)) {
+        imp::stand_under(window, upper);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, upper);
+}
+
 /// The pointer, in points from the main screen's top left.
 pub fn cursor() -> Option<ScreenPoint> {
     #[cfg(target_os = "macos")]
@@ -436,43 +466,30 @@ pub fn cursor() -> Option<ScreenPoint> {
     None
 }
 
-/// The height of the tallest screen, in points.
-pub fn tallest_screen() -> Option<f64> {
+/// Every screen whole, its menu bar and Dock with it, in points from the main
+/// screen's top left.
+pub fn screens() -> Vec<ScreenRect> {
     #[cfg(target_os = "macos")]
     {
-        imp::tallest_screen()
+        imp::screens()
     }
     #[cfg(not(target_os = "macos"))]
-    None
+    Vec::new()
 }
 
-/// The number of the topmost window of any app at `point` under the window
-/// numbered `below` (`windowNumberAtPoint:belowWindowWithWindowNumber:`), or
-/// 0 for none.
-pub fn window_at(point: ScreenPoint, below: isize) -> isize {
+/// The number of the topmost window of any app at `point`, under the window
+/// numbered `below`, that takes the mouse, or 0 for none: the windows of Mine
+/// that let the mouse through (the outside window, a menu window at rest) are
+/// looked under.
+pub fn window_taking_mouse_at(point: ScreenPoint, below: isize) -> isize {
     #[cfg(target_os = "macos")]
     {
-        imp::window_at(point, below)
+        imp::window_taking_mouse_at(point, below)
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (point, below);
         0
-    }
-}
-
-/// Whether the topmost window at `point` that takes the mouse, under the
-/// window numbered `below`, is a window of Mine: the windows that let the
-/// mouse through are looked under. Another app's window or none: `false`.
-pub fn mine_window_at(point: ScreenPoint, below: isize) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        imp::mine_window_at(point, below)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (point, below);
-        false
     }
 }
 
@@ -491,15 +508,12 @@ pub fn number_and_frame(window: &tauri::Window) -> Option<(isize, ScreenRect)> {
 
 /// The outside window's number in the window server.
 pub fn number_of(window: &WebviewWindow) -> Option<isize> {
-    #[cfg(target_os = "macos")]
-    {
-        imp::number_and_frame(imp::ns_window_of(window)?).map(|(number, _)| number)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = window;
-        None
-    }
+    number_and_frame(&window.as_ref().window()).map(|(number, _)| number)
+}
+
+/// The outside window's frame, in points from the main screen's top left.
+pub fn frame_of(window: &WebviewWindow) -> Option<ScreenRect> {
+    number_and_frame(&window.as_ref().window()).map(|(_, frame)| frame)
 }
 
 /// Whether the window and its page are clear: the menu panel's check
@@ -519,9 +533,21 @@ pub fn check_window_clear(window: &WebviewWindow, done: impl FnOnce(Transparency
     }
 }
 
-/// `on_lost` runs when what the window stands over may have gone: the app
-/// hidden, a window minimized, the screens changed, another space (ПН9).
-pub fn watch(on_lost: impl Fn() + 'static) {
+/// What of the system changed under what the outside window shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SystemChange {
+    /// The app was hidden, or a window minimized.
+    Hidden,
+    /// Something of the screens is new: which there are, or only their
+    /// brightness.
+    Screens,
+    /// Another desktop is shown.
+    Desktop,
+}
+
+/// `on_lost` runs when what the window stands over may have gone (ПН9), and
+/// what is dragged with it (ПК5).
+pub fn watch(on_lost: impl Fn(SystemChange) + 'static) {
     #[cfg(target_os = "macos")]
     imp::watch(on_lost);
     #[cfg(not(target_os = "macos"))]

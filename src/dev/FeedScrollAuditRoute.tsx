@@ -1,7 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { ChromeRow, ChromeShell } from "@/components/ChromeRow";
 import { Grid } from "@/components/Grid";
-import { appliedTopRowMaterial } from "@/lib/topRowMaterial";
 import type { LightElement } from "@/types";
 
 declare global {
@@ -328,25 +326,6 @@ export function FeedScrollAuditGrid() {
 }
 
 export function FeedScrollAuditRoute() {
-  // Under the glass row the feed scrolls under the page's row, as in the app
-  // (SPEC_GLASS_ROW.md, СР16): the route stands the row over it, with the
-  // app's markup (App.tsx), when the page draws that material.
-  if (appliedTopRowMaterial() === "glass") {
-    return (
-      <ChromeShell topEdge={false} data-feed-scroll-audit-route="">
-        <ChromeRow as="header" separator="bottom" data-top-row-surface="" data-glass-row="">
-          <div className="relative flex h-full min-w-0 flex-1 items-center" data-glass-row-pane="feed" data-top-row-surface="" />
-        </ChromeRow>
-        <div className="relative flex min-h-0 flex-1">
-          <main className="relative isolate min-h-0 flex-1 overflow-hidden" data-below-top-row="">
-            <div className="relative h-full" data-main-below-rows="">
-              <FeedScrollAuditGrid />
-            </div>
-          </main>
-        </div>
-      </ChromeShell>
-    );
-  }
   return (
     <main
       className="h-screen w-screen overflow-hidden bg-background text-foreground"

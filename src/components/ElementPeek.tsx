@@ -23,8 +23,8 @@
 //
 // The open element is one copy on the way between its window and the full page
 // (О17): the full page is this element too, laid out as the full page, with no
-// window's frame round it and under the page's top row (`ElementPeekArea`
-// sinks under the row). The way between them moves only the window's edges
+// window's frame round it and below the page's top row (`ElementPeekArea`
+// gives it the right part's box). The way between them moves only the window's edges
 // and its frame; the element is neither built again nor moved in the page.
 //
 // The window's width follows where the element's panel stands, beside the
@@ -72,7 +72,6 @@ import {
   ELEMENT_PEEK_RADIUS_PX,
   ELEMENT_PEEK_TOP_INSET_PX,
   FRAME_LINE_PX,
-  PEEK_FRAME_CORNERS,
   PEEK_FRAME_PIECES,
   PEEK_LINE_NUDGE_SHARE,
   PEEK_POSE_REST,
@@ -93,9 +92,7 @@ import {
   pairPeekGallery,
   peekClosingKind,
   peekContentOpacity,
-  peekFrameCornerShapeStyle,
   peekFrameCut,
-  peekFramePieceStyle,
   peekFrameTransforms,
   peekInputByKey,
   peekLaidMediaTransforms,
@@ -117,8 +114,6 @@ import {
   setPeekHiddenSlug,
   stepPeekSpring,
   type ElementPeekExit,
-  type PeekFrameCorner,
-  type PeekFrameCut,
   type PeekFramePiece,
   type PeekMediaPlace,
   type PeekMotionKind,
@@ -132,6 +127,7 @@ import {
 import {
   detailPeekMediaFrame,
   detailPeekMediaFrames,
+  drawnPeekPicture,
   feedElementSelector,
   findPeekSource,
   rectOf,
@@ -149,6 +145,7 @@ import { cn } from "@/lib/utils";
 import type { IndexedElement, LightElement, RenameElementError, TagCount } from "@/types";
 import { ElementMoreMenu } from "./ElementHoverMenu";
 import { noFocusBackAfterPress } from "@/lib/openMenus";
+import { FRAME_PIECE_CLASS, MOVED_CLASS, PeekFrameOver, PeekFrameUnder, type PeekFrameView } from "./PeekFrame";
 import { ChromeActions } from "./ChromeRow";
 import { Separator } from "./ui/separator";
 import { ChromeCloseButton } from "./ChromeCloseButton";
@@ -197,7 +194,7 @@ export interface ElementPeekProps {
    *  lying on the full page's place, gives way to the full page, whose top
    *  row is the page's; `window` in the frame the window first stands on the
    *  full page's place coming back. The page shows the top rows of the view
-   *  the element is seen in, and lays the area under its top row while the
+   *  the element is seen in, and lays the area below its top row while the
    *  element stands as the full page (`ElementPeekArea`). */
   onHandOver?: (to: "full" | "window") => void;
   /** The window's content: the open element and, in its window, its plate. */
@@ -367,12 +364,9 @@ interface PeekPicture {
 }
 
 /** What stands on the page while the window moves. */
-interface PeekMotionView {
+interface PeekMotionView extends PeekFrameView {
   id: number;
   kind: MovingKind;
-  elementRadius: number;
-  windowRadius: number;
-  fill: string;
 }
 
 /** The pieces a frame paint writes, gathered once per movement. */
@@ -392,9 +386,6 @@ interface PeekPieces {
   } | null)[];
 }
 
-/** The longest side a canvas picture is drawn at, in device pixels. */
-const MEDIA_CANVAS_MAX_PX = 2048;
-
 /** How long, at rest, the carried picture waits for the window's own
  *  original to show under it before it goes anyway. */
 const PICTURE_HANDOVER_MAX_MS = 1000;
@@ -403,22 +394,12 @@ const PICTURE_HANDOVER_MAX_MS = 1000;
  *  «Element peek»): one attribute on one node, no stylesheet change. */
 const HIDDEN_ELEMENT_ATTRIBUTE = "data-element-peek-hidden";
 
-/** A piece of the frame: moved by the spring, drawn in the window's own
- *  layer (thirty layers of their own cost WebKit a long frame to make and
- *  to drop, DESIGN_SYSTEM.md, «Слои композиции»). */
-const FRAME_PIECE_CLASS = "pointer-events-none absolute origin-top-left transition-none";
+/** The window's shadow, its corner the window's own at rest. */
+const PEEK_SHADOW = { className: "shadow-lg", radius: ELEMENT_PEEK_RADIUS_PX };
 
 /** The carried picture and its clip: large and moving, each on a layer for
  *  the movement only (they are on the page only while it lasts). */
 const FLYER_CLASS = "pointer-events-none absolute origin-top-left will-change-transform transition-none";
-
-
-
-/** What the motion writes moves only by the spring: no CSS transition of
- *  its own, the 0.01 ms one "Reduce motion" gives every node included
- *  (global.css), which would show each frame's value a frame late and the
- *  window's first frame at full opacity. */
-const MOVED_CLASS = "transition-none";
 
 /** On the root while a menu is on the page (openMenus.ts). */
 const MENU_OPEN_ATTRIBUTE = "data-menu-open";
@@ -436,104 +417,6 @@ const HINT_BAND_STYLE: CSSProperties = {
   height: `calc(${Math.round((ELEMENT_PEEK_TOP_INSET_PX + ELEMENT_PEEK_NUDGE_OFFSET_PX) * 1e3) / 1e3}px + ${Math.round(((1 - ELEMENT_PEEK_NUDGE_SCALE) / 2) * 1e6) / 1e6} * (100% - ${ELEMENT_PEEK_TOP_INSET_PX + ELEMENT_PEEK_MARGIN_PX}px))`,
 };
 
-/** The frame under the window's surface: the shadow, the fill, the corners'
- *  fill. The element's fill gives way to the window's by the motion's share;
- *  of the two corner shapes the one that covers more lies on top and takes
- *  its own share, so every frame of a corner is one of the two shapes or
- *  between them (О10, п. 2). */
-function PeekFrameUnder({ view, cut }: { view: PeekMotionView; cut: PeekFrameCut }) {
-  const elementOnTop = view.elementRadius <= view.windowRadius;
-  const shape = (owner: "element" | "window", corner: PeekFrameCorner, weighted: boolean) => (
-    <div
-      className={cn("absolute", MOVED_CLASS, owner === "window" && "bg-background")}
-      style={{
-        ...peekFrameCornerShapeStyle(corner, cut, owner === "element" ? view.elementRadius : view.windowRadius),
-        ...(owner === "element" ? { background: view.fill } : null),
-      }}
-      data-peek-weight={weighted ? owner : undefined}
-    />
-  );
-  return (
-    <>
-      <div
-        className={cn(FRAME_PIECE_CLASS, "shadow-lg")}
-        style={{ ...peekFramePieceStyle("shadow", cut), borderRadius: ELEMENT_PEEK_RADIUS_PX }}
-        data-peek-piece="shadow"
-        data-peek-weight="window"
-      />
-      <div className="pointer-events-none absolute inset-0" data-peek-fill="element">
-        {(["bandAcross", "bandDown"] as const).map((piece) => (
-          <div
-            key={piece}
-            className={FRAME_PIECE_CLASS}
-            style={{ ...peekFramePieceStyle(piece, cut), background: view.fill }}
-            data-peek-piece={piece}
-          />
-        ))}
-      </div>
-      <div className={cn("pointer-events-none absolute inset-0", MOVED_CLASS)} data-peek-fill="window" data-peek-weight="window">
-        {(["bandAcross", "bandDown"] as const).map((piece) => (
-          <div
-            key={piece}
-            className={cn(FRAME_PIECE_CLASS, "bg-background")}
-            style={peekFramePieceStyle(piece, cut)}
-            data-peek-piece={piece}
-          />
-        ))}
-      </div>
-      {PEEK_FRAME_CORNERS.map((corner) => (
-        <div
-          key={corner}
-          className={cn(FRAME_PIECE_CLASS, "overflow-hidden")}
-          style={peekFramePieceStyle(corner, cut)}
-          data-peek-piece={corner}
-        >
-          {shape(elementOnTop ? "window" : "element", corner, false)}
-          {shape(elementOnTop ? "element" : "window", corner, true)}
-        </div>
-      ))}
-    </>
-  );
-}
-
-/** The frame over the window's surface and the element's picture: the four
- *  lines and the corners' line, as the element's line lies over its picture.
- *  The full page has no line of its own: on the way to it the line goes by
- *  the window's share (О17, п. 1). */
-function PeekFrameOver({ view, cut }: { view: PeekMotionView; cut: PeekFrameCut }) {
-  const toFullPage = view.kind === "expand";
-  return (
-    <>
-      {(["lineTop", "lineBottom", "lineLeft", "lineRight"] as const).map((piece) => (
-        <div
-          key={piece}
-          className={cn(FRAME_PIECE_CLASS, "bg-border")}
-          style={peekFramePieceStyle(piece, cut)}
-          data-peek-piece={piece}
-          data-peek-weight={toFullPage ? "window" : undefined}
-        />
-      ))}
-      {PEEK_FRAME_CORNERS.map((corner) => (
-        <div
-          key={corner}
-          className={cn(FRAME_PIECE_CLASS, "overflow-hidden")}
-          style={peekFramePieceStyle(corner, cut)}
-          data-peek-piece={corner}
-        >
-          {(toFullPage ? (["window"] as const) : (["element", "window"] as const)).map((owner) => (
-            <div
-              key={owner}
-              className={cn("absolute border border-border", MOVED_CLASS)}
-              style={peekFrameCornerShapeStyle(corner, cut, owner === "element" ? view.elementRadius : view.windowRadius)}
-              data-peek-weight={owner}
-            />
-          ))}
-        </div>
-      ))}
-    </>
-  );
-}
-
 /**
  * The right part the element's window stands over (О3): the sides and the
  * bottom of the feed's area (`sides`, the page's `main`) and the top of the
@@ -544,12 +427,9 @@ function PeekFrameOver({ view, cut }: { view: PeekMotionView; cut: PeekFrameCut 
  * painted): the sidebar's collapse and its edge's drag move it with them.
  * What lies past its edges is cut there. It tells the page its width as it
  * places itself, whether the window holds over it deciding the element's view
- * (О16). While the open element stands as the full page (`fullPage`) the area
- * lies under the page's top row, as the right part does, so the row heads the
- * element and in its glass look blurs it (SPEC_GLASS_ROW.md, СР3), and gives
- * the element the right part's box below the rows: its top
- * (`--element-peek-full-top`) and the rows' cover over it
- * (`--element-peek-full-cover`).
+ * (О16). While the open element stands as the full page (`fullPage`) the page's
+ * top row heads it, and the area gives the element the right part's box below
+ * the rows: its top (`--element-peek-full-top`).
  */
 export function ElementPeekArea({
   areaRef,
@@ -589,7 +469,6 @@ export function ElementPeekArea({
       area.style.width = `${box.width}px`;
       area.style.height = `${box.bottom - rows.top}px`;
       area.style.setProperty("--element-peek-full-top", `${box.top - rows.top}px`);
-      area.style.setProperty("--element-peek-full-cover", getComputedStyle(feed).getPropertyValue("--top-row-cover") || "0px");
       onWidthRef.current(box.width);
     };
     place();
@@ -597,22 +476,16 @@ export function ElementPeekArea({
     observer?.observe(feed);
     observer?.observe(top);
     window.addEventListener("resize", place);
-    // A second row of the selection's commands deepens the rows' cover over
-    // the right part without moving its box (SPEC_NARROW_WINDOW.md, У10).
-    const shell = top.parentElement;
-    const rows = shell && typeof MutationObserver !== "undefined" ? new MutationObserver(place) : null;
-    if (shell) rows?.observe(shell, { attributes: true, attributeFilter: ["data-top-row"] });
     return () => {
       observer?.disconnect();
-      rows?.disconnect();
       window.removeEventListener("resize", place);
     };
   }, [areaRef, sides, top]);
   return (
     <div
       ref={areaRef}
-      // Over the page's top row while the window stands there, under it while
-      // the element stands as the full page (glassRow.css: the row at 15).
+      // The window stands over the page's top row; the full page stands below
+      // it, at the right part's own level.
       className={cn("pointer-events-none absolute overflow-hidden", fullPage ? "z-10" : "z-20")}
       inert={inert}
       data-element-peek-area=""
@@ -622,15 +495,9 @@ export function ElementPeekArea({
   );
 }
 
-/** Draws `drawable` into a new canvas at its own size, no larger than
- *  `MEDIA_CANVAS_MAX_PX` on its longest side. */
+/** `drawable` as a picture of its own (`drawnPeekPicture`). */
 function canvasPicture(drawable: CanvasImageSource, naturalWidth: number, naturalHeight: number): PeekPicture {
-  const canvas = document.createElement("canvas");
-  const scale = Math.min(1, MEDIA_CANVAS_MAX_PX / Math.max(naturalWidth, naturalHeight, 1));
-  canvas.width = Math.max(1, Math.round(naturalWidth * scale));
-  canvas.height = Math.max(1, Math.round(naturalHeight * scale));
-  canvas.getContext("2d")?.drawImage(drawable, 0, 0, canvas.width, canvas.height);
-  return { node: canvas, naturalWidth, naturalHeight };
+  return { node: drawnPeekPicture(drawable, naturalWidth, naturalHeight), naturalWidth, naturalHeight };
 }
 
 /** An `<img>` of `source`, decoded off the main thread; null when it cannot
@@ -2907,7 +2774,7 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
         {/* The window as one, stepped back while the pointer rests on the
             scrim (О15). */}
         <div ref={nudgeRef} className={cn("pointer-events-none absolute inset-0 origin-center", MOVED_CLASS)} data-element-peek-nudge="">
-        {view && cut && <PeekFrameUnder view={view} cut={cut} />}
+        {view && cut && <PeekFrameUnder view={view} cut={cut} shadow={PEEK_SHADOW} />}
         {/* A gallery's tiles riding the frame, under the window's content
             showing in (О10, п. 3). */}
         {flyer?.flights.map((flight, index) => (flight.kind === "ride" ? renderFlight(flight, index) : null))}
@@ -2948,7 +2815,7 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
         </div>
         {/* The tiles flying to the window's own pictures, over its content. */}
         {flyer?.flights.map((flight, index) => (flight.kind === "fly" ? renderFlight(flight, index) : null))}
-        {view && cut && <PeekFrameOver view={view} cut={cut} />}
+        {view && cut && <PeekFrameOver view={view} cut={cut} toFullPage={view.kind === "expand"} />}
         </div>
       </div>
       {/* Over the window, in the field over it (О15). */}
@@ -2966,12 +2833,6 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
     </PeekStanceContext.Provider>
   );
 }
-
-/** The header's pane in the glass look: its material follows the window's
- *  upper corners, inside the window's line (glassRow.css). */
-const PLATE_PANE_STYLE = {
-  "--glass-row-corners": `${ELEMENT_PEEK_RADIUS_PX - 1}px ${ELEMENT_PEEK_RADIUS_PX - 1}px 0 0`,
-} as CSSProperties;
 
 /** The window's header (О9): always shown at the window's top, the element
  *  under it, on the top rows' fill, `--chrome` (user's decision of
@@ -3025,10 +2886,8 @@ export function ElementPeekPlate({
   // (SPEC_TABS.md, В88; О9): a press that travels drags the window and
   // presses nothing, the name's field selects text instead.
   const windowDrag = useChromeDragGesture({ doubleClick: false });
-  // The header is a row of the page's kind, its one pane and part over the
-  // element (SPEC_GLASS_ROW.md, СР3, СР17): its fill is the top row's one
-  // value, and in the glass look the element scrolls under it and blurs
-  // there by the page's row's own rules (glassRow.css).
+  // The header is a row of the page's kind: its fill is the top row's own
+  // (global.css, «The top row's surface»), and the element starts below it.
   return (
     <header
       className="relative flex shrink-0 flex-col"
@@ -3040,13 +2899,10 @@ export function ElementPeekPlate({
       // as they are when it stands as the full page.
       inert={stance === "full"}
       data-element-peek-plate=""
-      data-glass-row=""
       {...windowDrag}
     >
       <div
         className="relative flex min-h-0 flex-1 items-center gap-1 pl-[var(--chrome-edge-pad)]"
-        style={PLATE_PANE_STYLE}
-        data-glass-row-pane="element"
         data-top-row-surface=""
       >
         {/* The name and the buttons go with the window's edges on its way

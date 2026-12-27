@@ -9,6 +9,7 @@ import {
   useLayoutEffect,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from "react";
 import {
   BrowserRouter,
@@ -79,7 +80,7 @@ import {
   tagRowDropAnimation,
   TAG_ROW_OVERLAY_MODIFIERS,
 } from "@/lib/tagRowDragOverlay";
-import { POINT_OVERLAY_MODIFIERS } from "@/lib/pointDragOverlay";
+import { DRAG_LIFT_BY_CORNER, LIFTED_OVERLAY_MODIFIERS, POINT_OVERLAY_MODIFIERS, dragLiftOf, followDragPointer, type DragLift } from "@/lib/pointDragOverlay";
 import {
   applyPendingTagOrder,
   collectionMove,
@@ -116,7 +117,7 @@ import { topRowElement, topRowShowsPlace, type TopRowElementView } from "@/lib/t
 import { createValueStore, sameEntries } from "@/lib/valueStore";
 import { SeenElementView, TopRowsSeen, seenElementViewOf, type ElementHandover } from "@/components/SeenElementView";
 import { ELEMENT_VIEW_STORAGE_KEY, PEEK_WIDTH_STORAGE_KEY, getElementView, offersPeekCollapse, openElementView, reloadElementView, reloadPeekWidth, setElementView, type ElementView } from "@/lib/elementView";
-import { ELEMENT_PEEK_PLATE_HEIGHT_PX, lastPeekInput, peekAreaHoldsWindow, peekOpeningFrom, type ElementPeekExit } from "@/lib/elementPeek";
+import { ELEMENT_PEEK_PREPARE_MAX_MS, lastPeekInput, peekAreaHoldsWindow, peekOpeningFrom, type ElementPeekExit } from "@/lib/elementPeek";
 import { listenPeekInput } from "@/lib/elementPeekSource";
 import { nativeMenuCommandIsKey, noteNativeMenuCommand, notePointerCommand } from "@/lib/motionInput";
 import { cn } from "@/lib/utils";
@@ -163,12 +164,6 @@ import {
   getStoredElementRadius,
 } from "@/lib/elementRadius";
 import {
-  TOP_ROW_COVER,
-  TOP_ROW_MATERIAL_STORAGE_KEY,
-  applyTopRowMaterial,
-  getStoredTopRowMaterial,
-} from "@/lib/topRowMaterial";
-import {
   useNativeWindowChromeSurface,
   type NativeWindowChromeSurfaceToken,
 } from "@/lib/nativeWindowChromeSurface";
@@ -178,7 +173,7 @@ import type { ChromeNameFieldHandle } from "@/components/ChromeNameField";
 import { afterMenuCloses } from "@/lib/openMenus";
 import { MainSecondaryTopBar } from "@/components/MainSecondaryChrome";
 import { ElementPeek, ElementPeekArea, ElementPeekPlate, type ElementPeekOpening } from "@/components/ElementPeek";
-import { DetailView, useDetailPreload } from "@/components/DetailView";
+import { DetailView, loadDetail, useDetailPreload } from "@/components/DetailView";
 import {
   keyPlace,
   type BarOffers,
@@ -285,7 +280,9 @@ import type {
   TabLocation,
   TabView,
   ElementDragDrop,
+  DragAction,
   ElementDragOver,
+  ScreenPoint,
   ElementTabsConfirm,
   MergeTiming,
   TabVisibility,
@@ -343,21 +340,22 @@ import {
   openPlaces,
   reportTabHistory,
   reportTabView,
+  tabElementPainted,
   tabPainted,
   setWindowSidebar,
   newTab,
   answerElementTabs,
+  openDroppedElements,
+  reportElementAction,
 } from "@/lib/commands";
 import { ArticleAudioGatewayProvider } from "@/lib/articleAudioGateway";
 import { scheduleAfterNextPaint, whenElementsRendered } from "@/lib/startup";
 import { desktopArticleAudioGateway } from "@/lib/articleAudioDesktopGateway";
 import { ARTICLE_AUDIO_ENABLED } from "@/lib/featureFlags";
 import {
-  isDropOnSourceCollection,
   isSidebarThumbnailDragId,
   lightElementFromIndexed,
   openCollectionDropId,
-  openCollectionDropTag,
   resolveElementDragElements,
   resolveElementDragSlugs,
   uniqueDragSlugs,
@@ -380,7 +378,7 @@ import { useTopRowWrap } from "@/hooks/useTopRowWrap";
 import { useThumbnailUpgrade } from "@/hooks/useThumbnailUpgrade";
 import { useChannelPreviewsEvents } from "@/hooks/useChannelPreviewsEvents";
 import { useChromeDragGesture } from "@/hooks/useChromeDragGesture";
-import { useStaleDragRecovery } from "@/hooks/useStaleDragRecovery";
+import { cancelLibraryDrag, useStaleDragRecovery } from "@/hooks/useStaleDragRecovery";
 import { useProjectionRevisionOwner } from "@/hooks/useProjectionRevisionOwner";
 import { useCommandOverrides } from "@/hooks/useCommandOverrides";
 import { VaultPicker } from "@/components/VaultPicker";
@@ -462,8 +460,12 @@ import { SidebarSearchDropTarget } from "@/components/SidebarSearchDropTarget";
 import { useElementDragAcrossWindows, type ElementDragAcrossInput } from "@/hooks/useElementDragAcrossWindows";
 import { OpenElementElsewhereContext, OpenElementsElsewhereContext, type OpenPlace } from "@/lib/openPlace";
 import { copyHere, refreshOtherSpaces } from "@/lib/spaceCopy";
-import { ELEMENT_DRAG_DROP_EVENT, ELEMENT_DRAG_OVER_EVENT, ELEMENT_TABS_CONFIRM_EVENT, collectionRowAt, openCollectionAt, sidebarSearchAt } from "@/lib/remoteElementDrop";
-import { SIDEBAR_SEARCH_DROP_ID } from "@/lib/sidebarDndCollision";
+import { ELEMENT_DRAG_DROP_EVENT, ELEMENT_DRAG_OVER_EVENT, ELEMENT_TABS_CONFIRM_EVENT, dropTargetAt } from "@/lib/remoteElementDrop";
+import { NO_DRAG_TARGET, collectionsOfAll, dragActionAt, sameDragTarget, type DragTarget } from "@/lib/dragAction";
+import { reportElements } from "@/lib/elementReports";
+import { ignoreDropClick, ignoreReleaseClick, takeReleaseClick } from "@/lib/cancelledDragClick";
+import { PageDrag, type PageDrop } from "@/lib/pageDrag";
+import { PageDragView } from "@/components/DragView";
 import { outsideLook } from "@/lib/outsidePreviewSource";
 import { asksBeforeOpening, elementTabsOrder } from "@/lib/elementTabDrop";
 import { logMergeTiming } from "@/lib/mergeTiming";
@@ -490,17 +492,10 @@ const GRID_PAGE_SIZE = 200;
 /// entries bounds the retries: a store that keeps failing leaves its error on
 /// screen instead of being polled forever (SPEC_AUDIT_FIXES.md, Г4.1, Д1.4).
 const FEED_READ_RETRY_DELAYS_MS = [1_000, 4_000, 15_000] as const;
-/// The element's window's header and the element under it: the header's
-/// height, which the element reaches up under in the glass look
-/// (glassRow.css, «What lies under the row»).
-const PEEK_PLATE_HOLDER_STYLE = { "--glass-row-height": `${ELEMENT_PEEK_PLATE_HEIGHT_PX}px` } as CSSProperties;
 /// The open element standing as the full page: the right part's box below
-/// the page's rows and the rows' cover over it, as `ElementPeekArea` reads
-/// them (SPEC_ELEMENT_PEEK.md, О17; SPEC_GLASS_ROW.md, СР3).
-const FULL_PAGE_BODY_STYLE = {
-  marginTop: "var(--element-peek-full-top)",
-  "--top-row-cover": "var(--element-peek-full-cover)",
-} as CSSProperties;
+/// the page's rows, as `ElementPeekArea` reads it (SPEC_ELEMENT_PEEK.md,
+/// О17).
+const FULL_PAGE_BODY_STYLE = { marginTop: "var(--element-peek-full-top)" } as CSSProperties;
 /// How many further feed pages a restored tab reads to find the element it was
 /// scrolled to before it starts at the top instead (SPEC_TABS.md, В40):
 /// GRID_PAGE_SIZE elements each.
@@ -714,6 +709,8 @@ export function App() {
       const bootstrap = await bootstrapRead;
       if (cancelled || bootstrapAdopted || !bootstrap) return;
       bootstrapAdopted = true;
+      // Read while the space opens; a failure is told by the reopening.
+      if (bootstrap.view.open_element) loadDetail().catch(() => {});
       const adopted = adoptLegacyTabState(bootstrap);
       setTab(bootstrap);
       setLead(bootstrap.lead);
@@ -1337,6 +1334,16 @@ export function AppWithVault({
   /// backend follows each past the window (SPEC_OUTSIDE_WINDOW.md, ПК8).
   const [elementDragSlugs, setElementDragSlugs] = useState<string[]>([]);
   const [elementDragNumber, setElementDragNumber] = useState(0);
+  /// Where the drag's button went down, and the collection whose sidebar row a
+  /// thumbnail was taken from.
+  const [elementDragPress, setElementDragPress] = useState<ScreenPoint>({ x: 0, y: 0 });
+  const [elementDragSourceTag, setElementDragSourceTag] = useState<string | undefined>(undefined);
+  /// How what is dragged was lifted: an element of the feed as it stands there,
+  /// anything else by its corner (SPEC_DRAG_ACTIONS.md, ДП1).
+  const [dragLift, setDragLift] = useState<DragLift>(DRAG_LIFT_BY_CORNER);
+  /// What a drop on this page would do, from the drag's press to its drop: the
+  /// caption shows it and the drop does it (SPEC_DRAG_ACTIONS.md, ДП11).
+  const [pageDrag] = useState(() => new PageDrag());
   /// Counts element drags, so an element read that lands after its drag ended draws
   /// nothing.
   const elementDragSequenceRef = useRef(0);
@@ -1914,6 +1921,7 @@ export function AppWithVault({
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
   );
+  useEffect(() => followDragPointer(), []);
 
   // ── Channel preview elements (sidebar thumbnails) ─────────────────────────
   //
@@ -2858,8 +2866,9 @@ export function AppWithVault({
       finish();
       return;
     }
-    void getElement(element.slug)
-      .then((full) => {
+    // With its module in, the element renders at once.
+    void Promise.all([getElement(element.slug), loadDetail()])
+      .then(([full]) => {
         if (cancelled || !full) return;
         // An element that is gone stays closed (В18). It stands at once, in its
         // window too (SPEC_ELEMENT_PEEK.md, О10).
@@ -2871,6 +2880,31 @@ export function AppWithVault({
       cancelled = true;
     };
   }, [initialLoadsDone, openDetailElement, restoreView, viewRestored]);
+
+  // The element the tab started with is on the page, its picture decoded or
+  // out of time, or could not be read: a window the element grows into may be
+  // seen (SPEC_DRAG_ACTIONS.md, ДП21). Once.
+  const elementPaintedRef = useRef(false);
+  useEffect(() => {
+    if (!tabPage || !viewRestored || !restoreView?.open_element || elementPaintedRef.current) return;
+    let here = true;
+    let cancelReport = () => {};
+    const picture = document.querySelector<HTMLImageElement>("[data-detail-layout-mode] img");
+    void Promise.race([
+      picture?.decode?.().catch(() => {}),
+      new Promise((resolve) => window.setTimeout(resolve, ELEMENT_PEEK_PREPARE_MAX_MS)),
+    ]).then(() => {
+      if (!here) return;
+      cancelReport = afterTwoFrames(() => {
+        elementPaintedRef.current = true;
+        void tabElementPainted().catch((error: unknown) => console.error("Could not report the tab's element:", error));
+      });
+    });
+    return () => {
+      here = false;
+      cancelReport();
+    };
+  }, [restoreView, tabPage, viewRestored]);
 
   // ── Back and forward through the tab's places (SPEC_TABS.md, В81) ───────
   // Every place the tab comes to by itself is recorded. A step asked by the
@@ -3594,6 +3628,15 @@ export function AppWithVault({
       logTabBarFailure(asked.newWindow ? "open a new window" : "open a new tab", error);
     });
   }, [placesAsked]);
+  /// The collections that hold every dragged element: a drop there changes
+  /// nothing (SPEC_DRAG_ACTIONS.md, ДП3, `Connected`).
+  const elementDragConnected = useMemo(
+    () => collectionsOfAll(elementDragSlugs, renderedDragElements, elementDragSourceTag),
+    [elementDragSlugs, elementDragSourceTag, renderedDragElements],
+  );
+  useEffect(() => {
+    if (elementDragActive) pageDrag.carry({ kind: "elements", connected: elementDragConnected, copy: false });
+  }, [elementDragActive, elementDragConnected, pageDrag]);
   const elementDragInput = useMemo((): ElementDragAcrossInput | null => {
     if (!elementDragActive || elementDragSlug === null) return null;
     const slugs = elementDragSlugs.length > 0 ? elementDragSlugs : [elementDragSlug];
@@ -3605,17 +3648,23 @@ export function AppWithVault({
       views,
       slugs,
       confirm: asksBeforeOpening(views.length),
+      connected: elementDragConnected,
+      press: elementDragPress,
       stack: vaultPath && stacked.length > 0
         ? {
             elements: stacked,
+            ...dragLift,
             thumb_versions: stacked.map((element) => feedThumbVersions.get(element.slug) ?? null),
             look: outsideLook(vaultPath, thumbsRootPath),
           }
         : null,
     };
   }, [
+    dragLift,
     elementDragActive,
+    elementDragConnected,
     elementDragNumber,
+    elementDragPress,
     elementDragSlug,
     elementDragSlugs,
     elementTabViews,
@@ -3625,17 +3674,25 @@ export function AppWithVault({
     thumbsRootPath,
     vaultPath,
   ]);
-  const elementDrag = useElementDragAcrossWindows({ enabled: tabPage, drag: elementDragInput });
+  useEffect(() => () => {
+    pageDrag.end();
+  }, [pageDrag]);
+  const { letGo: letElementsGo, drawer: elementsDrawer } = useElementDragAcrossWindows({
+    enabled: tabPage,
+    drag: elementDragInput,
+    pageDrag,
+    onLost: cancelLibraryDrag,
+  });
   /// `Open N tabs?` for elements let go over this window's bar, from this window
   /// or another (В86, п. 6): the backend asks the window the tabs come in.
   const [elementTabsAsked, setElementTabsAsked] = useState<number | null>(null);
-  /// The collection row under elements dragged in another window, or the open
-  /// collection's feed under a thumbnail's element (ПК4).
-  const [remoteDropRowKey, setRemoteDropRowKey] = useState<string | null>(null);
-  const [remoteFeedOver, setRemoteFeedOver] = useState(false);
-  /// The sidebar's filter under elements dragged in another window: they found
-  /// an untitled collection there (decision of 16.11.2026).
-  const [remoteSearchOver, setRemoteSearchOver] = useState(false);
+  /// What of this page is under elements dragged in another window (ПК4): a
+  /// collection's row, the open collection's feed, or the sidebar's filter,
+  /// where they found an untitled collection (decision of 16.11.2026).
+  const [remoteTarget, setRemoteTarget] = useState<DragTarget>(NO_DRAG_TARGET);
+  const remoteDropRowKey = remoteTarget.kind === "collection" && remoteTarget.at === "row" ? `tag:${remoteTarget.tag}` : null;
+  const remoteFeedOver = remoteTarget.kind === "collection" && remoteTarget.at === "feed";
+  const remoteSearchOver = remoteTarget.kind === "new_collection";
   // The other spaces `Copy to Space` offers: read for this space, and again
   // as the window comes forward, after a space was added or removed.
   useEffect(() => {
@@ -3645,46 +3702,53 @@ export function AppWithVault({
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [tabPage, vaultPath]);
-  const foundRemoteRef = useRef<(slugs: string[]) => void>(() => undefined);
-  const attachRemoteRef = useRef<(slugs: string[], tag: string) => void>(() => undefined);
-  const attachRemoteToOpenRef = useRef<(slugs: string[], tag: string) => void>(() => undefined);
+  const performElementDropRef = useRef<(drop: PageDrop, slugs: string[], fromVault: string | null) => void>(() => undefined);
   useEffect(() => {
     if (!tabPage) return;
+    // The rows answer first, as under this page's own drag; the feed of the
+    // open collection takes any element dragged from another window of the
+    // space (SPEC_OUTSIDE_WINDOW.md, ПК4, decision of 02.12.2026).
+    const dropAt = (point: ScreenPoint, copy: boolean, connected: string[]): PageDrop => {
+      const target = dropTargetAt(point.x, point.y, { feed: true });
+      return { target, action: dragActionAt(target, { kind: "elements", connected, copy }) };
+    };
+    // What this page said last of the elements over it; nothing once they left.
+    let said: DragAction | null | undefined;
+    let over: { point: ScreenPoint; copy: boolean; connected: string[] } | null = null;
+    const answer = () => {
+      if (over === null) return;
+      const { target, action } = dropAt(over.point, over.copy, over.connected);
+      // Elements of another space are copied, not found a collection of.
+      const answering = over.copy && target.kind === "new_collection" ? NO_DRAG_TARGET : target;
+      setRemoteTarget((shown) => (sameDragTarget(shown, answering) ? shown : answering));
+      if (action === said) return;
+      said = action;
+      reportElements((seq) => reportElementAction(seq, action)).catch((error: unknown) => {
+        logTabBarFailure("name what a drop here would do", error);
+      });
+    };
+    const gone = () => {
+      over = null;
+      said = undefined;
+      setRemoteTarget(NO_DRAG_TARGET);
+      window.removeEventListener("scroll", answer, true);
+    };
     const subscriptions = [
       listenPage<ElementDragOver>(ELEMENT_DRAG_OVER_EVENT, (event) => {
-        const { point, copy } = event.payload;
-        const row = point ? collectionRowAt(point.x, point.y) : null;
-        setRemoteDropRowKey(row);
-        // Elements of another space are copied, not found a collection of.
-        setRemoteSearchOver(!copy && row === null && point !== null && sidebarSearchAt(point.x, point.y));
-        // The rows answer first, as under this page's own drag; the feed of
-        // the open collection takes any element dragged from another window
-        // of the space (SPEC_OUTSIDE_WINDOW.md, ПК4, decision of 02.12.2026).
-        setRemoteFeedOver(row === null && point !== null && openCollectionAt(point.x, point.y) !== null);
+        const { point, copy, connected } = event.payload;
+        if (point === null) {
+          gone();
+          return;
+        }
+        over = { point, copy, connected };
+        // The page may scroll under a pointer at rest.
+        window.addEventListener("scroll", answer, true);
+        answer();
       }),
       listenPage<ElementDragDrop>(ELEMENT_DRAG_DROP_EVENT, (event) => {
-        setRemoteDropRowKey(null);
-        setRemoteFeedOver(false);
-        setRemoteSearchOver(false);
-        const { point, slugs, from_vault: fromVault } = event.payload;
-        const row = collectionRowAt(point.x, point.y);
-        if (fromVault !== null) {
-          // Elements of another space: copies of them here, in the collection
-          // of the row or of the open feed under the point, else in the space
-          // (SPEC_OUTSIDE_WINDOW.md, «Копия в другое пространство»).
-          void copyHere(fromVault, slugs, row?.slice(4) ?? openCollectionAt(point.x, point.y));
-          return;
-        }
-        if (row !== null) {
-          attachRemoteRef.current(slugs, row.slice(4));
-          return;
-        }
-        if (sidebarSearchAt(point.x, point.y)) {
-          foundRemoteRef.current(slugs);
-          return;
-        }
-        const open = openCollectionAt(point.x, point.y);
-        if (open !== null) attachRemoteToOpenRef.current(slugs, open);
+        gone();
+        const { point, slugs, from_vault: fromVault, connected } = event.payload;
+        performElementDropRef.current(dropAt(point, fromVault !== null, connected), slugs, fromVault);
       }),
       listenPage<ElementTabsConfirm>(ELEMENT_TABS_CONFIRM_EVENT, (event) => setElementTabsAsked(event.payload.count)),
       listenPage<null>(MEDIA_FILE_DRAG_OUT_EVENT, () => {
@@ -3693,6 +3757,7 @@ export function AppWithVault({
       }),
     ];
     return () => {
+      window.removeEventListener("scroll", answer, true);
       for (const subscription of subscriptions) void subscription.then((unlisten) => unlisten(), () => undefined);
     };
   }, [tabPage]);
@@ -3754,9 +3819,6 @@ export function AppWithVault({
         reloadGraphCollectionEntry();
       } else if (key === ELEMENT_RADIUS_STORAGE_KEY) {
         applyElementRadius(getStoredElementRadius());
-      } else if (key === TOP_ROW_MATERIAL_STORAGE_KEY) {
-        // The row's material chosen in Settings (SPEC_GLASS_ROW.md, СР13).
-        applyTopRowMaterial(getStoredTopRowMaterial());
       } else if (key === DENSITY_STORAGE_KEY) {
         applyDensity(getStoredDensity());
       } else if (key === FEED_SORT_STORAGE_KEY || key === FEED_SHOW_STORAGE_KEY || key === FEED_TEXT_STORAGE_KEY) {
@@ -4835,39 +4897,6 @@ export function AppWithVault({
 
   // ── Element drag-to-tag (dnd-kit) ──────────────────────────────────────────
 
-  const handleElementDrop = useCallback(
-    async (slug: string, tag: string) => {
-      await attachElementsToTag([slug], tag);
-      await reloadAllSnapshots();
-    },
-    [attachElementsToTag, reloadAllSnapshots],
-  );
-
-  /// An element dropped on the open collection's feed or graph joins it as on its
-  /// sidebar row; one already in it stays as it is, and no command runs
-  /// (SPEC_FRONTEND.md, «Бросок миниатюры в открытую коллекцию»).
-  const handleElementDropOnOpenCollection = useCallback(
-    async (slug: string, tag: string) => {
-      let element: IndexedElement | null;
-      try {
-        element = await getElement(slug);
-      } catch (err) {
-        // The drop connected nothing: the tab says so (SPEC_DEEP_AUDIT.md,
-        // Н11, Е6.3).
-        reportActionFailure({
-          kind: "membership",
-          title: membershipFailureTitle(true, 1),
-          summary: NOTHING_CHANGED,
-          messages: [errorMessage(err)],
-        });
-        return;
-      }
-      if (!element || element.tags.includes(tag)) return;
-      await handleElementDrop(slug, tag);
-    },
-    [handleElementDrop],
-  );
-
   const handleElementsDrop = useCallback(
     async (slugs: string[], tag: string) => {
       await attachElementsToTag(slugs, tag);
@@ -4876,20 +4905,39 @@ export function AppWithVault({
     [attachElementsToTag, reloadAllSnapshots],
   );
 
-  attachRemoteRef.current = (slugs, tag) => {
-    if (slugs.length > 1) void handleElementsDrop(slugs, tag);
-    else if (slugs[0]) void handleElementDrop(slugs[0], tag);
-  };
-  foundRemoteRef.current = (slugs) => {
-    const [first] = slugs;
-    if (first === undefined) return;
-    void createUntitledCollection(slugs.length > 1 ? { type: "elements", slugs } : { type: "element", slug: first });
-  };
-  // Each element as its own feed takes one: an element already in the collection
-  // stays as it is (SPEC_FRONTEND.md, «Бросок миниатюры в открытую коллекцию»).
-  attachRemoteToOpenRef.current = (slugs, tag) => {
-    for (const slug of slugs) void handleElementDropOnOpenCollection(slug, tag);
-  };
+  /// Elements let go over this page, dragged in it or in another window: what
+  /// their caption said, and nothing else (SPEC_DRAG_ACTIONS.md, ДП11).
+  const performElementDrop = useCallback(({ target, action }: PageDrop, slugs: string[], fromVault: string | null) => {
+    const collection = target.kind === "collection" ? target.tag : null;
+    switch (action) {
+      case "connect":
+        if (collection !== null) void handleElementsDrop(slugs, collection);
+        return;
+      case "new_collection": {
+        const [first] = slugs;
+        if (first === undefined) return;
+        void createUntitledCollection(slugs.length > 1 ? { type: "elements", slugs } : { type: "element", slug: first });
+        return;
+      }
+      case "copy_to_space":
+        // Copies of them here, in the collection of the row or of the open
+        // feed under the point, else in the space (SPEC_OUTSIDE_WINDOW.md,
+        // «Копия в другое пространство»).
+        if (fromVault !== null) void copyHere(fromVault, slugs, collection);
+        return;
+      case "open_in_new_window":
+        openDroppedElements().catch((error: unknown) => logTabBarFailure("open a new window", error));
+        return;
+      // A bar's drops are the backend's, a new element is made of a picture or
+      // a text, and the rest change nothing.
+      case "open_in_new_tab":
+      case "open_in_new_tabs":
+      case "create_element":
+      case "connected":
+      case null:
+    }
+  }, [createUntitledCollection, handleElementsDrop]);
+  performElementDropRef.current = performElementDrop;
 
   const handleMediaAssetDrop = useCallback(
     async (payload: MediaAssetDragPayload, tag: string) => {
@@ -5050,6 +5098,7 @@ export function AppWithVault({
   /// Ends the element part of a drag; an element read still on its way draws nothing.
   const clearElementDrag = useCallback(() => {
     elementDragSequenceRef.current += 1;
+    setElementDragSourceTag(undefined);
     setActiveDragElements([]);
     setElementDragActive(false);
   }, []);
@@ -5062,9 +5111,15 @@ export function AppWithVault({
         slug?: string;
         element?: LightElement;
       } & Partial<ElementDragData> & Partial<MediaAssetDragPayload> & Partial<MineTextSelectionDragPayload>) | undefined;
+      const { activatorEvent } = event;
+      const press = activatorEvent instanceof MouseEvent
+        ? { x: activatorEvent.clientX, y: activatorEvent.clientY }
+        : { x: 0, y: 0 };
       if (data?.type === "media_asset") {
+        pageDrag.begin({ cargo: { kind: "piece" }, press, feedTakes: false });
         mediaFileOutRef.current = false;
         setMediaFileOut(false);
+        setDragLift(DRAG_LIFT_BY_CORNER);
         setActiveDragMediaAsset({
           src: data.imageSrc ?? "",
         });
@@ -5080,6 +5135,8 @@ export function AppWithVault({
           ? getActiveMineTextSelectionDragPayload()
           : null;
       if (textSelectionPayload) {
+        pageDrag.begin({ cargo: { kind: "piece" }, press, feedTakes: false });
+        setDragLift(DRAG_LIFT_BY_CORNER);
         setActiveDragTextSelection({
           selectedText: textSelectionPayload.selectedText,
         });
@@ -5101,10 +5158,24 @@ export function AppWithVault({
         }
         const sequence = elementDragSequenceRef.current + 1;
         elementDragSequenceRef.current = sequence;
-        setElementDragSlug(data?.type === "element" && data.slug ? data.slug : id);
-        setElementDragSlugs(resolveElementDragSlugs(id, data));
-        setElementDragNumber(sequence);
+        const grabbed = data?.type === "element" && data.slug ? data.slug : id;
+        const sourceTag = data?.type === "element" ? data.sourceTag : undefined;
+        const sourceRow = data?.type === "element" ? data.sourceRow : undefined;
+        const dragSlugs = resolveElementDragSlugs(id, data);
         const dragElements = resolveElementDragElements(id, data, elements);
+        setElementDragSlug(grabbed);
+        setElementDragSlugs(dragSlugs);
+        setElementDragNumber(sequence);
+        setElementDragPress(press);
+        setElementDragSourceTag(sourceTag);
+        setDragLift(dragLiftOf(activatorEvent));
+        pageDrag.begin({
+          cargo: { kind: "elements", connected: collectionsOfAll(dragSlugs, dragElements, sourceTag), copy: false },
+          press,
+          homeSlug: sourceRow === undefined ? grabbed : undefined,
+          homeRow: sourceRow,
+          feedTakes: isSidebarThumbnailDragId(id),
+        });
         setActiveDragElements(dragElements);
         setElementDragActive(true);
         setActiveDragTag(null);
@@ -5128,15 +5199,16 @@ export function AppWithVault({
         }
       }
     },
-    [elements, clearElementDrag],
+    [elements, clearElementDrag, pageDrag],
   );
 
   const handleDndEnd = useCallback(
     (event: DragEndEvent) => {
-      // Let go outside this page, over a bar, another window or none: the
-      // backend took the drop, whatever the element is over in this page
-      // (В86; SPEC_OUTSIDE_WINDOW.md, ПК4).
-      const releasedOutside = elementDrag.releasedOutside();
+      // Its release came: over the row of a dragged thumbnail its click would
+      // follow the row's link.
+      ignoreDropClick();
+      // What the caption said: the drop does that and nothing else.
+      const drop = pageDrag.end();
       // The picture went out as its file: AppKit's session took the drop.
       const mediaOut = mediaFileOutRef.current;
       mediaFileOutRef.current = false;
@@ -5146,29 +5218,17 @@ export function AppWithVault({
       setActiveDragMediaAsset(null);
       setActiveDragTextSelection(null);
       const { active, over } = event;
-      if (releasedOutside || mediaOut) return;
-      if (!over) {
-        clearActiveMineTextSelectionDragPayload();
-        return;
-      }
-
+      if (mediaOut) return;
       const activeId = String(active.id);
-      const overId = String(over.id);
       const activeData = active.data.current as ({
         type?: string;
         slug?: string;
       } & Partial<ElementDragData> & Partial<MediaAssetDragPayload> & Partial<MineTextSelectionDragPayload>) | undefined;
+      const { action, target } = drop;
       if (activeData?.type === "media_asset") {
-        if (overId === SIDEBAR_SEARCH_DROP_ID) {
-          void createUntitledCollection({
-            type: "media_asset",
-            payload: activeData as MediaAssetDragPayload,
-          });
-          return;
-        }
-        if (overId.startsWith("tag:")) {
-          void handleMediaAssetDrop(activeData as MediaAssetDragPayload, overId.slice(4));
-        }
+        const payload = activeData as MediaAssetDragPayload;
+        if (action === "new_collection") void createUntitledCollection({ type: "media_asset", payload });
+        else if (action === "create_element" && target.kind === "collection") void handleMediaAssetDrop(payload, target.tag);
         return;
       }
       const textSelectionPayload = activeData?.type === "text_selection"
@@ -5176,84 +5236,46 @@ export function AppWithVault({
         : activeId.startsWith("text-selection:")
           ? getActiveMineTextSelectionDragPayload()
           : null;
+      clearActiveMineTextSelectionDragPayload();
       if (textSelectionPayload) {
-        if (overId === SIDEBAR_SEARCH_DROP_ID) {
-          void createUntitledCollection({
-            type: "text_selection",
-            payload: textSelectionPayload,
-          });
-          clearActiveMineTextSelectionDragPayload();
-          return;
-        }
-        if (overId.startsWith("tag:")) {
-          void handleTextSelectionDrop(textSelectionPayload, overId.slice(4)).catch((error) => {
+        if (action === "new_collection") {
+          void createUntitledCollection({ type: "text_selection", payload: textSelectionPayload });
+        } else if (action === "create_element" && target.kind === "collection") {
+          void handleTextSelectionDrop(textSelectionPayload, target.tag).catch((error) => {
             setSelectionElementError(error instanceof Error ? error.message : "Could not create an element from this selection.");
           });
         }
-        clearActiveMineTextSelectionDragPayload();
         return;
       }
-      const activeIsTag = activeId.startsWith("tag:");
-      const activeSlug = activeData?.type === "element" && activeData.slug
-        ? activeData.slug
-        : activeId;
-      const activeSlugs = !activeIsTag
-        ? resolveElementDragSlugs(activeId, activeData)
-        : [];
 
       // Tag reorder in sidebar
-      if (activeIsTag && overId.startsWith("tag:")) {
-        handleReorderTag(activeId.slice(4), overId.slice(4));
+      if (activeId.startsWith("tag:")) {
+        const overId = over === null ? "" : String(over.id);
+        if (overId.startsWith("tag:")) handleReorderTag(activeId.slice(4), overId.slice(4));
         return;
       }
 
-      // An element dropped on the sidebar's filter founds an untitled collection
-      // with it (decision of 16.11.2026: the one way to make a collection by
-      // a drag).
-      if (!activeIsTag && overId === SIDEBAR_SEARCH_DROP_ID) {
-        void createUntitledCollection(
-          activeSlugs.length > 1
-            ? { type: "elements", slugs: activeSlugs }
-            : { type: "element", slug: activeSlug },
-        );
-        return;
-      }
-
-      // Element from a sidebar thumbnail dropped on the open collection's feed
-      // or graph; the target takes no other drag.
-      const openCollectionTag = openCollectionDropTag(overId);
-      if (!activeIsTag && openCollectionTag !== null) {
-        // Taken from this collection's own row: it is there.
-        if (activeData?.type === "element" && activeData.sourceTag === openCollectionTag) return;
-        void handleElementDropOnOpenCollection(activeSlug, openCollectionTag);
-        return;
-      }
-
-      // Element dropped on tag
-      if (!activeIsTag && overId.startsWith("tag:")) {
-        // Back on the collection whose row it was taken from: it is there.
-        if (isDropOnSourceCollection(activeData, overId)) return;
-        if (activeSlugs.length > 1) {
-          handleElementsDrop(activeSlugs, overId.slice(4));
-        } else {
-          handleElementDrop(activeSlug, overId.slice(4));
-        }
-      }
+      // Let go over a bar, another window or none, the elements are the
+      // backend's, which took the drop (В86; SPEC_OUTSIDE_WINDOW.md, ПК4).
+      const slugs = resolveElementDragSlugs(activeId, activeData);
+      void letElementsGo().then((here) => {
+        if (here) performElementDrop(drop, slugs, null);
+      });
     },
     [
       createUntitledCollection,
       clearElementDrag,
-      handleElementDrop,
-      handleElementDropOnOpenCollection,
-      handleElementsDrop,
       handleMediaAssetDrop,
       handleReorderTag,
       handleTextSelectionDrop,
-      elementDrag,
+      letElementsGo,
+      pageDrag,
+      performElementDrop,
     ],
   );
 
-  const handleDndCancel = useCallback(() => {
+  const resetDrag = useCallback(() => {
+    pageDrag.end();
     mediaFileOutRef.current = false;
     setMediaFileOut(false);
     clearElementDrag();
@@ -5261,14 +5283,26 @@ export function AppWithVault({
     setActiveDragMediaAsset(null);
     setActiveDragTextSelection(null);
     clearActiveMineTextSelectionDragPayload();
-  }, [clearElementDrag]);
+  }, [clearElementDrag, pageDrag]);
+
+  // Escape, or a cancel by the backend, with the button still down: its release is no click.
+  const handleDndCancel = useCallback(() => {
+    resetDrag();
+    ignoreReleaseClick();
+  }, [resetDrag]);
+
+  // Over by a fresh press, whose click works as usual.
+  const recoverStaleDrag = useCallback(() => {
+    resetDrag();
+    takeReleaseClick();
+  }, [resetDrag]);
 
   useStaleDragRecovery(
     elementDragActive
       || activeDragTag !== null
       || activeDragMediaAsset !== null
       || activeDragTextSelection !== null,
-    handleDndCancel,
+    recoverStaleDrag,
   );
 
   // ── Element tag management (context menu) ───────────────────────────────────
@@ -5509,15 +5543,14 @@ export function AppWithVault({
       <ChromeShell topEdge={!tabPage}>
         <ChromeRow as="header" separator="bottom"
           {...openingRowWindowDrag}
-          // The row's fill is the top row's one value (SPEC_GLASS_ROW.md,
-          // СР17), its glass look the same row's.
+          // The row's fill is the top row's own (global.css, «The top row's
+          // surface»).
           data-top-row-surface=""
-          data-glass-row=""
         >
           {/* No traffic-light reserve: the window's buttons live in the tab
               bar above this page (SPEC_TABS.md, В43). The pane is the row's
-              one part and takes the whole row (SPEC_GLASS_ROW.md, СР17). */}
-          <div className="relative flex h-full flex-1 items-center justify-end pl-3" data-glass-row-pane="feed" data-top-row-surface="">
+              one part and takes the whole row. */}
+          <div className="relative flex h-full flex-1 items-center justify-end pl-3" data-top-row-surface="">
             {/* A tab's settings menu lives in its window's tab bar (В43). */}
             {!tabPage && <AppSettingsMenu onSelectSection={handleOpenSettings} />}
           </div>
@@ -5587,7 +5620,7 @@ export function AppWithVault({
       <div
         aria-hidden="true"
         className="h-full w-px shrink-0"
-        // A line of the row (SPEC_GLASS_ROW.md, СР17).
+        // A line of the row (global.css, «The top row's surface»).
         data-top-row-line=""
         data-top-chrome-search-separator=""
       />
@@ -5597,8 +5630,7 @@ export function AppWithVault({
           "flex h-full min-w-0 flex-1 items-center",
         ].filter(Boolean).join(" ")}
         // Empty, the field is chrome like the rest of the row; a query
-        // gives it the table's surface (05.10.2026). The fill itself is the
-        // top row's one value (SPEC_GLASS_ROW.md, СР17).
+        // gives it the table's surface (05.10.2026).
         data-top-row-surface={sidebarSearchHasValue ? "sidebar" : ""}
         data-sidebar-top-search-surface=""
       >
@@ -5808,6 +5840,54 @@ export function AppWithVault({
     </Suspense>
   );
 
+  /// What is dragged at the pointer; its size and its caption are the
+  /// wrapper's (SPEC_DRAG_ACTIONS.md, ДП1, ДП7). A collection's row has none.
+  let pointDragContent: ReactNode = null;
+  if (activeDragElements.length > 0) {
+    pointDragContent = (
+      <DragElementStackPreview
+        elements={renderedDragElements}
+        width={dragLift.width}
+        raised={dragLift.raised}
+        thumbVersions={feedThumbVersions}
+        vaultPath={vaultPath}
+        thumbsRootPath={thumbsRootPath ?? undefined}
+      />
+    );
+  } else if (activeDragMediaAsset?.src && !mediaFileOut) {
+    pointDragContent = (
+      // Single sizing owner: the img box. A max-h/max-w pair on an <img>
+      // always yields an aspect-true box, so no object-fit is needed. The
+      // frame is decoration only — it shrink-wraps the image (inline-flex)
+      // and carries border/radius/shadow. Giving the frame its own max-*
+      // double-constrains the geometry: the border eats into the clamped
+      // box and background slivers leak around the image.
+      <div className="pointer-events-none flex w-max overflow-hidden rounded-1 border border-border bg-background shadow-lg">
+        <img
+          src={activeDragMediaAsset.src}
+          alt=""
+          className="max-h-48 max-w-64"
+          draggable={false}
+        />
+      </div>
+    );
+  } else if (activeDragTextSelection) {
+    pointDragContent = (
+      <div className="pointer-events-none w-72 max-w-[calc(100vw-2rem)] rounded-1 border border-border bg-background px-3 py-2 text-sm shadow-lg">
+        <p
+          className="overflow-hidden whitespace-pre-wrap text-foreground"
+          style={{
+            display: "-webkit-box",
+            WebkitBoxOrient: "vertical",
+            WebkitLineClamp: 3,
+          }}
+        >
+          {activeDragTextSelection.selectedText}
+        </p>
+      </div>
+    );
+  }
+
   return (
     // Elements tell a preview still being built from a lost file (SPEC_ELEMENT_MEDIA_GEOMETRY.md).
     <PreviewsPendingContext.Provider value={previewsPending}>
@@ -5839,12 +5919,9 @@ export function AppWithVault({
         ref={setTopRowHost}
         // The whole row moves the window, its controls included (В88).
         {...topRowWindowDrag}
-        // Every part of the row takes its fill from one value
-        // (SPEC_GLASS_ROW.md, СР17; global.css, «The top row's surface»).
+        // Every part of the row takes its fill by this one role (global.css,
+        // «The top row's surface»).
         data-top-row-surface=""
-        // The row the feed and the sidebar's list scroll under in its glass
-        // look (SPEC_GLASS_ROW.md; glassRow.css).
-        data-glass-row=""
         // Under the scrim while the sidebar lies over the feed (У6).
         inert={sidebarOverlay.open}
       >
@@ -5861,10 +5938,8 @@ export function AppWithVault({
             // an opening move its width to none and back with the panel's.
             ref={sidebarWidthHost}
             data-app-top-sidebar-segment=""
-            data-glass-row-pane="sidebar"
             // Empty while it collapses, the segment is a part of the row
-            // itself; open, its row's parts and lines share it
-            // (SPEC_GLASS_ROW.md, СР17).
+            // itself; open, its row's parts and lines share it.
             data-top-row-surface={sidebarBesideOpenShown ? undefined : ""}
             className="flex h-full shrink-0 items-center overflow-hidden"
             style={{
@@ -5902,8 +5977,6 @@ export function AppWithVault({
           return (
         <div
           ref={rowPaneRef}
-          data-glass-row-pane="feed"
-          // A part of the row (SPEC_GLASS_ROW.md, СР17).
           data-top-row-surface=""
           data-motion-key={rowsByKey ? "" : undefined}
           className="relative flex h-full min-w-0 flex-1 items-center"
@@ -5994,16 +6067,10 @@ export function AppWithVault({
         // Under the scrim while the sidebar lies over the feed (У6).
         inert={sidebarOverlay.open}
       >
-        {/* The right part. Under the glass row it reaches up under the rows
-            on its own surface, and what takes it takes the place under them
-            too: a scrolling area passes under them and starts below them,
-            what does not scroll stands below them (SPEC_GLASS_ROW.md, СР3;
-            `--top-row-cover`, glassRow.css). */}
         <div className="relative h-full bg-background" data-main-below-rows="">
         {blockingError !== null && (
           <div
             className="flex h-full items-center justify-center p-8"
-            style={{ paddingTop: `calc(${TOP_ROW_COVER} + 2rem)` }}
             data-feed-error-element=""
           >
             <p className="text-sm text-destructive">{blockingError}</p>
@@ -6294,12 +6361,9 @@ export function AppWithVault({
             <SeenElementView handover={elementHandover} view={detailView}>
             {(seenElementView) => (
             // The header stands above the element, which fills the rest (О9).
-            // In the glass look the element reaches up under the header,
-            // as the right part does under the page's row (SPEC_GLASS_ROW.md,
-            // СР3; glassRow.css): the header is that row's kind. As the full
-            // page the element has no header: the page's top row heads it.
-            // The element keeps its place in the tree either way.
-            <div className="absolute inset-0 flex flex-col" style={PEEK_PLATE_HOLDER_STYLE}>
+            // As the full page the element has no header: the page's top row
+            // heads it. The element keeps its place in the tree either way.
+            <div className="absolute inset-0 flex flex-col">
               {seenElementView !== "full" && <ElementPeekPlate
                 element={element}
                 vaultPath={vaultPath}
@@ -6322,7 +6386,6 @@ export function AppWithVault({
               <div
                 className="relative min-h-0 flex-1"
                 style={seenElementView === "full" ? FULL_PAGE_BODY_STYLE : undefined}
-                data-glass-row-body=""
               >
                 {/* The keys are the open element's while it is open; a window
                     that leaves keeps its element drawn and takes its keys
@@ -6395,12 +6458,9 @@ export function AppWithVault({
           // hears it first.
           onClose={sidebarKeyboardFocus.rowKey !== null ? sidebarKeyboardFocus.unfocus : closeSidebarOverlay}
           header={(
-            <ChromeRow separator="bottom" data-top-row-surface="" data-glass-row="" {...overlayRowWindowDrag}>
+            <ChromeRow separator="bottom" data-top-row-surface="" {...overlayRowWindowDrag}>
               {/* Over the feed the space switcher lives here alone (У12). */}
-              <div
-                className="flex h-full min-w-0 flex-1 items-center overflow-hidden"
-                data-glass-row-pane="sidebar"
-              >
+              <div className="flex h-full min-w-0 flex-1 items-center overflow-hidden">
                 {renderSidebarFilterRow()}
                 {/* The sidebar's own line, as beside the feed. */}
                 <div aria-hidden="true" className="h-full w-px shrink-0" data-top-row-line="sidebar-edge" />
@@ -6420,50 +6480,17 @@ export function AppWithVault({
 
     <DragOverlay
       dropAnimation={overlayDressing === "row" ? tagRowDropAnimation() : null}
-      modifiers={overlayDressing === "row" ? TAG_ROW_OVERLAY_MODIFIERS : POINT_OVERLAY_MODIFIERS}
+      modifiers={overlayDressing === "row"
+        ? TAG_ROW_OVERLAY_MODIFIERS
+        : dragLift === DRAG_LIFT_BY_CORNER ? POINT_OVERLAY_MODIFIERS : LIFTED_OVERLAY_MODIFIERS}
       style={{ pointerEvents: "none" }}
     >
-      {activeDragElements.length > 0 && (
-        // Drawn outside, the page's element goes unseen and keeps its box, which
-        // the page's targets are found by (SPEC_OUTSIDE_WINDOW.md, ПК2).
-        <div style={elementDrag.shownOutside ? { visibility: "hidden" } : undefined} data-drag-shown-outside={elementDrag.shownOutside ? "" : undefined}>
-          <DragElementStackPreview
-            elements={renderedDragElements}
-            thumbVersions={feedThumbVersions}
-            vaultPath={vaultPath}
-            thumbsRootPath={thumbsRootPath ?? undefined}
-          />
-        </div>
-      )}
-      {activeDragMediaAsset && activeDragMediaAsset.src && !mediaFileOut && (
-        // Single sizing owner: the img box. A max-h/max-w pair on an <img>
-        // always yields an aspect-true box, so no object-fit is needed. The
-        // frame is decoration only — it shrink-wraps the image (inline-flex)
-        // and carries border/radius/shadow. Giving the frame its own max-*
-        // double-constrains the geometry: the border eats into the clamped
-        // box and background slivers leak around the image.
-        <div className="pointer-events-none inline-flex overflow-hidden rounded-1 border border-border bg-background shadow-lg">
-          <img
-            src={activeDragMediaAsset.src}
-            alt=""
-            className="max-h-48 max-w-64"
-            draggable={false}
-          />
-        </div>
-      )}
-      {activeDragTextSelection && (
-        <div className="pointer-events-none w-72 max-w-[calc(100vw-2rem)] rounded-1 border border-border bg-background px-3 py-2 text-sm shadow-lg">
-          <p
-            className="overflow-hidden whitespace-pre-wrap text-foreground"
-            style={{
-              display: "-webkit-box",
-              WebkitBoxOrient: "vertical",
-              WebkitLineClamp: 3,
-            }}
-          >
-            {activeDragTextSelection.selectedText}
-          </p>
-        </div>
+      {pointDragContent !== null && (
+        // Drawn outside, the page's element goes unseen and keeps its box
+        // (SPEC_OUTSIDE_WINDOW.md, ПК2).
+        <PageDragView drag={pageDrag} drawer={activeDragElements.length > 0 ? elementsDrawer : "page"} lift={dragLift}>
+          {pointDragContent}
+        </PageDragView>
       )}
       {activeDragTag && (
         <SidebarTagRowDragPreview
@@ -6571,12 +6598,9 @@ function OpenCollectionDropTarget({ tag, remoteOver }: { tag: string; remoteOver
       ref={setNodeRef}
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inset-x-0 bottom-0 z-20",
+        "pointer-events-none absolute inset-0 z-20",
         (isOver || remoteOver) && "ring-2 ring-ring ring-inset",
       )}
-      // Its frame stands round the feed below the rows (SPEC_GLASS_ROW.md,
-      // СР3).
-      style={{ top: TOP_ROW_COVER }}
       data-open-collection-drop={tag}
       data-open-collection-drop-over={isOver || remoteOver ? "true" : undefined}
     />

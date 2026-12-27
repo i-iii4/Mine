@@ -48,7 +48,7 @@ import {
   type ElementDragData,
 } from "@/lib/elementDrag";
 import { cn } from "@/lib/utils";
-import { ElementCollectionsRow, ElementHoverMenu, type ElementMenuBadgeCommand } from "./ElementHoverMenu";
+import { ElementCollectionsRow, ElementHoverMenu, ElementRaisedParts, type ElementMenuBadgeCommand } from "./ElementHoverMenu";
 import { EDGE_FADE_WIDTH, createLiftFadeMaskStyle } from "@/lib/edgeFade";
 import { useCollectionOrder } from "@/lib/elementCollections";
 import { FeedVideoSurface } from "./FeedVideoSurface";
@@ -748,7 +748,9 @@ const ELEMENT_SHADOW_CLASS: Record<ElementShadow, string | null> = {
 /// collections needs, the row at the bottom as text, with no Source, More
 /// or Connect. In `media-only` the lift brings up nothing, so an unfolded
 /// preview stands at rest as the feed element does (SPEC_FEED_DISPLAY.md, Д31).
-/// A dragged element stays at rest, as the feed element does under a drag (С8.5).
+/// A dragged element stands at rest, as the feed element does under a drag (С8.5):
+/// `raised`, the share of the lift it was taken with, is where it starts from
+/// (С10.5, src/styles/dragView.css).
 function StaticElement({
   element,
   vaultPath,
@@ -757,6 +759,7 @@ function StaticElement({
   shadow,
   thumbVersion,
   unfolded,
+  raised = 0,
 }: {
   element: LightElement;
   vaultPath: string;
@@ -765,6 +768,7 @@ function StaticElement({
   shadow: ElementShadow;
   thumbVersion?: number;
   unfolded: boolean;
+  raised?: number;
 }) {
   const { show, text: textParts } = useFeedDisplay();
   const descriptor = useMemo(() => deriveElementLayoutDescriptor(element, show, textParts), [element, show, textParts]);
@@ -794,14 +798,20 @@ function StaticElement({
       <ElementFrame
         data-element-preview=""
         data-element-preview-unfolded={unfolds ? "" : undefined}
+        data-drag-raised={raised > 0 ? (descriptor.lifts ? "lift" : "buttons") : undefined}
         className={cn(
           "pointer-events-none",
           ELEMENT_SHADOW_CLASS[shadow],
         )}
         // Unfolded, the frame takes its height from what it holds: the
         // media's reserved box, then the caption or the row's room.
-        style={{ width, height: unfolds ? undefined : reservedHeight }}
+        style={{
+          width,
+          height: unfolds ? undefined : reservedHeight,
+          ...(raised > 0 ? { ...elementLiftStyle(descriptor), "--drag-raised": raised } as CSSProperties : undefined),
+        }}
       >
+        {raised > 0 && <ElementRaisedParts element={element} lifts={descriptor.lifts} />}
         {unfolds ? (
           <>
             {reservedHeight === undefined
@@ -813,6 +823,7 @@ function StaticElement({
             <PreviewCollectionsRow collections={element.collections} />
           </>
         ) : content}
+        {raised > 0 && descriptor.lifts && <ElementLiftCaption descriptor={descriptor} />}
       </ElementFrame>
       </ElementColumnWidthContext.Provider>
       </FeedTextPartsContext.Provider>
@@ -907,6 +918,7 @@ export function DragElementPreview({
   width = 240,
   shadow = "lg",
   thumbVersion,
+  raised,
 }: {
   element: LightElement;
   vaultPath: string;
@@ -914,6 +926,8 @@ export function DragElementPreview({
   width?: number;
   shadow?: "sm" | "md" | "lg";
   thumbVersion?: number;
+  /** The share of the feed's lift it was taken with (`DragLift`). */
+  raised?: number;
 }) {
   return (
     <StaticElement
@@ -924,6 +938,7 @@ export function DragElementPreview({
       shadow={shadow}
       thumbVersion={thumbVersion}
       unfolded={false}
+      raised={raised}
     />
   );
 }
@@ -946,6 +961,7 @@ function DragStackElementPreview({
   width,
   shadow,
   thumbVersion,
+  raised,
 }: {
   element: LightElement;
   vaultPath: string;
@@ -953,6 +969,7 @@ function DragStackElementPreview({
   width: number;
   shadow: "sm" | "md" | "lg";
   thumbVersion?: number;
+  raised?: number;
 }) {
   return (
     <div data-feed-drag-stack-element="">
@@ -963,6 +980,7 @@ function DragStackElementPreview({
         width={width}
         shadow={shadow}
         thumbVersion={thumbVersion}
+        raised={raised}
       />
     </div>
   );
@@ -973,12 +991,15 @@ export function DragElementStackPreview({
   vaultPath,
   thumbsRootPath,
   width = 240,
+  raised,
   thumbVersions,
 }: {
   elements: readonly LightElement[];
   vaultPath: string;
   thumbsRootPath?: string;
   width?: number;
+  /** The share of the feed's lift its front element was taken with. */
+  raised?: number;
   thumbVersions?: ReadonlyMap<string, number>;
 }) {
   const visibleElements = elements.slice(0, DRAG_STACK_LAYERS.length);
@@ -992,6 +1013,7 @@ export function DragElementStackPreview({
         vaultPath={vaultPath}
         thumbsRootPath={thumbsRootPath}
         width={width}
+        raised={raised}
         thumbVersion={thumbVersions?.get(frontElement.slug)}
       />
     );
@@ -1034,6 +1056,7 @@ export function DragElementStackPreview({
             thumbsRootPath={thumbsRootPath}
             width={width}
             shadow={layer.shadow}
+            raised={layer.index === 0 ? raised : undefined}
             thumbVersion={thumbVersions?.get(element.slug)}
           />
         </div>

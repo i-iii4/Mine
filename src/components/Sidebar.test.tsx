@@ -1882,7 +1882,7 @@ describe("dragging a thumbnail (SPEC_FRONTEND.md, «Перетаскивание
     expect(onDragStart).toHaveBeenCalledOnce();
     const { active } = onDragStart.mock.calls[0]![0];
     expect(String(active.id)).toBe("sidebar-thumbnail:tag:alpha:alpha-a:0");
-    expect(active.data.current).toEqual({ type: "element", slug: "alpha-a", sourceTag: "alpha" });
+    expect(active.data.current).toEqual({ type: "element", slug: "alpha-a", sourceTag: "alpha", sourceRow: "tag:alpha" });
     // The source dims like a dragged feed element; its row stays where it is.
     expect(thumbnail).toHaveAttribute("data-sidebar-preview-dragging", "true");
     expect(thumbnail).toHaveClass("opacity-30");
@@ -1904,6 +1904,7 @@ describe("dragging a thumbnail (SPEC_FRONTEND.md, «Перетаскивание
       type: "element",
       slug: "all-a",
       sourceTag: undefined,
+      sourceRow: "all",
     });
   });
 

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { APP_MAIN_MIN_WIDTH_PX } from "./appLayout";
 import { SPRING_MS, springSettleMs } from "./spring";
@@ -481,13 +482,23 @@ describe("element peek opening and closing (О10, О11; SPEC_MOTION_LEVELS.md)",
 
   // О16 (user's decision of 30.10.2026): the window's place, the right part
   // less `M` on either side, no narrower than `F_min`.
-  it("holds the window over a right part of 470 px and more, from `F_min` and `M` alone", () => {
+  it("holds the window over a right part wider than 470 px, from `F_min` and `M` alone", () => {
     expect(ELEMENT_PEEK_MIN_AREA_WIDTH_PX).toBe(APP_MAIN_MIN_WIDTH_PX + 2 * ELEMENT_PEEK_MARGIN_PX);
     expect(ELEMENT_PEEK_MIN_AREA_WIDTH_PX).toBe(470);
     expect(peekAreaHoldsWindow(469)).toBe(false);
-    expect(peekAreaHoldsWindow(469.5)).toBe(false);
-    expect(peekAreaHoldsWindow(470)).toBe(true);
+    // 100vw of a window of 470 in WebKit, and the window itself.
+    expect(peekAreaHoldsWindow(469.984375)).toBe(false);
+    expect(peekAreaHoldsWindow(470)).toBe(false);
     expect(peekAreaHoldsWindow(471)).toBe(true);
+  });
+
+  // SPEC_DRAG_ACTIONS.md, ДП6 (user's decision of 26.12.2026): a drop opens
+  // the smallest window of Mine.
+  it("stands the element full page in a window opened by a drop", () => {
+    const rust = readFileSync("src-tauri/src/domain/windows.rs", "utf8");
+    const width = Number(/const WINDOW_MIN_WIDTH_PX: u32 = (\d+);/.exec(rust)?.[1]);
+    expect(width).toBe(390);
+    expect(peekAreaHoldsWindow(width)).toBe(false);
   });
 
   it("closes in Full the way it came, to the centre when its element is gone", () => {

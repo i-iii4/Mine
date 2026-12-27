@@ -6,6 +6,7 @@
 //! and pages in line, tells the tab bars and schedules a save.
 
 pub mod drag;
+pub mod element_window;
 pub mod file_drag;
 pub mod live_resize;
 pub mod native;
@@ -460,7 +461,7 @@ pub fn restore(app: &AppHandle) -> anyhow::Result<()> {
     *lock(&shell.model) = saved;
     lock(&shell.live).current_space = configured_space(app);
     if let Some(first) = first {
-        let window = create_window(app, &first, true)?;
+        let window = create_window(app, &first, true, true)?;
         // Before the event loop runs, the screens may not be known yet: a
         // window made from nothing is centred by the system instead.
         if screens.is_empty() && shell.fresh_start.load(Ordering::SeqCst) {
@@ -554,7 +555,7 @@ struct AppRestore<'a>(&'a AppHandle);
 
 impl RestoreHost for AppRestore<'_> {
     fn create(&self, saved: &SavedWindow, focus: bool) -> Result<(), TabError> {
-        create_window(self.0, saved, focus).map(|_| ())
+        create_window(self.0, saved, focus, true).map(|_| ())
     }
 
     fn hand_tabs(&self, failed: &SavedWindow, into: &WindowId, error: TabError) {
@@ -655,8 +656,9 @@ pub fn bar_height_of_native_window(app: &AppHandle, ns_window: *const std::ffi::
 /// Create the native window `saved` with its tab bar and its visible tab,
 /// taking the focus or not (Е2.7). A window that cannot be made with its bar
 /// is not left half made; a page that cannot be made leaves its tab as it is
-/// in the bar, to try again on selection, the error in the log (Е2.9).
-fn create_window(app: &AppHandle, saved: &SavedWindow, focus: bool) -> Result<Window, TabError> {
+/// in the bar, to try again on selection, the error in the log (Е2.9). Not
+/// `seen`, it is wholly clear but as live as any (`element_window`).
+fn create_window(app: &AppHandle, saved: &SavedWindow, focus: bool, seen: bool) -> Result<Window, TabError> {
     let label = saved.id.label();
     let frame = saved.frame;
     let window = WindowBuilder::new(app, &label)
@@ -667,10 +669,18 @@ fn create_window(app: &AppHandle, saved: &SavedWindow, focus: bool) -> Result<Wi
         .min_inner_size(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)
         .position(frame.x, frame.y)
         .focused(focus)
+        .visible(seen)
         .build()
         .map_err(|error| TabError::WindowCreate {
             reason: error.to_string(),
         })?;
+    if !seen {
+        native::set_window_alpha(&window, 0.0);
+        let shown = window.show().and_then(|()| window.set_focus());
+        if let Err(error) = shown {
+            log::warn!("window {label} not put on the screen: {error}");
+        }
+    }
     // The place a window is made with does not hold on a display left of
     // the main one: a window saved at x = -1464 on the built-in display came
     // up at x = 776 on the main one (29.11.2026, the saved window check of
@@ -695,6 +705,10 @@ fn furnish_window(app: &AppHandle, window: &Window, saved: &SavedWindow) -> anyh
     // window goes full screen: AppKit takes both when the window enters it.
     native::hide_toolbar_in_full_screen(window);
     native::set_compact_title_bar(window);
+    // The toolbar in the title bar makes the window 20 points taller than it
+    // was asked to be (measured on macOS 27.3): its frame is given again.
+    window.set_size(LogicalSize::new(frame.width, frame.height))?;
+    window.set_position(LogicalPosition::new(frame.x, frame.y))?;
     // The edge in hand: the pages' sidebars cross their threshold on the
     // spring (SPEC_MOTION_LEVELS.md, С3).
     live_resize::observe(app, window, &saved.id);
@@ -1320,6 +1334,7 @@ fn forget_page(app: &AppHandle, tab: &TabId) -> String {
     let label = tab.label();
     crate::frame_context_menu::unregister_page(&label);
     drag::forget_element_reports(&label);
+    drag::lose_element_drag(app, drag::DragLoss::Page(&label));
     label
 }
 
@@ -1454,7 +1469,9 @@ pub fn open_places(app: &AppHandle, label: &str, views: Vec<TabView>, new_window
         } else {
             cascaded_frame(&window.frame, BAR_HEIGHT, &screens)
         };
-        new_window_with_tabs(app, &window.id, &space, views, frame, window.active_sidebar());
+        if let Some(new) = window_with_tabs(&space, views, frame, window.active_sidebar()) {
+            open_window(app, &window.id, &new, true);
+        }
         return;
     }
     let tabs: Vec<NewTab> = views
@@ -1495,7 +1512,7 @@ pub fn new_window_at(app: &AppHandle, space: TabSpace, view: TabView) {
         sidebar,
     };
     shell.change(|model| model.add_window(window.clone()));
-    if let Err(error) = create_window(app, &window, true) {
+    if let Err(error) = create_window(app, &window, true, true) {
         // The tab joins the window it came from, why in the log (Е2.9).
         match last {
             Some(last) => hand_tabs_to(app, &window, &last.id, error),
@@ -1507,21 +1524,15 @@ pub fn new_window_at(app: &AppHandle, space: TabSpace, view: TabView) {
     }
 }
 
-/// Open a new window of `space` at `frame` with a tab for each of `views`,
-/// the first visible, each with `sidebar`: elements let go outside every
-/// window of Mine (SPEC_OUTSIDE_WINDOW.md, ПК4). The window comes forward and
-/// takes the keyboard, as a torn off tab's (В61). Only the first tab gets a
-/// page; the rest are records, a page each on selection (В36, В38). A window
-/// that cannot be made hands its tabs to `from`, the window the drag began
-/// in (Е2.9).
-pub(crate) fn new_window_with_tabs(
-    app: &AppHandle,
-    from: &WindowId,
+/// A new window of `space` at `frame` with a tab for each of `views`, the
+/// first visible, each with `sidebar`; none for no views. `open_window` makes
+/// it.
+pub(crate) fn window_with_tabs(
     space: &TabSpace,
     views: Vec<TabView>,
     frame: WindowFrame,
     sidebar: SidebarLayout,
-) {
+) -> Option<SavedWindow> {
     let tabs: Vec<SavedTab> = views
         .into_iter()
         .map(|view| SavedTab {
@@ -1531,21 +1542,31 @@ pub(crate) fn new_window_with_tabs(
             sidebar: Some(sidebar),
         })
         .collect();
-    let Some(first) = tabs.first().map(|tab| tab.id.clone()) else {
-        return;
-    };
-    let window = SavedWindow {
+    let active_tab = tabs.first()?.id.clone();
+    Some(SavedWindow {
         id: WindowId(new_id()),
         frame,
         fullscreen: false,
         tabs,
-        active_tab: first,
+        active_tab,
         sidebar,
-    };
-    let shell = shell(app);
-    shell.change(|model| model.add_window(window.clone()));
-    if let Err(error) = create_window(app, &window, true) {
-        hand_tabs_to(app, &window, from, error);
+    })
+}
+
+/// Open `window`: elements let go outside every window of Mine
+/// (SPEC_OUTSIDE_WINDOW.md, ПК4), places of a menu. The window comes forward
+/// and takes the keyboard, as a torn off tab's (В61), `seen` or not yet. Only
+/// the first tab gets a page; the rest are records, a page each on selection
+/// (В36, В38). Whether it was made: one that cannot be hands its tabs to
+/// `from` (Е2.9).
+pub(crate) fn open_window(app: &AppHandle, from: &WindowId, window: &SavedWindow, seen: bool) -> bool {
+    shell(app).change(|model| model.add_window(window.clone()));
+    match create_window(app, window, true, seen) {
+        Ok(_) => true,
+        Err(error) => {
+            hand_tabs_to(app, window, from, error);
+            false
+        }
     }
 }
 
@@ -1640,6 +1661,7 @@ pub fn close_window(app: &AppHandle, window_id: &WindowId) {
     let Some(closed) = shell.change(|model| model.close_window(window_id)) else {
         return;
     };
+    element_window::window_closed(app, window_id);
     let labels: Vec<String> = closed.tabs.iter().map(|tab| forget_page(app, &tab.id)).collect();
     let window_label = window_id.label();
     // A window whose pages hold unsaved edits is hidden at once and goes once
@@ -1697,7 +1719,7 @@ pub fn move_tab_to_new_window(app: &AppHandle, tab: &TabId) {
     let Some(saved) = shell.snapshot().window(&new_window).cloned() else {
         return;
     };
-    if let Err(error) = create_window(app, &saved, true) {
+    if let Err(error) = create_window(app, &saved, true, true) {
         put_back(app, tab, &source_id, index, &error);
         return;
     }

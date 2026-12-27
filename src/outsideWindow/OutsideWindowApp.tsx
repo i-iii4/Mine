@@ -4,9 +4,10 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { HoverPreviewWindowSurface } from "@/components/HoverPreviewWindow";
+import { DragView, dragViewSize, type DragHand } from "@/components/DragView";
 import { DragElementStackPreview, ReadOnlyElementPreview } from "@/components/FeedElement";
-import { ELEMENT_PEEK_PREPARE_MAX_MS } from "@/lib/elementPeek";
 import { CollectionHoverPreview, type CollectionPreviewContent } from "@/components/CollectionHoverPreview";
+import { readFeedPeekSource } from "@/lib/elementPeekSource";
 import { reloadFeedDisplay } from "@/lib/feedDisplay";
 import { HOVER_PREVIEW_WINDOW_WIDTH_PX } from "@/lib/hoverPreviewPresenter";
 import { OUTSIDE_TO_PAGE_EVENT, reportOutsideWindow } from "@/lib/outsideWindowCommands";
@@ -14,6 +15,7 @@ import { listenPage } from "@/lib/pageEvents";
 import { SETTINGS_CHANGED_EVENT, adoptSettingsChange, type SettingsChangedPayload } from "@/lib/settingsChanged";
 import { applyMenuPanelAppearance } from "@/menuPanel/appearance";
 import type { OutsideCollection, OutsideLook, OutsidePageMessage, OutsidePageReport, PreviewContent } from "@/types";
+import { DragGrowthPicture, type GrowthSource } from "./DragGrowthPicture";
 import { OutsidePreviewPage, type OutsideDrag } from "./outsidePreviewPage";
 
 const LOG = "Outside window";
@@ -59,23 +61,28 @@ export function OutsideContent({ content, look }: { content: PreviewContent; loo
   );
 }
 
-/** Until the pictures in `node` are decoded, `ELEMENT_PEEK_PREPARE_MAX_MS` at
- *  most: the wait of the preview window's elements (SPEC_ELEMENT_STATES.md, С7.11). */
+/** Until every picture in `node` is decoded; one that has no file is drawn by
+ *  its page without it too. There is no term here: the backend leaves the
+ *  drawing to the page when this one is late (`DRAG_VIEW_DEADLINE` in
+ *  src-tauri/src/tabs/drag.rs), and an element that lost its picture on the
+ *  way would be a jump. */
 function decoded(node: HTMLElement): Promise<unknown> {
-  const decodes = Array.from(node.querySelectorAll("img"), (image) => (
+  return Promise.allSettled(Array.from(node.querySelectorAll("img"), (image) => (
     typeof image.decode === "function" ? image.decode() : undefined
-  ));
-  return Promise.race([
-    Promise.allSettled(decodes),
-    new Promise((resolve) => window.setTimeout(resolve, ELEMENT_PEEK_PREPARE_MAX_MS)),
-  ]);
+  )));
 }
 
-/** The dragged element where the backend's frame has its front element (ПК1); the
- *  window moves, the element on its page does not. */
-function OutsideDragElement({ drag, onDrawn }: { drag: OutsideDrag; onDrawn: (id: number) => void }) {
+/** The dragged element as its page lifted it, held by the same point (ПК1): the
+ *  window moves with the pointer, the cursor's tip stays where the backend's
+ *  frame has it. It is seen once its pictures are in, over the page's own; the
+ *  page then stops drawing, and only the backend's first look begins to move it
+ *  (ПК2; SPEC_DRAG_ACTIONS.md, ДП12). */
+function OutsideDragElement({ drag, page }: { drag: OutsideDrag; page: OutsidePreviewPage }) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const { elements, thumb_versions: versions, look } = drag.stack;
+  const hand = useRef<DragHand | null>(null);
+  const [from, setFrom] = useState<GrowthSource | null>(null);
+  const [ready, setReady] = useState(false);
+  const { elements, width, grab, raised, thumb_versions: versions, look } = drag.stack;
   const thumbVersions = useMemo(() => {
     const known = new Map<string, number>();
     elements.forEach((element, index) => {
@@ -89,26 +96,70 @@ function OutsideDragElement({ drag, onDrawn }: { drag: OutsideDrag; onDrawn: (id
     if (!node) return;
     let current = true;
     void decoded(node).then(() => {
-      if (current) onDrawn(drag.id);
+      if (current) setReady(true);
     });
     return () => {
       current = false;
     };
-  }, [drag.id, onDrawn]);
+  }, []);
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const frame = requestAnimationFrame(() => {
+      if (ref.current) page.dragDrawn(drag.id, dragViewSize(ref.current));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [drag.id, page, ready]);
+  const { number, action, place } = drag.look;
+  useLayoutEffect(() => {
+    if (number === 0) return;
+    const frame = requestAnimationFrame(() => page.dragLookDrawn(drag.id, number));
+    return () => cancelAnimationFrame(frame);
+  }, [drag.id, number, page]);
+  // Let go to become a window (SPEC_DRAG_ACTIONS.md, ДП17): it is read where it
+  // stands, before this frame is drawn, and the window's picture grows from it.
+  const growth = drag.growth;
+  const { tip } = drag;
+  useLayoutEffect(() => {
+    const held = ref.current;
+    const shown = growth === null || from !== null ? null : hand.current?.letGo();
+    if (!held || !shown) return;
+    const front = held.querySelector<HTMLElement>("[data-feed-drag-stack-front]") ?? held.querySelector<HTMLElement>("[data-drag-view-element]");
+    const frame = front?.querySelector<HTMLElement>("[data-element-preview]");
+    if (!front || !frame) return;
+    const { pose, speed } = shown;
+    setFrom({
+      held,
+      front,
+      frame,
+      source: readFeedPeekSource(frame),
+      start: { corner: { x: tip.x - grab.x + pose.x, y: tip.y - grab.y + pose.y }, scale: pose.scale, speed },
+    });
+  }, [from, grab.x, grab.y, growth, tip.x, tip.y]);
+  const onGrowing = useCallback(() => page.dragGrowing(drag.id), [drag.id, page]);
+  const onGrown = useCallback(() => page.dragGrown(drag.id), [drag.id, page]);
+  const onFaded = useCallback(() => page.endDrag(drag.id), [drag.id, page]);
   return (
-    <div
-      ref={ref}
-      className="pointer-events-none fixed"
-      style={{ left: drag.at.x, top: drag.at.y }}
-      data-outside-drag=""
-    >
-      <DragElementStackPreview
-        elements={elements}
-        vaultPath={look.vault_path}
-        thumbsRootPath={look.thumbs_root_path ?? undefined}
-        thumbVersions={thumbVersions}
-      />
-    </div>
+    <>
+      <div
+        className="pointer-events-none fixed"
+        style={{ left: drag.tip.x - grab.x, top: drag.tip.y - grab.y, visibility: ready ? undefined : "hidden" }}
+        data-outside-drag=""
+      >
+        <DragView ref={ref} hand={hand} action={action} place={place} lift={drag.stack} held={number === 0}>
+          <DragElementStackPreview
+            elements={elements}
+            width={width}
+            raised={raised}
+            vaultPath={look.vault_path}
+            thumbsRootPath={look.thumbs_root_path ?? undefined}
+            thumbVersions={thumbVersions}
+          />
+        </DragView>
+      </div>
+      {growth && from && elements[0] && (
+        <DragGrowthPicture element={elements[0]} from={from} to={growth.to} stage={growth.stage} onGrowing={onGrowing} onGrown={onGrown} onFaded={onFaded} />
+      )}
+    </>
   );
 }
 
@@ -116,7 +167,6 @@ export function OutsideWindowApp({ tell = tellBackend }: { tell?: (report: Outsi
   const [page] = useState(() => new OutsidePreviewPage(tell));
   const session = useSyncExternalStore(page.subscribe, page.current, page.current);
   const drag = useSyncExternalStore(page.subscribe, page.drag, page.drag);
-  const dragDrawn = useCallback((id: number) => page.dragDrawn(id), [page]);
 
   useEffect(() => {
     const subscriptions = [
@@ -145,7 +195,7 @@ export function OutsideWindowApp({ tell = tellBackend }: { tell?: (report: Outsi
     [look],
   );
 
-  if (drag) return <OutsideDragElement key={drag.id} drag={drag} onDrawn={dragDrawn} />;
+  if (drag) return <OutsideDragElement key={drag.id} drag={drag} page={page} />;
   if (!session) return null;
   return (
     <HoverPreviewWindowSurface

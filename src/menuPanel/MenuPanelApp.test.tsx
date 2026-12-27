@@ -89,12 +89,16 @@ const original = { width: window.innerWidth, height: window.innerHeight };
 beforeEach(() => {
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockResolvedValue(null);
+  // The page draws its menus whole: jsdom lays nothing out, and a surface of
+  // the backend's waits for its place (nativeGlass.test.ts holds those).
+  document.documentElement.setAttribute("data-reduce-transparency", "");
   // The panel's window stands in the frame of the menu the tests open.
   window.innerWidth = frameOf(SPEC).width;
   window.innerHeight = frameOf(SPEC).height;
 });
 
 afterEach(() => {
+  document.documentElement.removeAttribute("data-reduce-transparency");
   window.innerWidth = original.width;
   window.innerHeight = original.height;
 });

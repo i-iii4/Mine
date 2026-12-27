@@ -15,6 +15,7 @@ export type TabBarAction =
   | "close the tabs to the right"
   | "open the elements in new tabs"
   | "drag the elements past the window"
+  | "name what a drop here would do"
   | "switch tabs"
   | "move the tab"
   | "move the tab to a new window"

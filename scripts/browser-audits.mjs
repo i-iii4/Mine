@@ -229,17 +229,11 @@ async function main() {
     await runAudit("scripts/selection-menu-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/sidebar-action-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/top-row-wrap-audit.mjs", {}, onAuditChildChange);
-    await runAudit("scripts/glass-row-audit.mjs", {}, onAuditChildChange);
-    // Headless Chromium on the GPU: the glass row costs nothing against the
-    // solid one (SPEC_GLASS_ROW.md, СР19).
-    await runAudit("scripts/glass-row-speed-audit.mjs", {}, onAuditChildChange);
-    // The debug copy's frame cost run on the app's tab under a dev server of
-    // its own: it goes to its end and gives everything back (СР19).
-    await runAudit("scripts/frame-cost-run-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/glass-menu-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/detail-image-geometry-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/settings-menu-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/element-drag-scroll-audit.mjs", {}, onAuditChildChange);
+    await runAudit("scripts/drag-actions-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/menu-panel-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/fade-text-audit.mjs", {}, onAuditChildChange);
     await runAudit("scripts/outside-window-audit.mjs", {}, onAuditChildChange);

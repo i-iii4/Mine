@@ -12,6 +12,7 @@ import { hydrateCommandOverrides, watchCommandOverrides } from "@/lib/shortcutOv
 import { applyMenuPanelAppearance } from "./appearance";
 import { MenuPanelApp } from "./MenuPanelApp";
 import "@/styles/global.css";
+import "@/styles/glassMenu.css";
 import "./menuPanel.css";
 import { installPageStyleNonce } from "@/lib/pageStyleNonce";
 
@@ -28,11 +29,6 @@ installMotionInput();
 // The search field of Connect is a field of a child-less window, but the
 // same guard keeps stray control characters out of it (SPEC_TABS.md, В80).
 installControlCharGuard();
-// The debug copy only: a menu's frame cost in the dev server's output
-// (SPEC_GLASS_ROW.md, СР19).
-if (import.meta.env.DEV) {
-  void import("@/dev/frameCostProbe").then(({ installFrameCostProbe }) => installFrameCostProbe("menu-window"));
-}
 
 const rootNode = document.getElementById("root");
 if (!rootNode) {

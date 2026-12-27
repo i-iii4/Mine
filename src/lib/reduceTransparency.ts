@@ -1,9 +1,9 @@
 // «Reduce transparency» of the system's display options on this page
-// (SPEC_GLASS_ROW.md, СР11). The system WebKit does not answer the
+// (SPEC_GLASS_MENUS.md, ГМ6). The system WebKit does not answer the
 // `prefers-reduced-transparency` media query, so the backend reads the
 // option and tells every page (`commands::display_options`). The page keeps
 // it as one mark on the root, which the stylesheet reads beside the media
-// query (glassRow.css).
+// query (glassMenu.css).
 
 import { isTauri } from "@tauri-apps/api/core";
 import { displayReduceTransparency } from "./commands";

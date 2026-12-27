@@ -104,7 +104,6 @@ import {
   graphPhysics,
   DRAG_VELOCITY_DECAY,
 } from "./graph/physics";
-import { TOP_ROW_COVER } from "@/lib/topRowMaterial";
 
 export interface GraphViewProps {
   currentCollection?: string;
@@ -154,7 +153,6 @@ export interface GraphViewHandle {
 }
 
 const GRAPH_FIT_PADDING_PX = 40;
-const GRAPH_BOX_STYLE = { top: TOP_ROW_COVER } as const;
 
 /// The point of the graph under the middle of the canvas, where the camera
 /// stands now (SPEC_GRAPH_VIEW.md, ВК3). Before the canvas exists its camera
@@ -1477,11 +1475,7 @@ export const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(function Gr
   return (
     <div
       ref={containerRef}
-      className="absolute inset-x-0 bottom-0 overflow-hidden bg-background"
-      // The graph does not scroll: its camera is fitted, centred and moved
-      // by its own box, which stands below the rows over the right part; the
-      // right part's own surface lies under them (SPEC_GLASS_ROW.md, СР3).
-      style={GRAPH_BOX_STYLE}
+      className="absolute inset-0 overflow-hidden bg-background"
       onWheelCapture={yieldCameraToGesture}
       onPointerDownCapture={yieldCameraToGesture}
       onPointerEnter={() => markPointerOverGraph(true)}

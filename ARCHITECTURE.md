@@ -1,6 +1,6 @@
 # Architecture: Mine
 
-Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md) | [SPEC_OPEN_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OPEN_ELEMENT_UNIFIED.md>) (открытый элемент без веток по типу, реализовано 13.12.2026) | [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_GLASS_ROW.md](SPEC_GLASS_ROW.md) | [SPEC_GLASS_MENUS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_GLASS_MENUS.md>) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_EDITING.md>) | [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_CODE_QUALITY.md>) | [AUDIT_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_KEYBOARD.md>) (аудит клавиатурных команд и их подсказок, 08.12.2026) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>) | [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_NAMING.md>) | [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>) (решения 30.11.2026, реализовано в коде 01.12.2026, PLAN 51.82) | [SPEC_PRODUCT_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_PRODUCT_EXTRACTION.md>)
+Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md) | [SPEC_OPEN_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OPEN_ELEMENT_UNIFIED.md>) (открытый элемент без веток по типу, реализовано 13.12.2026) | [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_GLASS_ROW.md](SPEC_GLASS_ROW.md) | [SPEC_GLASS_MENUS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_GLASS_MENUS.md>) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_EDITING.md>) | [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_CODE_QUALITY.md>) | [AUDIT_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_KEYBOARD.md>) (аудит клавиатурных команд и их подсказок, 08.12.2026) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_DRAG_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_DRAG_ACTIONS.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>) | [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_NAMING.md>) | [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>) (решения 30.11.2026, реализовано в коде 01.12.2026, PLAN 51.82) | [SPEC_PRODUCT_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_PRODUCT_EXTRACTION.md>)
 
 ## Context
 
@@ -618,7 +618,7 @@ UI contract:
     localhost, поднимает Vite и по очереди запускает 25 проверок
     `scripts/<имя>-audit.mjs`: `feed-scroll`, `feed-images`, `graph-view`,
     `cold-space-browser`, `sidebar-reorder`, `edge-states`, `selection-menu`,
-    `sidebar-action`, `top-row-wrap`, `glass-row`, `detail-image-geometry`, `settings-menu`,
+    `sidebar-action`, `top-row-wrap`, `glass-menu`, `detail-image-geometry`, `settings-menu`,
     `element-drag-scroll`, `menu-panel`, `narrow-window`, `sidebar-strip`,
     `reading-mode`, `editing`, `focus-ring`, `paste-feed`, `keyboard-hints`,
     `image-preview-motion`, `element-peek-motion`, `element-open`, `tooltip-motion`,
@@ -1496,9 +1496,11 @@ click on the document, and the app keeps its drag state, so collection rows
 stop navigating in the feed and in an open element until restart.
 `useStaleDragRecovery` watches for a primary `pointerdown` while any drag
 state is recorded: the button cannot be pressed again while a drag holds it,
-so the press proves the drag is over. It sends dnd-kit its Escape cancel
-(stopped at the document so the app's Escape shortcuts never see it) and
-resets the app's drag state before the click that follows.
+so the press proves the drag is over. It cancels the drag in dnd-kit
+(`cancelLibraryDrag`: a `visibilitychange` on the window, which only the
+library's sensor hears there, so no Escape shortcut runs) and resets the app's
+drag state before the click that follows. A drag the backend cancels
+(`element-drag-lost`) ends the same way.
 
 A drop applies the new order optimistically (`applyPendingTagOrder` over the
 vault order) and sends `move_collection(tag, after)` afterwards, dropping the
@@ -3716,46 +3718,20 @@ WebKit. Страница получает `style-src` приложения с no
 
 Новой зависимости нет.
 
-### 084: Размытие под рядом страницы рисует сама страница
+### 084: Ряд страницы сплошной, части ряда красит одна точка
 
-Решено с пользователем 13.12.2026 ([SPEC_GLASS_ROW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_GLASS_ROW.md>); PLAN 51.101).
-Стеклянный вид ряда под полосой вкладок рисует страница вкладки стандартными
-средствами WebKit, а не система.
+Решение пользователя 26.12.2026 (PLAN 51.142). Стеклянный вид ряда с
+настройкой `Blur content under the top row` действовал с 13.12.2026 и отменён
+([SPEC_GLASS_ROW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_GLASS_ROW.md>)).
 
-- **Почему.** Система рисует эффект края прокрутки под своей панелью
-  инструментов и над страницей целиком. Ряд Mine нарисован той же страницей,
-  что и лента, поэтому системный эффект размыл бы и кнопки ряда. Закрытые
-  настройки WebKit запрещены: Mine выпускается в App Store.
-- **Два стиля одного компонента.** Ряд остаётся частью страницы. Сплошной и
-  стеклянный вид различаются только стилями `src/styles/glassRow.css`, которые
-  действуют под атрибутом корня `data-top-row-material="glass"`
-  (`src/lib/topRowMaterial.ts`). Разметка ряда, его кнопки и обработчики одни.
-- **Одна точка цвета ряда.** Части ряда не красят себя сами: заливку и линию
-  задают значения `--top-row-fill` и `--top-row-line`, часть называет свою
-  зону атрибутом `data-top-row-surface`. Стеклянный вид задаёт оба значения
-  один раз и не перечисляет части (SPEC_GLASS_ROW.md, СР17).
-- **Материал.** Один слой `backdrop-filter` на панель ряда, псевдоэлемент
-  `::before`: ровное размытие по всей площади со стеклом всплывающих меню,
-  радиусом и насыщенностью из `glassMenu.css` (решение пользователя
-  13.12.2026). Подкраску и линию кладут поверх части и линии ряда. Текст,
-  значки и кнопки ряда стеклянный вид не меняет (SPEC_GLASS_ROW.md, СР6,
-  СР10).
-- **Прозрачность и подкраска.** Прозрачность ряда задаёт одно значение
-  `--glass-row-through` в `glassRow.css`; из него выводятся доля
-  подкраски и её цвет. Подкраска считается в стилях из цвета
-  ряда и цвета поверхности под ним так, что над ровной поверхностью
-  стеклянный ряд равен обычному; линия ряда подкрашена тем же правилом от
-  своего цвета (решение пользователя 13.12.2026, стоит выше
-  совпадения цвета с системным эффектом; SPEC_GLASS_ROW.md, СР7).
-- **Раскладка.** Правая часть и панель бокового меню подняты на шаг ряда.
-  Под ряд проходят только прокручиваемые области: лента и список меню. Высоту
-  рядов над поверхностью несёт переменная `--top-row-cover`; лента считает
-  видимую высоту без неё, а положение прокрутки в обоих видах значит одно и
-  то же.
-- **Настройка.** `Blur content under the top row` в окне настроек, ключ
-  `mine.topRowMaterial`, рассылка событием `settings-changed`.
-- **«Уменьшить прозрачность».** Системный WebKit не отвечает на запрос
-  `prefers-reduced-transparency`, поэтому значение читает бэкенд
+- **Одна точка цвета ряда.** Части ряда не красят себя сами: часть называет
+  свою зону атрибутом `data-top-row-surface`, линия помечена атрибутом
+  `data-top-row-line`, и красит их одно правило в `global.css`.
+- **Раскладка.** Лента, граф, открытый элемент и список бокового меню
+  начинаются под рядом, под ряд не проходит ничего.
+- **«Уменьшить прозрачность».** Значение нужно стеклянным меню (085).
+  Системный WebKit не отвечает на запрос `prefers-reduced-transparency`,
+  поэтому значение читает бэкенд
   (`commands/display_options.rs`: открытое свойство `NSWorkspace` и его
   уведомление). Страница спрашивает его командой `display_reduce_transparency`,
   слышит событие `display-options-changed` и держит атрибутом корня
@@ -3764,20 +3740,24 @@ WebKit. Страница получает `style-src` приложения с no
 
 Новой зависимости нет.
 
-### 085: Стеклянные меню: подкраска ряда по роли меню, размытие системного материала
+### 085: Стеклянные меню: подкраска по роли меню, размытие системного материала
 
 Команда пользователя 13.12.2026 ([SPEC_GLASS_MENUS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_GLASS_MENUS.md>); PLAN 51.112).
+С 26.12.2026 меню стеклянные всегда, без настройки (PLAN 51.142).
 
-- **Одна точка.** Стили `src/styles/glassMenu.css` действуют под тем же
-  атрибутом корня `data-top-row-material="glass"`, что и ряд, и находят меню
-  по роли ширины `data-floating-menu`. Меню и меню `[[` красят заливку и
-  линию значениями `--floating-menu-fill` и `--floating-menu-line`; в
-  обычном виде значения не заданы, и меню красится своими цветами.
-- **Подкраска ряда, размытие системы.** Прозрачность и формула подкраски
-  взяты из `glassRow.css`, подкраска считается от фона страницы. Радиус и
+- **Одна точка.** Стили `src/styles/glassMenu.css` находят меню по роли
+  ширины `data-floating-menu`. Их подключают три страницы Mine: вкладка, окно
+  меню и окно настроек. Клиппер берёт только `global.css`, и его меню остаются
+  сплошными. Меню и меню `[[` красят заливку и линию значениями
+  `--floating-menu-fill` и `--floating-menu-line`; без значений меню красится
+  своими цветами.
+- **Подкраска Mine, размытие системы.** Прозрачность задаёт одно число
+  `--glass-menu-seen`, подкраска считается от фона страницы. Радиус и
   насыщенность размытия это значения системного материала `hudWindow`
-  (`--glass-blur`, `--glass-saturation`, общие с верхним рядом): в окне меню их задаёт
+  (`--glass-blur`, `--glass-saturation`): в окне меню их задаёт
   система, на странице `backdrop-filter` повторяет те же числа.
+- **Текст.** Вторичный, красный и жёлтый текст внутри меню берёт оттенки,
+  которые держат 4.5:1 над любым содержимым (SPEC_GLASS_MENUS.md, ГМ10).
 - **Подменю в портале.** `DropdownMenuSubContent` ставится в портал рядом с
   меню: меню с `backdrop-filter` служит границей подложки для всего внутри
   него.
@@ -3798,10 +3778,62 @@ WebKit. Страница получает `style-src` приложения с no
 - **Линии меню.** Рамка и все линии внутри меню (разделители, линия под
   полем поиска и над закреплёнными строками) красятся одним значением.
   Линию определяет её цвет `menu-line`, а не роль узла: в меню другого цвета
-  линии нет, вне меню он равен `--border`. В стеклянном виде линия
+  линии нет, вне меню он равен `--border`. В меню линия
   это тонкий слой поверх целой заливки: цвет `c` с долей `a` = 0.07,
   такой, что над ровным фоном выходит `--border`; стили считают его сами.
   Кода на странице, наблюдателей и замеров нет (SPEC_GLASS_MENUS.md, ГМ9;
   PLAN 51.117, 51.137).
+
+Новой зависимости нет.
+
+### 086: Что сделает бросок, называет тот, кто под указателем, и по этому же значению бросок выполняется
+
+Требования пользователя 26.12.2026 ([SPEC_DRAG_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_DRAG_ACTIONS.md>), ДП11–ДП14; PLAN 51.138).
+
+- **Одно значение.** `DragAction` определён в Rust
+  (`domain/drag_action.rs`) и порождает тип TypeScript. Подпись под
+  перетаскиваемым элементом показывает это значение, бросок выполняет его же.
+  Отдельного выбора действия у броска нет.
+- **Кто называет.** Своя страница находит цель под указателем сама, в событии
+  движения (`PageDrag`). Страница другого окна отвечает бэкенду на точку
+  (`report_element_action`). Над полосой вкладок, окном настроек и вне окон
+  Mine действие называет бэкенд. Он же сводит ответы и передаёт действие
+  наружному окну и странице-источнику.
+- **Не `over` из dnd-kit.** Библиотека называет цель кадром позже события
+  указателя, и быстрый бросок выполнил бы не то, что стоит в подписи. За ней
+  остаются жест, подсветка своих целей и прокрутка списка.
+- **Порядок сообщений.** Сообщения страницы о перетаскивании идут одной
+  очередью с одним счётчиком (`src/lib/elementReports.ts`): каждое уходит
+  после ответа на предыдущее.
+- **Бросок в новое окно.** Бэкенд запоминает брошенные элементы и точку, пока
+  страница под указателем не скажет, что их ничто не принимает
+  (`open_dropped_elements`). Страница, которая не ответила за 100 мс, броска не
+  получает.
+- **Место подписи.** Для наружного окна его считает бэкенд
+  (`caption_place`), для страницы страница (`dragCaptionPlace`): вид в
+  наружном окне двигает бэкенд, и страница отвечала бы кадром позже. Оба
+  правила держит одна таблица случаев `src/lib/dragCaptionPlaces.json`.
+
+Новой зависимости нет.
+
+### 087: Брошенный элемент растёт рисунком, а новое окно проступает на нём
+
+Требование пользователя 26.12.2026 ([SPEC_DRAG_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_DRAG_ACTIONS.md>), ДП17–ДП21; PLAN 51.141).
+
+- **Растёт рисунок, а не окно.** Нативное окно нельзя плавно масштабировать
+  вместе с содержимым, а его создание занимает главный поток на 87 мс.
+  Рисунок окна растёт на странице наружного окна, где элемент уже нарисован
+  (`src/lib/dragGrowth.ts`). Кадры посчитаны заранее, их ведёт WAAPI:
+  `requestAnimationFrame` на время создания окна встаёт.
+- **Окно проступает.** Бэкенд создаёт окно с `alphaValue` 0, когда рост уже
+  виден, и проявляет его, когда рост кончился и страница нарисовала элемент
+  (`tab_element_painted`).
+- **Порядок держит бэкенд.** Чистый автомат `tabs/element_window.rs`
+  принимает события и называет действия. Любой необычный случай кончается
+  одинаково: окно видно сразу, рисунок снят. Поэтому окно не остаётся
+  невидимым.
+- **Одна рамка роста.** Окно элемента (`ElementPeek`) и новое окно растут
+  частями `src/components/PeekFrame.tsx` по расчётам `elementPeek.ts` и на
+  одной пружине.
 
 Новой зависимости нет.

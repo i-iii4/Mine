@@ -3,9 +3,10 @@
 // overshoot), response 0.3s. Its members are those of Пружина
 // (SPEC_MOTION_LEVELS.md, РД4): the turn of the Contents list's mark
 // (Sidebar.tsx), the rows' move between the List and the table
-// (sidebarListMorph.ts), the preview window (hoverPreviewWindow.ts). The
-// element's window has a spring of its own response and takes the settling rule
-// from here (elementPeek.ts).
+// (sidebarListMorph.ts), the preview window (hoverPreviewWindow.ts), the pose
+// of what is dragged (dragPose.ts). The element's window has a spring of its
+// own response and takes the settling rule from here (elementPeek.ts); a
+// dropped element grows into its window on that one (dragGrowth.ts).
 //
 // The step response is x(t) = 1 − (1 + ωt)·e^(−ωt), ω = 2π / response; it
 // lasts until it is within 0.1% of the target, (1 + ωt)·e^(−ωt) = 0.001, and
@@ -151,6 +152,51 @@ export function springRun(v = 0): SpringRun {
       if (elapsedMs >= durationMs || elapsedMs < 0) return 0;
       const { index } = segment(elapsedMs);
       return ((samples[index + 1]! - samples[index]!) * SPRING_SAMPLES) / (durationMs / 1000);
+    },
+  };
+}
+
+/** One part of a pose on its way to where it goes: a path of its own, in its
+ *  own units, so a turn on the way keeps each part's own speed. */
+export interface SpringPath {
+  to: number;
+  /** Its settling time, ms. */
+  durationMs: number;
+  /** Where it is `elapsedMs` in. */
+  at: (elapsedMs: number) => number;
+  /** Its speed then, units per second. */
+  speed: (elapsedMs: number) => number;
+}
+
+/** The settling of a path is looked for backwards in steps this fine, ms. */
+const PATH_SCAN_MS = 1;
+
+/**
+ * The spring's way from `from`, moving at `velocity` units per second, to
+ * `to`. It settles within 0.1 % of its path, as the spring from rest does, or
+ * within `still`, a change of it nobody sees: a turn may leave it nowhere to
+ * go but with a speed to lose. `responseS` is the spring's own where it is not
+ * the interface's.
+ */
+export function springPath(from: number, to: number, velocity: number, still: number, responseS = SPRING_RESPONSE_S): SpringPath {
+  const omega = (2 * Math.PI) / responseS;
+  const start = from - to;
+  const slope = velocity + omega * start;
+  const offset = (t: number) => (start + slope * t) * Math.exp(-omega * t);
+  const settled = Math.max(SPRING_SETTLE * Math.abs(start), still);
+  // `(|start| + |slope|·t)·e^(−ωt)` bounds the offset and falls after 1 / ω.
+  let late = 1 / omega;
+  while ((Math.abs(start) + Math.abs(slope) * late) * Math.exp(-omega * late) > settled) late += responseS;
+  let durationMs = Math.ceil(late * 1000);
+  while (durationMs > 0 && Math.abs(offset((durationMs - PATH_SCAN_MS) / 1000)) <= settled) durationMs -= PATH_SCAN_MS;
+  return {
+    to,
+    durationMs,
+    at: (elapsedMs) => (elapsedMs >= durationMs ? to : to + offset(elapsedMs / 1000)),
+    speed: (elapsedMs) => {
+      if (elapsedMs >= durationMs) return 0;
+      const t = elapsedMs / 1000;
+      return (slope - omega * (start + slope * t)) * Math.exp(-omega * t);
     },
   };
 }

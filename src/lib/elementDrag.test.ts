@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { LightElement } from "@/types";
 import { indexedElement, lightElement } from "@/test/elements";
 import {
-  isDropOnSourceCollection,
   lightElementFromIndexed,
   resolveElementDragElements,
   resolveElementDragSlugs,
@@ -57,16 +56,6 @@ describe("element drag helpers", () => {
       dragElements: [alpha, beta, alpha],
     };
     expect(resolveElementDragElements("alpha", data, [])).toEqual([alpha, beta]);
-  });
-
-  it("knows an element dropped back on the collection whose row it came from", () => {
-    const fromAlpha: Partial<ElementDragData> = { type: "element", slug: "alpha", sourceTag: "alpha-tag" };
-    expect(isDropOnSourceCollection(fromAlpha, "tag:alpha-tag")).toBe(true);
-    expect(isDropOnSourceCollection(fromAlpha, "tag:beta-tag")).toBe(false);
-    expect(isDropOnSourceCollection(fromAlpha, "create-channel")).toBe(false);
-    // A feed element and an element from Everything name no collection.
-    expect(isDropOnSourceCollection({ type: "element", slug: "alpha" }, "tag:alpha-tag")).toBe(false);
-    expect(isDropOnSourceCollection(undefined, "tag:alpha-tag")).toBe(false);
   });
 
   it("gives an element read in full the feed's shape", () => {

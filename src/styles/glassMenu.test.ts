@@ -1,25 +1,20 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { greyFromOklch, over, type Rgb } from "@/lib/colorLaw";
+import { contrastRatio, greyFromOklch, over, rgbFromOklch, type Rgb } from "@/lib/colorLaw";
 
-// The glass menus (SPEC_GLASS_MENUS.md, ГМ1 to ГМ6, ГМ9), on a page and in the
+// The glass menus (SPEC_GLASS_MENUS.md, ГМ1 to ГМ6, ГМ9, ГМ10), on a page and in the
 // menu window (SPEC_MENU_WINDOW.md, МО75).
 
 const sheet = readFileSync("src/styles/glassMenu.css", "utf8");
-const rowSheet = readFileSync("src/styles/glassRow.css", "utf8");
 const globalSheet = readFileSync("src/styles/global.css", "utf8");
 const editorSheet = readFileSync("src/styles/editor.css", "utf8");
 const plain = sheet.replace(/\/\*[\s\S]*?\*\//g, "");
 const squeeze = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** The share seen through the glass, per theme, as glassRow.css holds it:
- *  light's first, dark's under the system's theme (СР7). The menus have no
- *  number of their own (ГМ1). */
-const THROUGH = (() => {
-  const values = [...rowSheet.matchAll(/--glass-row-through:\s*([\d.]+);/g)].map((match) => Number(match[1]));
-  return { light: values[0]!, dark: values[1]! };
-})();
-/** The most the glass lets through (SPEC_GLASS_ROW.md, СР7). */
+/** The share seen through a menu (ГМ1): one number of the menus' own. */
+const SEEN = Number(/--glass-menu-seen:\s*([\d.]+);/.exec(sheet)![1]);
+const THROUGH = { light: SEEN, dark: SEEN } as const;
+/** The most the glass lets through: the system's own share (ГМ1). */
 const MOST = { light: 0.392, dark: 0.448 } as const;
 
 /** The palette's steps (global.css): a menu's colour, its line, and the
@@ -32,9 +27,8 @@ const THEMES = {
 const map = (color: Rgb, fn: (value: number, channel: keyof Rgb) => number): Rgb =>
   ({ r: fn(color.r, "r"), g: fn(color.g, "g"), b: fn(color.b, "b") });
 
-/** The stylesheet's own steps for the tint, the row's (glassRow.css): the
- *  background turned over, mixed with the menu's colour at 1 : t, brought
- *  back. */
+/** The stylesheet's own steps for the tint (ГМ3): the background turned
+ *  over, mixed with the menu's colour at 1 : t, brought back. */
 function tint(own: Rgb, under: Rgb, through: number): Rgb {
   const turned = map(under, (value) => 1 - value);
   const share = 1 / (1 + through);
@@ -64,8 +58,8 @@ function ruleOf(source: string, selector: string, from = 0): string {
   return squeeze(source.slice(open + 1, source.indexOf("}", open)));
 }
 
-const GLASS = ':root[data-top-row-material="glass"]:not([data-menu-panel])';
-const PANEL = ':root[data-top-row-material="glass"][data-menu-panel] [data-floating-menu]';
+const GLASS = ":root:not([data-menu-panel])";
+const PANEL = ":root[data-menu-panel] [data-floating-menu]";
 /** The system's HUD material as measured (SPEC_GLASS_MENUS.md, ГМ2): the
  *  menu window's, which the page's blur repeats. */
 const HUD = { blur: "30px", saturation: { light: "1.9", dark: "1.6" } } as const;
@@ -86,34 +80,45 @@ const material = (under: Rgb, theme: keyof typeof MATERIAL): Rgb => {
   return map(under, (value) => Math.min(m.ceiling, Math.max(m.floor, value * m.seen + m.fill * (1 - m.seen))));
 };
 
+/** The text that is weaker than a menu's own (ГМ10), per theme: the
+ *  secondary text's share of the text's colour, and the shades of the
+ *  destructive and the detaching rows. */
+const TEXT = {
+  light: { muted: "64.1%", destructive: "oklch(0.4205 0.171 28.7)", detach: "oklch(0.406 0.092 62.6)" },
+  dark: { muted: "var(--muted-alpha)", destructive: "oklch(0.8395 0.087 28.7)", detach: "oklch(0.837 0.114 62.6)" },
+} as const;
+const textRule = (theme: keyof typeof TEXT) =>
+  `--glass-menu-muted: color-mix(in srgb, var(--foreground) ${TEXT[theme].muted}, transparent); --glass-menu-destructive: ${TEXT[theme].destructive}; --glass-menu-detach: ${TEXT[theme].detach};`;
+
 describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
-  it("is loaded by the app's stylesheet after the row's, whose values it reads", () => {
-    const row = globalSheet.indexOf('@import "./glassRow.css";');
-    expect(row).toBeGreaterThanOrEqual(0);
-    expect(globalSheet.indexOf('@import "./glassMenu.css";')).toBeGreaterThan(row);
-    for (const name of ["--glass-row-through", "--glass-row-unmix", "--glass-row-tint-share"]) {
-      expect(rowSheet, name).toMatch(new RegExp(`${name}:`));
+  it("is loaded by the app's three pages with menus after global.css, and not by global.css, so the clipper's menus stay solid", () => {
+    for (const page of ["src/main.tsx", "src/menuPanel/main.tsx", "src/settings/main.tsx"]) {
+      expect(readFileSync(page, "utf8"), page).toMatch(/import "(@|\.)\/styles\/global\.css";\nimport "\1\/styles\/glassMenu\.css";/);
     }
+    expect(globalSheet).not.toMatch(/@import[^;]*glassMenu/);
   });
 
-  it("takes the share seen through from the row, and the blur and the saturation from the system's HUD material (ГМ1, ГМ2)", () => {
-    expect(plain).not.toMatch(/--glass-row-through\s*:/);
-    // The share the tint lets through is the row's number, on a page as it
-    // is, in the menu window over the material (ГМ5): no number of its own.
+  it("holds one share seen through, and the blur and the saturation of the system's HUD material (ГМ1, ГМ2)", () => {
+    expect(plain.match(/--glass-menu-seen\s*:/g)).toHaveLength(1);
+    expect(SEEN).toBeGreaterThan(0);
+    expect(SEEN).toBeLessThanOrEqual(Math.min(MOST.light, MOST.dark));
+    // On a page as it is, in the menu window over the material (ГМ5).
     const throughs = [...plain.matchAll(/--glass-menu-through:([^;]*);/g)].map((match) => match[1]!.trim());
-    expect(throughs).toEqual(["var(--glass-row-through)", "calc(var(--glass-row-through) / var(--glass-menu-material-seen))"]);
-    expect(ruleOf(plain, ":root")).toBe(`--glass-blur: ${HUD.blur}; --glass-saturation: ${HUD.saturation.light}; ${materialRule("light")}`);
-    expect(ruleOf(plain, ':root[data-theme="dark"]')).toBe(`--glass-saturation: ${HUD.saturation.dark}; ${materialRule("dark")}`);
-    expect(ruleOf(plain, ':root[data-theme="light"]')).toBe(`--glass-saturation: ${HUD.saturation.light}; ${materialRule("light")}`);
-    expect(squeeze(plain)).toContain(`@media (prefers-color-scheme: dark) { :root { --glass-saturation: ${HUD.saturation.dark}; ${materialRule("dark")} } }`);
-    // No other number of a blur or a saturation.
-    expect(plain.match(/\d+px/g)).toEqual([HUD.blur]);
+    expect(throughs).toEqual(["var(--glass-menu-seen)", "calc(var(--glass-menu-seen) / var(--glass-menu-material-seen))"]);
+    const light = `--glass-saturation: ${HUD.saturation.light}; ${materialRule("light")} ${textRule("light")}`;
+    const dark = `--glass-saturation: ${HUD.saturation.dark}; ${materialRule("dark")} ${textRule("dark")}`;
+    expect(ruleOf(plain, ":root")).toBe(`--glass-menu-seen: ${SEEN}; --glass-blur: ${HUD.blur}; ${light}`);
+    expect(ruleOf(plain, ':root[data-theme="dark"]')).toBe(dark);
+    expect(ruleOf(plain, ':root[data-theme="light"]')).toBe(light);
+    expect(squeeze(plain)).toContain(`@media (prefers-color-scheme: dark) { :root { ${dark} } }`);
+    // No other number of a blur: the two of 1 px ask whether the page has one.
+    expect(plain.match(/\d+px/g)).toEqual([HUD.blur, "1px", "1px"]);
     expect(ruleOf(plain, `${GLASS} [data-floating-menu]`)).toBe(
       "-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));",
     );
   });
 
-  it("works the fill from the menu's own colour over the page's background, by the row's steps (ГМ3)", () => {
+  it("works the fill from the menu's own colour over the page's background (ГМ3)", () => {
     const root = ruleOf(plain, `${GLASS},\n${PANEL}`);
     expect(root).toContain("--glass-menu-tint-share: calc((1 - var(--glass-menu-through)) * 100%);");
     for (const channel of ["r", "g", "b"]) {
@@ -123,8 +128,9 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     expect(root).toContain(
       "--glass-menu-fill: color-mix(in srgb, color(from color-mix(in srgb, var(--popover) calc(100% / (1 + var(--glass-menu-through))), var(--glass-menu-under-turned)) srgb var(--glass-menu-unmix)) var(--glass-menu-tint-share), transparent);",
     );
-    // On a page: the row's t over the page's background.
-    expect(ruleOf(plain, `${GLASS} `.trimEnd())).toBe("--glass-menu-through: var(--glass-row-through); --glass-menu-under: var(--background); --floating-menu-fill: var(--glass-menu-fill); --floating-menu-line: var(--glass-menu-line);");
+    // On a page: t over the page's background, where the page has a blur.
+    expect(plain.indexOf(`${GLASS} {`)).toBeGreaterThan(plain.indexOf("@supports (backdrop-filter: blur(1px))"));
+    expect(ruleOf(plain, GLASS)).toBe("--glass-menu-through: var(--glass-menu-seen); --glass-menu-under: var(--background); --floating-menu-fill: var(--glass-menu-fill); --floating-menu-line: var(--glass-menu-line);");
   });
 
   for (const [themeName, theme] of Object.entries(THEMES) as [keyof typeof THEMES, (typeof THEMES)[keyof typeof THEMES]][]) {
@@ -150,10 +156,10 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
       .filter((selector) => !selector.startsWith("@"))
       .flatMap((selector) => selector.split(","))
       .map((selector) => selector.trim());
-    expect(selectors.length).toBe(24);
+    expect(selectors.length).toBe(27);
     for (const selector of selectors) {
       expect(selector).toMatch(
-        /^(:root(\[data-theme="(dark|light)"\])?|:root\[data-top-row-material="glass"\]:not\(\[data-menu-panel\]\)(\[data-reduce-transparency\])?( \[data-floating-menu\])?|:root(\[data-top-row-material="glass"\])?\[data-menu-panel\](\[data-reduce-transparency\])? \[data-floating-menu\](\[data-menu-glass(="(on|held|solid)")?\](:not\(\[data-menu-glass="read"\]\))?)?|:root\[data-menu-panel\] \[data-menu-leaving\])$/,
+        /^(:root(\[data-theme="(dark|light)"\])?|:root:not\(\[data-menu-panel\]\)(\[data-reduce-transparency\])?( \[data-floating-menu\])?|:root\[data-menu-panel\](\[data-reduce-transparency\])? \[data-floating-menu\](\[data-menu-glass(="(on|held|solid)")?\](:not\(\[data-menu-glass="read"\]\))?)?|:root\[data-menu-panel\] \[data-menu-leaving\]|(:root(\[data-reduce-transparency\])? )?\[data-floating-menu\])$/,
       );
     }
     expect(plain).not.toMatch(/data-slot|mine-link-menu|cm-tooltip|tooltip/);
@@ -168,8 +174,8 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
 
   it("in the menu window works the tint out on a marked surface, leaves its painting to the backend, and keeps an unseen one out of sight (ГМ5)", () => {
     // The surface's own rule, after the one it shares with a page's menus.
-    const panelRule = ruleOf(plain, PANEL, plain.lastIndexOf(`${PANEL} {`));
-    expect(panelRule).toContain("--glass-menu-through: calc(var(--glass-row-through) / var(--glass-menu-material-seen));");
+    const panelRule = ruleOf(plain, PANEL, plain.indexOf(`${PANEL} {`) + 1);
+    expect(panelRule).toContain("--glass-menu-through: calc(var(--glass-menu-seen) / var(--glass-menu-material-seen));");
     expect(panelRule).toContain(
       "--glass-menu-under: color(from var(--background) srgb " +
         ["r", "g", "b"].map((channel) => `clamp(var(--glass-menu-material-floor), calc(${channel} * var(--glass-menu-material-seen) + var(--glass-menu-material-fill) * (1 - var(--glass-menu-material-seen))), var(--glass-menu-material-ceiling))`).join(" ") +
@@ -183,15 +189,15 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     expect(ruleOf(plain, `${PANEL}[data-menu-glass="solid"]`)).toBe("--floating-menu-fill: initial; --floating-menu-line: initial;");
     expect(ruleOf(plain, ':root[data-menu-panel] [data-floating-menu][data-menu-glass]:not([data-menu-glass="read"])')).toBe("box-shadow: none;");
     expect(squeeze(globalSheet)).toContain("border-color: var(--floating-menu-edge, var(--floating-menu-line, var(--border)));");
-    expect(ruleOf(plain, ':root[data-menu-panel] [data-floating-menu][data-menu-glass="held"]')).toBe("opacity: 0;");
+    expect(ruleOf(plain, `${PANEL}[data-menu-glass="held"]`, plain.lastIndexOf(`${PANEL}[data-menu-glass="held"]`))).toBe("opacity: 0;");
     // One motion, the surface's own (SPEC_MENU_WINDOW.md, МО76).
     expect(plain).not.toMatch(/transition(?!: none;)|animation|@property/);
-    expect(ruleOf(plain, ":root[data-menu-panel] [data-floating-menu]")).toBe("transition: none;");
+    expect(ruleOf(plain, PANEL, plain.lastIndexOf(`${PANEL} {`))).toBe("transition: none;");
     expect(ruleOf(plain, ":root[data-menu-panel] [data-menu-leaving]")).toBe("transform: var(--menu-leaving-place) !important;");
   });
 
   for (const [themeName, theme] of Object.entries(THEMES) as [keyof typeof THEMES, (typeof THEMES)[keyof typeof THEMES]][]) {
-    it(`in the menu window, ${themeName}, through the menu the row's t is seen, through its line t * (1 - a), and over the page's background the menu and its line are their own colours (ГМ5, ГМ9)`, () => {
+    it(`in the menu window, ${themeName}, through the menu t is seen, through its line t * (1 - a), and over the page's background the menu and its line are their own colours (ГМ5, ГМ9)`, () => {
       const background = greyFromOklch(theme.background);
       const through = THROUGH[themeName];
       const seen = MATERIAL[themeName].seen;
@@ -225,7 +231,7 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     });
   }
 
-  it("every menu paints its fill and line with the two values, the usual look's colours when they are unset (ГМ3)", () => {
+  it("every menu paints its fill and line with the two values, the solid menu's colours when they are unset (ГМ3)", () => {
     const rules = [...globalSheet.matchAll(/\n\[data-floating-menu\] \{([^}]*)\}/g)].map((match) => squeeze(match[1]!));
     expect(rules).toContain("background-color: var(--floating-menu-fill, var(--popover)); border-color: var(--floating-menu-edge, var(--floating-menu-line, var(--border)));");
     const linkMenu = ruleOf(editorSheet, ".mine-note-editor .cm-tooltip.cm-tooltip-autocomplete.mine-link-menu");
@@ -233,7 +239,7 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     expect(linkMenu).toContain("border: 1px solid var(--floating-menu-line, var(--border));");
     // The menu's zone stays the layer's: its rows lift from it as before.
     expect(linkMenu).toContain("--surface: var(--popover);");
-    expect(plain).not.toMatch(/--surface\s*:|(^|[\s;{])color\s*:|--foreground|font-/);
+    expect(plain).not.toMatch(/--surface\s*:|(^|[\s;{])color\s*:|--foreground\s*:|font-/);
   });
 
   it("a closed menu keeps the last frame of its leaving until it is off the page (МО77)", () => {
@@ -246,7 +252,7 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     expect(globalSheet).not.toMatch(/\[data-floating-menu\]\s+\[role=/);
   });
 
-  it("in the glass look lays every line of a menu over its whole fill, one value at the share a (ГМ9)", () => {
+  it("lays every line of a menu over its whole fill, one value at the share a (ГМ9)", () => {
     const root = ruleOf(plain, `${GLASS},\n${PANEL}`);
     expect(root).toContain(
       "--glass-menu-line: color-mix(in srgb, color(from color-mix(in srgb, var(--border) calc(100% / (2 - var(--glass-menu-line-share))), color(from var(--popover) srgb calc(1 - r) calc(1 - g) calc(1 - b))) srgb " +
@@ -290,6 +296,28 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
         expect(shown(white).r - shown(black).r).toBeCloseTo(through * (1 - LINE_SHARE), 9);
       });
     }
+  }
+
+  for (const [themeName, theme] of Object.entries(THEMES) as [keyof typeof THEMES, (typeof THEMES)[keyof typeof THEMES]][]) {
+    it(`${themeName}: every text of a menu reads at 4.5:1 over the worst content, on a plain row and on the highlighted one (ГМ10)`, () => {
+      expect(ruleOf(plain, "\n[data-floating-menu]")).toBe("--muted-foreground: var(--glass-menu-muted); --destructive: var(--glass-menu-destructive); --detach: var(--glass-menu-detach);");
+      const { foreground, mutedShare, highlight, worst } = {
+        light: { foreground: 0.145, mutedShare: 0.641, highlight: 0.041, worst: 0 },
+        dark: { foreground: 0.985, mutedShare: 0.6928, highlight: 0.0525, worst: 1 },
+      }[themeName];
+      const text = greyFromOklch(foreground);
+      const menu = tint(greyFromOklch(theme.menu), greyFromOklch(theme.background), SEEN);
+      const plainRow = over(menu, 1 - SEEN, { r: worst, g: worst, b: worst });
+      const shade = (value: string) => {
+        const [lightness, chroma, hue] = /oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)/.exec(value)!.slice(1).map(Number) as [number, number, number];
+        return rgbFromOklch(lightness, chroma, hue);
+      };
+      for (const row of [plainRow, over(text, highlight, plainRow)]) {
+        for (const color of [text, over(text, mutedShare, row), shade(TEXT[themeName].destructive), shade(TEXT[themeName].detach)]) {
+          expect(contrastRatio(color, row)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    });
   }
 
   it("is solid under Reduce transparency by the root's mark exactly as by the media query (ГМ6)", () => {

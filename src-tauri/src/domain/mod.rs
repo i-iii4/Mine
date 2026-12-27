@@ -9,6 +9,7 @@ pub mod element_association;
 pub mod channel;
 pub mod collection;
 pub mod collection_order;
+pub mod drag_action;
 pub mod edit_menu;
 pub mod markdown;
 pub mod search;

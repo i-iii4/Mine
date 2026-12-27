@@ -167,4 +167,17 @@ describe("sidebar dnd collision", () => {
     expect(collision?.id).toBe("tag:beta");
     expect(collision?.data?.source).toBe("sidebar-pointer");
   });
+
+  it("takes no row or field the point is not on, by the boxes measured at the press (SPEC_DRAG_ACTIONS.md, ДП11)", () => {
+    // Behind the panel's bars, or scrolled away since.
+    mockNodesFromPoint([document.createElement("div")]);
+    const targets = ["tag:beta", SIDEBAR_SEARCH_DROP_ID, "open-collection:beta"].map(container);
+    const collisions = sidebarPointerWithin({
+      ...collisionArgs("tag:beta"),
+      droppableContainers: targets,
+      droppableRects: new Map(targets.map(({ id }) => [id, rect(0, 80)])),
+    } as never);
+
+    expect(collisions.map(({ id }) => id)).toEqual(["open-collection:beta"]);
+  });
 });

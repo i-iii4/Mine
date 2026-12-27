@@ -83,6 +83,21 @@ function compositeOf(pictures: readonly (HTMLImageElement | HTMLVideoElement)[],
   return canvas;
 }
 
+/** The longest side a canvas picture is drawn at, in device pixels. */
+const MEDIA_CANVAS_MAX_PX = 2048;
+
+/** Draws `drawable` into a new canvas at its own size, no larger than
+ *  `MEDIA_CANVAS_MAX_PX` on its longest side: a picture to carry, whole in the
+ *  frame it is put on the page in. */
+export function drawnPeekPicture(drawable: CanvasImageSource, naturalWidth: number, naturalHeight: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(1, MEDIA_CANVAS_MAX_PX / Math.max(naturalWidth, naturalHeight, 1));
+  canvas.width = Math.max(1, Math.round(naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(naturalHeight * scale));
+  canvas.getContext("2d")?.drawImage(drawable, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
 /** The clip of an element's media slot: the part the element shows now (a lifted
  *  element shows less of it, SPEC_ELEMENT_STATES.md, С8). */
 function slotClipOf(slot: HTMLElement): PeekRect {

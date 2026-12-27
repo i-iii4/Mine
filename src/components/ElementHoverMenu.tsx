@@ -32,7 +32,7 @@ import { MenuSpecView, menuSurfaceClass, type MenuDispatch } from "./MenuSpecVie
 import { openLinkInBrowser } from "@/lib/systemActions";
 import { useElementMembership } from "@/hooks/useElementMembership";
 import { useCollectionNameCheck, type CollectionNameCheck } from "@/hooks/useCollectionNameRefusal";
-import { ElementCollectionsContext } from "@/lib/elementCollections";
+import { ElementCollectionsContext, useCollectionOrder } from "@/lib/elementCollections";
 import { openPlaceOf } from "@/lib/openPlace";
 import { EDGE_FADE_WIDTH, createRightFadeMaskStyle } from "@/lib/edgeFade";
 import { noFocusBackAfterPress, onPointerOffMenus, pointerIsOnMenu, useContextMenuPresence, useMenuGuard } from "@/lib/openMenus";
@@ -1041,6 +1041,33 @@ export const ElementHoverMenu = memo(function ElementHoverMenu({
     </>
   );
 });
+
+/// What the feed's lift had brought up on an element taken from under the
+/// pointer, as `ElementHoverMenu` stands on it: the top buttons, and the row of
+/// collections with its plus, or the plus alone where the element does not lift.
+/// It is seen while the dragged element is held raised and goes down with it
+/// (src/styles/dragView.css; SPEC_ELEMENT_STATES.md, С10.5). Nothing in it can
+/// be pressed.
+export function ElementRaisedParts({ element, lifts }: { element: LightElement; lifts: boolean }) {
+  const order = useCollectionOrder();
+  const plus = <Button variant="raised" size="icon-xs" className="ml-auto"><Plus aria-hidden="true" /></Button>;
+  return (
+    <div aria-hidden="true" inert>
+      <div className="absolute right-2 top-2 z-[5] flex items-center gap-1 opacity-0" data-element-hover-more-action="">
+        {element.url != null && isSafeUrl(element.url) && <ElementSourceButton url={element.url} />}
+        <Button variant="raised" size="icon-xs"><MoreHorizontal /></Button>
+      </div>
+      {lifts ? (
+        <div className="absolute bottom-2 left-2 right-2 z-[5] flex items-center gap-1 opacity-0" data-element-lift="tray">
+          <ElementCollectionsRow collections={element.collections} order={order} readOnly />
+          {plus}
+        </div>
+      ) : (
+        <div className="absolute bottom-2 right-2 z-[5] flex items-center opacity-0" data-element-hover-connect-action="">{plus}</div>
+      )}
+    </div>
+  );
+}
 
 /// The element's way out to its source: the link opens in the browser. The
 /// element's top row and a search result row show the same button.

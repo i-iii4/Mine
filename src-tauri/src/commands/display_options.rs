@@ -1,8 +1,8 @@
 //! The system's display options a page cannot read itself.
 //!
 //! «Reduce transparency» (System Settings, Accessibility, Display): the
-//! system's own scroll edge effect follows it, and the page's glass row has
-//! to follow it too (SPEC_GLASS_ROW.md, СР11). The system WebKit does not
+//! system's own menus follow it, and Mine's glass menus have to follow it
+//! too (SPEC_GLASS_MENUS.md, ГМ6). The system WebKit does not
 //! answer the `prefers-reduced-transparency` media query, so the backend
 //! reads the open property
 //! `NSWorkspace.accessibilityDisplayShouldReduceTransparency` and hears the

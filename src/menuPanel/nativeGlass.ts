@@ -109,11 +109,10 @@ export interface NativeGlassDeps {
   log: (what: string, error: unknown) => void;
 }
 
-/** Whether this page draws the glass: its look is glass, and neither the
- *  system's Reduce transparency nor Increase contrast is on. */
+/** Whether this page draws the glass: neither the system's Reduce
+ *  transparency nor Increase contrast is on (SPEC_GLASS_MENUS.md, ГМ6). */
 export function glassWanted(doc: Document): boolean {
   const root = doc.documentElement;
-  if (root.getAttribute("data-top-row-material") !== "glass") return false;
   if (root.hasAttribute("data-reduce-transparency")) return false;
   const view = doc.defaultView;
   if (view === null || typeof view.matchMedia !== "function") return true;
@@ -346,7 +345,7 @@ export class NativeGlass {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["data-state", "style", "data-top-row-material", "data-reduce-transparency", "data-theme"],
+      attributeFilter: ["data-state", "style", "data-reduce-transparency", "data-theme"],
     });
     this.sizes = view !== null && typeof view.ResizeObserver === "function" ? new view.ResizeObserver(() => this.look()) : null;
     this.media = view !== null && typeof view.matchMedia === "function"

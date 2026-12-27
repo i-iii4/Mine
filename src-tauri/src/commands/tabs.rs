@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager, Webview};
 
 use super::state::CommandError;
 use crate::domain::windows::{SidebarLayout, SidebarOverlay, TabId, TabSide, TabSpace, TabView};
+use crate::domain::drag_action::DragAction;
 use crate::tabs::{self, TabBarState, TabBootstrap};
 
 /// What the calling tab page needs to start. A page that starts again
@@ -17,6 +18,7 @@ pub fn get_tab_bootstrap(app: AppHandle, webview: Webview) -> Option<TabBootstra
     super::edit_recovery::announce_released(&app, with_copies);
     state.focused_editors.forget(webview.label());
     tabs::drag::forget_element_reports(webview.label());
+    tabs::drag::lose_element_drag(&app, tabs::drag::DragLoss::Page(webview.label()));
     tabs::bootstrap(&app, webview.label())
 }
 
@@ -72,6 +74,13 @@ pub fn open_tab_search(app: AppHandle, webview: Webview) {
 #[tauri::command]
 pub fn tab_painted(app: AppHandle, webview: Webview) {
     tabs::page_painted(&app, webview.label());
+}
+
+/// The calling tab drew the element it started with, or could not read it: a
+/// window the element grows into may be seen (SPEC_DRAG_ACTIONS.md, ДП21).
+#[tauri::command]
+pub fn tab_element_painted(app: AppHandle, webview: Webview) {
+    tabs::element_window::element_painted(&app, webview.label());
 }
 
 /// Show `tab_id` in its window.
@@ -246,10 +255,38 @@ pub fn update_element_drag(app: AppHandle, webview: Webview, seq: u32, update: t
     tabs::drag::update_element_drag(&app, webview.label(), seq, update);
 }
 
+/// The calling tab no longer draws the elements it drags: the outside window alone
+/// does (SPEC_OUTSIDE_WINDOW.md, ПК2). `seq` as for the rest.
+#[tauri::command]
+pub fn element_drag_handed(app: AppHandle, webview: Webview, seq: u32) {
+    tabs::drag::element_drag_handed(&app, webview.label(), seq);
+}
+
 /// The calling tab ended its drag of elements: let go or cancelled.
 #[tauri::command]
 pub fn end_element_drag(app: AppHandle, webview: Webview, seq: u32) {
     tabs::drag::end_element_drag(&app, webview.label(), seq);
+}
+
+/// The calling tab says what letting elements go at the pointer on its page
+/// would do (SPEC_DRAG_ACTIONS.md, ДП12). `seq` as for the rest.
+#[tauri::command]
+pub fn report_element_action(app: AppHandle, webview: Webview, seq: u32, action: Option<DragAction>) {
+    tabs::drag::report_element_action(&app, webview.label(), seq, action);
+}
+
+/// Whether the calling tab's elements were let go over its own page: the page
+/// does what its caption said. Anywhere else the drop is taken already.
+#[tauri::command]
+pub fn element_drop_is_here(app: AppHandle, webview: Webview) -> bool {
+    tabs::drag::element_drop_is_here(&app, webview.label())
+}
+
+/// Nothing on the calling tab's page took the elements let go over it: they
+/// open in a new window there (SPEC_DRAG_ACTIONS.md, ДП4, ДП13).
+#[tauri::command]
+pub fn open_dropped_elements(app: AppHandle, webview: Webview) {
+    tabs::drag::open_dropped_elements(&app, webview.label());
 }
 
 /// `Open N tabs?` was answered in the window whose bar took the elements (В86,

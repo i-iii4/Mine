@@ -6312,6 +6312,141 @@
     },
     {
       "paths": [
+        "src/lib/dragAction.ts",
+        "src/lib/dragAction.test.ts",
+        "src/lib/pageDrag.ts",
+        "src/lib/pageDrag.test.ts",
+        "src/lib/cancelledDragClick.ts",
+        "src/lib/cancelledDragClick.test.ts",
+        "src/lib/sidebarDndCollision.ts",
+        "src/App.tsx",
+        "src/lib/elementPeek.ts"
+      ],
+      "requirement": "SPEC_DRAG_ACTIONS.md### Поведение",
+      "tests": [
+        "src/lib/dragAction.test.ts",
+        "src/lib/pageDrag.test.ts",
+        "src/lib/cancelledDragClick.test.ts",
+        "src/lib/sidebarDndCollision.test.ts",
+        "src/App.test.tsx",
+        "src/lib/elementPeek.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src-tauri/src/domain/drag_action.rs",
+        "src-tauri/src/domain/windows.rs"
+      ],
+      "requirement": "SPEC_DRAG_ACTIONS.md### Поведение",
+      "tests": [
+        "src-tauri/src/domain/drag_action.rs",
+        "src-tauri/src/domain/windows.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src/components/DragView.tsx",
+        "src/components/DragView.test.tsx",
+        "src/lib/dragCaption.ts",
+        "src/lib/dragPose.ts",
+        "src/lib/dragCaptionPlate.ts",
+        "src/lib/dragCaption.test.ts",
+        "src/lib/dragCaptionPlaces.json",
+        "src/outsideWindow/OutsideWindowApp.tsx"
+      ],
+      "requirement": "SPEC_DRAG_ACTIONS.md### Подпись",
+      "tests": [
+        "src/components/DragView.test.tsx",
+        "src/lib/dragCaption.test.ts",
+        "src/outsideWindow/OutsideWindowApp.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/outside-window-audit.mjs",
+        "src/lib/tooltipSurface.ts",
+        "src/styles/dragView.css"
+      ],
+      "requirement": "SPEC_DRAG_ACTIONS.md### Подпись",
+      "tests": [
+        "scripts/outside-window-audit.mjs"
+      ],
+      "command": "test:outside-window"
+    },
+    {
+      "paths": [
+        "src/lib/elementReports.ts",
+        "src/hooks/useElementDragAcrossWindows.ts",
+        "src/hooks/useElementDragAcrossWindows.test.tsx",
+        "src/lib/remoteElementDrop.ts",
+        "src/lib/remoteElementDrop.test.ts",
+        "src/App.tsx",
+        "src/lib/elementReports.test.ts"
+      ],
+      "requirement": "SPEC_DRAG_ACTIONS.md### Устройство",
+      "tests": [
+        "src/hooks/useElementDragAcrossWindows.test.tsx",
+        "src/lib/remoteElementDrop.test.ts",
+        "src/App.test.tsx",
+        "src/lib/elementReports.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src-tauri/src/tabs/drag.rs",
+        "src-tauri/src/outside_window/geometry.rs",
+        "src-tauri/src/outside_window/mod.rs",
+        "src/lib/dragCaptionPlaces.json"
+      ],
+      "requirement": "SPEC_DRAG_ACTIONS.md### Устройство",
+      "tests": [
+        "src-tauri/src/tabs/drag.rs",
+        "src-tauri/src/outside_window/geometry.rs",
+        "src-tauri/src/outside_window/mod.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src/lib/dragGrowth.ts",
+        "src/outsideWindow/DragGrowthPicture.tsx",
+        "src/outsideWindow/DragGrowthPicture.test.tsx",
+        "src/components/PeekFrame.tsx"
+      ],
+      "requirement": "SPEC_DRAG_ACTIONS.md### Элемент превращается в окно",
+      "tests": [
+        "src/outsideWindow/DragGrowthPicture.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "src-tauri/src/tabs/element_window.rs"
+      ],
+      "requirement": "SPEC_DRAG_ACTIONS.md### Элемент превращается в окно",
+      "tests": [
+        "src-tauri/src/tabs/element_window.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "scripts/drag-actions-audit.mjs",
+        "scripts/drag-motion-frames.mjs",
+        "scripts/drawn-pixels.mjs"
+      ],
+      "requirement": "SPEC_DRAG_ACTIONS.md### Проверки",
+      "tests": [
+        "scripts/drag-actions-audit.mjs"
+      ],
+      "command": "test:drag-actions"
+    },
+    {
+      "paths": [
         "src/lib/openPlace.ts",
         "src/lib/openPlace.test.ts"
       ],
@@ -7300,26 +7435,11 @@
     },
     {
       "paths": [
-        "src/lib/topRowMaterial.ts",
-        "src/lib/topRowMaterial.test.ts",
-        "src/settings/AppearanceSection.tsx",
-        "src/settings/AppearanceSection.test.tsx"
+        "src/styles/topRowSurface.test.ts"
       ],
-      "requirement": "SPEC_GLASS_ROW.md#### Настройка",
+      "requirement": "DESIGN_SYSTEM.md#### Поверхность ряда",
       "tests": [
-        "src/lib/topRowMaterial.test.ts",
-        "src/settings/AppearanceSection.test.tsx"
-      ],
-      "command": "test:frontend"
-    },
-    {
-      "paths": [
-        "src/styles/glassRow.css",
-        "src/styles/glassRow.test.ts"
-      ],
-      "requirement": "SPEC_GLASS_ROW.md#### Материал",
-      "tests": [
-        "src/styles/glassRow.test.ts"
+        "src/styles/topRowSurface.test.ts"
       ],
       "command": "test:frontend"
     },
@@ -7364,67 +7484,10 @@
     },
     {
       "paths": [
-        "scripts/glass-row-audit.mjs"
-      ],
-      "requirement": "SPEC_GLASS_ROW.md#### Раскладка",
-      "tests": [
-        "scripts/glass-row-audit.mjs"
-      ],
-      "command": "test:glass-row"
-    },
-    {
-      "paths": [
-        "scripts/glass-row-speed-audit.mjs"
-      ],
-      "requirement": "SPEC_GLASS_ROW.md#### Скорость",
-      "tests": [
-        "scripts/glass-row-speed-audit.mjs"
-      ],
-      "command": "test:glass-row-speed"
-    },
-    {
-      "paths": [
-        "src/dev/frameCostProbe.ts",
-        "src/dev/frameCostProbe.test.ts",
-        "src/dev/frameCostRun.ts",
-        "src/dev/frameCostRun.test.ts"
-      ],
-      "requirement": "SPEC_GLASS_ROW.md#### Скорость",
-      "tests": [
-        "src/dev/frameCostProbe.test.ts",
-        "src/dev/frameCostRun.test.ts"
-      ],
-      "command": "test:frontend"
-    },
-    {
-      "paths": [
-        "scripts/frame-cost-dev-server.mjs",
-        "scripts/frame-cost-report.mjs",
-        "scripts/frame-cost-run.mjs",
-        "scripts/frame-cost.test.mjs"
-      ],
-      "requirement": "SPEC_GLASS_ROW.md#### Скорость",
-      "tests": [
-        "scripts/frame-cost.test.mjs"
-      ],
-      "command": "test:scripts"
-    },
-    {
-      "paths": [
-        "scripts/frame-cost-run-audit.mjs"
-      ],
-      "requirement": "SPEC_GLASS_ROW.md#### Скорость",
-      "tests": [
-        "scripts/frame-cost-run-audit.mjs"
-      ],
-      "command": "test:frame-cost-run"
-    },
-    {
-      "paths": [
         "src/lib/reduceTransparency.ts",
         "src/lib/reduceTransparency.test.ts"
       ],
-      "requirement": "SPEC_GLASS_ROW.md#### Доступность",
+      "requirement": "SPEC_GLASS_MENUS.md#### Доступность",
       "tests": [
         "src/lib/reduceTransparency.test.ts"
       ],
@@ -7434,21 +7497,11 @@
       "paths": [
         "src-tauri/src/commands/display_options.rs"
       ],
-      "requirement": "SPEC_GLASS_ROW.md#### Доступность",
+      "requirement": "SPEC_GLASS_MENUS.md#### Доступность",
       "tests": [
         "src-tauri/src/commands/display_options.rs"
       ],
       "command": "test:rust"
-    },
-    {
-      "paths": [
-        "src-tauri/src/commands/frame_cost.rs"
-      ],
-      "requirement": "SPEC_GLASS_ROW.md#### Скорость",
-      "tests": [
-        "scripts/frame-cost.test.mjs"
-      ],
-      "command": "test:scripts"
     }
   ],
   "release": null

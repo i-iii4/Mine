@@ -40,17 +40,18 @@ export const FRAME_LINE_PX = 1;
  *  line going on from that row's. */
 export const ELEMENT_PEEK_TOP_INSET_PX = ELEMENT_PEEK_MARGIN_PX - FRAME_LINE_PX;
 
-/** `R_min`: the narrowest right part an element stands over in its window
- *  (О16; user's decision of 30.10.2026). The window's place, the right part
- *  less `M` on either side, is no narrower than the narrowest content the
- *  product lays out, `F_min`; narrower, the element stands full page. */
+/** `R_min`: the right part whose window's place, the right part less `M` on
+ *  either side, is exactly the narrowest content the product lays out, `F_min`
+ *  (О16; user's decision of 30.10.2026). A right part no wider than this holds
+ *  the element full page, a wider one its window. */
 export const ELEMENT_PEEK_MIN_AREA_WIDTH_PX = APP_MAIN_MIN_WIDTH_PX + 2 * ELEMENT_PEEK_MARGIN_PX;
 
 /** Whether a right part `width` wide holds the element's window (О16): the
  *  width alone decides, never the view the element stands in now, so the view
- *  does not flicker at the threshold. */
+ *  does not flicker at the threshold. At the threshold itself it does not: the
+ *  shell is 100vw wide, and WebKit makes that 469.984 in a window of 470. */
 export function peekAreaHoldsWindow(width: number): boolean {
-  return width >= ELEMENT_PEEK_MIN_AREA_WIDTH_PX;
+  return width > ELEMENT_PEEK_MIN_AREA_WIDTH_PX;
 }
 
 /** The window's corner at its place, and where its growth ends: 4 px, the

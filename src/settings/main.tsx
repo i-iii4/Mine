@@ -15,6 +15,7 @@ import {
 } from "@/lib/fontChoice";
 import { SettingsApp } from "./SettingsApp";
 import "@/styles/global.css";
+import "@/styles/glassMenu.css";
 import { hydrateCommandOverrides, watchCommandOverrides } from "@/lib/shortcutOverrides";
 import { answerSwipeQuestion } from "@/lib/horizontalScroller";
 import { followMenuPanel } from "@/lib/menuPanelSource";
@@ -32,7 +33,7 @@ installMotionLevel();
 // What a key opened lands at once (SPEC_MOTION_LEVELS.md, УД4).
 installMotionInput();
 applyElementRadius(getStoredElementRadius());
-// «Reduce transparency» of the system, as every page has it (SPEC_GLASS_ROW.md, СР11).
+// «Reduce transparency» of the system, as every page has it (SPEC_GLASS_MENUS.md, ГМ6).
 installReduceTransparency();
 applyDensity(getStoredDensity());
 applyInterfaceFont(getStoredInterfaceFont());

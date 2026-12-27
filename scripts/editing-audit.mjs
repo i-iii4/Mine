@@ -39,6 +39,9 @@
 // - the clipper's list of 20 pictures and two pictures with a paragraph between them: every
 //   picture and paragraph at the same top in the editor and the reading
 //   mode, so the editor replacing the reading surface moves nothing (Л8.6);
+// - a video of the text in WebKit, whose player Mine's window shows: a person
+//   drags the player's slider and turns the sound on, the caret, the focus and
+//   the scroll staying where they were (Л5.3);
 // - the keys between the text and the open element's lists of elements, in the
 //   full page and in the element's window, the list under the text and beside
 //   it, in Chromium and in WebKit, the engine of Mine's window, whose held
@@ -106,7 +109,32 @@ function check(label, name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${label}: ${name}${ok || !detail ? '' : ` (${detail})`}`);
 }
 
-const vite = await startAuditVite();
+/** The file of the notes with a video: a test picture and a near-silent tone
+ *  (−54 dB), 20 seconds. */
+const CLIP = readFileSync(new URL('./fixtures/sound-clip.mp4', import.meta.url));
+const CLIP_SECONDS = 20;
+
+/** Serves the clip by ranges, as the app's `asset:` does: WebKit reads a
+ *  video's file in parts and plays no other answer. */
+const clipServer = {
+  name: 'editing-audit-clip',
+  configureServer(server) {
+    server.middlewares.use('/media/A%20clip.mp4', (request, response) => {
+      const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
+      const start = range ? Number(range[1]) : 0;
+      const end = range?.[2] ? Math.min(Number(range[2]), CLIP.length - 1) : CLIP.length - 1;
+      response.writeHead(range ? 206 : 200, {
+        'Content-Type': 'video/mp4',
+        'Accept-Ranges': 'bytes',
+        'Content-Length': end - start + 1,
+        ...(range ? { 'Content-Range': `bytes ${start}-${end}/${CLIP.length}` } : {}),
+      });
+      response.end(CLIP.subarray(start, end + 1));
+    });
+  },
+};
+
+const vite = await startAuditVite([clipServer]);
 let browser;
 let webkitBrowser;
 
@@ -870,6 +898,116 @@ async function readingAndEditorAgree(label, theme) {
   }
 }
 
+/** Л5.3, Л11.3: a video of the text plays by the system's player, whose
+ *  sliders and buttons do in the editor what they do when reading. Playwright's
+ *  WebKit draws the player with a time slider and a sound button; the volume
+ *  slider of the system's own is the same control. Before 26.12.2026 the editor
+ *  cancelled every press on the video, and no slider moved. */
+async function playerInText(label, note) {
+  const page = await webkitBrowser.newPage({ viewport: NARROW });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${vite.origin}${PAGE}?theme=dark&body=${note}`, { waitUntil: 'domcontentloaded', timeout: COLD_START_MS });
+  const video = page.locator('.mine-note-editor video');
+  await video.waitFor({ timeout: COLD_START_MS });
+  await page.waitForFunction(() => {
+    const player = document.querySelector('.mine-note-editor video');
+    return player.readyState === 4 && player.currentTime > 0;
+  }, null, { timeout: 15_000 });
+
+  const state = () => page.evaluate(async () => {
+    const player = document.querySelector('.mine-note-editor video');
+    const content = document.querySelector('.mine-note-editor .cm-content');
+    return {
+      time: player?.currentTime ?? null,
+      muted: player?.muted ?? null,
+      caret: (await window.__editing.editor.selection())?.head ?? null,
+      inText: document.activeElement === content && content.contains(document.getSelection().anchorNode),
+      source: [...content.querySelectorAll('.cm-line')].some((line) => line.textContent.includes('![[')),
+      scroll: document.querySelector('[data-detail-scroll]').scrollTop,
+      closes: window.__editing.record.closes,
+    };
+  });
+  const told = (value) => JSON.stringify(value);
+  /** The caret, the focus, the note's line and the scroll as they were. */
+  const still = (now, caret, scroll = 0) => now.caret === caret && now.inText && !now.source && now.scroll === scroll;
+  /** The player's parts, from its edges: the time slider's track, the sound
+   *  button, and the room beside it inside the column. The player shows them to a pointer that moves over it. */
+  const parts = async () => {
+    const { x, y, width, height } = await video.boundingBox();
+    await page.mouse.move(x + width / 2 - 20, y + height / 2);
+    await page.mouse.move(x + width / 2, y + height / 2, { steps: 3 });
+    await page.waitForTimeout(400);
+    return { x, y, width, height, bar: y + height - 21, early: x + width * 0.35, late: x + width * 0.6, sound: x + width - 64, beside: x + width + 10 };
+  };
+
+  const caret = await caretAfter(page, 'Абзац под');
+  let player = await parts();
+  await page.mouse.move(player.early, player.bar, { steps: 3 });
+  await page.mouse.down();
+  await page.waitForTimeout(100);
+  const pressed = await state();
+  await page.mouse.move(player.late, player.bar, { steps: 8 });
+  await page.waitForTimeout(100);
+  const dragged = await state();
+  check(label, 'the player\'s slider follows the pointer: the video goes on from the place it is dragged to (Л5.3)', dragged.time - pressed.time > CLIP_SECONDS / 5, told({ pressed, dragged }));
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const released = await state();
+  check(label, 'the drag leaves the caret, the focus and the note\'s line alone (Л5.3)', still(dragged, caret) && still(released, caret), told({ caret, dragged, released }));
+
+  player = await parts();
+  await page.mouse.move(player.early, player.bar, { steps: 3 });
+  await page.mouse.down();
+  await page.mouse.move(player.beside, player.bar, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const past = await state();
+  check(label, 'a slider let go beside the video puts no caret on its line', still(past, caret), told({ caret, past }));
+
+  // Each step starts from the same caret: one that fails takes no other with it.
+  await caretAfter(page, 'Абзац под');
+  player = await parts();
+  await page.mouse.click(player.sound, player.bar);
+  await page.waitForTimeout(200);
+  const heard = await state();
+  check(label, 'the player\'s sound button turns the sound on, the caret in its place', past.muted && heard.muted === false && still(heard, caret), told({ caret, past, heard }));
+
+  const original = await body(page);
+  await page.keyboard.type(MARK);
+  check(label, 'what is typed after the player goes to the caret', await bodyBecomes(page, original.replace('Абзац под', `Абзац под${MARK}`)), told(changed(original, await body(page))));
+
+  await caretAfter(page, 'Абзац под');
+  player = await parts();
+  await page.mouse.click(player.x + player.width / 2, player.y + player.height / 2);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  const escaped = await state();
+  check(label, 'Escape after a press on the video leaves the text, not the element (Л16)', escaped.closes === 0 && await page.evaluate(() => document.activeElement?.hasAttribute('data-detail-scroll') ?? false), told(escaped));
+
+  await page.mouse.click(player.beside, player.y + player.height / 2);
+  await page.waitForTimeout(200);
+  const beside = await state();
+  check(label, 'a press beside the video still puts the caret on its line and shows its source (Л5.3)', beside.source && beside.inText && beside.caret === (await docText(page)).indexOf('![['), told(beside));
+
+  // The caret far under the video: the focus kept in the text must not scroll
+  // the note to it from under the pointer.
+  await page.evaluate(() => window.__editing.writeFromOutside(`${window.__editing.body()}\n${Array.from({ length: 200 }, (_, line) => `Строка ${line}.\n`).join('\n')}`));
+  await page.waitForFunction(() => window.__editing.editor.text().then((text) => text.includes('Строка 199.')), null, { timeout: 5000, polling: 50 });
+  const far = await caretAfter(page, 'Строка 190');
+  await page.evaluate(() => {
+    document.querySelector('[data-detail-scroll]').scrollTop = 0;
+  });
+  await video.waitFor();
+  player = await parts();
+  await page.mouse.click(player.x + player.width / 2, player.y + player.height / 2);
+  await page.waitForTimeout(300);
+  const farPressed = await state();
+  check(label, 'a press on the video scrolls nowhere while the caret stands far under it', still(farPressed, far), told({ far, farPressed }));
+  check(label, 'no page errors', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
 async function layoutChecks(label, page, requests) {
   const sideways = await page.evaluate(() => {
     const scroller = document.querySelector('[data-detail-scroll]');
@@ -923,6 +1061,8 @@ try {
   }
   await checkElementLists(browser, vite.origin, (label, name, ok, detail) => check(`chromium ${label}`, name, ok, detail));
   webkitBrowser = await webkit.launch({ headless: true });
+  await playerInText('webkit, a video on its line', 'video-and-text');
+  await playerInText('webkit, a video among words', 'video-in-words');
   await checkElementLists(webkitBrowser, vite.origin, (label, name, ok, detail) => check(`webkit ${label}`, name, ok, detail));
 } finally {
   await browser?.close();

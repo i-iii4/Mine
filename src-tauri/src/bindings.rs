@@ -36,7 +36,10 @@ use crate::domain::windows::{
     MainViewMode, OpenElement, ScrollAnchor, SidebarIntent, SidebarLayout, SidebarOverlay, TabId,
     TabLocation, TabSide, TabSpace, TabView, WindowId,
 };
-use crate::tabs::drag::{ElementDragBegin, ElementDragDrop, ElementDragUpdate, ElementDragOver, ElementTabsConfirm, DropHover, DropItem};
+use crate::tabs::drag::{
+    DropHover, DropItem, ElementDragBegin, ElementDragDrawer, ElementDragDrop, ElementDragOver, ElementDragPlace, ElementDragUpdate,
+    ElementTabsConfirm,
+};
 use crate::tabs::{
     SpaceLead, TabBarState, TabBarTab, TabBootstrap, TabFileDrag, TabHistory, TabHistoryStep, TabVisibility,
 };
@@ -83,9 +86,10 @@ use crate::menu_panel::spec::{
     MenuAction, MenuAnswer, MenuCollection, MenuEntry, MenuIcon, MenuItemVariant, MenuNoteTone, MenuOption, MenuSpace,
     MenuSpec, MenuWidget, MenuWidgetAction, MenuWidthRole,
 };
-use crate::outside_window::geometry::{PageArea, PreviewSide};
+use crate::domain::drag_action::DragAction;
+use crate::outside_window::geometry::{CaptionPlace, CaptionRow, DragViewSize, PageArea, PreviewSide};
 use crate::outside_window::{
-    ElementDragViewShown, ElementStack, OutsideCloseReason, OutsideCollection, OutsideLook, OutsidePageMessage, OutsidePageReport, OutsideRefusal,
+    ElementStack, OutsideCloseReason, OutsideCollection, OutsideLook, OutsidePageMessage, OutsidePageReport, OutsideRefusal,
     OutsideSourceMessage, OutsideTile, OutsideWindowStatus, PreviewContent, PreviewDropReason, PreviewEvent,
     PreviewOpenRequest, PreviewPhase, PreviewReport, PreviewStep, PreviewStepRequest,
 };
@@ -140,6 +144,11 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<ElementDragOver>()
         .register::<ElementDragDrop>()
         .register::<ElementTabsConfirm>()
+        .register::<ElementDragPlace>()
+        .register::<DragAction>()
+        .register::<CaptionRow>()
+        .register::<CaptionPlace>()
+        .register::<DragViewSize>()
         .register::<crate::commands::element_copy::ElementsCopied>()
         .register::<crate::commands::element_copy::ElementCopyFailure>()
         .register::<TabSide>()
@@ -325,7 +334,7 @@ pub fn export_types(check_only: bool) -> Result<()> {
         .register::<OutsidePageReport>()
         .register::<OutsideSourceMessage>()
         .register::<ElementStack>()
-        .register::<ElementDragViewShown>();
+        .register::<ElementDragDrawer>();
 
     let output = Typescript::default()
         .bigint(BigIntExportBehavior::Number)

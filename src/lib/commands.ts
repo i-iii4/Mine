@@ -8,6 +8,7 @@ import {
 } from "@tauri-apps/api/core";
 import type {
   ElementsCopied,
+  DragAction,
   ElementDragBegin,
   ElementDragUpdate,
   SidebarLayout,
@@ -360,7 +361,7 @@ export const readClipboardPayload = () =>
   invoke<ClipboardPayload>("read_clipboard_payload");
 
 /** Whether «Reduce transparency» of the system's display options is on
- *  (SPEC_GLASS_ROW.md, СР11). */
+ *  (SPEC_GLASS_MENUS.md, ГМ6). */
 export const displayReduceTransparency = () =>
   invoke<boolean>("display_reduce_transparency");
 
@@ -1022,6 +1023,9 @@ export const reportTabView = (view: TabView) => invoke<void>("report_tab_view", 
 /** This tab drew its first frame since it was shown (В5). */
 export const tabPainted = () => invoke<void>("tab_painted");
 
+/** The element this tab started with is drawn, or cannot be read. */
+export const tabElementPainted = () => invoke<void>("tab_element_painted");
+
 /** Open a place of this tab's space in a new tab, or a new window (В82). */
 export const openPlace = (view: TabView, newWindow: boolean) =>
   invoke<void>("open_place", { view, newWindow });
@@ -1119,6 +1123,23 @@ export const beginElementDrag = (seq: number, begin: ElementDragBegin) =>
 /** The dragged element's title and look, read after the drag began. */
 export const updateElementDrag = (seq: number, update: ElementDragUpdate) =>
   invoke<void>("update_element_drag", { seq, update });
+
+/** The page's own drawing of its dragged elements is unseen: the outside window
+ *  draws them on from there (SPEC_OUTSIDE_WINDOW.md, ПК2). `seq` as above. */
+export const elementDragHanded = (seq: number) => invoke<void>("element_drag_handed", { seq });
+
+/** What letting elements go at the pointer on this page would do: its own, or
+ *  another window's over it (SPEC_DRAG_ACTIONS.md, ДП12). `seq` as above. */
+export const reportElementAction = (seq: number, action: DragAction | null) =>
+  invoke<void>("report_element_action", { seq, action });
+
+/** Whether this tab's elements were let go over its own page, which then does
+ *  what its caption said; anywhere else the backend took the drop. */
+export const elementDropIsHere = () => invoke<boolean>("element_drop_is_here");
+
+/** Nothing on this page takes the elements let go over it: they open in a new
+ *  window there (SPEC_DRAG_ACTIONS.md, ДП4, ДП13). */
+export const openDroppedElements = () => invoke<void>("open_dropped_elements");
 
 /** This tab's drag of elements ended: let go or cancelled. */
 export const endElementDrag = (seq: number) =>

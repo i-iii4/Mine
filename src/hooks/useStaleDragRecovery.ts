@@ -11,8 +11,7 @@ import { useEffect } from "react";
  *
  * The primary button cannot be pressed again while a drag still holds it, so
  * a fresh press while a drag is recorded proves that drag is over. The press
- * cancels it (dnd-kit's own Escape handling, kept from reaching the app's
- * Escape shortcuts) and resets the app's drag state before the click that
+ * cancels it in dnd-kit and resets the app's drag state before the click that
  * follows, which then works as usual.
  */
 export function useStaleDragRecovery(dragActive: boolean, resetDragState: () => void): void {
@@ -29,16 +28,12 @@ export function useStaleDragRecovery(dragActive: boolean, resetDragState: () => 
 }
 
 /**
- * dnd-kit's pointer sensor listens on the document for Escape to cancel the
- * drag it owns. The synthetic key stops at the document, after that listener,
- * so the app's own Escape handling on the window never sees it.
+ * Cancels the drag dnd-kit holds; its `onDragCancel` follows. The library gives
+ * no call for it, but its pointer sensor listens on the window for
+ * `visibilitychange`, which a browser fires on the document: this one reaches
+ * the sensor alone. An Escape made up for it would close whatever hears Escape
+ * on its way, such as the sidebar over the feed.
  */
-function cancelLibraryDrag(): void {
-  const stopAtDocument = (event: Event) => event.stopPropagation();
-  document.addEventListener("keydown", stopAtDocument);
-  try {
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }));
-  } finally {
-    document.removeEventListener("keydown", stopAtDocument);
-  }
+export function cancelLibraryDrag(): void {
+  window.dispatchEvent(new Event("visibilitychange"));
 }

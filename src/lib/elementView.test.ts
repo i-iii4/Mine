@@ -46,10 +46,10 @@ describe("elementView", () => {
       const beside = (window: number, sidebar: number) => openElementView({ ...peek, areaHolds: peekAreaHoldsWindow(window - sidebar) });
       const over = (window: number) => openElementView({ ...peek, areaHolds: peekAreaHoldsWindow(window) });
       expect(beside(829, 360)).toBe("full");
-      expect(beside(830, 360)).toBe("peek");
+      expect(beside(830, 360)).toBe("full");
       expect(beside(831, 360)).toBe("peek");
       expect(over(469)).toBe("full");
-      expect(over(470)).toBe("peek");
+      expect(over(470)).toBe("full");
       expect(over(471)).toBe("peek");
     });
 

@@ -113,6 +113,11 @@ const WidgetViewContext = createContext<EditorView | null>(null);
  *  decides (Л11.5), while the focus stays in the editor. */
 const WIDGET_CONTROLS = "a, button:not([data-note-embed-open]), summary, input, label, [role='checkbox']";
 
+/** The system's player. Its buttons and sliders live in its closed shadow
+ *  tree, so a press on them arrives as a press on the `<video>`, and a slider
+ *  starts moving only in the press's default action. */
+const PLAYER = "video";
+
 /** The room of a widget of pictures, or of a picture among words, beside
  *  and under them: the line of their source, where a click puts the caret
  *  (Л5.3). */
@@ -120,6 +125,43 @@ const PICTURE_LINE_PART: NotePart = { kind: "text" };
 
 function isControl(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(WIDGET_CONTROLS) !== null;
+}
+
+/** The player a press landed on. */
+function playerAt(target: EventTarget | null): HTMLElement | null {
+  return target instanceof Element ? target.closest<HTMLElement>(PLAYER) : null;
+}
+
+/** Give `node` the focus with everything around it where it is scrolled:
+ *  WebKit scrolls to an editable text's caret even with `preventScroll`, and
+ *  the player pressed would leave from under the pointer. */
+function focusInPlace(node: HTMLElement) {
+  const places: Array<{ around: Element; top: number; left: number }> = [];
+  for (let around = node.parentElement; around; around = around.parentElement) {
+    places.push({ around, top: around.scrollTop, left: around.scrollLeft });
+  }
+  node.focus({ preventScroll: true });
+  for (const { around, top, left } of places) {
+    if (around.scrollTop !== top) around.scrollTop = top;
+    if (around.scrollLeft !== left) around.scrollLeft = left;
+  }
+}
+
+/** Keep the focus where it is through a press on `player`: the default action
+ *  that starts its slider also focuses the `<video>`, and the focus goes back
+ *  as it arrives. On the `<video>` the next keys would miss the editor's
+ *  keymap, WebKit still typing them into the text, and Escape would close the
+ *  element (Л16). The focus moves within the press's own task; a Tab onto the
+ *  player later keeps it. */
+function keepFocusThroughPress(player: HTMLElement) {
+  const holder = document.activeElement;
+  if (!(holder instanceof HTMLElement) || holder === player) return;
+  const giveBack = () => {
+    if (holder === document.body) player.blur();
+    else focusInPlace(holder);
+  };
+  player.addEventListener("focus", giveBack, { once: true });
+  setTimeout(() => player.removeEventListener("focus", giveBack), 0);
 }
 
 /** The document position of offset `offset` of an editor block's source, from where
@@ -216,7 +258,7 @@ function widgetPart(target: EventTarget | null, fallback: NotePart): NotePart {
   if (!(target instanceof Element)) return fallback;
   // A note embed is its element: the room round the element is the line's.
   if (target.closest("[data-note-embed-open]")) return { kind: "embed" };
-  if (target.closest("[data-detail-media-action-frame], img, video")) return { kind: "image" };
+  if (target.closest("[data-detail-media-action-frame], img")) return { kind: "image" };
   return fallback;
 }
 
@@ -251,21 +293,32 @@ function widgetIntentOwner(intent: NoteInteractionIntent): "editor" | "node" | "
  *  picture or an embed opens it as when reading (Л10.1, Л11.1, Л11.5). The
  *  listener runs in the capture phase, before the nodes' own handlers;
  *  the press keeps the caret and the focus in the editor in every case, so
- *  a picture opened does not first take the caret to its line. */
+ *  a picture opened does not first take the caret to its line. A press on a
+ *  player is the player's from its start to its click, as when reading (Л5.3):
+ *  its default action stays, and a slider let go beside the player, a click on
+ *  the widget to the browser, puts no caret there. */
 function useWidgetClicks(dom: HTMLElement, part: NotePart, activate: (intent: NoteInteractionIntent) => void) {
   useEffect(() => {
+    let pressIsPlayers = false;
     const intentOf = (event: MouseEvent) => noteInteractionIntent({
       surface: "editing",
       part: widgetPart(event.target, part),
       event: event.metaKey || event.ctrlKey ? "command-click" : "click",
     });
     const onMouseDown = (event: MouseEvent) => {
-      if (event.button !== 0 || isControl(event.target)) return;
+      if (event.button !== 0) return;
+      const player = playerAt(event.target);
+      pressIsPlayers = player !== null;
+      if (player) {
+        keepFocusThroughPress(player);
+        return;
+      }
+      if (isControl(event.target)) return;
       // The caret and the focus stay in the editor until the click decides.
       event.preventDefault();
     };
     const onClick = (event: MouseEvent) => {
-      if (event.button !== 0 || isControl(event.target)) return;
+      if (event.button !== 0 || pressIsPlayers || isControl(event.target)) return;
       const intent = intentOf(event);
       const owner = widgetIntentOwner(intent);
       if (owner === "node") return;

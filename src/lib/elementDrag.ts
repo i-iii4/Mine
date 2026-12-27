@@ -12,6 +12,8 @@ export interface ElementDragData {
   clearSelectionOnDragStart?: () => void;
   /** The collection whose sidebar row the element was taken from. */
   sourceTag?: string;
+  /** The sidebar row it was taken from, by its key, Everything's too. */
+  sourceRow?: string;
 }
 
 /** Drag ids of sidebar strip thumbnails start with this: one element stands in
@@ -30,25 +32,8 @@ export function openCollectionDropId(tag: string): string {
   return `${OPEN_COLLECTION_DROP_ID_PREFIX}${tag}`;
 }
 
-/** The collection a drop on the right part of the window names, or `null`
- *  when the drop went elsewhere. */
-export function openCollectionDropTag(overId: string): string | null {
-  return overId.startsWith(OPEN_COLLECTION_DROP_ID_PREFIX)
-    ? overId.slice(OPEN_COLLECTION_DROP_ID_PREFIX.length)
-    : null;
-}
-
-/**
- * Whether an element is dropped back on the collection whose row it was taken
- * from. It is already there, so the drop changes nothing.
- */
-export function isDropOnSourceCollection(
-  data: Partial<ElementDragData> | undefined,
-  overId: string,
-): boolean {
-  return data?.type === "element"
-    && data.sourceTag !== undefined
-    && overId === `tag:${data.sourceTag}`;
+export function isOpenCollectionDropId(id: string | number): boolean {
+  return String(id).startsWith(OPEN_COLLECTION_DROP_ID_PREFIX);
 }
 
 /**

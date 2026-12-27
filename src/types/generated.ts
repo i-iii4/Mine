@@ -22,6 +22,33 @@ export type BodyPlacement = { start: number; end: number; caption: string;
 file: string }
 
 /**
+ * The caption's place by the dragged element.
+ */
+export type CaptionPlace = { row: CaptionRow;
+/**
+ * Its right edge at the pointer instead of its left edge at the element's:
+ * no room on the right.
+ */
+beside: boolean }
+
+/**
+ * Where the caption stands down the dragged element (ДП8, ДП9).
+ */
+export type CaptionRow =
+/**
+ * Under it, as a tooltip under its button.
+ */
+"below" |
+/**
+ * On it, at its top edge: no room under it.
+ */
+"on" |
+/**
+ * Over it: the pointer is at the very bottom of the screen.
+ */
+"above"
+
+/**
  * The existing client intent, separate from the derived document type.
  */
 export type CaptureIntent =
@@ -410,6 +437,50 @@ export type DeleteOrphanResult = { deleted: string[]; skipped: string[] }
 export type DeleteTextSelectionParams = { source_slug: string; selected_text: string; first_markdown_block_start: number; first_markdown_block_end: number; source_body_hash: string }
 
 /**
+ * What the drop would do. None: the elements stay as they were.
+ */
+export type DragAction =
+/**
+ * The elements join the collection under the pointer.
+ */
+"connect" |
+/**
+ * Every one of them is in that collection already: nothing changes.
+ */
+"connected" |
+/**
+ * The sidebar's field: an untitled collection with what is dragged.
+ */
+"new_collection" |
+/**
+ * A picture or a text of the open element becomes an element of the
+ * collection under the pointer.
+ */
+"create_element" |
+/**
+ * A tab bar: a tab for the element.
+ */
+"open_in_new_tab" |
+/**
+ * A tab bar: a tab for each element.
+ */
+"open_in_new_tabs" |
+/**
+ * Nothing under the pointer takes the elements: a new window does.
+ */
+"open_in_new_window" |
+/**
+ * A window of another space: copies of the elements there.
+ */
+"copy_to_space"
+
+/**
+ * What is dragged and its caption as the page drew them, in points: the front
+ * element at its own size, the widest of the captions.
+ */
+export type DragViewSize = { height: number; caption_width: number; caption_height: number }
+
+/**
  * `tabbar-drop-hover`: something dragged is over this bar at `x` (logical
  * points from the bar's left edge), or left it (`None`).
  */
@@ -514,9 +585,25 @@ slugs: string[];
  */
 confirm: boolean;
 /**
+ * The collections that hold every dragged element already: a drop there
+ * changes nothing (SPEC_DRAG_ACTIONS.md, ДП3, `Connected`).
+ */
+connected: string[];
+/**
+ * Where the button went down, points from the page's top left (ДП2).
+ */
+press: ScreenPoint;
+/**
  * The element as the outside window draws it; none keeps it in the page.
  */
 stack: ElementStack | null }
+
+/**
+ * `element-drag-view`: who draws the elements of the page's drag `seq` to its
+ * end: the outside window, or the page itself. Said once a drag, within
+ * [`DRAG_VIEW_DEADLINE`] of its beginning (ПК2).
+ */
+export type ElementDragDrawer = { seq: number; outside: boolean }
 
 /**
  * `element-drag-drop`: dragged elements were let go over this page at `point`.
@@ -526,7 +613,11 @@ export type ElementDragDrop = { point: ScreenPoint; slugs: string[];
  * The space of the elements when it is not this page's: the drop copies
  * them here (`copy_elements_here`).
  */
-from_vault: string | null }
+from_vault: string | null;
+/**
+ * As in `element-drag-over`.
+ */
+connected: string[] }
 
 /**
  * `element-drag-over`: dragged elements are over this page of another window at
@@ -537,20 +628,33 @@ export type ElementDragOver = { point: ScreenPoint | null;
  * The elements are of another space: a drop copies them into this one
  * («Копия в другое пространство», decision of the user 02.12.2026).
  */
-copy: boolean }
+copy: boolean;
+/**
+ * The collections that hold every one of them already.
+ */
+connected: string[] }
+
+/**
+ * `element-drag-place`: the page that drags hears where its elements are and
+ * what letting them go there would do, for the caption it draws itself while
+ * the outside window does not (SPEC_DRAG_ACTIONS.md, ДП12, ДП16).
+ */
+export type ElementDragPlace = { seq: number;
+/**
+ * Over this page itself: it names the action.
+ */
+here: boolean;
+/**
+ * What the drop would do anywhere else.
+ */
+action: DragAction | null }
 
 /**
  * What came of the dragged elements after the drag began
  * (`update_element_drag`): the grabbed element's title once it was read, and its
  * element as the outside window draws it once the page has it.
  */
-export type ElementDragUpdate = { title: string; stack: ElementStack | null }
-
-/**
- * `element-drag-view`: the dragged element of the page's drag `seq` is drawn
- * outside.
- */
-export type ElementDragViewShown = { seq: number }
+export type ElementDragUpdate = { title: string; connected: string[]; stack: ElementStack | null }
 
 /**
  * `element-folder-moved`: every path of the space that started with `from`
@@ -578,6 +682,22 @@ export type ElementPictureRole = "file" | "thumbnail"
  * elements, front first, at most its four layers.
  */
 export type ElementStack = { elements: LightElement[];
+/**
+ * How wide the element is where it was taken, and the point of it the
+ * button went down on, from its top left corner (SPEC_DRAG_ACTIONS.md,
+ * ДП1).
+ */
+width: number; grab: ScreenPoint;
+/**
+ * How far the pointer had gone from there as the drag began: the element
+ * is drawn first that far behind the hand, on its place in the feed.
+ */
+slack: ScreenPoint;
+/**
+ * How far the feed had raised it under the pointer, 0 to 1
+ * (SPEC_ELEMENT_STATES.md, С10.5).
+ */
+raised: number;
 /**
  * Each element's rebuilt thumbnail's version, where the page keeps one.
  */
@@ -1997,9 +2117,28 @@ export type OutsidePageMessage =
  */
 { kind: "end"; session: number; reason: OutsideCloseReason } |
 /**
- * A dragged element: its front element's top left on the page.
+ * A dragged element: where the cursor's tip stands on the page.
  */
-{ kind: "drag"; session: number; at: ScreenPoint; stack: ElementStack } |
+{ kind: "drag"; session: number; tip: ScreenPoint; stack: ElementStack } |
+/**
+ * What letting it go now would do, and where its caption stands
+ * (SPEC_DRAG_ACTIONS.md, ДП1, ДП9).
+ * Numbered within its drag (НО7).
+ */
+{ kind: "drag_look"; session: number; number: number; action: DragAction | null; place: CaptionPlace } |
+/**
+ * The element was let go: it grows into the window at `to` on the page
+ * (ДП17).
+ */
+{ kind: "drag_open"; session: number; to: ScreenRect } |
+/**
+ * The window comes through over the grown picture: its drawn shadow goes.
+ */
+{ kind: "drag_reveal"; session: number } |
+/**
+ * No window came: the picture fades where it is.
+ */
+{ kind: "drag_fade"; session: number } |
 /**
  * The drag is over: the element goes at once.
  */
@@ -2023,9 +2162,22 @@ export type OutsidePageReport =
  */
 { kind: "first_frame"; session: number } |
 /**
- * The dragged element is drawn, its pictures in or out of time.
+ * The dragged element is drawn, its pictures in or out of time, this large.
  */
-{ kind: "drag_shown"; session: number }
+{ kind: "drag_shown"; session: number; size: DragViewSize } |
+/**
+ * The look `number` of the dragged element is on the screen (ДП15).
+ */
+{ kind: "drag_look_shown"; session: number; number: number } |
+/**
+ * The element grows, this frame on the screen; how the window is to come
+ * through after (ДП21).
+ */
+{ kind: "drag_growing"; session: number; reveal: RevealMotion } |
+/**
+ * It has grown to the window's frame.
+ */
+{ kind: "drag_grown"; session: number }
 
 /**
  * Why a showing does not go outside: the source draws it inside (НО9).
@@ -2291,6 +2443,15 @@ export type RenameMediaAssetParams = { media_ref: string; new_stem: string }
  * (В17, В18).
  */
 export type RenamedKind = "collection" | "element"
+
+/**
+ * How a window comes through: the page's own role of motion (РД1).
+ */
+export type RevealMotion = { ms: number;
+/**
+ * The four numbers of its `cubic-bezier`.
+ */
+curve: [number, number, number, number] }
 
 /**
  * The next domain decision; platform code performs only its concrete effect.

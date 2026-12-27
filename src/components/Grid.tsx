@@ -27,7 +27,6 @@ import { ELEMENT_FOLDER_MOVED_EVENT, followElementFolder, followElementFolderSet
 import { onPointerOffMenus } from "@/lib/openMenus";
 import { useTabVisible } from "@/lib/tabVisibility";
 import { useDensity } from "@/lib/density";
-import { subscribeTopRowMaterial, TOP_ROW_COVER } from "@/lib/topRowMaterial";
 import {
   ElementColumnWidthContext,
   FeedShowContext,
@@ -764,31 +763,14 @@ export function Grid({
     const layoutWidth = node.clientWidth > 0
       ? Math.max(0, node.clientWidth - paddingLeft - paddingRight)
       : Math.max(0, fallbackContentRect?.width ?? 0);
-    // The rows that lie over the feed's top under the glass row
-    // (SPEC_GLASS_ROW.md, СР4): the scrolling area's own top padding, the
-    // rows' cover. The feed is seen below them, so its viewport is the
-    // area's height without the cover, and the scroll top is the top of
-    // what is seen.
-    const topCover = Number.parseFloat(style.paddingTop) || 0;
     const measuredViewportHeight = node.clientHeight > 0
-      ? Math.max(0, node.clientHeight - topCover)
+      ? node.clientHeight
       : Math.max(0, fallbackContentRect?.height ?? 0);
     return {
       layoutWidth,
       viewportHeight: measuredViewportHeight,
-      topCover,
     };
   }, []);
-
-  // The cover as last measured, for what reads the scrolling area's height
-  // between renders.
-  const topCoverRef = useRef(0);
-  /** The height of the feed as the person sees it: the scrolling area's
-   *  without the rows that lie over its top; 0 while it is not laid out. */
-  const seenHeight = useCallback(
-    (node: HTMLElement) => Math.max(0, node.clientHeight - topCoverRef.current),
-    [],
-  );
 
   // Scroll to top on explicit signal or channel change. A feed just mounted
   // already stands at its top, so mounting is neither: only a signal or a
@@ -811,20 +793,10 @@ export function Grid({
       const entry = entries[0];
       if (!entry) return;
       const metrics = readGridScrollMetrics(el, entry.contentRect);
-      topCoverRef.current = metrics.topCover;
       if (metrics.layoutWidth > 0) setParentWidth(metrics.layoutWidth);
       if (metrics.viewportHeight > 0) setViewportHeight(metrics.viewportHeight);
     });
-    // The row's material changes the cover and leaves the area's content
-    // box as it was, which the observer does not report.
-    const unsubscribeMaterial = subscribeTopRowMaterial(() => {
-      const metrics = readGridScrollMetrics(el);
-      topCoverRef.current = metrics.topCover;
-      if (metrics.viewportHeight > 0) setViewportHeight(metrics.viewportHeight);
-    });
-
     const metrics = readGridScrollMetrics(el);
-    topCoverRef.current = metrics.topCover;
     setParentWidth(metrics.layoutWidth);
     setViewportHeight(metrics.viewportHeight);
     setScrollTop(el.scrollTop);
@@ -840,10 +812,7 @@ export function Grid({
       scrollTop: el.scrollTop,
     });
     observer.observe(el);
-    return () => {
-      observer.disconnect();
-      unsubscribeMaterial();
-    };
+    return () => observer.disconnect();
   }, [readGridScrollMetrics]);
 
   useEffect(() => {
@@ -1498,7 +1467,7 @@ export function Grid({
       previous.layout !== layout
     ) {
       const scrollTopNow = latestScrollTopRef.current;
-      const viewportNow = seenHeight(scrollNode) || viewportHeight;
+      const viewportNow = scrollNode.clientHeight || viewportHeight;
       // The anchor is an element on screen whenever one of them is still in the
       // feed: every such element comes before any element off screen. Only without
       // one is the whole previous layout read.
@@ -1540,7 +1509,7 @@ export function Grid({
         } else if (renderReadyElementIds.has(elements[nextPosition.index]?.id ?? -1)) {
           const nextScrollTop = clampedScrollTopForAnchor(
             layout,
-            seenHeight(scrollNode) || viewportHeight,
+            scrollNode.clientHeight || viewportHeight,
             nextPosition,
             pending.anchor,
             gridTopInset,
@@ -1612,7 +1581,7 @@ export function Grid({
     handledScrollRestoreRef.current = request;
     const nextScrollTop = clampedScrollTopForAnchor(
       layout,
-      seenHeight(scrollNode) || viewportHeight,
+      scrollNode.clientHeight || viewportHeight,
       position,
       { slug: request.slug, offsetTop: request.offset_px },
       gridTopInset,
@@ -1724,7 +1693,7 @@ export function Grid({
       positions: layout.positions,
       visibleItemCount: visibleItems.length,
       scrollTop: scrollNode.scrollTop,
-      viewportHeight: seenHeight(scrollNode) || viewportHeight,
+      viewportHeight: scrollNode.clientHeight || viewportHeight,
       layoutTotalHeight: layout.totalHeight,
       scrollNode,
       visibility: visibilityIndex,
@@ -1858,7 +1827,7 @@ export function Grid({
         if (suppressedFocusedScrollSlugRef.current === focusedSlug) return;
         suppressedFocusedScrollSlugRef.current = null;
       }
-      scrollPositionIntoView(scrollNode, position, seenHeight(scrollNode), gridTopInset);
+      scrollPositionIntoView(scrollNode, position, gridTopInset);
     });
     return () => cancelAnimationFrame(rafId);
     // By the layout object, a new one whenever the layout is made anew.
@@ -2124,8 +2093,7 @@ export function Grid({
       if (!pointer) return;
 
       const viewport = scrollNode.getBoundingClientRect();
-      // The feed's seen top: below the rows that lie over it.
-      const velocity = marqueeAutoScrollVelocity(pointer.y, viewport.top + topCoverRef.current, viewport.bottom);
+      const velocity = marqueeAutoScrollVelocity(pointer.y, viewport.top, viewport.bottom);
       if (velocity === 0) return;
 
       const maxScrollTop = Math.max(0, scrollNode.scrollHeight - scrollNode.clientHeight);
@@ -2256,7 +2224,7 @@ export function Grid({
               layout.positions,
               elements,
               scrollNode?.scrollTop ?? scrollTop,
-              (scrollNode ? seenHeight(scrollNode) : 0) || viewportHeight,
+              scrollNode?.clientHeight || viewportHeight,
               renderReadyElementIds,
               gridTopInset,
             );
@@ -2336,7 +2304,7 @@ export function Grid({
       const commandK = commandById(menuCommand).matches?.(event) ?? false;
       const scrollNode = parentRef.current;
       const currentScrollTop = scrollNode?.scrollTop ?? scrollTop;
-      const currentViewportHeight = (scrollNode ? seenHeight(scrollNode) : 0) || viewportHeight;
+      const currentViewportHeight = scrollNode?.clientHeight || viewportHeight;
 
       if (commandK) {
         if (event.defaultPrevented) return;
@@ -2884,11 +2852,6 @@ export function Grid({
       style={{
         paddingLeft: gridXInset,
         paddingRight: gridXInset,
-        // The feed passes under the rows over the right part and starts
-        // below them (SPEC_GLASS_ROW.md, СР3, СР4; `--top-row-cover`,
-        // glassRow.css): 0 in the row's usual look.
-        paddingTop: TOP_ROW_COVER,
-        scrollPaddingTop: TOP_ROW_COVER,
         scrollbarGutter: "stable",
         transition: FEED_INSET_TRANSITION,
       }}
@@ -3043,16 +3006,8 @@ function autoplayPlaybackOf(row: LightElement): NormalizedFeedPlaybackDescriptor
 /// It stands where that box starts: `top` is the box's margin, and its left
 /// edge is where the feed's content starts (its static place), so it follows
 /// the side insets as they move. The elements stand by their own offsets.
-/// The scrolling area's top padding is the rows' cover (`--top-row-cover`,
-/// glassRow.css): the box in the flow moves down by it, and this layer,
-/// placed from the area's edge, adds it itself.
 function feedItemsLayerStyle(topInset: number): CSSProperties {
-  return {
-    position: "absolute",
-    top: `calc(${TOP_ROW_COVER} + ${topInset}px)`,
-    width: 0,
-    height: 0,
-  };
+  return { position: "absolute", top: topInset, width: 0, height: 0 };
 }
 
 function VirtualMasonryLayout({
