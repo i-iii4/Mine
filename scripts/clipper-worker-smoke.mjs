@@ -1359,7 +1359,9 @@ async function checkNativeHelperReplies() {
 // answer, as a process that is gone. The second answers its first request
 // and refuses the second as a replaced helper does (native_host.rs,
 // `host_replaced`), then ends. Every later one answers everything. An answer
-// names the process that gave it.
+// names the process that gave it. The extension's own request to listen for
+// `mine clip` comes on each connection at a time of its own
+// (SPEC_AGENT_CLIP.md, АК5): it is answered and never counted.
 const RECONNECT_HELPER = `import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 const [identityPath, countPath] = process.argv.slice(2);
 const generation = (existsSync(countPath) ? Number(readFileSync(countPath, 'utf8')) : 0) + 1;
@@ -1378,6 +1380,10 @@ process.stdin.on('data', (chunk) => {
     const length = input.readUInt32LE(0);
     const request = JSON.parse(input.subarray(4, 4 + length).toString('utf8'));
     input = input.subarray(4 + length);
+    if (request.action === 'agent_listen') {
+      reply({ _messageId: request._messageId, ok: true });
+      continue;
+    }
     read += 1;
     if (generation === 1 && read === 2) process.exit(0);
     if (generation === 2 && read === 2) {
@@ -1432,7 +1438,8 @@ async function checkHelperGoneUnderRequest() {
 
     const journal = await pollUntil(async () => {
       const entries = (await worker.evaluate(() => chrome.storage.local.get('mineConnectionJournal'))).mineConnectionJournal ?? [];
-      return entries.filter((entry) => entry.event === 'retry_result').length === 2 ? entries : undefined;
+      const ofClipper = entries.filter((entry) => entry.action !== 'agent_listen');
+      return ofClipper.filter((entry) => entry.event === 'retry_result').length === 2 ? ofClipper : undefined;
     }, 'the journal of the connection did not record both resends');
     const steps = journal.map(({ event, action, code, ok }) => [event, action ?? null, code ?? null, ok ?? null]);
     assert.deepEqual(steps.filter(([event]) => event !== 'connect'), [
