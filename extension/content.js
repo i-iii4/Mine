@@ -2497,6 +2497,22 @@
     if (activeCrop !== null && typeof cropId === "string" && activeCrop.id === cropId) activeCrop.cancel();
   }
 
+  /// The part `area` of the page a command of `mine clip` names, taken and
+  /// reported as the one the person draws (SPEC_AGENT_CLIP.md, АК3).
+  /** @param {{ x: number, y: number, width: number, height: number }} area @param {string} cropId */
+  function captureCropArea(area, cropId) {
+    if (activeCrop) return;
+    /** @type {ActiveCrop} */
+    const crop = {
+      id: cropId,
+      cancel: () => {
+        if (activeCrop === crop) activeCrop = null;
+      },
+    };
+    activeCrop = crop;
+    void performCrop(area).then((payload) => sendCropResult(crop, payload));
+  }
+
   // The overlay clipper starts a crop directly, naming the crop, and cancels
   // it when it closes. The crop id comes second: the first argument named the
   // page of a Save link clip until 12.10.2026 and is not read. The overlay is
@@ -2507,6 +2523,7 @@
   const pageCrop = {
     start: (_page, cropId) => startCropOverlay(cropId),
     cancel: cancelCropOverlay,
+    capture: captureCropArea,
   };
   window.__mineCrop = pageCrop;
   onRetire(() => {

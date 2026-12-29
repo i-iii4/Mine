@@ -1,5 +1,5 @@
 // The question before a space leaves the list of spaces: one window for the
-// space switcher and the Spaces section of Settings (SPEC_DEEP_AUDIT.md, Е6.9;
+// space switcher and the space's page of Settings (SPEC_DEEP_AUDIT.md, Е6.9;
 // DESIGN_SYSTEM.md, «Окна», «Тексты окон»).
 
 import {

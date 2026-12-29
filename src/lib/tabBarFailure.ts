@@ -16,6 +16,7 @@ export type TabBarAction =
   | "open the elements in new tabs"
   | "drag the elements past the window"
   | "name what a drop here would do"
+  | "name where the dropped elements go"
   | "switch tabs"
   | "move the tab"
   | "move the tab to a new window"
@@ -27,8 +28,7 @@ export type TabBarAction =
   | "go back"
   | "go forward"
   | "open Find elements"
-  | "show the tab menu"
-  | "show the settings menu";
+  | "show the tab menu";
 
 export function tabBarFailureTitle(action: TabBarAction): string {
   return `Could not ${action}`;

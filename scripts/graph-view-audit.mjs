@@ -715,7 +715,7 @@ async function verifyCollectionMenuAndRename(page) {
     [menuBox.x + menuBox.width, menuBox.y + menuBox.height],
   ];
   const cornerDistance = Math.min(...corners.map(([x, y]) => Math.hypot(x - point.x, y - point.y)));
-  if (JSON.stringify(items) !== JSON.stringify(["Rename", "Reveal in Finder", "Delete"]) || cornerDistance > 8) {
+  if (JSON.stringify(items) !== JSON.stringify(["Reveal in Finder", "Rename", "Delete"]) || cornerDistance > 8) {
     throw new Error(`A right click on a pill must open the collection's menu at the pointer: ${JSON.stringify({ items, menuBox, point })}`);
   }
 

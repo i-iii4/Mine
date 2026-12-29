@@ -75,7 +75,7 @@ export function BottomBarEntries({
   const pageBarOffers: BarOffers = {
     "new-collection": offerOf(newCollectionAction(keyboardPlace)),
     "switch-collection": referenceWhile(switchCollectionAvailable(keyboardPlace)),
-    "element-menu": offerOf(elementMenuAction(keyboardPlace), { command: "element-menu-open" }),
+    "element-menu": offerOf(elementMenuAction(keyboardPlace), { command: "open-menu" }),
     ...sidebarOffers,
   };
   const barOffer = (id: string): Pick<OfferedEntry, "command" | "name" | "pressable" | "run"> | null => {
@@ -142,9 +142,7 @@ export function BottomBarEntries({
       {!hasSelection && barEntry("navigate")}
       {barEntry("open-focused")}
       {/* Pressable: the menu opens where the focus is — in the feed at
-          its element, over an open element in its top menu. The chord shown
-          is the one that opens this menu here: each surface's command
-          has its own binding (Ф11). */}
+          its element, over an open element in its top menu. */}
       {barEntry("element-menu")}
       {barEntry("close-element")}
       {barEntry("clear-selection")}

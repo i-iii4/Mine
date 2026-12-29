@@ -174,20 +174,25 @@ three visible buttons on the media surface.
 Menu items:
 
 1. `Create Element` — submenu picker for `Everything` plus channels.
-2. `Reveal in Finder`.
-3. `Copy Path`.
-4. `Copy Media`.
-5. `Rename Media...`.
+2. `Copy Media`.
+3. `Rename Media…`.
+4. `Reveal in Finder`.
+5. `Copy Path`.
 6. `Remove from Element`.
-7. `Delete`.
+7. `Delete Media`.
+
+The groups and the order are those of every menu (user's decision of
+28.12.2026; [SPEC_MENU_WINDOW.md](SPEC_MENU_WINDOW.md), 2.3): `Create Element`,
+`Copy Media`, `Remove from Element` and `Delete Media` each stand in a group of
+their own; `Reveal in Finder`, `Copy Path` and `Rename Media…`, the commands of
+the file on disk, stand in one group after `Copy Media`.
 
 The menu must not include element-level actions such as `Source`, `Remove from
 collection`, element rename, or element delete.
 
-Icon policy matches the main element overflow menu: only `Create Element` renders an
-icon (`Plus`). `Reveal in Finder`, `Copy Path`, `Copy Media`, `Rename Media...`,
-`Remove from Element` and `Delete` keep the same leading icon slot empty so labels
-align without adding decorative per-command icons.
+`Create Element` (`Plus`), `Remove from Element` (`Unlink`) and `Delete Media`
+(`Trash2`) carry icons. The group between them has none, and its labels start at
+the row's edge.
 
 `Create Element` submenu height follows the global searchable floating-menu
 contract: fixed search header, shared `QuantizedMenuScrollArea` for the channel
@@ -757,7 +762,10 @@ Remove from Element, Create Element) в меню видео источника �
 ### Download Media
 
 Реализовано 27.09.2026. Пункт `Download Media` стоит в меню видео источника
-между Copy Link и Delete Embed; пока загрузка идёт, он недоступен.
+отдельной группой между Copy Link и Delete Embed, с иконкой загрузки: он
+создаёт файл на диске, а Copy Link кладёт адрес в буфер
+([SPEC_MENU_WINDOW.md](SPEC_MENU_WINDOW.md), 2.3, решение пользователя
+29.12.2026). Пока загрузка идёт, пункт недоступен.
 
 Поведение:
 
@@ -1194,7 +1202,7 @@ chosen in it is done» и два теста «opens the menu again without…» 
 
 ### Rename media
 
-1. User chooses `Rename Media...` from a media menu.
+1. User chooses `Rename Media…` from a media menu.
 2. Dialog edits the media filename stem; extension is preserved.
 3. Backend renames the physical media file.
 4. Backend rewrites all parseable references to the old media ref:
@@ -1550,8 +1558,8 @@ Drop routing:
 | Article inline image | same menu and same commands as primary media |
 | Video | shows menu, no drag payload |
 | Drag | image drag creates `media_asset`, sidebar drop calls media command |
-| Menu | contains Create Element, Reveal in Finder, Copy Path, Copy Media, Rename Media, Remove from Element, Delete only |
-| Icon economy | only Create Element renders an icon; remaining command rows keep empty icon slots |
+| Menu | contains Create Element, Copy Media, Rename Media…, Reveal in Finder, Copy Path, Remove from Element, Delete Media only |
+| Icons | every command but Copy Media carries an icon; Copy Media keeps no place for one |
 | Regression | element hover menu remains element-level and still uses element actions |
 
 ### Manual QA
@@ -1578,8 +1586,8 @@ Drop routing:
 - [ ] The hover trigger is the standard icon-only default Button under an
       ellipsis menu.
 - [ ] Menu actions target only the media file.
-- [ ] Only `Create Element` renders an icon in the media menu; other rows reserve
-      an empty leading slot.
+- [ ] `Create Element`, `Remove from Element` and `Delete Media` carry icons in
+      the media menu; the group between them keeps no place for them.
 - [ ] Create Element always creates a new standalone media element and optionally
       connects that element.
 - [ ] Create Element submenu uses the shared quantized menu list height and never

@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 import { PopupApp } from "./PopupApp";
 import { wrapTabFocus } from "./lib/focusCycle";
 import { ClipperEditsContext, type ClipperEdits } from "./lib/clipperEdits";
+import type { AgentClip } from "../lib/agentClip.types";
+import { AgentClipContext } from "./lib/agentClip";
 import { OpenClipContext, type OpenClip } from "./lib/openClip";
 import {
   DEFAULT_OVERLAY_BOUNDS,
@@ -98,11 +100,13 @@ interface ResizeGesture extends GestureStart {
  * back to the panel on resume when the panel had it (overlay-entry.tsx,
  * Б4.9).
  */
-export function OverlayShell({ portalContainer, edits, restored = null, initialBounds = DEFAULT_OVERLAY_BOUNDS }: {
+export function OverlayShell({ portalContainer, edits, restored = null, agent = null, initialBounds = DEFAULT_OVERLAY_BOUNDS }: {
   portalContainer: HTMLElement | null;
   edits: ClipperEdits;
   /** The clip this overlay reopens after its page changed (SPEC_CLIPPER.md, Р7). */
   restored?: OpenClip | null;
+  /** The command of `mine clip` this overlay was opened for (SPEC_AGENT_CLIP.md, АК6). */
+  agent?: AgentClip | null;
   /** The place and size kept from earlier openings. */
   initialBounds?: OverlayBounds;
 }) {
@@ -248,7 +252,9 @@ export function OverlayShell({ portalContainer, edits, restored = null, initialB
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <ClipperEditsContext.Provider value={edits}>
             <OpenClipContext.Provider value={restored}>
-              <ClipperInPanel />
+              <AgentClipContext.Provider value={agent}>
+                <ClipperInPanel />
+              </AgentClipContext.Provider>
             </OpenClipContext.Provider>
           </ClipperEditsContext.Provider>
         </div>

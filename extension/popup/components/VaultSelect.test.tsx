@@ -101,28 +101,23 @@ describe("VaultSelect", () => {
 
   // DESIGN_SYSTEM.md, «Ширина» (11.10.2026): a list under a search field has
   // the search width, the desktop space switcher's.
-  it("gives the space list the search width", async () => {
+  it("gives the space list the width of a list of names", async () => {
     renderSelect();
     await openMenu();
     expect(screen.getByRole("textbox", { name: "Search spaces" }).closest("[data-floating-menu]"))
-      .toHaveAttribute("data-floating-menu", "search");
+      .toHaveAttribute("data-floating-menu", "list");
   });
 
   it("pins Reveal in Finder and Add space below the space list, desktop-style", async () => {
     renderSelect();
     await openMenu();
 
-    for (const name of ["Reveal in Finder", "Add space"]) {
-      const action = screen.getByRole("menuitem", { name });
-      const slot = action.querySelector("[data-menu-icon-slot]");
-      // Leading icon in the shared slot, exactly like the desktop switcher.
-      expect(action.firstElementChild).toBe(slot);
-      expect(slot?.querySelector("svg")).not.toBeNull();
+    // As in the app's menu (SPEC_MENU_WINDOW.md, 2.3): the commands of the
+    // folder have icons, a space has none and keeps no place for one.
+    expect(screen.getByRole("menuitem", { name: "Journal" }).querySelector("[data-menu-icon-slot], svg")).toBeNull();
+    for (const [name, icon] of [["Reveal in Finder", "folder-open"], ["Add space", "folder-plus"]] as const) {
+      expect(screen.getByRole("menuitem", { name }).querySelector(`[data-menu-icon-slot] .lucide-${icon}`)).not.toBeNull();
     }
-    // Space rows keep the same slot empty so the menu holds one text column.
-    const row = screen.getByRole("menuitem", { name: "Journal" });
-    expect(row.querySelector("[data-menu-icon-slot]")).not.toBeNull();
-    expect(row.querySelector("[data-menu-icon-slot] svg")).toBeNull();
   });
 
   it("reveals the current space and closes the menu", async () => {

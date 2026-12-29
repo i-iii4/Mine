@@ -223,7 +223,7 @@ describe("the open element with the editor mounted (SPEC_EDITING.md, Л11)", () 
     fireEvent.contextMenu(image, { clientX: 40, clientY: 40 });
     const menu = await screen.findByRole("menu");
     expect(within(menu).getByText("Create Element")).toBeInTheDocument();
-    expect(within(menu).getByText("Rename Media...")).toBeInTheDocument();
+    expect(within(menu).getByText("Rename Media…")).toBeInTheDocument();
     expect(within(menu).getByText("Delete Media")).toBeInTheDocument();
     fireEvent.click(within(menu).getByText("Delete Media"));
     expect(await screen.findByRole("alertdialog", { name: "Delete media file?" })).toBeInTheDocument();

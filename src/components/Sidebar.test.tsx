@@ -1062,7 +1062,7 @@ describe("Sidebar", () => {
     fireEvent.contextMenu(row, { clientX: 32, clientY: 48 });
 
     const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
-    expect(items).toEqual(["Rename", "Reveal in Finder", "Delete"]);
+    expect(items).toEqual(["Reveal in Finder", "Rename", "Delete"]);
     const reveal = screen.getByRole("menuitem", { name: "Reveal in Finder" });
     await waitFor(() => expect(reveal).not.toHaveAttribute("data-disabled"));
     expect(invoke).toHaveBeenCalledWith("collection_page_path", { tag: "alpha" });
@@ -1136,7 +1136,7 @@ describe("Sidebar", () => {
       expect(opened.request.opener).toEqual({ kind: "point" });
       // The page is being looked up: Reveal in Finder waits for it.
       expect(opened.request.spec).toEqual(collectionRowSpec({ pageFound: false }));
-      expect(opened.request.size).toEqual({ width: 240, height: 10 + 3 * 32 });
+      expect(opened.request.size).toEqual({ width: 167, height: 10 + 3 * 32 + 9 });
       await act(async () => {});
       expect(screen.queryByRole("menu")).toBeNull();
 

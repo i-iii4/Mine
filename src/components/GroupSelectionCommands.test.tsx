@@ -213,7 +213,7 @@ describe("the selection's menus in the menu panel", () => {
     await waitFor(() => expect(opens()).toHaveLength(1));
     expect(opens()[0]?.opener).toEqual({ kind: "plate" });
     expect(opens()[0]?.spec.entries.map((entry) => ("id" in entry ? entry.id : entry.kind))).toEqual(
-      ["caption", "separator", "connect", "disconnect", "merge", "delete"],
+      ["caption", "separator", "connect", "separator", "merge", "separator", "disconnect", "separator", "delete"],
     );
     expect(document.querySelector("[data-feed-grid-batch-menu]")).toBeNull();
     await waitFor(() => expect(document.querySelector("[data-feed-grid-batch-menu-trigger]")?.getAttribute("data-state")).toBe("open"));

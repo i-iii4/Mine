@@ -6,6 +6,7 @@ use tauri::{AppHandle, Manager, Webview};
 use super::state::CommandError;
 use crate::domain::windows::{SidebarLayout, SidebarOverlay, TabId, TabSide, TabSpace, TabView};
 use crate::domain::drag_action::DragAction;
+use crate::menu_panel::geometry::ScreenRect;
 use crate::tabs::{self, TabBarState, TabBootstrap};
 
 /// What the calling tab page needs to start. A page that starts again
@@ -201,18 +202,6 @@ pub fn report_window_surface(app: AppHandle, color: String) {
     tabs::set_window_surface(&app, color);
 }
 
-/// Show the space at `path` (В69): the tab of that space used last, or a new
-/// tab in the last window. `go_everything` returns that tab to Everything,
-/// as an opening from outside does (В72).
-#[tauri::command]
-pub fn show_space(app: AppHandle, path: String, go_everything: bool) {
-    if go_everything {
-        tabs::open_space_from_outside(&app, std::path::Path::new(&path));
-    } else {
-        tabs::show_space(&app, std::path::Path::new(&path));
-    }
-}
-
 /// The identities of every space some tab shows (В69).
 #[tauri::command]
 pub fn spaces_in_tabs(app: AppHandle) -> Vec<String> {
@@ -269,10 +258,11 @@ pub fn end_element_drag(app: AppHandle, webview: Webview, seq: u32) {
 }
 
 /// The calling tab says what letting elements go at the pointer on its page
-/// would do (SPEC_DRAG_ACTIONS.md, ДП12). `seq` as for the rest.
+/// would do, and where on it, in its own logical points, they would then go
+/// (SPEC_DRAG_ACTIONS.md, ДП12, ДП25). `seq` as for the rest.
 #[tauri::command]
-pub fn report_element_action(app: AppHandle, webview: Webview, seq: u32, action: Option<DragAction>) {
-    tabs::drag::report_element_action(&app, webview.label(), seq, action);
+pub fn report_element_action(app: AppHandle, webview: Webview, seq: u32, action: Option<DragAction>, into: Option<ScreenRect>) {
+    tabs::drag::report_element_action(&app, &webview, seq, action, into);
 }
 
 /// Whether the calling tab's elements were let go over its own page: the page
@@ -280,6 +270,14 @@ pub fn report_element_action(app: AppHandle, webview: Webview, seq: u32, action:
 #[tauri::command]
 pub fn element_drop_is_here(app: AppHandle, webview: Webview) -> bool {
     tabs::drag::element_drop_is_here(&app, webview.label())
+}
+
+/// Where on the calling page or bar the elements let go over it go, in its own
+/// logical points, or nowhere: what is drawn of them goes there and fades
+/// (SPEC_DRAG_ACTIONS.md, ДП25).
+#[tauri::command]
+pub fn element_drop_lands(app: AppHandle, webview: Webview, into: Option<ScreenRect>) {
+    tabs::drag::element_drop_lands(&app, &webview, into);
 }
 
 /// Nothing on the calling tab's page took the elements let go over it: they

@@ -26,7 +26,9 @@ describe("groupSelectionSpec", () => {
   it("says how many elements it acts on, then offers what acts on them all", () => {
     const spec = groupSelectionSpec({ count: 2, inCollection: true, error: null, picker: PICKER });
     expect(spec.role).toBe("action");
-    expect(rows(spec)).toEqual(["caption", "separator", "connect", "disconnect", "merge", "delete"]);
+    expect(rows(spec)).toEqual([
+      "caption", "separator", "connect", "separator", "merge", "separator", "disconnect", "separator", "delete",
+    ]);
     expect(spec.entries[0]).toEqual({ kind: "caption", text: "2 elements" });
     expect(spec.entries.find((entry) => "id" in entry && entry.id === "disconnect")).toMatchObject({ icon: "unlink", variant: "detach" });
     expect(spec.entries.find((entry) => "id" in entry && entry.id === "delete")).toMatchObject({ icon: "trash", variant: "destructive" });
@@ -34,10 +36,10 @@ describe("groupSelectionSpec", () => {
 
   it("offers no Disconnect off a collection, and no Merge of one element", () => {
     expect(rows(groupSelectionSpec({ count: 2, inCollection: false, error: null, picker: PICKER }))).toEqual(
-      ["caption", "separator", "connect", "merge", "delete"],
+      ["caption", "separator", "connect", "separator", "merge", "separator", "delete"],
     );
     const one = groupSelectionSpec({ count: 1, inCollection: true, error: null, picker: { ...PICKER, elements: ["one"] } });
-    expect(rows(one)).toEqual(["caption", "separator", "connect", "disconnect", "delete"]);
+    expect(rows(one)).toEqual(["caption", "separator", "connect", "separator", "disconnect", "separator", "delete"]);
     expect(one.entries[0]).toEqual({ kind: "caption", text: "1 element" });
   });
 
@@ -53,7 +55,6 @@ describe("groupSelectionSpec", () => {
       id: GROUP_MENU_CONNECT_ID,
       label: "Connect",
       icon: "plus",
-      plain: false,
       content: groupConnectSpec(PICKER),
     });
     // Connect alone, the commands row's button: the picker is the whole menu.
@@ -82,19 +83,28 @@ describe("groupSelectionSpec", () => {
     expect(groupMenuItemId("rename")).toBeNull();
   });
 
-  // Copies of the selection in another space after Merge (decision of
-  // 02.12.2026); with no other space, no item.
-  it("offers Copy to Space after Merge, only with another space", () => {
+  // Copies leave the selection as it is, Merge sends its notes to the Trash:
+  // the copies stand first (decision of 29.12.2026). With no other space, no
+  // item.
+  it("offers Copy to Space before Merge, only with another space", () => {
     const picker = { elements: ["a", "b"], tags: [], lookup: new Map<string, readonly string[]>() };
     const ids = (spaces: { vaultId: string; name: string }[]) =>
       groupSelectionSpec({ count: 2, inCollection: false, error: null, picker, spaces }).entries.map((entry) => ("id" in entry ? entry.id : entry.kind));
-    expect(ids([{ vaultId: "v2", name: "Work" }])).toEqual(["caption", "separator", "connect", "merge", "copy-to-space", "delete"]);
+    expect(ids([{ vaultId: "v2", name: "Work" }])).toEqual([
+      "caption", "separator", "connect", "separator", "copy-to-space", "merge", "separator", "delete",
+    ]);
     expect(ids([])).not.toContain("copy-to-space");
+    // Both make files on disk: one group, each with its icon.
+    expect(groupSelectionSpec({ count: 2, inCollection: false, error: null, picker, spaces: [{ vaultId: "v2", name: "Work" }] }).entries)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: "merge", icon: "merge" }),
+        expect.objectContaining({ id: "copy-to-space", icon: "folder_input" }),
+      ]));
   });
 
-  it("opens the selection in new tabs or a new window first, in a tab's page", () => {
+  it("opens the selection in new tabs or a new window under Connect, only in a tab's page", () => {
     const picker = { elements: ["a", "b"], tags: [], lookup: new Map<string, readonly string[]>() };
     const ids = groupSelectionSpec({ count: 2, inCollection: false, error: null, picker, opensElsewhere: true }).entries.map((entry) => ("id" in entry ? entry.id : entry.kind));
-    expect(ids.slice(0, 6)).toEqual(["caption", "separator", "open-tabs", "open-window", "separator", "connect"]);
+    expect(ids.slice(0, 6)).toEqual(["caption", "separator", "connect", "separator", "open-tabs", "open-window"]);
   });
 });

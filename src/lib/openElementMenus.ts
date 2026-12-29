@@ -6,8 +6,8 @@
 // SPEC_MENU_WINDOW.md, МО16, group В; SPEC_MEDIA_ASSET_ACTIONS.md;
 // SPEC_TEXT_SELECTION_EXTRACTION.md).
 
-import type { MenuEntry, MenuNoteTone, MenuSpec, MenuWidget, TagCount } from "@/types";
-import { menuItem, menuSubmenu } from "./menuSpec";
+import type { MenuNoteTone, MenuSpec, MenuWidget, TagCount } from "@/types";
+import { fileCommands, menuGroups, menuItem, menuSubmenu } from "./menuSpec";
 
 /** The picker of a new element's collection, in every menu that holds it. */
 export const NEW_ELEMENT_PICKER_ID = "create.picker";
@@ -21,10 +21,10 @@ export function newElementPickerWidget(tags: readonly TagCount[], currentTag: st
 
 /** Create Element of a selected text: the picker as the whole menu. */
 export function newElementSpec(tags: readonly TagCount[], currentTag: string | null): MenuSpec {
-  return { role: "search", entries: [{ kind: "widget", id: NEW_ELEMENT_PICKER_ID, widget: newElementPickerWidget(tags, currentTag) }] };
+  return { role: "list", entries: [{ kind: "widget", id: NEW_ELEMENT_PICKER_ID, widget: newElementPickerWidget(tags, currentTag) }] };
 }
 
-const MEDIA_ITEM_IDS = ["reveal", "copy-path", "copy-media", "rename", "remove", "delete"] as const;
+const MEDIA_ITEM_IDS = ["copy-media", "copy-path", "rename", "reveal", "remove", "delete"] as const;
 
 export type MediaMenuItemId = (typeof MEDIA_ITEM_IDS)[number];
 
@@ -53,29 +53,28 @@ export interface MediaMenuSpecInput {
 
 /**
  * A media file's menu: the ellipsis on a picture and the right click on a
- * picture or a video show this one menu. Groups by what they act on: a new
- * element of the file, the file where it is, the file itself. Copy Media blinks
+ * picture or a video show this one menu, in the order of the element's
+ * (SPEC_MENU_WINDOW.md, 2.3). Copy Media blinks
  * as every chosen row does and leaves the closing to the page: a copy that
  * succeeds closes the menu, one that waits for iCloud or fails says so under
  * its row (SPEC_MEDIA_ASSET_ACTIONS.md, «Copy Media»).
  */
 export function mediaAssetSpec({ tags, currentTag, copyNote }: MediaMenuSpecInput): MenuSpec {
   const item = (id: MediaMenuItemId, label: string, more: Parameters<typeof menuItem>[2] = {}) => menuItem(id, label, more);
-  const entries: MenuEntry[] = [
-    menuSubmenu(MEDIA_MENU_CREATE_ID, "Create Element", newElementSpec(tags, currentTag), { icon: "plus" }),
-    { kind: "separator" },
-    item("reveal", "Reveal in Finder"),
-    item("copy-path", "Copy Path"),
-    item("copy-media", "Copy Media", { stays_open: true }),
-  ];
-  if (copyNote !== null) entries.push({ kind: "note", text: copyNote.text, tone: copyNote.tone });
-  entries.push(
-    { kind: "separator" },
-    item("rename", "Rename Media..."),
-    item("remove", "Remove from Element", { icon: "unlink", variant: "detach" }),
-    item("delete", "Delete Media", { icon: "trash", variant: "destructive" }),
-  );
-  return { role: "action", entries };
+  return {
+    role: "action",
+    entries: menuGroups(
+      [menuSubmenu(MEDIA_MENU_CREATE_ID, "Create Element", newElementSpec(tags, currentTag), { icon: "plus" })],
+      [
+        item("copy-media", "Copy Media", { stays_open: true }),
+        ...(copyNote !== null ? [{ kind: "note", text: copyNote.text, tone: copyNote.tone } as const] : []),
+      ],
+      fileCommands("Rename Media…"),
+      // The file stays in the space: apart from what deletes it.
+      [item("remove", "Remove from Element", { icon: "unlink", variant: "detach" })],
+      [item("delete", "Delete Media", { icon: "trash", variant: "destructive" })],
+    ),
+  };
 }
 
 const SOURCE_VIDEO_ITEM_IDS = ["open-original", "copy-link", "download", "delete-embed"] as const;
@@ -96,12 +95,13 @@ export function sourceVideoSpec({ downloading }: { downloading: boolean }): Menu
   const item = (id: SourceVideoMenuItemId, label: string, more: Parameters<typeof menuItem>[2] = {}) => menuItem(id, label, more);
   return {
     role: "action",
-    entries: [
-      item("open-original", "Open Original"),
-      item("copy-link", "Copy Link"),
-      item("download", "Download Media", { disabled: downloading }),
-      { kind: "separator" },
-      item("delete-embed", "Delete Embed", { icon: "trash", variant: "destructive" }),
-    ],
+    entries: menuGroups(
+      [item("open-original", "Open Original", { icon: "external" })],
+      [item("copy-link", "Copy Link")],
+      // It makes a file on disk, the link goes to the clipboard: two groups
+      // (SPEC_MENU_WINDOW.md, 2.3, user's decision of 29.12.2026).
+      [item("download", "Download Media", { icon: "download", disabled: downloading })],
+      [item("delete-embed", "Delete Embed", { icon: "trash", variant: "destructive" })],
+    ),
   };
 }

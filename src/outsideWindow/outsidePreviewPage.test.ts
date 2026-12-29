@@ -13,7 +13,7 @@ import { OutsidePreviewPage, type OutsidePreviewTarget } from "./outsidePreviewP
 
 const FRAME_MS = 16;
 const AREA: PageArea = { left: 22, top: 22, right: 262, bottom: 1102 };
-const LOOK = { vault_path: "/vault", thumbs_root_path: null, collection_order: [] };
+const LOOK = { vault_id: null, vault_path: "/vault", thumbs_root_path: null, collection_order: [] };
 
 function element(slug: string): PreviewContent {
   // The window here never draws its element: only the slug is read, as the key

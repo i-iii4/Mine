@@ -11,7 +11,7 @@
 import type { MenuEntry, MenuSpec, MenuWidget, TagCount } from "@/types";
 import { selectedElementCountLabel } from "./groupSelection";
 import { copyToSpaceSubmenu } from "./elementMenuEntries";
-import { menuItem, menuSubmenu } from "./menuSpec";
+import { menuGroups, menuItem, menuSubmenu } from "./menuSpec";
 import type { SpaceTarget } from "./spaceCopy";
 
 const ITEM_IDS = ["open-tabs", "open-window", "disconnect", "merge", "delete"] as const;
@@ -65,37 +65,31 @@ export interface GroupMenuSpecInput {
   /** The other spaces: `Copy to Space` offers them; without any, no item. */
   spaces?: readonly SpaceTarget[];
   /** The menu stands in a tab's page: the selection opens in new tabs or a
-   *  new window, first in the menu. */
+   *  new window. */
   opensElsewhere?: boolean;
 }
 
 /** The selection's menu: ⌘K on a selected element and the right click show it. */
 export function groupSelectionSpec({ count, inCollection, error, picker, spaces = [], opensElsewhere = false }: GroupMenuSpecInput): MenuSpec {
-  const entries: MenuEntry[] = [
-    { kind: "caption", text: selectedElementCountLabel(count) },
-    { kind: "separator" },
-  ];
-  // Opening comes first, as in one element's menu (decision of the user
-  // 02.12.2026): a tab each, in this window or in one new window.
-  if (opensElsewhere) {
-    entries.push(item("open-tabs", "Open in New Tabs"), item("open-window", "Open in New Window"), { kind: "separator" });
-  }
-  entries.push(menuSubmenu(GROUP_MENU_CONNECT_ID, "Connect", groupConnectSpec(picker), { icon: "plus" }));
-  if (inCollection) {
-    entries.push(item("disconnect", "Disconnect", { icon: "unlink", variant: "detach" }));
-  }
-  // One element has nothing to merge with.
-  if (count >= 2) {
-    entries.push(item("merge", "Merge"));
-  }
-  // Copies of the whole selection in another space, after the commands that
-  // make something of the selection here (decision of 02.12.2026).
-  if (spaces.length > 0) entries.push(copyToSpaceSubmenu(spaces));
-  entries.push(item("delete", "Delete", { icon: "trash", variant: "destructive" }));
-  if (error !== null) {
-    entries.push({ kind: "separator" }, { kind: "note", text: error, tone: "error" });
-  }
-  return { role: "action", entries };
+  return {
+    role: "action",
+    // The groups of one element's menu, with what a selection has of them
+    // (SPEC_MENU_WINDOW.md, 2.3).
+    entries: menuGroups(
+      [{ kind: "caption", text: selectedElementCountLabel(count) }],
+      [menuSubmenu(GROUP_MENU_CONNECT_ID, "Connect", groupConnectSpec(picker), { icon: "plus" })],
+      opensElsewhere ? [item("open-tabs", "Open in New Tabs"), item("open-window", "Open in New Window")] : [],
+      // What acts on the files: a copy leaves the selection as it is, a merge
+      // sends its notes to the Trash. One element has nothing to merge with.
+      [
+        ...(spaces.length > 0 ? [copyToSpaceSubmenu(spaces)] : []),
+        ...(count >= 2 ? [item("merge", "Merge", { icon: "merge" })] : []),
+      ],
+      inCollection ? [item("disconnect", "Disconnect", { icon: "unlink", variant: "detach" })] : [],
+      [item("delete", "Delete", { icon: "trash", variant: "destructive" })],
+      error !== null ? [{ kind: "note", text: error, tone: "error" }] : [],
+    ),
+  };
 }
 
 /** Connect alone, the commands row's button: the picker as a menu. */

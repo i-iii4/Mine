@@ -50,16 +50,14 @@ describe("button style per window", () => {
     expect(windowIdFromLabel("settings")).toBeNull();
   });
 
-  it("sends the window's style to every tab and the notice to the visible one only", () => {
-    expect(windowButtonStyleMessages("w1", "retro", ["a", "b"], "b", true)).toEqual([
-      { label: "tab-a", payload: { window: "w1", style: "retro", notice: false } },
-      { label: "tab-b", payload: { window: "w1", style: "retro", notice: true } },
+  it("sends the window's style to every tab", () => {
+    expect(windowButtonStyleMessages("w1", "retro", ["a", "b"])).toEqual([
+      { label: "tab-a", payload: { window: "w1", style: "retro" } },
+      { label: "tab-b", payload: { window: "w1", style: "retro" } },
     ]);
-    expect(windowButtonStyleMessages("w1", "macos", ["a", "b"], "b", false).map(({ payload }) => payload.notice))
-      .toEqual([false, false]);
   });
 
-  it("steps the styles round macOS, Retro, Linear in menu order", () => {
+  it("steps the styles round macOS, Retro, Linear", () => {
     expect(BUTTON_STYLES.map(({ label }) => label)).toEqual(["macOS", "Retro", "Linear"]);
     expect(nextButtonStyle("macos")).toBe("retro");
     expect(nextButtonStyle("retro")).toBe("linear");

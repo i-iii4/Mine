@@ -9,9 +9,8 @@
 // there.
 //
 // One choice for every tab and window, kept between launches in its own
-// key. The Graph section of the Settings window chooses it; every tab
-// re-reads it on `settings-changed` (SPEC_SETTINGS_WINDOW.md, «Opening a
-// collection»).
+// key. The graph's Display panel chooses it (GraphDisplayMenu.tsx); every
+// other tab re-reads it on `settings-changed`.
 
 import { broadcastSettingsChange } from "./settingsChanged";
 import { storedChoice } from "./storedChoice";
@@ -21,7 +20,7 @@ export type GraphCollectionEntry = "center" | "pan";
 export const GRAPH_COLLECTION_ENTRIES: readonly GraphCollectionEntry[] = ["center", "pan"];
 export const GRAPH_COLLECTION_ENTRY_STORAGE_KEY = "mine.graphCollectionEntry";
 export const DEFAULT_GRAPH_COLLECTION_ENTRY: GraphCollectionEntry = "center";
-/** What the Graph section calls each way. */
+/** What the panel calls each way. */
 export const GRAPH_COLLECTION_ENTRY_LABELS: Record<GraphCollectionEntry, string> = {
   center: "Center",
   pan: "Pan to it",

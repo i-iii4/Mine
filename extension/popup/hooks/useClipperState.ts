@@ -80,6 +80,8 @@ const CROP_CLIP_TTL_MS = 10 * 60 * 1000;
 /** Access to the folder of a waiting save came back (SPEC_DEEP_AUDIT.md, Е3.7). */
 export const FOLDER_ACCESS_RESTORED = "Folder access restored.";
 
+import type { AgentClip } from "../../lib/agentClip.types";
+import { AgentClipContext } from "../lib/agentClip";
 import { resolveCaptureAuthor, resolveCaptureResult, youtubeCaptureSourceUrl } from "../lib/captureResult";
 import {
   articleExtractionStateForResult,
@@ -332,6 +334,9 @@ export function useClipperState() {
   const pageUrlRef = useRef<string>(IS_CONTENT_SCRIPT_CONTEXT ? window.location.href : "");
   // The clip this overlay reopens after its page changed (Р7), read once.
   const restoredRef = useRef<OpenClip | null>(useContext(OpenClipContext));
+  // The choice of the command of `mine clip` this overlay was opened for
+  // (SPEC_AGENT_CLIP.md, АК6), or `null` for a clipper the person opened.
+  const agentRef = useRef(useContext(AgentClipContext));
   // After a Save the clip is done: nothing of it is kept for the tab (Ч12).
   const clipEndedRef = useRef(false);
   // Screenshot requests are numbered; only the answer to the latest one is
@@ -430,6 +435,21 @@ export function useClipperState() {
     // while that page is in front (SPEC_AUDIT_FIXES.md, Ф6).
     chrome.runtime.sendMessage({ target: "background", action: "captureForCrop", tabId: tabIdRef.current }, settle);
   }, [cacheCapturedScreenshot, setCapturing, setScreenshotDataUrl, setScreenshotUploadId]);
+
+  /// The part `area` of the page, taken as Crop Area takes the one the
+  /// person draws.
+  const captureArea = useCallback((area: PageArea) => {
+    const crop = pageCrop();
+    if (!crop?.capture) {
+      setCaptureError("Reload the page: it was opened before Mine was updated.");
+      return;
+    }
+    setCapturing(true);
+    setCaptureError(null);
+    const cropId = crypto.randomUUID();
+    cropRequestRef.current = cropId;
+    crop.capture(area, cropId);
+  }, [setCapturing]);
 
   const retakeScreenshot = useCallback(() => {
     if (operationRef.current || preparedOperationRef.current || savingRef.current) return;
@@ -794,7 +814,10 @@ export function useClipperState() {
         setSelectedVault(status.vault_path);
         saveModeRef.current = "app";
         setSaveMode("app");
-        await chrome.storage.local.set({ mineSaveDestination: { executor: "native", vaultPath: status.vault_path, bindingId: status.binding_id } });
+        // An agent's choice of a space is not the person's (АК6).
+        if (!agentRef.current) {
+          await chrome.storage.local.set({ mineSaveDestination: { executor: "native", vaultPath: status.vault_path, bindingId: status.binding_id } });
+        }
         nativeStatusErrorRef.current = null;
         setNativeStatusError(null);
         setReconnecting(false);
@@ -949,7 +972,8 @@ export function useClipperState() {
     if (IS_CONTENT_SCRIPT_CONTEXT) clearOpenClip();
   }, []);
   useEffect(() => {
-    if (!IS_CONTENT_SCRIPT_CONTEXT || state !== "main" || !metadata || clipEndedRef.current) return;
+    // The clip of a command ends with its page: the command hears of it.
+    if (!IS_CONTENT_SCRIPT_CONTEXT || state !== "main" || !metadata || clipEndedRef.current || agentRef.current) return;
     const clip: OpenClipWrite = {
       version: OPEN_CLIP_VERSION,
       pageUrl: pageUrlRef.current,
@@ -995,7 +1019,7 @@ export function useClipperState() {
     // cannot turn that outcome into failure or allocate another operation.
     operation.terminalResult = result;
     // The media the Save left as links are said, not hidden (Н10).
-    const saved = { ok: true as const, warning: result.warning, remoteMedia: remoteMediaNotice(result) };
+    const saved = { ok: true as const, slug: result.slug, warning: result.warning, remoteMedia: remoteMediaNotice(result) };
     try {
       await persistSaveReceipt(operation, result);
     } catch (cause) {
@@ -1150,6 +1174,7 @@ export function useClipperState() {
       const { detail } = e as CustomEvent<{ cropId?: string | null; dataUrl?: string; screenshotId?: string | null; error?: string }>;
       if (cropRequestRef.current === null || detail?.cropId !== cropRequestRef.current) return;
       cropRequestRef.current = null;
+      setCapturing(false);
       if (detail.error) {
         // A refused crop keeps the previous frame (Б4.6).
         setCaptureError(detail.error);
@@ -1164,7 +1189,7 @@ export function useClipperState() {
     }
     window.addEventListener("mine-crop-result", onCropResult);
     return () => window.removeEventListener("mine-crop-result", onCropResult);
-  }, []);
+  }, [setCapturing]);
 
   // --- Init ---
 
@@ -1183,7 +1208,12 @@ export function useClipperState() {
       // The overlay reopened after its page changed: the clip it had, its
       // destination first, so that the destination check keeps it (Р7).
       const restored = IS_CONTENT_SCRIPT_CONTEXT ? restoredRef.current : null;
-      if (restored) applyRestoredDestination(restored);
+      if (restored) applyRestoredDestination(restored.destination);
+      const agent = agentRef.current;
+      if (agent) {
+        applyRestoredDestination({ executor: "native", vaultPath: agent.space, bindingId: null, label: agent.space });
+        setSelectedTags(agent.collections);
+      }
 
       void ensureNativeStatus();
 
@@ -1352,6 +1382,7 @@ export function useClipperState() {
       // or named a link, whose clip is not the photo the tab shows.
       if (
         !linkTarget &&
+        !agent?.type &&
         meta.detectedType !== "image" &&
         meta.detectedType !== "selection" &&
         tabUrl
@@ -1387,9 +1418,12 @@ export function useClipperState() {
       //   Save link  → Link, with no screenshot at opening: the tab shows
       //                another page; Screenshot chosen takes it (Р9)
       //   link/other → Screenshot (default visual clip for everything else)
+      //   the agent's kind, when it named one, comes before all of these
       let detected: ClipType;
       const dt = meta.detectedType;
-      if (dt === "selection" || dt === "article" || dt === "content" || dt === "video") {
+      if (agent?.type) {
+        detected = agent.type;
+      } else if (dt === "selection" || dt === "article" || dt === "content" || dt === "video") {
         detected = "content";
       } else if (dt === "image") {
         detected = "image";
@@ -1400,7 +1434,8 @@ export function useClipperState() {
       }
       setCurrentType(detected);
       if (detected === "screenshot") {
-        captureScreenshot();
+        if (agent?.area) captureArea(agent.area);
+        else captureScreenshot();
       }
 
       setState("main");
@@ -1418,8 +1453,7 @@ export function useClipperState() {
 
   /// Where the restored clip was going: set before the first destination
   /// check, which keeps a destination already chosen (Р7).
-  function applyRestoredDestination(clip: OpenClip) {
-    const { executor, vaultPath, bindingId, label } = clip.destination;
+  function applyRestoredDestination({ executor, vaultPath, bindingId, label }: OpenClip["destination"]) {
     if (!executor) return;
     destinationRef.current = executor;
     bindingIdRef.current = bindingId;
@@ -1641,6 +1675,18 @@ export function useClipperState() {
     if (mountedRef.current) void ensureNativeStatus(true);
   }, [ensureNativeStatus]);
 
+  /// The channel asked for the video `captured` shows, awaited never longer
+  /// than its bound; no answer means no author.
+  const youtubeChannelOf = useCallback((captured: PageMetadata | null): Promise<string | null> | null => {
+    const request = youtubeChannelRef.current;
+    return request && request.sourceUrl === youtubeCaptureSourceUrl(captured) ? waitForYoutubeChannel(request.answer) : null;
+  }, []);
+
+  /// The author a Save writes for the clip shown now.
+  const captureAuthor = useCallback(async () => (
+    resolveCaptureAuthor(currentType, metadata, articleDataRef.current, await youtubeChannelOf(metadata))
+  ), [currentType, metadata, youtubeChannelOf]);
+
   const save = useCallback(async () => {
     if (!metadata || savingRef.current || (currentType === "screenshot" && capturingRef.current)) return;
 
@@ -1665,6 +1711,7 @@ export function useClipperState() {
       if (pending.terminalResult?.ok || pending.terminalResult?.outcome === "committed") {
         return {
           ok: true as const,
+          slug: pending.terminalResult.slug,
           warning: pending.terminalResult.warning,
           remoteMedia: remoteMediaNotice(pending.terminalResult),
         };
@@ -1705,16 +1752,12 @@ export function useClipperState() {
       };
     }
     const saveMetadata = metadata;
-    // The channel of this capture's video, awaited beside the extraction and
-    // never longer than its bound: no answer saves the clip without an author.
-    const youtubeRequest = youtubeChannelRef.current;
-    const youtubeChannel = youtubeRequest && youtubeRequest.sourceUrl === youtubeCaptureSourceUrl(saveMetadata)
-      ? waitForYoutubeChannel(youtubeRequest.answer)
-      : null;
+    // The channel of this capture's video, awaited beside the extraction.
+    const youtubeChannel = youtubeChannelOf(saveMetadata);
     if (currentType === "content" && contentModeNeedsArticleExtraction(saveMetadata)) {
       await ensureArticleLoaded();
     }
-    const channel = youtubeChannel ? await youtubeChannel : null;
+    const channel = await youtubeChannel;
     // A destination check still out, such as the one a folder change starts,
     // decides where the clip goes before Save reads it.
     while (nativeStatusPromiseRef.current) await nativeStatusPromiseRef.current;
@@ -2000,6 +2043,7 @@ export function useClipperState() {
     allowDifferentClip,
     confirmSavedOperation,
     collectionRefusal,
+    youtubeChannelOf,
   ]);
 
   const switchVault = useCallback(async (vaultPath: string) => {
@@ -2138,6 +2182,7 @@ export function useClipperState() {
     toggleTag,
     createChannel,
     save,
+    captureAuthor,
     knownVaults,
     selectedVault,
     switchVault,
@@ -2167,6 +2212,9 @@ interface ResolveTwitterMediaResponse {
   reason?: string;
 }
 
+/** Part of the visible page, in its points from the top-left corner. */
+type PageArea = NonNullable<AgentClip["area"]>;
+
 /** The crop of content.js in this page; the overlay shares its world. */
 interface PageCrop {
   /** The crop id comes second. The first argument named the page of a Save
@@ -2176,6 +2224,9 @@ interface PageCrop {
   start: (unused: null, cropId: string) => void;
   /** Absent in a page whose content script predates named crops. */
   cancel?: (cropId: string) => void;
+  /** Take `area` without the person drawing it; absent in a page whose
+   *  content script predates `mine clip`. */
+  capture?: (area: PageArea, cropId: string) => void;
 }
 
 function pageCrop(): PageCrop | undefined {

@@ -56,17 +56,13 @@ Focused-element batch menu order:
 ```text
 <count header>
 Connect
-Disconnect?   // only inside a concrete collection route
 Merge         // only when selected count >= 2
+Disconnect?   // only inside a concrete collection route
 Delete
 ```
 
-Icon policy follows the current batch menu contract:
-
-- `Connect` keeps the `Plus` icon;
-- `Disconnect`, `Merge` and `Delete` keep empty leading slots for text
-  alignment and do not render decorative icons;
-- destructive color is used only for `Delete`.
+The whole menu, its groups and icons:
+[SPEC_MENU_WINDOW.md](SPEC_MENU_WINDOW.md), 2.3. `Merge` carries no icon.
 
 ## Merge Dialog
 

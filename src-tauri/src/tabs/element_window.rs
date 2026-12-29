@@ -1,9 +1,11 @@
-//! An element let go where a new window takes it becomes that window
-//! (SPEC_DRAG_ACTIONS.md, ДП17 to ДП21). The element stays where the hand
-//! left it, in the outside window, whose page grows it to the frame of the
-//! new window; the window itself is made meanwhile, unseen, and comes through
-//! over the grown picture once both have ended. Any other end is one: the
-//! window is seen at once and the picture goes.
+//! An element let go stays where the hand left it, in the outside window,
+//! until whoever takes it says where it goes (SPEC_DRAG_ACTIONS.md, ДП25):
+//! into a place of a page or a bar, or nowhere, and the outside window's page
+//! draws that way out by itself. Where a new window takes it, it becomes that
+//! window (ДП17 to ДП21): the page grows it to the frame of the new window;
+//! the window itself is made meanwhile, unseen, and comes through over the
+//! grown picture once both have ended. Any other end is one: the window is
+//! seen at once and the picture goes.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -12,11 +14,12 @@ use tauri::{AppHandle, Manager};
 
 use super::native;
 use crate::domain::windows::{SavedWindow, TabId, WindowFrame, WindowId};
+use crate::menu_panel::geometry::ScreenRect;
 use crate::outside_window::{self, RevealMotion};
 
-/// How long the page the element was let go over has to say that nothing on
-/// it takes the element, and the outside window's page to begin the growth:
-/// a tenth of a second still reads as an answer at once.
+/// How long whoever took the element has to say where it goes, and the
+/// outside window's page to begin the growth: a tenth of a second still reads
+/// as an answer at once.
 const ANSWER_WAIT: Duration = Duration::from_millis(100);
 /// How long after the drop the window is seen with what it has drawn.
 const WINDOW_WAIT: Duration = Duration::from_millis(1000);
@@ -31,7 +34,7 @@ struct Opening {
 
 #[derive(Debug, PartialEq)]
 enum Stage {
-    /// Let go: the page under it has yet to say that nothing there takes it.
+    /// Let go: whoever took it has yet to say where it goes.
     Held,
     /// The outside window's page was told to grow it.
     Growing(Opening),
@@ -54,6 +57,8 @@ enum Wait {
 #[derive(Debug, PartialEq)]
 enum Event {
     Opens(Opening),
+    /// It goes into this place of the screen, or fades where it is.
+    Lands(Option<ScreenRect>),
     Growing(RevealMotion),
     NotMade,
     Grown,
@@ -68,6 +73,8 @@ enum Event {
 #[derive(Debug, PartialEq)]
 enum Act {
     Nothing,
+    /// The page takes the element into this place, or fades it where it is.
+    Land(Option<ScreenRect>),
     /// The page grows the element to this frame.
     Grow(WindowFrame),
     /// The window is made unseen.
@@ -91,7 +98,9 @@ impl Stage {
                 let frame = opening.window.frame;
                 (Some(Stage::Growing(opening)), Act::Grow(frame))
             }
-            (Stage::Held, Event::RanOut(Wait::Answer) | Event::Stopped) => (None, Act::Clear),
+            (Stage::Held, Event::Lands(into)) => (None, Act::Land(into)),
+            (Stage::Held, Event::RanOut(Wait::Answer)) => (None, Act::Land(None)),
+            (Stage::Held, Event::Stopped) => (None, Act::Clear),
             (Stage::Growing(opening), Event::Growing(reveal)) => {
                 let (window, tab) = (opening.window.id.clone(), opening.window.active_tab.clone());
                 (Some(Stage::Waiting { window, tab, reveal, grown: false, painted: false }), Act::Make(opening))
@@ -143,6 +152,9 @@ fn hear(app: &AppHandle, session: Option<u32>, event: Event) {
         let (id, act) = {
             let mut growth = growth();
             let Some((id, stage)) = growth.take_if(|(id, _)| session.is_none_or(|session| session == *id)) else { return };
+            if stage == Stage::Held && event == Event::RanOut(Wait::Answer) {
+                log::warn!("dragged element: no place named within {} ms of the release, it fades where it is", ANSWER_WAIT.as_millis());
+            }
             let (stage, act) = stage.step(event);
             *growth = stage.map(|stage| (id, stage));
             (id, act)
@@ -155,6 +167,7 @@ fn hear(app: &AppHandle, session: Option<u32>, event: Event) {
 fn perform(app: &AppHandle, session: u32, act: Act) -> Option<Event> {
     match act {
         Act::Nothing => {}
+        Act::Land(into) => outside_window::land_drag(app, into),
         Act::Grow(frame) => {
             if !outside_window::grow_drag(app, frame) {
                 return Some(Event::Stopped);
@@ -202,13 +215,19 @@ fn wait(app: &AppHandle, session: u32, what: Wait, time: Duration) {
     }
 }
 
-/// The element in the outside window was let go where a new window takes it,
-/// if nothing on the page under it does: it stays there until that is known.
+/// The element in the outside window was let go: it stays there until where it
+/// goes is known.
 pub fn hold(app: &AppHandle) {
     let Some(session) = outside_window::hold_drag() else { return };
     *growth() = Some((session, Stage::Held));
     wait(app, session, Wait::Answer, ANSWER_WAIT);
     wait(app, session, Wait::Window, WINDOW_WAIT);
+}
+
+/// The element held goes into the place `into` of the screen, or fades where it
+/// is (ДП22). Named too late, the place changes nothing.
+pub fn lands(app: &AppHandle, into: Option<ScreenRect>) {
+    hear(app, None, Event::Lands(into));
 }
 
 /// Open `window` for the elements of a drag that began in `from`: grown into
@@ -311,12 +330,24 @@ mod tests {
         assert_eq!(run(late).0.last(), Some(&Act::Reveal(made(), REVEAL)));
     }
 
+    /// ДП25: the place named in time takes the element; with none, or named too
+    /// late, it fades where it is. Another drag takes it away at once.
+    #[test]
+    fn goes_where_whoever_took_it_says() {
+        let row = ScreenRect { x: 10.0, y: 300.0, width: 288.0, height: 40.0 };
+        assert_eq!(run(vec![Event::Lands(Some(row))]), (vec![Act::Land(Some(row))], true));
+        assert_eq!(run(vec![Event::Lands(None)]), (vec![Act::Land(None)], true));
+        assert_eq!(run(vec![Event::RanOut(Wait::Answer), Event::Lands(Some(row))]), (vec![Act::Land(None)], true));
+        assert_eq!(run(vec![Event::Stopped, Event::Lands(Some(row))]), (vec![Act::Clear], true));
+        // One that becomes a window goes nowhere else.
+        let (acts, over) = run(vec![Event::Opens(opening()), Event::Lands(Some(row))]);
+        assert_eq!((acts.len(), over), (1, false));
+    }
+
     /// Whatever cuts it short, the window is made and seen, and the picture
     /// goes.
     #[test]
     fn never_leaves_the_window_unseen() {
-        assert_eq!(run(vec![Event::RanOut(Wait::Answer)]), (vec![Act::Clear], true));
-        assert_eq!(run(vec![Event::Stopped]), (vec![Act::Clear], true));
         for end in [Event::RanOut(Wait::Growth), Event::Stopped] {
             let (acts, over) = run(vec![Event::Opens(opening()), Event::RanOut(Wait::Answer), end]);
             assert_eq!((acts.last(), over), (Some(&Act::Open(opening())), true));

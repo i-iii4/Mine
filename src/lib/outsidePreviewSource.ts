@@ -13,6 +13,7 @@
 import type { CollectionPreviewContent } from "@/components/CollectionHoverPreview";
 import { lightElementFromIndexed } from "./elementDrag";
 import { currentCollectionOrder } from "./elementCollections";
+import { feedDisplaySpace } from "./feedDisplay";
 import { listenPage } from "./pageEvents";
 import { MessageRow } from "./menuPanelProtocol";
 import {
@@ -92,7 +93,7 @@ export function outsideWindowAnswers(): boolean {
 /** What an element outside needs that only this page knows: its space and the
  *  sidebar's order of collections, as the element here is drawn with. */
 export function outsideLook(vaultPath: string, thumbsRootPath: string | null): OutsideLook {
-  return { vault_path: vaultPath, thumbs_root_path: thumbsRootPath, collection_order: [...currentCollectionOrder()] };
+  return { vault_id: feedDisplaySpace(), vault_path: vaultPath, thumbs_root_path: thumbsRootPath, collection_order: [...currentCollectionOrder()] };
 }
 
 /** An element as the outside window draws it: the feed's record of it. */

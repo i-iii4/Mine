@@ -4,16 +4,18 @@
 //! ⌘Z, ⇧⌘Z and ⌘A reach the menu first, and the stock items send the system's
 //! actions, whose undo knows nothing of the edits the note editor makes. Mine
 //! has its own three items: a command goes to the page whose note editor
-//! holds the focus, which carries it out in the editor; anywhere else it is
-//! the system's action the stock item sent, so fields, the settings window
-//! and the feed keep what they had.
+//! holds the focus, which carries it out in the editor. Select All goes to
+//! the page in use with no editor in focus too: the feed selects all its
+//! elements, a field its text (SPEC_GROUP_SELECTION.md, «Select All»).
+//! Anywhere else a command is the system's action the stock item sent, so
+//! the settings window and the undo of a field keep what they had.
 //!
 //! Pure: no menu, no window, no page. The shell finds the page in use and
 //! applies the outcome.
 
 use serde::{Deserialize, Serialize};
 
-/// A command of the Edit menu that the note editor carries out itself.
+/// A command of the Edit menu that the page carries out itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum EditMenuCommand {
@@ -71,18 +73,19 @@ pub struct FocusedEditor {
 /// Where a command of the Edit menu goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditMenuRoute {
-    /// To the page in use, whose note editor holds the focus.
-    Editor,
+    /// To the page in use.
+    Page,
     /// The system's action to the first responder, as the stock item sent.
     System,
 }
 
-/// Where a command goes when the page in use reported `focused` (`None`:
-/// no note editor of it holds the focus, or no tab window is in focus).
-pub fn route(focused: Option<FocusedEditor>) -> EditMenuRoute {
-    match focused {
-        Some(_) => EditMenuRoute::Editor,
-        None => EditMenuRoute::System,
+/// Where `command` goes when a tab window is in focus and its page reported
+/// this (`Some(None)`: no note editor of it holds the focus), or when none
+/// is (`None`).
+pub fn route(command: EditMenuCommand, page: Option<Option<FocusedEditor>>) -> EditMenuRoute {
+    match (command, page) {
+        (_, Some(Some(_))) | (EditMenuCommand::SelectAll, Some(None)) => EditMenuRoute::Page,
+        _ => EditMenuRoute::System,
     }
 }
 
@@ -114,13 +117,18 @@ mod tests {
         can_redo: true,
     };
 
-    /// Л12: with the note editor in focus the command goes to its page,
-    /// anywhere else to the system as before.
+    /// Л12: with the note editor in focus the command goes to its page;
+    /// Select All goes to the page in use whatever holds its focus, for the
+    /// feed; the rest go to the system as before.
     #[test]
-    fn a_command_goes_to_the_focused_editor_and_to_the_system_elsewhere() {
-        assert_eq!(route(Some(EMPTY)), EditMenuRoute::Editor);
-        assert_eq!(route(Some(UNDO_ONLY)), EditMenuRoute::Editor);
-        assert_eq!(route(None), EditMenuRoute::System);
+    fn a_command_goes_to_the_page_that_carries_it_out_and_to_the_system_elsewhere() {
+        for command in EditMenuCommand::ALL {
+            assert_eq!(route(command, Some(Some(EMPTY))), EditMenuRoute::Page, "{command:?}");
+            assert_eq!(route(command, None), EditMenuRoute::System, "{command:?}");
+        }
+        assert_eq!(route(EditMenuCommand::SelectAll, Some(None)), EditMenuRoute::Page);
+        assert_eq!(route(EditMenuCommand::Undo, Some(None)), EditMenuRoute::System);
+        assert_eq!(route(EditMenuCommand::Redo, Some(None)), EditMenuRoute::System);
     }
 
     /// Л12: Undo and Redo follow the editor's history; Select All always

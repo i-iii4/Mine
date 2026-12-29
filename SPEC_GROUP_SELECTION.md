@@ -30,7 +30,8 @@ In scope:
   selection made, `Cmd+click` opens the tab and leaves the selection as it is.
   A page without tabs (a dev route) keeps `Cmd+click` as a toggle.
 - Empty-area pointer drag draws a marquee rectangle and selects every committed
-  element that intersects it.
+  element that intersects it. With `Shift` held the rectangle starts anywhere in
+  the feed, over an element too (решение пользователя 29.12.2026).
 - Selected elements get a strong monochrome selected frame.
 - Dragging a selected element drags the whole selected set.
 - Dropping selected elements on a channel connects every dragged element to that
@@ -38,10 +39,11 @@ In scope:
 - The selection commands row takes over the chrome content segment while one or more elements are selected.
 - Batch actions: close selection, `Connect`, collection-scoped `Disconnect`,
   `Merge`, `Delete`.
+- `Cmd+A` selects every element of the feed («Select All»).
 
 Out of scope for the first implementation:
 
-- `Cmd+A` / keyboard-only range extension.
+- Keyboard-only range extension.
 - Cross-channel persistent selection.
 - Selecting skeleton/provisional elements.
 - Batch actions in Detail or non-Grid surfaces.
@@ -110,6 +112,24 @@ While dragging:
 - the current selected set is replaced by the current marquee intersection.
 
 Elements are selected by rectangle intersection, not by center point containment.
+
+### Marquee With Shift
+
+With `Shift` held a primary-button drag starts the marquee from any place of the
+feed: the empty area, an element, its picture and its buttons (решение
+пользователя 29.12.2026). `Shift` means selecting, as in `Shift+click`, so the
+press never picks the element up for a drag.
+
+- The press alone changes nothing. Below the drag threshold it stays
+  `Shift+click`; on the empty area it leaves the selection as it is.
+- Past the threshold the pointer is captured and the drag is the marquee above,
+  with its edge autoscroll. Letting go of `Shift` on the way does not end it.
+- The elements selected before the drag stay selected and the rectangle adds to
+  them, as `Shift+click` adds to a selection. An element the rectangle leaves
+  again returns to what it was before the drag.
+- The click of the release opens nothing and presses no button under it.
+- `Cmd`, `Option` or `Control` held with `Shift` starts no marquee.
+- A text field inside the feed keeps its own `Shift` drag.
 
 ### Marquee Edge Autoscroll
 
@@ -209,14 +229,31 @@ count header (`1 элемент`, `2 элемента`, `5 элементов`) 
   reorder-first merge dialog from [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md);
 - `Delete` calls `requestDeleteSelection()` (раздел «Batch Delete», «Точки входа»).
 
-`Connect` (`Plus`), `Disconnect` (`Unlink`) and `Delete` (`Trash2`) carry icons
-in the batch menu, matching the element menus; `Merge` is a text command with an
-empty leading icon slot, so labels stay aligned.
+The order, the groups and the icons of the batch menu are those of every menu
+([SPEC_MENU_WINDOW.md](SPEC_MENU_WINDOW.md), 2.3).
 
 `Source`, `Rename`, `Reveal`, `Copy Path`, single-element collection actions and
 other single-element actions are not present in this focused-element batch menu. This
 keeps keyboard batch actions local to the active element while the count header
 makes the selected-set scope explicit.
+
+### Select All
+
+`Cmd+A` выделяет все элементы места, которое показывает лента: всех элементов,
+коллекции или автора (решение пользователя 28.12.2026; раньше сочетание
+относилось к «Out of scope»).
+
+- Лента берёт сочетание, когда она слышит клавиши (`feedHearsKeys`): фокус не в
+  поле, меню или диалоге, элемент не открыт, окно поиска закрыто, фокус не в
+  боковом меню. В поле и в редакторе заметки `Cmd+A` выделяет текст, как раньше.
+- Сочетание первым получает меню Edit, поэтому путь к ленте идёт через пункт
+  `Select All` (SPEC_EDITING.md, Л12). Пункт меню делает то же, что клавиши.
+- Загруженные элементы выделяются сразу. Остаток ленты читается одним чтением
+  (`onLoadMoreElements({ rest: true })`), и пришедшие элементы выделяются тоже.
+  Групповые действия поэтому получают весь список.
+- Любой другой выбор во время чтения (щелчок по элементу, рамка, Escape, другое
+  место) отменяет добор: пришедшие элементы не выделяются. Элемент, сохранённый
+  после того как лента прочитана целиком, в выделение не попадает.
 
 ## Right-click on a Selection
 
@@ -749,6 +786,9 @@ Frontend tests must cover:
 - empty-area marquee drag renders `data-feed-grid-marquee-selection`;
 - marquee selection selects every committed element whose `layout.positions`
   rectangle intersects the marquee rectangle;
+- a `Shift` drag from an element draws the marquee, adds to the selection, drags
+  no element and opens nothing on release; a `Shift` press without a drag stays
+  `Shift+click`;
 - a marquee drag held inside the bottom edge band scrolls the feed while the
   pointer stays still, and the rectangle grows by the scrolled distance;
 - autoscroll speed is zero away from the edge bands, ramps with depth, and

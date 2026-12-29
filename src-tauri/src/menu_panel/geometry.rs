@@ -56,6 +56,13 @@ pub struct ScreenRect {
     pub height: f64,
 }
 
+impl ScreenRect {
+    /// Whether `point` is in it, its edges with it.
+    pub fn contains(&self, point: ScreenPoint) -> bool {
+        (self.x..=self.x + self.width).contains(&point.x) && (self.y..=self.y + self.height).contains(&point.y)
+    }
+}
+
 /// A point in points.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct ScreenPoint {

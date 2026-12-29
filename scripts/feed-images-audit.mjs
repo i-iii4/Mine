@@ -27,11 +27,12 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { loadavg, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { webkit } from "playwright";
 import { PNG } from "pngjs";
 import { routeEntry, serveProductionPage } from "./audit-production-page.mjs";
+import { playwrightFfmpeg } from "./page-recording.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const FIXTURES = join(root, "scripts/fixtures/feed-images");
@@ -314,17 +315,6 @@ async function scanSlots(page, untilScrollTop) {
 }
 
 // ─── The recording ──────────────────────────────────────────────────────────
-
-/** The ffmpeg Playwright records with: it decodes the recording's VP8 and
- *  writes PNG, so the machine's own ffmpeg is not needed. */
-function playwrightFfmpeg() {
-  const browsers = dirname(dirname(webkit.executablePath()));
-  for (const folder of readdirSync(browsers).filter((name) => name.startsWith("ffmpeg-")).sort().reverse()) {
-    const binary = readdirSync(join(browsers, folder)).find((name) => name.startsWith("ffmpeg"));
-    if (binary) return join(browsers, folder, binary);
-  }
-  throw new Error(`Playwright's ffmpeg is not installed in ${browsers}: run \`bunx playwright install ffmpeg\``);
-}
 
 /** Calls `onFrame(luma, index)` with every frame of the recording as one
  *  byte of brightness per pixel. */

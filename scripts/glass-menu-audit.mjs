@@ -62,13 +62,13 @@ const LINE_SHARE = Number(/--glass-menu-line-share:\s*([\d.]+);/.exec(MENU_SHEET
 const SCALE = 2;
 /** The most the bottom corners of a glass menu are off the solid ones over
  *  the page's background, per theme (ГМ9): as measured in WebKit at
- *  t = 0.24 (26.12.2026). */
-const BOTTOM_CORNERS = { light: 8, dark: 3 };
+ *  t = 0.12 (29.12.2026). */
+const BOTTOM_CORNERS = { light: 9, dark: 3 };
 /** One level of 255: WebKit and Chromium lay layers in 8 bits. */
 const NEAR = 1;
 /** The most a step between two neighbouring pixels of a menu's empty row
  *  may be over the stripes, a third of a stripe's edge seen sharp through
- *  the menu, which is t of 255 (61 levels at t = 0.24). Under the wide
+ *  the menu, which is t of 255 (31 levels at t = 0.12). Under the wide
  *  blur Chromium's steps are up to 5 levels: its blur of a large radius
  *  works on a smaller copy of the backdrop, and the copy's pixels show. */
 const SMOOTH = Math.round((THROUGH * 255) / 3);
@@ -102,7 +102,7 @@ const vite = await startAuditVite([{
       function Spaces(){
         return h(DropdownMenu,null,
           h(DropdownMenuTrigger,{"data-audit-trigger":"spaces",className:"h-8 px-3 bg-chrome"},"spaces"),
-          h(DropdownMenuContent,{"data-audit-menu":"spaces",align:"start",widthRole:"search",className:"p-0"},
+          h(DropdownMenuContent,{"data-audit-menu":"spaces",align:"start",widthRole:"list",className:"p-0"},
             h(SpaceList,{spaces:[{path:"/one",name:"One",tab:false},{path:"/two",name:"Two",tab:false}],unavailable:[],tabs:false,open:true,onSwitch:none,onReveal:none,onRequestForget:none,onRevealCurrent:none,onCopyCurrentPath:none,onAddSpace:none})));
       }
       function Fixture(){
@@ -328,12 +328,12 @@ try {
       }
       const stripesShot = await pixels(page, inside(read.stripes.box));
 
-      // The line under a search field and the one over the pinned rows are
-      // the menu's too.
+      // The line under a search field, the one over the pinned rows and the
+      // one that sets `Add space` apart are the menu's too.
       await open("spaces", false);
       const { spaces } = await page.evaluate(readMenus);
       holdLines(where, "the space menu", spaces, material === "solid" ? 1 : LINE_SHARE);
-      check(spaces.lines.length === 2, `${where}: the space menu's two lines are found`, JSON.stringify(spaces.lines));
+      check(spaces.lines.length === 3, `${where}: the space menu's three lines are found`, JSON.stringify(spaces.lines));
 
       // A menu taller than the page scrolls inside; its backdrop stays put.
       await open("tall", false);

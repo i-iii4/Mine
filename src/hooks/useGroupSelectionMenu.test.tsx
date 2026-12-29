@@ -40,7 +40,9 @@ function ticked(spec: MenuSpec): string[] | null {
 describe("useGroupSelectionMenu", () => {
   it("describes the whole menu, or Connect's picker alone", () => {
     const whole = renderHook(() => useGroupSelectionMenu("menu", input()));
-    expect(rows(whole.result.current.spec)).toEqual(["caption", "separator", "connect", "disconnect", "merge", "delete"]);
+    expect(rows(whole.result.current.spec)).toEqual([
+      "caption", "separator", "connect", "separator", "merge", "separator", "disconnect", "separator", "delete",
+    ]);
     const connect = renderHook(() => useGroupSelectionMenu("connect", input()));
     expect(connect.result.current.spec.role).toBe("search");
     expect(rows(connect.result.current.spec)).toEqual(["connect.picker"]);
@@ -64,12 +66,15 @@ describe("useGroupSelectionMenu", () => {
     const { result } = renderHook(() => useGroupSelectionMenu("menu", props));
     const before = result.current;
     expect(before.error).toBeNull();
-    // The frame of the menu panel is set once: by the menu with the note.
-    expect(menuSpecSize(before.largest).size.height).toBe(menuSpecSize(before.spec).size.height + 9 + 28);
+    // The frame of the menu panel is set once: by the menu with the note,
+    // which takes three lines at the width of this menu.
+    expect(menuSpecSize(before.largest).size.height).toBe(menuSpecSize(before.spec).size.height + 9 + 28 + 2 * 16);
     act(() => result.current.setOpen(true));
     await waitFor(() => expect(result.current.error).toBe("The index is busy."));
     expect(result.current.spec.entries.at(-1)).toEqual({ kind: "note", text: "The index is busy.", tone: "error" });
-    expect(menuSpecSize(result.current.spec).size).toEqual(menuSpecSize(before.largest).size);
+    // This reason is a line shorter than the one the frame is counted with.
+    const { width, height } = menuSpecSize(before.largest).size;
+    expect(menuSpecSize(result.current.spec).size).toEqual({ width, height: height - 16 });
   });
 
   it("clears the selection after a Disconnect that was made, and keeps it after one that was not", async () => {

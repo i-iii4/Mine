@@ -24,7 +24,7 @@ import { DeleteCollectionDialog } from "@/components/CollectionMenu";
 import { KEEP_ALL, VaultConflictsDialog } from "@/components/VaultConflictsNotice";
 import { RemoveSpaceDialog } from "@/components/RemoveSpaceDialog";
 import { DeleteSourceVideoDialog } from "@/components/YoutubeSourcePlayer";
-import { DeleteOrphansDialog } from "@/settings/OrphansSection";
+import { DeleteUnusedMediaDialog } from "@/settings/UnusedMediaGroup";
 import type {
   DeleteElementPlan,
   DeleteElementsPlan,
@@ -208,7 +208,7 @@ const POPUPS = [
   { id: "delete-embed", title: "Delete embed (YoutubeSourcePlayer)" },
   { id: "remove-media", title: "Remove media from element (Detail)" },
   { id: "delete-media", title: "Delete media file (Detail)" },
-  { id: "delete-orphans", title: "Delete orphan files (Settings, OrphansSection)" },
+  { id: "delete-unused-media", title: "Delete unused media (Settings, UnusedMediaGroup)" },
 ] as const;
 
 type PopupId = (typeof POPUPS)[number]["id"];
@@ -325,8 +325,8 @@ function OnePopup({ id }: { id: PopupId }) {
             onOpenRelatedNote={noop}
           />
         )}
-        {id === "delete-orphans" && (
-          <DeleteOrphansDialog open count={4} onOpenChange={noop} onConfirm={noop} />
+        {id === "delete-unused-media" && (
+          <DeleteUnusedMediaDialog open count={4} onOpenChange={noop} onConfirm={noop} />
         )}
       </DndContext>
     </MemoryRouter>

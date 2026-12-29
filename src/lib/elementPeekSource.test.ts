@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { detailPeekMediaFrames, readFeedPeekSource } from "./elementPeekSource";
-import type { PeekRect } from "./elementPeek";
+import { detailPeekMediaFrames, findPeekSource, readFeedPeekSource } from "./elementPeekSource";
+import { registerPeekGraphSource, type PeekRect } from "./elementPeek";
 
 function place(node: Element, rect: PeekRect) {
   node.getBoundingClientRect = () => new DOMRect(rect.x, rect.y, rect.width, rect.height);
@@ -119,6 +119,54 @@ describe("the element's line under its media", () => {
     frame.innerHTML = `<span data-element-media-outline="under-text" style="border: 1px solid red"></span>`;
     document.body.append(frame);
     expect(readFeedPeekSource(frame).underline).toBeUndefined();
+  });
+});
+
+describe("an element under the top row (О10, «Элемент под верхним рядом»)", () => {
+  /** The right part from the row's top, and a feed or a graph from `top` on. */
+  function rightPart(root: "data-grid-scroll" | "data-graph-view", top: number) {
+    const area = document.createElement("div");
+    place(area, { x: 0, y: 0, width: 1000, height: 800 });
+    const view = document.createElement("div");
+    view.setAttribute(root, "");
+    place(view, { x: 0, y: top, width: 1000, height: 800 - top });
+    document.body.append(area, view);
+    return { area, view };
+  }
+
+  function inFeed(top: number, rect: PeekRect) {
+    const { area, view } = rightPart("data-grid-scroll", top);
+    const frame = document.createElement("div");
+    frame.setAttribute("data-feed-element-frame", "");
+    frame.dataset.elementSlug = "One";
+    place(frame, rect);
+    view.append(frame);
+    return findPeekSource(area, "One");
+  }
+
+  it("says down to where the row covers it, the second row with the selection's commands included", () => {
+    const rect = { x: 100, y: -50, width: 200, height: 300 };
+    expect(inFeed(40, rect)).toMatchObject({ rect, coveredTo: 40 });
+    document.body.replaceChildren();
+    expect(inFeed(80, rect)).toMatchObject({ rect, coveredTo: 80 });
+  });
+
+  it("says nothing of an element the row covers no part of", () => {
+    expect(inFeed(40, { x: 100, y: 40, width: 200, height: 300 })?.coveredTo).toBeUndefined();
+  });
+
+  it("has no place on screen for an element wholly under the row", () => {
+    expect(inFeed(40, { x: 100, y: -260, width: 200, height: 300 })).toBeNull();
+  });
+
+  it("holds the graph's elements to the same row", () => {
+    const { area } = rightPart("data-graph-view", 40);
+    let y = 10;
+    const unregister = registerPeekGraphSource(() => ({ rect: { x: 100, y, width: 60, height: 60 }, radius: 4, fill: "#fff", media: null }));
+    expect(findPeekSource(area, "One")?.coveredTo).toBe(40);
+    y = -30;
+    expect(findPeekSource(area, "One")).toBeNull();
+    unregister();
   });
 });
 

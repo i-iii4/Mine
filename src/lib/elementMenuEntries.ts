@@ -1,12 +1,12 @@
 // What the element menu holds, as data: the one description the menu on the page
 // and the menu in the panel draw (`MenuSpec`, src/components/MenuSpecView.tsx;
 // SPEC_MENU_WINDOW.md, МО16), and the one place an item's command runs, in
-// the tab the element is in. Groups by what they act on: the element's
-// collections, its link, its content (text and media), its note's file, the
-// element itself (user's decisions of 12.11.2026 and 02.12.2026). An element without a link has no
-// link group and no line of its own for it. Copy as Markdown and Copy Media
-// (user's decision of 02.12.2026) show only when the element has text, media
-// files.
+// the tab the element is in. The main commands come first, then groups by
+// what a command does: open, put on the clipboard, act on the file; what
+// takes the element out of the collection and what deletes it stand last,
+// each apart
+// (SPEC_MENU_WINDOW.md, 2.3; user's decision of 28.12.2026). A command the
+// element has nothing for is not there, and neither is a group left empty.
 
 import type { MenuEntry, MenuSpec, MenuWidget, TagCount } from "@/types";
 import { COPY_LINK_FAILED_TITLE, COPY_MARKDOWN_FAILED_TITLE, COPY_PATH_FAILED_TITLE, copyTextToClipboard } from "./clipboard";
@@ -14,12 +14,12 @@ import { logFailure } from "./appLog";
 import { noteBodyState } from "./commands";
 import { collectionRefLabel } from "./collections";
 import type { EditorTableMenuCommand } from "./editorTableMenu";
-import { menuItem, menuSubmenu } from "./menuSpec";
+import { fileCommands, menuGroups, menuItem, menuSubmenu } from "./menuSpec";
 import type { MediaCopyNote } from "./openElementMenus";
 import { COPY_TO_SPACE_PREFIX, type SpaceTarget } from "./spaceCopy";
 import { openLinkInBrowser, revealInFinder } from "./systemActions";
 
-const ITEM_IDS = ["open-tab", "open-window", "source", "copy-link", "copy-markdown", "reveal", "copy-path", "copy-media", "rename", "disconnect", "delete"] as const;
+const ITEM_IDS = ["source", "open-tab", "open-window", "copy-link", "copy-markdown", "copy-media", "copy-path", "rename", "reveal", "disconnect", "delete"] as const;
 
 export type ElementMenuItemId = (typeof ITEM_IDS)[number];
 
@@ -123,8 +123,8 @@ export interface ElementMenuSpecInput {
   /** The other spaces of the person: `Copy to Space` offers them. Without
    *  any, no item. */
   spaces?: readonly SpaceTarget[];
-  /** The menu stands in a tab's page: `Open in New Tab` and `Open in New
-   *  Window` come first. */
+  /** The menu stands in a tab's page: it offers `Open in New Tab` and `Open
+   *  in New Window`. */
   opensElsewhere?: boolean;
   /** The collection the feed stands on, when the element is in it: the menu
    *  offers to disconnect it. */
@@ -141,58 +141,40 @@ function item(id: ElementMenuItemId, label: string, more: Parameters<typeof menu
 
 /** The element menu: `More`, the right click and ⌘K show this one menu. */
 export function elementMenuSpec({ hasUrl, hasText = false, hasMedia = false, copyNote = null, spaces = [], opensElsewhere = false, disconnectFrom, tableCommands, picker }: ElementMenuSpecInput): MenuSpec {
-  const entries: MenuEntry[] = [];
-  // Opening is the main thing done with an element: its group comes first
-  // (Apple HIG, Menus; decision of the user 02.12.2026).
-  if (opensElsewhere) {
-    entries.push(item("open-tab", "Open in New Tab"), item("open-window", "Open in New Window"), { kind: "separator" });
-  }
-  entries.push(menuSubmenu(ELEMENT_MENU_CONNECT_ID, "Connect", elementConnectSpec(picker), { icon: "plus" }));
-  if (tableCommands.length > 0) {
-    entries.push(menuSubmenu(ELEMENT_MENU_TABLE_ID, "Table", {
-      role: "action",
-      entries: tableCommands.flatMap((command): MenuEntry[] => [
-        ...(command.separatorBefore ? [{ kind: "separator" } as const] : []),
-        menuItem(`${TABLE_COMMAND_PREFIX}${command.id}`, command.label, { variant: command.destructive ? "destructive" : "default" }),
-      ]),
-    }));
-  }
-  if (hasUrl) {
-    entries.push(
-      { kind: "separator" },
-      item("source", "Source", { icon: "external" }),
-      // The element's link, beside the item that opens it (user's decision of
-      // 11.11.2026).
-      item("copy-link", "Copy Link"),
-    );
-  }
-  // The element's content, its text and its media files: a group of its own,
-  // between the link and the note's file, as a menu groups the items that act
-  // on one thing (Apple HIG, Menus; user's decision of 02.12.2026). Copy
-  // Media's menu closes once the files are copied; until then the menu says
-  // what the copy waits for or why it failed.
-  if (hasText || hasMedia || spaces.length > 0) {
-    entries.push({ kind: "separator" });
-    if (hasText) entries.push(item("copy-markdown", "Copy as Markdown"));
-    if (hasMedia) {
-      entries.push(item("copy-media", "Copy Media", { stays_open: true }));
-      if (copyNote !== null) entries.push({ kind: "note", text: copyNote.text, tone: copyNote.tone });
-    }
-    // A copy of the element in another space (decision of 02.12.2026).
-    if (spaces.length > 0) entries.push(copyToSpaceSubmenu(spaces));
-  }
-  entries.push(
-    { kind: "separator" },
-    item("reveal", "Reveal in Finder"),
-    item("copy-path", "Copy Path"),
-    { kind: "separator" },
-    item("rename", "Rename…"),
-  );
-  if (disconnectFrom !== null) {
-    entries.push(item("disconnect", `Disconnect from “${collectionRefLabel(disconnectFrom)}”`, { icon: "unlink", variant: "detach", truncate: true }));
-  }
-  entries.push(item("delete", "Delete", { icon: "trash", variant: "destructive" }));
-  return { role: "action", entries };
+  const table: MenuEntry[] = tableCommands.flatMap((command): MenuEntry[] => [
+    ...(command.separatorBefore ? [{ kind: "separator" } as const] : []),
+    menuItem(`${TABLE_COMMAND_PREFIX}${command.id}`, command.label, command.destructive ? { icon: "trash", variant: "destructive" } : {}),
+  ]);
+  return {
+    role: "action",
+    entries: menuGroups(
+      // The two main commands: what Mine is for, and the way back to where
+      // the element came from.
+      [
+        menuSubmenu(ELEMENT_MENU_CONNECT_ID, "Connect", elementConnectSpec(picker), { icon: "plus" }),
+        ...(hasUrl ? [item("source", "Source", { icon: "external" })] : []),
+      ],
+      table.length > 0 ? [menuSubmenu(ELEMENT_MENU_TABLE_ID, "Table", { role: "action", entries: table })] : [],
+      opensElsewhere ? [item("open-tab", "Open in New Tab"), item("open-window", "Open in New Window")] : [],
+      // What goes to the clipboard. The more of the element a copy carries,
+      // the higher it stands: the note's text, its files, then its address.
+      // Copy Media's menu closes once the files are copied; until then the
+      // menu says what the copy waits for or why it failed.
+      [
+        ...(hasText ? [item("copy-markdown", "Copy as Markdown")] : []),
+        ...(hasMedia ? [item("copy-media", "Copy Media", { stays_open: true })] : []),
+        ...(hasMedia && copyNote !== null ? [{ kind: "note", text: copyNote.text, tone: copyNote.tone } as const] : []),
+        ...(hasUrl ? [item("copy-link", "Copy Link")] : []),
+      ],
+      fileCommands("Rename…", { copyToSpace: spaces.length > 0 ? copyToSpaceSubmenu(spaces) : null }),
+      // There only in the feed of a collection: under every command that is
+      // always there, so it moves none of them.
+      disconnectFrom !== null
+        ? [item("disconnect", `Disconnect from “${collectionRefLabel(disconnectFrom)}”`, { icon: "unlink", variant: "detach", truncate: true })]
+        : [],
+      [item("delete", "Delete", { icon: "trash", variant: "destructive" })],
+    ),
+  };
 }
 
 /** `Copy to Space`'s submenu id. */
@@ -205,7 +187,7 @@ export function copyToSpaceSubmenu(spaces: readonly SpaceTarget[]): MenuEntry {
   return menuSubmenu(COPY_TO_SPACE_ID, "Copy to Space", {
     role: "action",
     entries: spaces.map((space) => menuItem(`${COPY_TO_SPACE_PREFIX}${space.vaultId}`, space.name, { truncate: true })),
-  });
+  }, { icon: "folder_input" });
 }
 
 /** Connect alone, the element's `+`: the picker of its collections as a menu. */

@@ -105,7 +105,7 @@ export function installBackend(config) {
   const feed = (elements) => ({ generation, elements: elements, total_elements: elements.length, has_more: false });
   const answers = {
     get_vault_path: "/vault",
-    open_vault: { indexed: elements.length, derived_store_ready: true, thumbs_root: "/thumbs" },
+    open_vault: { vault_id: "space", indexed: elements.length, derived_store_ready: true, thumbs_root: "/thumbs" },
     selection_generation: 1,
     list_known_vaults: ["/vault"],
     list_spaces: [],

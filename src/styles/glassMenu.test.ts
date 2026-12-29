@@ -150,16 +150,16 @@ describe("glassMenu.css (SPEC_GLASS_MENUS.md)", () => {
     }
   }
 
-  it("names no menu: the glass is a menu surface's by the role of its width (ГМ1)", () => {
+  it("names no menu: the glass is a menu surface's by the role of its width, and the settings window's navigation (ГМ1, ГМ11)", () => {
     const selectors = [...plain.matchAll(/([^{}]+)\{/g)]
       .map((match) => match[1]!.trim())
       .filter((selector) => !selector.startsWith("@"))
       .flatMap((selector) => selector.split(","))
       .map((selector) => selector.trim());
-    expect(selectors.length).toBe(27);
+    expect(selectors.length).toBe(33);
     for (const selector of selectors) {
       expect(selector).toMatch(
-        /^(:root(\[data-theme="(dark|light)"\])?|:root:not\(\[data-menu-panel\]\)(\[data-reduce-transparency\])?( \[data-floating-menu\])?|:root\[data-menu-panel\](\[data-reduce-transparency\])? \[data-floating-menu\](\[data-menu-glass(="(on|held|solid)")?\](:not\(\[data-menu-glass="read"\]\))?)?|:root\[data-menu-panel\] \[data-menu-leaving\]|(:root(\[data-reduce-transparency\])? )?\[data-floating-menu\])$/,
+        /^(:root(\[data-theme="(dark|light)"\])?|:root:not\(\[data-menu-panel\]\)(\[data-reduce-transparency\])?( \[data-floating-menu\])?|:root\[data-menu-panel\](\[data-reduce-transparency\])? \[data-floating-menu\](\[data-menu-glass(="(on|held|solid)")?\](:not\(\[data-menu-glass="read"\]\))?)?|:root\[data-menu-panel\] \[data-menu-leaving\]|(:root(\[data-reduce-transparency\])? )?\[data-floating-menu\]|:root\[data-nav-glass\](\[data-reduce-transparency\])? \[data-settings-nav\])$/,
       );
     }
     expect(plain).not.toMatch(/data-slot|mine-link-menu|cm-tooltip|tooltip/);

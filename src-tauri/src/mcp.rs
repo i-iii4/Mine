@@ -275,6 +275,28 @@ Each result is named by its file name (`name`); `title` is the note's H1 or lega
         ]),
     },
     ToolSpec {
+        name: "clip",
+        description: "Save a page of the person's open browser to Mine through the Mine clipper, with their logins and as they see it: \
+the page in front, or the one at url. dry_run saves nothing and returns what would be saved, a screenshot as an image.",
+        schema: || schema(&[], vec![
+            prop("url", "string", "Address of the page to open; the page in front of the person without it"),
+            ("type".to_string(), json!({
+                "type": "string", "enum": ["content", "screenshot", "link"],
+                "description": "What to save; the clipper's own choice for the page without it",
+            })),
+            prop("dry_run", "boolean", "Save nothing and return what would be saved"),
+            prop("area", "string", "Part of the screenshot as x,y,width,height in points of the visible page, at least 20 by 20"),
+            prop("select", "string", "Text of the page to select and save; it must be on the page once"),
+            prop("image", "string", "Address of a picture of the page to save instead of the page"),
+            ("collections".to_string(), json!({
+                "type": "array", "items": { "type": "string" },
+                "description": "Existing collections to connect the element to; refused when one has no page",
+            })),
+            prop("browser", "string", "Browser name or profile number, when several allow agents to save"),
+            space_prop(),
+        ]),
+    },
+    ToolSpec {
         name: "restore",
         description: "Swap an element with its CLI backup (one level of undo)",
         schema: || schema(&["slug"], vec![slug_prop(), space_prop()]),
@@ -445,6 +467,20 @@ fn tool_argv(
             argv.extend(["collection".into(), "delete".into()]);
             argv.push(required_str(arguments, "name")?);
         }
+        "clip" => {
+            argv.push("clip".into());
+            argv.extend(arguments.get("url").and_then(Value::as_str).map(str::to_string));
+            for (key, flag) in [("type", "--type"), ("area", "--area"), ("select", "--select"), ("image", "--image"), ("browser", "--browser")] {
+                push_opt_str(&mut argv, arguments, key, flag);
+            }
+            for collection in arguments.get("collections").and_then(Value::as_array).into_iter().flatten() {
+                argv.push("--collection".into());
+                argv.push(collection.as_str().ok_or_else(|| "collections must be strings".to_string())?.to_string());
+            }
+            if flag_on(arguments, "dry_run") {
+                argv.push("--dry-run".into());
+            }
+        }
         "restore" => {
             argv.push("restore".into());
             argv.push(required_str(arguments, "slug")?);
@@ -473,6 +509,17 @@ fn with_pinned_space(env: &CliEnv, arguments: &Value) -> Value {
     pinned
 }
 
+/// The screenshot a preview of `clip` names, as an image: a client of MCP may
+/// have no way to the file.
+fn screenshot_of(answer: &str) -> Option<Value> {
+    use base64::Engine;
+    let answer: Value = serde_json::from_str(answer).ok()?;
+    let path = std::path::Path::new(answer["screenshot"].as_str()?);
+    let kind = path.extension()?.to_str()?;
+    let data = base64::engine::general_purpose::STANDARD.encode(std::fs::read(path).ok()?);
+    Some(json!({ "type": "image", "data": data, "mimeType": format!("image/{kind}") }))
+}
+
 fn call_tool(env: &CliEnv, name: &str, arguments: &Value) -> Result<Value, String> {
     let arguments = with_pinned_space(env, arguments);
     let (argv, _temp) = tool_argv(name, &arguments)?;
@@ -481,6 +528,9 @@ fn call_tool(env: &CliEnv, name: &str, arguments: &Value) -> Result<Value, Strin
     // malformed calls become JSON-RPC errors (handled by the caller).
     if output.code == 0 {
         let mut content = vec![json!({ "type": "text", "text": output.stdout.trim_end() })];
+        if name == "clip" {
+            content.extend(screenshot_of(&output.stdout));
+        }
         // A server of another build than the app says so beside each
         // answer: the agent may otherwise trust an outdated reading (Е2.22).
         if let Some(warning) = env.build_warning() {
@@ -577,7 +627,7 @@ mod tests {
     /// test that proves them gone (SPEC_ELEMENT_NAMING.md, ЭН8.3).
     const FORMER_TOOLS: [&str; 9] = ["cards", "card", "card_body", "card_set", "card_unset", "card_set_body", "card_create", "card_rename", "card_delete"];
 
-    /// SPEC_ELEMENT_NAMING.md, ЭН-Т26 (ЭН8.1): exactly the 19 tools, the
+    /// SPEC_ELEMENT_NAMING.md, ЭН-Т26 (ЭН8.1): exactly the 20 tools, the
     /// nine of an element by the name `element`.
     #[test]
     fn initialize_and_list_all_tools() {
@@ -594,7 +644,7 @@ mod tests {
             "element_set", "element_unset", "element_set_body", "element_create",
             "element_rename", "element_delete", "merge", "connect", "disconnect",
             "collection_create", "collection_rename", "collection_delete",
-            "restore",
+            "restore", "clip",
         ];
         expected.sort_unstable();
         assert_eq!(names, expected, "exactly the documented tools");

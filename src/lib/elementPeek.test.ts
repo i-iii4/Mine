@@ -31,6 +31,7 @@ import {
   lerpPeekRect,
   peekBoxTransform,
   peekClosingKind,
+  peekCoverEdge,
   peekInputByKey,
   peekLinePose,
   peekMotionEase,
@@ -261,6 +262,12 @@ describe("element peek gallery tiles (О10, п. 3; О11, п. 2)", () => {
 });
 
 describe("element peek geometry (О3, О10, О11)", () => {
+  it("cuts the window at the top row's edge by its element and at its own top in its place, never lower than the row", () => {
+    expect([0, 0.5, 1].map((share) => peekCoverEdge(80, 40, share))).toEqual([80, 60, 40]);
+    // A window that stands below the row is cut by the row alone.
+    expect([0, 0.5, 1].map((share) => peekCoverEdge(20, 40, share))).toEqual([20, 20, 20]);
+  });
+
   it("interpolates a box side by side and scales it about its centre", () => {
     expectRect(lerpPeekRect(ELEMENT, WINDOW, 0), ELEMENT);
     expectRect(lerpPeekRect(ELEMENT, WINDOW, 1), WINDOW);

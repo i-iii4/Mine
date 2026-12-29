@@ -70,6 +70,12 @@ function background(apiMode: BrowserApiMode, options: {
   };
   const chrome = {
     action: { onClicked: eventSink() },
+    alarms: {
+      // A pause of the agents' connection is under way: the worker of these
+      // tests leaves the helper alone until a test speaks to it.
+      get: async () => ({ name: "mine-agent-listen", scheduledTime: 0 }),
+      onAlarm: eventSink(),
+    },
     commands: { onCommand: eventSink() },
     contextMenus: { onClicked: eventSink(), removeAll: vi.fn(), create: vi.fn() },
     runtime: {
@@ -80,6 +86,7 @@ function background(apiMode: BrowserApiMode, options: {
       getURL: (path: string) => `chrome-extension://test/${path}`,
       getManifest: () => manifest,
       reload: vi.fn(),
+      onStartup: eventSink<() => void>(),
       onInstalled: eventSink<(details: { reason: string }) => void>((listener) => { installListeners.push(listener); }),
       onMessage: eventSink<MessageListener>((listener) => { receiveRuntimeMessage = listener; }),
       // Ports of a picture file handed over from a page (SPEC_CLIPPER.md, Б1),
@@ -95,6 +102,7 @@ function background(apiMode: BrowserApiMode, options: {
       unregisterContentScripts: vi.fn<UnregisterContentScripts>(async () => undefined),
     },
     storage: {
+      onChanged: eventSink(),
       local: fakeStorageArea(),
       session: { ...fakeStorageArea(), setAccessLevel: vi.fn(() => Promise.resolve()) },
     },
@@ -147,6 +155,8 @@ function background(apiMode: BrowserApiMode, options: {
   runInContext(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "lib/youtubeSource.js"), "utf8"), context);
   runInContext(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "lib/browserFile.js"), "utf8"), context);
   runInContext(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "lib/pageFiles.js"), "utf8"), context);
+  runInContext(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "lib/agentAccess.js"), "utf8"), context);
+  runInContext(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "lib/agentClip.js"), "utf8"), context);
   if (options.session) keepIn(chrome.storage.session, options.session);
   runInContext(source, context);
 
@@ -1543,7 +1553,8 @@ describe("the ports of a browser folder", () => {
       ["somethingElse", { payload: { browser_files: [{ upload_id: "foreign" }] } }],
     ]));
     expect(sweepPageFiles).toHaveBeenCalledOnce();
-    expect(worker.chrome.storage.local.get).not.toHaveBeenCalled();
+    // All of the storage is read for the operations alone.
+    expect(worker.chrome.storage.local.get).not.toHaveBeenCalledWith(null);
     expect(await names()).toEqual(["pinned"]);
   });
 });

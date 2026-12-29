@@ -108,9 +108,36 @@ describe("a drag to a target on this page", () => {
     drag.hearPlace({ seq: 1, here: false, action: "open_in_new_tab" });
     expect(drag.shown()?.action).toBe("open_in_new_tab");
     // What this page itself says stays its own.
-    expect(drag.ownAction()).toBe("open_in_new_window");
+    expect(drag.ownWord()).toEqual({ action: "open_in_new_window", into: null });
     drag.hearPlace({ seq: 1, here: true, action: null });
     expect(drag.shown()?.action).toBe("open_in_new_window");
+  });
+
+  /// ДП23: how what the page draws goes, asked before the drag ends.
+  it("goes into the place that takes it, fades where there is none, and goes at once where nothing happens", () => {
+    expect(drag.leaving(false)).toBeNull();
+    drag.begin(FEED_DRAG);
+    move(510, 300);
+    expect(drag.leaving(false)).toBeNull();
+    const later = row("Later");
+    later.getBoundingClientRect = () => new DOMRect(0, 280, 288, 40);
+    move(100, 300, later);
+    expect(drag.leaving(false)).toEqual({ into: { x: 0, y: 280, width: 288, height: 40 } });
+    // It is in that one already.
+    move(100, 340, row("Reading"));
+    expect(drag.leaving(false)).toEqual({ into: null });
+    // A new window is not the page's to draw; a question stands over it.
+    move(700, 300);
+    expect(drag.leaving(false)).toBeNull();
+    expect(drag.leaving(true)).toEqual({ into: null });
+    // The bar is over the page.
+    drag.hearPlace({ seq: 1, here: false, action: "open_in_new_tabs" });
+    expect(drag.leaving(false)).toEqual({ into: { x: 0, y: -40, width: window.innerWidth, height: 40 } });
+    expect(drag.leaving(true)).toEqual({ into: null });
+    // A place on another window's page is not known here.
+    move(100, 300, later);
+    drag.hearPlace({ seq: 1, here: false, action: "connect" });
+    expect(drag.leaving(false)).toEqual({ into: null });
   });
 
   it("tells only what changed, and nothing once it is over", () => {

@@ -1998,7 +1998,7 @@ describe("Detail", () => {
     expect(within(dropdownMenu).getByText("Reveal in Finder")).toBeInTheDocument();
     expect(within(dropdownMenu).getByText("Copy Path")).toBeInTheDocument();
     expect(within(dropdownMenu).getByText("Copy Media")).toBeInTheDocument();
-    const renameItem = within(dropdownMenu).getByText("Rename Media...");
+    const renameItem = within(dropdownMenu).getByText("Rename Media…");
     expect(renameItem).toBeInTheDocument();
     expect(within(dropdownMenu).getByText("Remove from Element")).toBeInTheDocument();
     expect(within(dropdownMenu).getByText("Delete Media")).toBeInTheDocument();
@@ -2009,16 +2009,12 @@ describe("Detail", () => {
     // Remove from Element (Unlink) and Delete Media (Trash2) carry real icons.
     expect(menuItemFor("Remove from Element").querySelector("[data-menu-icon-slot] svg")).toBeTruthy();
     expect(menuItemFor("Delete Media").querySelector("[data-menu-icon-slot] svg")).toBeTruthy();
-    for (const label of [
-      "Reveal in Finder",
-      "Copy Path",
-      "Copy Media",
-      "Rename Media...",
-    ]) {
-      const iconSlot = menuItemFor(label).querySelector("[data-menu-icon-slot]");
-      expect(iconSlot).toBeTruthy();
-      expect(iconSlot?.querySelector("svg")).toBeNull();
+    // The commands of the file on disk have theirs in every menu.
+    for (const [label, icon] of [["Rename Media…", "pencil"], ["Reveal in Finder", "folder-open"], ["Copy Path", "copy"]] as const) {
+      expect(menuItemFor(label).querySelector(`[data-menu-icon-slot] .lucide-${icon}`)).not.toBeNull();
     }
+    // A group without icons keeps no place for them.
+    expect(menuItemFor("Copy Media").querySelector("[data-menu-icon-slot]")).toBeNull();
 
     fireEvent.click(renameItem);
     const dialog = await screen.findByRole("dialog", { name: "Rename media" });
@@ -2150,7 +2146,7 @@ describe("Detail", () => {
     expect([contextMenu.getAttribute("data-side"), contextMenu.getAttribute("data-align")]).toEqual(["right", "start"]);
     expect(container.querySelector("[data-detail-media-more-button]")).toHaveAttribute("aria-expanded", "false");
     expect(within(contextMenu).getByText("Create Element")).toBeInTheDocument();
-    expect(within(contextMenu).getByText("Rename Media...")).toBeInTheDocument();
+    expect(within(contextMenu).getByText("Rename Media…")).toBeInTheDocument();
     expect(within(contextMenu).getByText("Delete Media")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Image preview" })).not.toBeInTheDocument();
   });
@@ -2181,7 +2177,7 @@ describe("Detail", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "Media actions" }), { button: 0, pointerType: "mouse" });
     const fromEllipsis = within(await screen.findByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent);
     expect(fromRightClick).toEqual(fromEllipsis);
-    expect(fromRightClick).toEqual(["Create Element", "Reveal in Finder", "Copy Path", "Copy Media", "Rename Media...", "Remove from Element", "Delete Media"]);
+    expect(fromRightClick).toEqual(["Create Element", "Copy Media", "Reveal in Finder", "Copy Path", "Rename Media…", "Remove from Element", "Delete Media"]);
   });
 
   // The collection rows of Create Element are the rows of the menu they open
@@ -2309,7 +2305,7 @@ describe("Detail", () => {
 
     expect(scrollArea).toBeTruthy();
     expect(scrollArea).toHaveAttribute("data-menu-row-size", "default");
-    expect(scrollArea).toHaveStyle({ maxHeight: "260px" });
+    expect(scrollArea).toHaveStyle({ maxHeight: "264px" });
     expect(scrollArea.style.getPropertyValue("--menu-row-height")).toBe("32px");
     expect(rows).toHaveLength(13);
     for (const row of rows) {
@@ -4473,9 +4469,12 @@ describe("an open element's menus in the menu panel", () => {
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     expect(opens()).toHaveLength(1);
     expect(opens()[0]?.opener).toEqual({ kind: "plate" });
-    expect(ids(opens()[0]!.spec)).toEqual(["create", "separator", "reveal", "copy-path", "copy-media", "separator", "rename", "remove", "delete"]);
-    // Seven rows and two separators, and one line of text more.
-    expect(opens()[0]?.size).toEqual({ width: 240, height: 10 + 7 * 32 + 2 * 9 + 28 });
+    expect(ids(opens()[0]!.spec)).toEqual([
+      "create", "separator", "copy-media", "separator", "reveal", "copy-path", "rename", "separator", "remove", "separator", "delete",
+    ]);
+    // Seven rows and four separators, and a note of two lines more, at the
+    // width of the longest row.
+    expect(opens()[0]?.size).toEqual({ width: 190, height: 10 + 7 * 32 + 4 * 9 + 28 + 16 });
     await waitFor(() => expect(trigger.getAttribute("data-state")).toBe("open"));
     expect(screen.queryByRole("menu")).toBeNull();
   });
@@ -4489,7 +4488,9 @@ describe("an open element's menus in the menu panel", () => {
     expect(opens()).toHaveLength(1);
     expect(opens()[0]?.anchor).toEqual({ x: 60, y: 40, width: 0, height: 0 });
     expect(opens()[0]?.opener).toEqual({ kind: "point" });
-    expect(ids(opens()[0]!.spec)).toEqual(["create", "separator", "reveal", "copy-path", "copy-media", "separator", "rename", "remove", "delete"]);
+    expect(ids(opens()[0]!.spec)).toEqual([
+      "create", "separator", "copy-media", "separator", "reveal", "copy-path", "rename", "separator", "remove", "separator", "delete",
+    ]);
     await act(async () => {});
     expect(screen.queryByRole("menu")).toBeNull();
     expect(container.querySelector("[data-detail-media-more-button]")).toHaveAttribute("aria-expanded", "false");
@@ -4591,7 +4592,7 @@ describe("an open element's menus in the menu panel", () => {
     await waitFor(() => expect(copyMediaAssetToClipboardMock).toHaveBeenCalledWith(["photo.jpg"]));
     await waitFor(() => expect(invokes("menu_panel_update")).not.toEqual([]));
     const update = invokes("menu_panel_update").at(-1) as { spec: MenuSpec };
-    expect(update.spec.entries[5]).toEqual({ kind: "note", text: "Media file was not found.", tone: "error" });
+    expect(update.spec.entries[3]).toEqual({ kind: "note", text: "Media file was not found.", tone: "error" });
     // A copy that failed keeps the menu: the source closes nothing.
     expect(invokes("menu_panel_close")).toEqual([]);
 
@@ -4679,7 +4680,7 @@ describe("an open element's menus in the menu panel", () => {
     // The picker is the whole menu, its left edge on the button's.
     expect(opens()[0]?.opener).toEqual({ kind: "plate" });
     expect(opens()[0]?.spec).toEqual({
-      role: "search",
+      role: "list",
       entries: [{ kind: "widget", id: "create.picker", widget: { kind: "new_element_picker", collections: ["Biology"], current: null } }],
     });
     await waitFor(() => expect(createButton.getAttribute("data-state")).toBe("open"));
@@ -4714,7 +4715,7 @@ describe("an open element's menus in the menu panel", () => {
     expect(opens()).toHaveLength(1);
     expect(opens()[0]?.anchor).toEqual({ x: 200, y: 120, width: 0, height: 0 });
     expect(opens()[0]?.opener).toEqual({ kind: "point" });
-    expect(ids(opens()[0]!.spec)).toEqual(["open-original", "copy-link", "download", "separator", "delete-embed"]);
+    expect(ids(opens()[0]!.spec)).toEqual(["open-original", "separator", "copy-link", "separator", "download", "separator", "delete-embed"]);
     await act(async () => {});
     expect(screen.queryByRole("menu")).toBeNull();
 
@@ -4724,7 +4725,7 @@ describe("an open element's menus in the menu panel", () => {
     });
     await waitFor(() => expect(invokes("menu_panel_update")).not.toEqual([]));
     const update = invokes("menu_panel_update").at(-1) as { spec: MenuSpec };
-    expect(update.spec.entries[2]).toMatchObject({ id: "download", disabled: true });
+    expect(update.spec.entries).toContainEqual(expect.objectContaining({ id: "download", disabled: true }));
 
     toSource(1, 1, { kind: "action", request: 1, action: { kind: "run", id: "delete-embed" } });
     expect(await screen.findByText("Delete embed from element?")).toBeInTheDocument();

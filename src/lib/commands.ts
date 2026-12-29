@@ -85,6 +85,7 @@ import type {
   FeedPageToken,
   FeedPatch,
   FeedReadReason,
+  ScreenRect,
 } from "@/types";
 import { noteOwnFeedChange, noteOwnFeedChangeFailed } from "./feedChanges";
 import { createSelectionStamps } from "./spaceSelection";
@@ -995,6 +996,14 @@ export const deleteOrphanMedia = (vaultId: string, fileNames: string[]) =>
     request: { vault_id: vaultId, file_names: fileNames } satisfies OrphanMediaBatchRequest,
   });
 
+/** Rename the space's folder where it stands; a refused name rejects. */
+export const renameSpaceFolder = (vaultId: string, name: string) =>
+  invoke<void>("rename_space_folder", { vaultId, name });
+
+/** The folder of a space as the Finder writes it. */
+export const spaceFolder = (path: string) =>
+  invoke<string>("space_folder", { path });
+
 export const spaceStats = (path: string) =>
   invoke<SpaceStats>("space_stats", { path });
 
@@ -1100,10 +1109,6 @@ export const chromeDoubleClick = () => invoke<void>("chrome_double_click");
 export const reportWindowSurface = (color: string) =>
   invoke<void>("report_window_surface", { color });
 
-/** Show the space at `path`: its tab used last, or a new tab in the last window (В69, В72). */
-export const showSpace = (path: string, goEverything: boolean) =>
-  invoke<void>("show_space", { path, goEverything });
-
 /** The identities of every space some tab shows (В69). */
 export const spacesInTabs = () => invoke<string[]>("spaces_in_tabs");
 
@@ -1128,14 +1133,21 @@ export const updateElementDrag = (seq: number, update: ElementDragUpdate) =>
  *  draws them on from there (SPEC_OUTSIDE_WINDOW.md, ПК2). `seq` as above. */
 export const elementDragHanded = (seq: number) => invoke<void>("element_drag_handed", { seq });
 
-/** What letting elements go at the pointer on this page would do: its own, or
- *  another window's over it (SPEC_DRAG_ACTIONS.md, ДП12). `seq` as above. */
-export const reportElementAction = (seq: number, action: DragAction | null) =>
-  invoke<void>("report_element_action", { seq, action });
+/** What letting elements go at the pointer on this page would do, its own or
+ *  another window's over it, and into which place of the page they would then
+ *  go (SPEC_DRAG_ACTIONS.md, ДП12, ДП25). `seq` as above. */
+export const reportElementAction = (seq: number, action: DragAction | null, into: ScreenRect | null) =>
+  invoke<void>("report_element_action", { seq, action, into });
 
 /** Whether this tab's elements were let go over its own page, which then does
  *  what its caption said; anywhere else the backend took the drop. */
 export const elementDropIsHere = () => invoke<boolean>("element_drop_is_here");
+
+/** Where on this page or bar the elements let go over it go, or `null` for
+ *  nowhere: what is drawn of them outside goes there and fades
+ *  (SPEC_DRAG_ACTIONS.md, ДП25). */
+export const elementDropLands = (into: ScreenRect | null) =>
+  invoke<void>("element_drop_lands", { into });
 
 /** Nothing on this page takes the elements let go over it: they open in a new
  *  window there (SPEC_DRAG_ACTIONS.md, ДП4, ДП13). */

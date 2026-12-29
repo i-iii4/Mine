@@ -4,10 +4,10 @@ import { setMotionLevel } from "@/test/motionLevel";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { DropHover, MenuAction, MenuSpec, TabBarState, TabBarTab } from "@/types";
 import { invoke } from "@tauri-apps/api/core";
-import { MENU_MODE_STORAGE_KEY, menuMode } from "@/lib/menuMode";
+import { MENU_MODE_STORAGE_KEY } from "@/lib/menuMode";
 import { MENU_PANEL_TO_SOURCE_EVENT } from "@/lib/menuPanelProtocol";
 import { resetMenuPanelSourceForTests } from "@/lib/menuPanelSource";
-import { barSettingsSpec, tabMenuSpec } from "./barMenus";
+import { tabMenuSpec } from "./barMenus";
 import { TAB_BAR_HEIGHT_PX, TAB_DETACH_THRESHOLD_PX, TAB_MAX_WIDTH_PX, TAB_MIN_WIDTH_PX } from "./constants";
 import {
   BACK_LABEL,
@@ -15,7 +15,7 @@ import {
   FORWARD_LABEL,
   NEW_TAB_LABEL,
   SEARCH_LABEL,
-  SETTINGS_MENU_LABEL,
+  SETTINGS_LABEL,
   TAB_LIST_LABEL,
   TabBar,
 } from "./TabBar";
@@ -32,6 +32,7 @@ const commands = vi.hoisted(() => ({
   moveTabToNewWindow: vi.fn(async () => undefined),
   newTab: vi.fn(async () => undefined),
   openSettingsWindow: vi.fn(async () => undefined),
+  elementDropLands: vi.fn(async () => undefined),
   reportDropSlot: vi.fn(async () => undefined),
   toggleWindowSidebar: vi.fn(async () => undefined),
   startWindowDrag: vi.fn(async () => undefined),
@@ -55,23 +56,6 @@ const menu = vi.hoisted(() => {
 });
 
 vi.mock("./tabMenu", () => ({ createTabMenu: menu.create }));
-
-const settingsMenu = vi.hoisted(() => {
-  const state = {
-    actions: null as { openSection: (section: string) => void } | null,
-    open: vi.fn(async (_at: { x: number; y: number }) => undefined),
-    create: vi.fn(async (actions: { openSection: (section: string) => void }) => {
-      state.actions = actions;
-      return { open: state.open };
-    }),
-  };
-  return state;
-});
-
-vi.mock("./settingsMenu", () => ({ createSettingsMenu: settingsMenu.create }));
-
-const settingsChanged = vi.hoisted(() => ({ broadcastSettingsChange: vi.fn() }));
-vi.mock("@/lib/settingsChanged", () => settingsChanged);
 
 // A failed command of the bar goes to the log only (decision of 14.10.2026).
 const tabBarFailure = vi.hoisted(() => ({ log: vi.fn() }));
@@ -143,9 +127,6 @@ beforeEach(() => {
   menu.open.mockClear();
   menu.actions = null;
   menu.create.mockClear();
-  settingsMenu.open.mockClear();
-  settingsMenu.actions = null;
-  settingsMenu.create.mockClear();
   spies = [
     vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) {
       return this.hasAttribute("data-tab-zone") ? zoneWidth : 0;
@@ -192,7 +173,7 @@ describe("tab bar row (В43)", () => {
     const forward = screen.getByRole("button", { name: FORWARD_LABEL });
     const newTabButton = screen.getByRole("button", { name: NEW_TAB_LABEL });
     const search = screen.getByRole("button", { name: SEARCH_LABEL });
-    const settings = screen.getByRole("button", { name: SETTINGS_MENU_LABEL });
+    const settings = screen.getByRole("button", { name: SETTINGS_LABEL });
     const order = [
       reserve,
       toggle,
@@ -235,26 +216,24 @@ describe("tab bar row (В43)", () => {
     expect(commands.toggleWindowSidebar).toHaveBeenCalledTimes(2);
   });
 
-  it("ends with the logo, whose native menu opens the settings at a section", async () => {
+  it("ends with the logo, which opens the settings window and no menu", () => {
     renderBar(barState([tab("a")]));
-    const settings = screen.getByRole("button", { name: SETTINGS_MENU_LABEL });
+    const settings = screen.getByRole("button", { name: SETTINGS_LABEL });
     expect(settings.querySelector("[data-mine-logo]")).not.toBeNull();
     // At the window's right edge, inset like every chrome row's last button;
     // the inset is the slot's padding, so it moves the window too.
     expect(settings.closest("[data-chrome-actions]")?.className).toContain("pr-[var(--chrome-edge-pad)]");
 
     fireEvent.click(settings);
-    await act(async () => {});
-    expect(settingsMenu.create).toHaveBeenCalledTimes(1);
-    expect(settingsMenu.open).toHaveBeenCalledTimes(1);
-    settingsMenu.actions?.openSection("spaces");
-    expect(commands.openSettingsWindow).toHaveBeenCalledWith("spaces");
+    // No page named, as ⌘, asks: General, or the page an open window shows.
+    expect(commands.openSettingsWindow).toHaveBeenCalledExactlyOnceWith();
+    expect(settings).not.toHaveAttribute("aria-haspopup");
   });
 
   it("opens the search of the window's visible tab from the button before the logo (07.10.2026)", () => {
     renderBar(barState([tab("a", "Mine"), tab("b", "Mine")]));
     const search = screen.getByRole("button", { name: SEARCH_LABEL });
-    const settings = screen.getByRole("button", { name: SETTINGS_MENU_LABEL });
+    const settings = screen.getByRole("button", { name: SETTINGS_LABEL });
     expect(search.parentElement).toBe(settings.parentElement);
     expect(search.nextElementSibling).toBe(settings);
     expect(search.parentElement).toHaveClass("gap-1");
@@ -669,7 +648,6 @@ describe("the bar's menus in the menu panel", () => {
     window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "window");
     resetMenuPanelSourceForTests(true);
     menu.open.mockClear();
-    settingsMenu.open.mockClear();
   });
 
   afterEach(() => {
@@ -720,37 +698,6 @@ describe("the bar's menus in the menu panel", () => {
     await act(async () => {});
     await act(async () => {});
     expect(menu.open).toHaveBeenCalledExactlyOnceWith("a", 0, 2);
-  });
-
-  it("asks the panel for the logo's menu off its button, which looks open meanwhile, and carries out its choices", async () => {
-    renderBar(barState([tab("a"), tab("b")]));
-    const settings = screen.getByRole("button", { name: SETTINGS_MENU_LABEL });
-    fireEvent.click(settings);
-    expect(opens()).toHaveLength(1);
-    expect(opens()[0]?.opener).toEqual({ kind: "plate" });
-    expect(opens()[0]?.spec).toEqual(barSettingsSpec("macos"));
-    await act(async () => {});
-    expect(settings.getAttribute("data-state")).toBe("open");
-    expect(settingsMenu.open).not.toHaveBeenCalled();
-
-    choice(1, 1, { kind: "run", id: "spaces" });
-    await act(async () => {});
-    expect(commands.openSettingsWindow).toHaveBeenLastCalledWith("spaces");
-    // Where the app's menus are drawn is chosen in Settings now, not here
-    // (SPEC_MENU_WINDOW.md, decision of 24.11.2026).
-    choice(1, 2, { kind: "choose", id: "menus.mode", value: "web" });
-    await act(async () => {});
-    expect(menuMode()).toBe("window");
-    expect(settingsChanged.broadcastSettingsChange).not.toHaveBeenCalledWith(MENU_MODE_STORAGE_KEY);
-  });
-
-  it("shows the system's logo menu when the menu mode is Web", async () => {
-    window.localStorage.setItem(MENU_MODE_STORAGE_KEY, "web");
-    renderBar(barState([tab("a")]));
-    fireEvent.click(screen.getByRole("button", { name: SETTINGS_MENU_LABEL }));
-    await act(async () => {});
-    expect(opens()).toEqual([]);
-    expect(settingsMenu.open).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -943,7 +890,7 @@ describe("window drag (В23)", () => {
 
   it("drags the window from search and the logo without opening them", () => {
     renderBar(barState([tab("a")]));
-    for (const name of [SEARCH_LABEL, SETTINGS_MENU_LABEL]) {
+    for (const name of [SEARCH_LABEL, SETTINGS_LABEL]) {
       const button = screen.getByRole("button", { name });
       const gesture = press(button, 1200);
       gesture.move(1220);
@@ -952,7 +899,7 @@ describe("window drag (В23)", () => {
     }
     expect(commands.startWindowDrag).toHaveBeenCalledTimes(2);
     expect(commands.openTabSearch).not.toHaveBeenCalled();
-    expect(settingsMenu.open).not.toHaveBeenCalled();
+    expect(commands.openSettingsWindow).not.toHaveBeenCalled();
   });
 
   it("drags the window from the edge inset after the logo", () => {
@@ -1144,6 +1091,20 @@ describe("elements held over the bar (В86)", () => {
     }
   });
 
+  it("names the first of the new tabs as the elements' place, by the row as it stands and scrolled (SPEC_DRAG_ACTIONS.md, ДП25)", () => {
+    const tabs = [tab("a"), tab("b"), tab("c")];
+    const x = TAB_MAX_WIDTH_PX + TAB_MAX_WIDTH_PX / 4;
+    const view = render(<TabBar bar={barState(tabs)} dropHover={elements(x)} />);
+    strip().getBoundingClientRect = () => new DOMRect(80, 0, 900, 40);
+    strip().scrollLeft = 30;
+    view.rerender(<TabBar bar={barState(tabs)} dropHover={elements(x)} landing={elements(x, true)} />);
+    const [[slot]] = commands.reportDropSlot.mock.calls as unknown as [[number]];
+    expect(commands.elementDropLands).toHaveBeenCalledTimes(1);
+    expect(commands.elementDropLands).toHaveBeenCalledWith({ x: 80 + slot * TAB_MAX_WIDTH_PX - 30, y: 0, width: TAB_MAX_WIDTH_PX, height: 40 });
+    // Named before the tabs come: the elements are held until then.
+    expect(commands.elementDropLands.mock.invocationCallOrder[0]).toBeLessThan(commands.reportDropSlot.mock.invocationCallOrder[0]!);
+  });
+
   it("answers a drop with the slot under it, and the tabs stand where the placeholder stood", () => {
     const tabs = [tab("a"), tab("b"), tab("c")];
     const x = TAB_MAX_WIDTH_PX + TAB_MAX_WIDTH_PX / 4;
@@ -1288,8 +1249,8 @@ describe("button style of the window (dev tool, src/lib/buttonStyle.ts)", () => 
     const view = renderBar(barState([tab("a"), tab("b")]));
     const sent = () => vi.mocked(emitTo).mock.calls.map(([label, event, payload]) => ({ label, event, payload }));
     expect(sent()).toEqual([
-      { label: "tab-a", event: "dev-buttons-window", payload: { window: "w1", style: "retro", notice: false } },
-      { label: "tab-b", event: "dev-buttons-window", payload: { window: "w1", style: "retro", notice: false } },
+      { label: "tab-a", event: "dev-buttons-window", payload: { window: "w1", style: "retro" } },
+      { label: "tab-b", event: "dev-buttons-window", payload: { window: "w1", style: "retro" } },
     ]);
     vi.mocked(emitTo).mockClear();
     view.update(barState([tab("a"), tab("b")], { active_tab: "b" }));

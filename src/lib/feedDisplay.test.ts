@@ -6,10 +6,12 @@ import {
   FEED_TEXT_STORAGE_KEY,
   feedTextParts,
   getFeedDisplay,
+  isFeedDisplayKey,
   reloadFeedDisplay,
   setFeedShow,
   setFeedSort,
   setFeedTextPart,
+  showFeedDisplayOf,
 } from "./feedDisplay";
 
 const text = ALL_FEED_TEXT_PARTS;
@@ -17,7 +19,7 @@ const text = ALL_FEED_TEXT_PARTS;
 describe("feed display options (SPEC_FEED_DISPLAY.md, Д18)", () => {
   afterEach(() => {
     window.localStorage.clear();
-    reloadFeedDisplay();
+    showFeedDisplayOf(null);
   });
 
   it("starts newest first, in Elements", () => {
@@ -52,13 +54,45 @@ describe("feed display options (SPEC_FEED_DISPLAY.md, Д18)", () => {
     expect(getFeedDisplay().show).toBe("media");
   });
 
-  it("keeps Media Only for the next launch (Д31)", () => {
-    setFeedShow("media-only");
-    expect(window.localStorage.getItem(FEED_SHOW_STORAGE_KEY)).toBe("media-only");
-    setFeedShow("elements");
+  it("reads the retired `media-only` as `media`, the same at rest (Д31)", () => {
     window.localStorage.setItem(FEED_SHOW_STORAGE_KEY, "media-only");
     reloadFeedDisplay();
-    expect(getFeedDisplay()).toEqual({ sort: "newest", show: "media-only", text });
+    expect(getFeedDisplay()).toEqual({ sort: "newest", show: "media", text });
+  });
+
+  it("keeps each space's own choices, another space's untouched", () => {
+    showFeedDisplayOf("materials");
+    setFeedSort("oldest");
+    setFeedShow("media");
+    setFeedTextPart("author", false);
+
+    showFeedDisplayOf("work");
+    expect(getFeedDisplay()).toEqual({ sort: "newest", show: "elements", text });
+    setFeedTextPart("name", false);
+
+    showFeedDisplayOf("materials");
+    expect(getFeedDisplay()).toEqual({
+      sort: "oldest", show: "media", text: feedTextParts({ name: true, headingAndText: true, author: false }),
+    });
+  });
+
+  it("shows a space with no choice of its own as the whole app was shown before", () => {
+    window.localStorage.setItem(FEED_SORT_STORAGE_KEY, "oldest");
+    window.localStorage.setItem(FEED_SHOW_STORAGE_KEY, "media");
+    showFeedDisplayOf("materials");
+    expect(getFeedDisplay()).toEqual({ sort: "oldest", show: "media", text });
+
+    // Its own choice parts it from the shared one, which stays for the others.
+    setFeedShow("elements");
+    showFeedDisplayOf("work");
+    expect(getFeedDisplay().show).toBe("media");
+    showFeedDisplayOf("materials");
+    expect(getFeedDisplay()).toEqual({ sort: "oldest", show: "elements", text });
+  });
+
+  it("knows a feed choice's key, of any space", () => {
+    expect(["mine.feed.sort", "mine.feed.show:materials", "mine.feed.text:work"].every(isFeedDisplayKey)).toBe(true);
+    expect(["mine.feed.media", "mine.feed.sorted", "theme"].some(isFeedDisplayKey)).toBe(false);
   });
 
   it("ignores the retired media placement a launch may still find (Д19)", () => {

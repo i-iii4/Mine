@@ -18,6 +18,9 @@
 // - the menu stands where the backend's layout puts it, for a button's menu
 //   and for a right click's, whose corner the backend sets on the point of
 //   the click with no offset (МО10): the page adds none of its own;
+// - a group of rows has icons on all of them or on none, and only a group
+//   with icons keeps a place for them: every other label starts at its row's
+//   edge (SPEC_MENU_WINDOW.md, 2.3);
 // - a submenu opens inside the frame on the side the backend chose, no
 //   larger than counted (МО31);
 // - the page draws a menu only once its area is the frame the backend set
@@ -110,6 +113,9 @@ function alphaAt(png, x, y) {
 
 /** Twenty collections: the picker's list at its most rows, and a scroll. */
 const MANY = Array.from({ length: 20 }, (_, index) => ({ tag: `Collection ${String(index + 1).padStart(2, "0")}`, count: index }));
+/** A name longer than any menu's row: a space's, and a collection's. */
+const LONG_NAME = "A name of a space or a collection that no menu shows whole";
+MANY[2].tag = LONG_NAME;
 
 /** The menus that open in the panel, by what the page they come from holds. */
 const SHAPES = [
@@ -126,16 +132,14 @@ const SHAPES = [
   { name: "media file's menu while a copy waits for iCloud", kind: "media", error: null, waiting: "Downloading from iCloud", tags: MANY, rightClick: true },
   { name: "new element's collection", kind: "new-element", tags: MANY, rightClick: false },
   { name: "embedded video's menu, a download running", kind: "source-video", tags: [], rightClick: true },
-  { name: "feed's Display panel with the Peek window's width", kind: "display-feed", tags: [], rightClick: false },
+  { name: "feed's Display panel", kind: "display-feed", tags: [], rightClick: false },
   { name: "graph's Display panel", kind: "display-graph", tags: [], rightClick: false },
-  { name: "logo's menu", kind: "settings", tags: [], rightClick: false },
   { name: "settings window's open spaces", kind: "open-spaces", tags: [], rightClick: false },
   { name: "settings window's space actions", kind: "space-actions", tags: [], rightClick: false },
   { name: "space menu: ten spaces", kind: "spaces", count: 10, tags: [], rightClick: false },
   { name: "space menu: two spaces, one gone", kind: "spaces", count: 2, tags: [], rightClick: false },
   { name: "collection row's menu, its page not found yet", kind: "collection-row", tags: [], rightClick: true },
   { name: "tab's menu, the only tab's", kind: "tab", tags: [], rightClick: true },
-  { name: "tab bar's logo menu", kind: "bar-settings", tags: [], rightClick: false, exactSubmenu: true },
 ];
 
 /** Build the opening of `shape` in the page and keep it there: the menu's
@@ -143,25 +147,26 @@ const SHAPES = [
  *  backend makes of them for a menu at the frame's corner
  *  (src-tauri/src/menu_panel/geometry.rs, `panel_frame`, `panel_anchor`). */
 async function prepare(page, shape) {
-  return page.evaluate(async ({ shape, FIELD }) => {
+  return page.evaluate(async ({ shape, FIELD, LONG_NAME }) => {
     const { elementConnectSpec, elementMenuSpec } = await import("/src/lib/elementMenuEntries.ts");
     const { groupConnectSpec, groupSelectionSpec } = await import("/src/lib/groupSelectionMenu.ts");
     const { mediaAssetSpec, newElementSpec, sourceVideoSpec } = await import("/src/lib/openElementMenus.ts");
     const { displayChoice, displaySpec } = await import("/src/lib/displayMenu.ts");
-    const { barSettingsSpec, tabMenuSpec } = await import("/src/tabbar/barMenus.ts");
+    const { tabMenuSpec } = await import("/src/tabbar/barMenus.ts");
     const { collectionRowSpec } = await import("/src/lib/collectionRowMenu.ts");
+    const { spaceMenuSpec } = await import("/src/components/VaultSwitcher.tsx");
     const { menuItem, menuSpecSize } = await import("/src/lib/menuSpec.ts");
     const choices = (...labels) => labels.map((label) => ({ value: label, label }));
-    const elementView = [
-      ...displayChoice("element-view", "Element view", "Peek", choices("Full page", "Peek")),
-      ...displayChoice("peek-width", "Peek width", "Fit element", choices("Fit element", "Fill")),
-    ];
     const chrome = {
       "display-feed": () => displaySpec([
-        displayChoice("sort", "Sort", shape.sort ?? "Newest first", choices("Newest first", "Oldest first")),
-        displayChoice("show", "Show", "Media and Text", choices("Media and Text", "Text on Hover", "Media Only")),
-        displayChoice("spacing", "Spacing", "32", choices("32", "24", "16", "8", "2")),
-        elementView,
+        displayChoice("show", "Text Under Media", "Always", choices("Always", "On Hover")),
+        [
+          { kind: "caption", text: "Text Includes" },
+          { kind: "checkbox", id: "text.name", label: "Name", checked: true },
+          { kind: "checkbox", id: "text.headingAndText", label: "Excerpt", checked: true },
+          { kind: "checkbox", id: "text.author", label: "Author", checked: true },
+        ],
+        displayChoice("sort", "Sort", shape.sort ?? "Newest First", choices("Newest First", "Oldest First")),
       ]),
       "display-graph": () => displaySpec([
         [
@@ -169,12 +174,7 @@ async function prepare(page, shape) {
           { kind: "checkbox", id: "links.wikilinks", label: "Wikilinks", checked: true },
           { kind: "checkbox", id: "links.related", label: "Related notes", checked: false },
         ],
-        elementView,
       ]),
-      settings: () => ({
-        role: "action",
-        entries: ["Appearance", "Shortcuts", "Graph", "Spaces", "New files", "Updates", "Orphans"].map((label) => menuItem(label, label, { plain: true })),
-      }),
       // A space's name longer than the row is cut, the menu keeps its width.
       "open-spaces": () => ({
         role: "action",
@@ -189,22 +189,13 @@ async function prepare(page, shape) {
           closes: true,
         }],
       }),
-      spaces: () => ({
-        role: "search",
-        entries: [{
-          kind: "widget",
-          id: "spaces",
-          widget: {
-            kind: "space_list",
-            spaces: Array.from({ length: shape.count }, (_, index) => ({ path: `/spaces/Space ${index + 1}`, name: `Space ${index + 1}`, tab: index % 2 === 0 })),
-            unavailable: shape.count < 8 ? [{ path: "/spaces/Gone", name: "Gone", tab: false }] : [],
-            tabs: true,
-          },
-        }],
-      }),
+      spaces: () => spaceMenuSpec(
+        Array.from({ length: shape.count }, (_, index) => ({ path: `/spaces/Space ${index + 1}`, name: index === 1 ? LONG_NAME : `Space ${index + 1}`, tab: index % 2 === 0 })),
+        shape.count < 8 ? [{ path: "/spaces/Gone", name: "Gone", tab: false }] : [],
+        true,
+      ),
       "collection-row": () => collectionRowSpec({ pageFound: false }),
       tab: () => tabMenuSpec(0, 1),
-      "bar-settings": () => barSettingsSpec("macos", "window"),
       "space-actions": () => ({
         role: "action",
         entries: [menuItem("remove", "Remove Space", { icon: "unlink", variant: "detach", detail: "Files stay on disk" })],
@@ -266,7 +257,7 @@ async function prepare(page, shape) {
       },
     };
     return { size, submenus, frame };
-  }, { shape, FIELD });
+  }, { shape, FIELD, LONG_NAME });
 }
 
 /** The backend's opening kept by `prepare` reaches the page. */
@@ -426,6 +417,109 @@ async function surfaceBox(page) {
   });
 }
 
+/** Where the labels of the rows drawn now stand: each row's group, whether it
+ *  leads with an icon, and how far its label is from the row's inset. */
+async function labelStarts(page) {
+  return page.evaluate(() => {
+    let group = 0;
+    const rows = [];
+    // A list's groups of pinned commands stand under lines of their own, no separators.
+    const PINNED = "[data-vault-switcher-pinned-actions] > *";
+    for (const node of document.querySelectorAll(`[data-floating-menu] :is([role='menuitem'], [role='separator'], ${PINNED})`)) {
+      if (node.matches(`[role='separator'], ${PINNED}`)) {
+        group += 1;
+        continue;
+      }
+      const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      range.selectNodeContents(texts.nextNode());
+      const inset = node.getBoundingClientRect().left + parseFloat(getComputedStyle(node).paddingLeft);
+      rows.push({
+        group,
+        text: node.textContent.trim(),
+        icon: node.querySelector("[data-menu-icon-slot] svg") !== null,
+        // The icon's colour at rest: a lit row's and a disabled one's differ.
+        color: node.matches(":focus, :disabled, [data-disabled], [data-search-menu-action-active]")
+          ? null
+          : getComputedStyle(node.querySelector("[data-menu-icon-slot] svg") ?? node).color,
+        start: Math.round((range.getBoundingClientRect().left - inset) * 10) / 10,
+      });
+    }
+    return rows;
+  });
+}
+
+/** An icon's place before a label: the icon 13 px, the row's gap 8 px. */
+const ICON_PLACE_PX = 13 + 8;
+
+function misplacedLabels(rows) {
+  const withIcons = new Set(rows.filter(({ icon }) => icon).map(({ group }) => group));
+  return rows.filter(({ group, icon, start }) => icon !== withIcons.has(group) || Math.abs(start - (icon ? ICON_PLACE_PX : 0)) > 1);
+}
+
+/** Where the rows of the open menus stand, and what stands in them
+ *  (DESIGN_SYSTEM.md, «Поля строки меню»): a row 4 px from its surface's
+ *  edges, a text 8 px from its row's, and a cut name that gives room only to
+ *  what shows beside it. */
+async function insetFaults(page) {
+  return page.evaluate((iconPlace) => {
+    const ROWS = "[role^='menuitem'], [data-collection-picker-row], [data-collection-picker-create], [data-vault-switcher-unavailable], input";
+    const near = (value, expected) => Math.abs(value - expected) <= 0.6;
+    const shows = (node, root) => {
+      for (let at = node; at !== null && at !== root.parentElement; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
+      }
+      return true;
+    };
+    const faults = [];
+    for (const surface of document.querySelectorAll("[data-floating-menu]")) {
+      const edge = surface.getBoundingClientRect();
+      const inner = { left: edge.left + 1 + 4, right: edge.right - 1 - 4 };
+      for (const list of surface.querySelectorAll("[data-menu-row-size]:has([data-collection-picker-row], [role^='menuitem'])")) {
+        const first = list.querySelector(ROWS);
+        const top = first.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+        if (!near(top, 4)) faults.push(`the list's first row is ${top} px under its edge`);
+      }
+      for (const row of surface.querySelectorAll(ROWS)) {
+        const name = (row.textContent.trim() || row.placeholder).slice(0, 30);
+        const box = row.getBoundingClientRect();
+        if (!near(box.left, inner.left) || !near(box.right, inner.right)) faults.push(`${name}: the row stands ${box.left - edge.left} and ${edge.right - box.right} px from the menu's edges`);
+        // What shows in the row, its actions beside it among them: a text,
+        // or a button with a plate of its own.
+        const holder = row.closest("[data-vault-switcher-row]") ?? row;
+        const texts = [];
+        const beside = [];
+        for (const button of holder.querySelectorAll("button")) {
+          if (button !== row && shows(button, holder)) beside.push(button.getBoundingClientRect().left);
+        }
+        const walk = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) {
+          const parent = walk.currentNode.parentElement;
+          const button = parent.closest("button");
+          if ((button !== null && button !== row && holder.contains(button)) || !shows(parent, holder)) continue;
+          const range = document.createRange();
+          range.selectNodeContents(walk.currentNode);
+          const text = range.getBoundingClientRect();
+          const cut = parent.scrollWidth > parent.clientWidth + 1;
+          texts.push({ left: text.left, right: cut ? parent.getBoundingClientRect().right : text.right, cut });
+        }
+        if (texts.length === 0) continue;
+        const start = Math.min(...texts.map(({ left }) => left)) - box.left - 8;
+        if (!near(start, 0) && !near(start, iconPlace)) faults.push(`${name}: the text starts ${start} px off its place`);
+        const right = box.right - 8;
+        for (const text of texts) {
+          if (text.right > right + 0.6) faults.push(`${name}: a text ends ${box.right - text.right} px from the row's edge`);
+          if (!text.cut) continue;
+          const next = Math.min(right + 8, ...beside, ...texts.map(({ left }) => left).filter((left) => left > text.right));
+          if (next - text.right > 8.6) faults.push(`${name}: cut with ${Math.round(next - text.right)} px free beside it`);
+        }
+      }
+    }
+    return faults;
+  }, ICON_PLACE_PX);
+}
+
 const vite = await startAuditVite();
 let browser;
 const failures = [];
@@ -454,6 +548,8 @@ try {
 
     // The menus the page draws whole, until the glass below.
     await page.evaluate(() => document.documentElement.setAttribute("data-reduce-transparency", ""));
+    // One command's icon has one colour in every menu.
+    const iconColors = new Map();
     for (const shape of SHAPES) {
       const label = `${theme}, ${shape.name}`;
       const { size, submenus, frame } = await prepare(page, shape);
@@ -478,6 +574,20 @@ try {
       if (lower ? box.height > size.height + 0.5 : Math.abs(box.height - size.height) > 0.5) failures.push(`${label}: the menu is not the height its description counts`);
       if (Math.abs(box.x - FIELD) > 0.5 || Math.abs(box.y - FIELD) > 0.5) failures.push(`${label}: the menu is not where the layout puts it`);
       if (painted === null) failures.push(`${label}: no paint report`);
+      const labels = await labelStarts(page);
+      for (const { text, icon, color } of labels) {
+        if (icon && color !== null) iconColors.set(text, (iconColors.get(text) ?? new Set()).add(color));
+      }
+      const misplaced = misplacedLabels(labels);
+      if (misplaced.length > 0) failures.push(`${label}: labels out of their group's column: ${JSON.stringify(misplaced)}`);
+      for (const fault of await insetFaults(page)) failures.push(`${label}: ${fault}`);
+      // The long name gives the row's buttons their room while they show.
+      if (shape.kind === "spaces") {
+        await page.locator("[data-vault-switcher-row]").nth(1).hover();
+        await page.waitForTimeout(200);
+        for (const fault of await insetFaults(page)) failures.push(`${label}, a row under the pointer: ${fault}`);
+        await page.mouse.move(0, 0);
+      }
       // The menu is opaque.
       if (alphaAt(shot, box.x + box.width / 2, box.y + box.height / 2) !== 255) failures.push(`${label}: the menu is not opaque`);
       // The page draws the shadow: below the menu, inside the field.
@@ -507,15 +617,20 @@ try {
           const box = document.querySelector("[data-slot='dropdown-menu-sub-content']").getBoundingClientRect();
           return { x: box.x, y: box.y, width: box.width, height: box.height };
         });
+        for (const fault of await insetFaults(page)) failures.push(`${label}, with its submenu: ${fault}`);
         const counted = submenus[0];
         console.log(`${label}: submenu counted ${counted.width}x${counted.height} off row ${counted.row_top}, laid out ${sub.width}x${sub.height} at ${sub.x},${sub.y}`);
         if (sub.x < box.x + box.width - 6) failures.push(`${label}: the submenu is not right of the menu`);
         if (Math.abs(sub.y - (box.y + counted.row_top)) > 0.5) failures.push(`${label}: the submenu's top is not on its row's`);
         if (Math.abs(sub.width - counted.width) > 0.5) failures.push(`${label}: the submenu is not the width its role counts`);
-        if (shape.tags.length >= 8 || shape.exactSubmenu ? Math.abs(sub.height - counted.height) > 0.5 : sub.height > counted.height + 0.5) failures.push(`${label}: the submenu is not the height its description counts`);
+        if (shape.tags.length >= 8 ? Math.abs(sub.height - counted.height) > 0.5 : sub.height > counted.height + 0.5) failures.push(`${label}: the submenu is not the height its description counts`);
         if (sub.x + sub.width > frame.width - FIELD + 0.5 || sub.y + sub.height > frame.height - FIELD + 0.5) failures.push(`${label}: the submenu does not keep the shadow's field inside the frame`);
       }
       await closeMenu(page);
+    }
+
+    for (const [command, colors] of iconColors) {
+      if (colors.size > 1) failures.push(`${theme}: the icon of ${command} is ${[...colors].join(" and ")} in different menus`);
     }
 
     // The page draws a menu only once its area is the frame set for it (МО30).
@@ -706,22 +821,22 @@ try {
       await fire(page);
       const ticked = () => page.evaluate(() => Array.from(document.querySelectorAll("[data-menu-panel-surface] [role='menuitemradio'][aria-checked='true']")).map((row) => row.textContent.trim()));
       const tickedBefore = await ticked();
-      await page.locator("[data-menu-panel-surface] [role='menuitemradio']", { hasText: "Oldest first" }).click();
+      await page.locator("[data-menu-panel-surface] [role='menuitemradio']", { hasText: "Oldest First" }).click();
       await asked();
       const chosen = await requests(page);
-      if (chosen.length !== 1 || chosen[0].action?.kind !== "choose" || chosen[0].action.id !== "sort" || chosen[0].action.value !== "Oldest first" || chosen[0].close !== null) {
+      if (chosen.length !== 1 || chosen[0].action?.kind !== "choose" || chosen[0].action.id !== "sort" || chosen[0].action.value !== "Oldest First" || chosen[0].close !== null) {
         failures.push(`${label}: a choice of the Display panel did not ask for the value alone: ${JSON.stringify(chosen)}`);
       }
       await page.evaluate(async () => {
         const next = JSON.parse(JSON.stringify(window.__auditOpening.body.spec));
-        next.entries.find((entry) => entry.id === "sort").value = "Oldest first";
+        next.entries.find((entry) => entry.id === "sort").value = "Oldest First";
         window.__auditFire("menu-panel-to-page", { source: "tab-audit", menu: window.__auditMenu, seq: 2, body: { kind: "update", spec: next } });
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       });
       const tickedAfter = await ticked();
       const displayBox = await surfaceBox(page);
       console.log(`${label}: the Display panel ticked ${JSON.stringify(tickedBefore)}, then ${JSON.stringify(tickedAfter)}`);
-      if (tickedBefore[0] !== "Newest first" || tickedAfter[0] !== "Oldest first" || tickedAfter.length !== tickedBefore.length) failures.push(`${label}: the tick did not move with the next description`);
+      if (tickedBefore.at(-1) !== "Newest First" || tickedAfter.at(-1) !== "Oldest First" || tickedAfter.length !== tickedBefore.length) failures.push(`${label}: the tick did not move with the next description`);
       if (displayBox === null || Math.abs(displayBox.height - display.size.height) > 0.5) failures.push(`${label}: the Display panel changed its size with a choice`);
       await closeMenu(page, 3);
     }

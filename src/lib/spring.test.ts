@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MOTION_LEVELS, MOTION_MOVE_EASE, MOTION_SPRING_MOVE_MS, springMotion } from "./motion";
 import { setMotionLevel } from "@/test/motionLevel";
-import { SPRING_EASING, SPRING_MS, SPRING_RESPONSE_S, moveRun, springRun, springSettleMs, springStyle } from "./spring";
+import { SPRING_EASING, SPRING_MS, SPRING_RESPONSE_S, SPRING_SETTLE, moveRun, springPath, springRun, springSettleMs, springShareMs, springStyle } from "./spring";
 
 /// The interface's spring (SPEC_MOTION_LEVELS.md, РД4): critically damped,
 /// response 0.3 s, settled within 0.1% of its target.
@@ -11,6 +11,14 @@ describe("spring", () => {
     expect(SPRING_MS).toBe(441);
     expect(springSettleMs(SPRING_RESPONSE_S)).toBe(SPRING_MS);
     expect(SPRING_EASING).toMatch(/^linear\(0, .*, 1\)$/);
+  });
+
+  it("counts when it has gone a share of its way", () => {
+    for (const response of [0.25, 0.3]) {
+      expect(Math.round(springShareMs(1 - SPRING_SETTLE, response))).toBe(springSettleMs(response));
+      expect(springPath(0, 100, 0, 0.01, response).at(springShareMs(0.9, response))).toBeCloseTo(90, 6);
+    }
+    expect(Math.round(springShareMs(0.9, 0.25))).toBe(155);
   });
 
   it("is that spring from rest as a run", () => {

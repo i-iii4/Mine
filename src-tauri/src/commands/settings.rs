@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, LogicalSize, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::commands::elements::{
@@ -23,9 +23,27 @@ use crate::commands::vault::{
 };
 use crate::domain::element::{ElementFile, FrontmatterType, DateTime, Frontmatter};
 use crate::domain::vault::VaultLayout;
+use crate::menu_panel;
 use crate::storage::{files, index, media_refs, preview_plan, thumbnails};
+use crate::tabs::native;
 
 const SETTINGS_WINDOW_LABEL: &str = "settings";
+/// The window as it opens, in points, and the smallest it gets: the page
+/// `General` fits either without a scroll.
+const SETTINGS_WINDOW_SIZE: (f64, f64) = (760.0, 560.0);
+const SETTINGS_WINDOW_MIN_SIZE: (f64, f64) = (640.0, 500.0);
+/// The largest it gets. Across: the navigation, the page's column at its
+/// widest (720, `src/settings/SettingsPage.tsx`) and the 16 on either side of
+/// it, since past that only the empty sides grow. Down: the proportion the
+/// window opens with.
+const SETTINGS_WINDOW_MAX_SIZE: (f64, f64) = (928.0, 684.0);
+/// The width of the page's navigation, which lies on the material of the
+/// menus (SPEC_GLASS_MENUS.md, ГМ11). `src/settings/SettingsNav.tsx` holds the
+/// same width, `SettingsPage.test.tsx` the two equal.
+const SETTINGS_NAV_WIDTH: f64 = 176.0;
+/// Tells the page before its first frame that the material is under it.
+const NAV_GLASS_MARK: &str = "document.documentElement.setAttribute('data-nav-glass', '')";
+const NAV_GLASS_UNMARK: &str = "document.documentElement.removeAttribute('data-nav-glass')";
 
 #[tauri::command]
 pub fn open_settings_window(app: AppHandle, section: Option<String>) -> Result<(), CommandError> {
@@ -53,20 +71,40 @@ pub fn open_settings_window(app: AppHandle, section: Option<String>) -> Result<(
     let builder =
         WebviewWindowBuilder::new(&app, SETTINGS_WINDOW_LABEL, WebviewUrl::App(url.into()))
             .title("Settings")
-            .inner_size(760.0, 560.0)
-            .min_inner_size(640.0, 460.0)
-            .resizable(true);
+            .inner_size(SETTINGS_WINDOW_SIZE.0, SETTINGS_WINDOW_SIZE.1)
+            .min_inner_size(SETTINGS_WINDOW_MIN_SIZE.0, SETTINGS_WINDOW_MIN_SIZE.1)
+            .max_inner_size(SETTINGS_WINDOW_MAX_SIZE.0, SETTINGS_WINDOW_MAX_SIZE.1)
+            .resizable(true)
+            // The full screen is past the largest size, so its button is dim.
+            .maximizable(false);
 
-    // Chrome is consistent with the main window: overlay title bar, hidden
-    // native title, our own h-8 drag bar drawn by the settings frontend.
+    // The page is drawn from the window's top edge, as in the main window:
+    // overlay title bar, hidden native title. The page keeps the traffic
+    // lights' 40 points at the top of its sidebar and drags the window there.
     #[cfg(target_os = "macos")]
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
-        .hidden_title(true);
+        .hidden_title(true)
+        .initialization_script(NAV_GLASS_MARK);
 
-    builder
+    let settings = builder
         .build()
         .map_err(|e| CommandError::Internal(e.to_string()))?;
+    if let Err(error) = menu_panel::window::lay_side_glass(&settings, SETTINGS_NAV_WIDTH) {
+        log::warn!("the settings window's navigation is solid: {error}");
+        let _ = settings.eval(NAV_GLASS_UNMARK);
+    }
+    // The traffic lights stand where the main window's do (tabs/mod.rs,
+    // `furnish_window`): on the centre of the page's first 40 points.
+    let window = settings.as_ref().window();
+    native::hide_toolbar_in_full_screen(&window);
+    native::set_compact_title_bar(&window);
+    // The toolbar in the title bar made the window taller than it was asked
+    // to be: its size is given again.
+    let (width, height) = SETTINGS_WINDOW_SIZE;
+    if let Err(error) = window.set_size(LogicalSize::new(width, height)) {
+        log::warn!("the settings window keeps the size its title bar gave it: {error}");
+    }
     Ok(())
 }
 
@@ -302,6 +340,19 @@ fn existing_vault_id(root: &Path) -> Option<String> {
         }
     }
     None
+}
+
+/// A space's folder as the Finder writes it, for a person to read.
+#[tauri::command]
+pub async fn space_folder(app: AppHandle, path: String) -> Result<String, CommandError> {
+    use crate::storage::cloud_files::{finder_name, finder_path};
+    let home = app
+        .path()
+        .home_dir()
+        .map_err(|error| CommandError::Internal(format!("home folder: {error}")))?;
+    tauri::async_runtime::spawn_blocking(move || finder_path(Path::new(&path), &home, finder_name))
+        .await
+        .map_err(|error| CommandError::Internal(format!("space_folder task join failed: {error}")))
 }
 
 /// Run a space's filesystem scan away from the main thread. Access to a

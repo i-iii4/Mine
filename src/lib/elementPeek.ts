@@ -320,6 +320,17 @@ export function peekRectsOverlap(a: PeekRect, b: PeekRect): boolean {
   return common.width > 0 && common.height > 0;
 }
 
+/** The edge over which nothing of the window is drawn while it moves out of an
+ *  element the page's top row covers part of, or back under it (О10,
+ *  «Элемент под верхним рядом»): at the element (`share` 0) the row's lower
+ *  edge `coveredTo`, at the window's place (1) the window's own top
+ *  `windowTop`, so its line and the row's meet as it lands. It never goes
+ *  down past the row's edge: a window that stands lower is cut by the row
+ *  alone. */
+export function peekCoverEdge(coveredTo: number, windowTop: number, share: number): number {
+  return lerp(coveredTo, Math.min(coveredTo, windowTop), share);
+}
+
 /** `rect` moved by `-origin`: from the viewport into the space of a box
  *  whose top left corner stands at `origin`. */
 export function relativePeekRect(rect: PeekRect, origin: { x: number; y: number }): PeekRect {
@@ -946,6 +957,10 @@ export interface PeekSource {
   /** The element's text part (FeedElement.tsx, `ElementTextStack`): a copy of it to
    *  carry as the element's own, and its box (viewport px). */
   text?: { node: HTMLElement; rect: PeekRect };
+  /** Down to where the page's top row covers the element (viewport px): the
+   *  top of the feed or the graph it stands in. None for an element the row
+   *  covers no part of. */
+  coveredTo?: number;
 }
 
 /** The element's picture: what draws it, its own size and its place. A

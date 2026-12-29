@@ -135,6 +135,12 @@ function OutsideDragElement({ drag, page }: { drag: OutsideDrag; page: OutsidePr
       start: { corner: { x: tip.x - grab.x + pose.x, y: tip.y - grab.y + pose.y }, scale: pose.scale, speed },
     });
   }, [from, grab.x, grab.y, growth, tip.x, tip.y]);
+  // Let go anywhere else (ДП22): it goes from the pose on the screen, before
+  // this frame is drawn.
+  const { landing } = drag;
+  useLayoutEffect(() => {
+    if (landing !== null) void hand.current?.land(landing.into).then(() => page.endDrag(drag.id));
+  }, [drag.id, landing, page]);
   const onGrowing = useCallback(() => page.dragGrowing(drag.id), [drag.id, page]);
   const onGrown = useCallback(() => page.dragGrown(drag.id), [drag.id, page]);
   const onFaded = useCallback(() => page.endDrag(drag.id), [drag.id, page]);

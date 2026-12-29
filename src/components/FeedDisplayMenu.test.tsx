@@ -4,8 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DisplayMenu } from "./DisplayMenu";
 import { FeedDisplayMenu } from "./FeedDisplayMenu";
-import { ALL_FEED_TEXT_PARTS, feedTextParts, getFeedDisplay, reloadFeedDisplay } from "@/lib/feedDisplay";
-import { applyDensity } from "@/lib/density";
+import { ALL_FEED_TEXT_PARTS, feedTextParts, getFeedDisplay, reloadFeedDisplay, showFeedDisplayOf } from "@/lib/feedDisplay";
 import { emit } from "@tauri-apps/api/event";
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -16,8 +15,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
   afterEach(() => {
     window.localStorage.clear();
-    reloadFeedDisplay();
-    applyDensity(32);
+    showFeedDisplayOf(null);
   });
 
   async function openMenu() {
@@ -46,37 +44,31 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
     expect(menu).toHaveAttribute("data-align", "start");
   });
 
-  it("offers Sort, Show and Spacing as radio groups, each marking the current choice", async () => {
+  it("holds what changes the elements first and the order last, each group marking its choice (Д2)", async () => {
     await openMenu();
-    // Each group is named by the caption above it, in this order (Д2); media
-    // placement is no longer a choice (Д19). The text parts' switches follow
-    // Show (Д32). The open element's view follows the feed's groups and ends
-    // the panel (SPEC_ELEMENT_PEEK.md, О1).
+    // Each group is named by the caption above it. Spacing and the open
+    // element's view are the whole app's and stand in the settings window
+    // (user's decision of 29.12.2026).
     const all = screen.getAllByRole("group");
     expect(all.map((group) =>
       document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,
-    )).toEqual(["Sort", "Show", "Text", "Spacing", "Element view"]);
-    const groups = [all[0]!, all[1]!, all[3]!];
-    expect(groups.map((group) => group.textContent)).toEqual([
-      "Newest firstOldest first",
-      "Media and TextText on HoverMedia Only",
-      // 8 and 2 after 32, 24 and 16 (user's decision of 15.11.2026).
-      "32241682",
+    )).toEqual(["Text Under Media", "Text Includes", "Sort"]);
+    expect(all.map((group) => [...group.querySelectorAll("[role^='menuitem']")].map((item) => item.textContent))).toEqual([
+      ["Always", "On Hover"],
+      ["Name", "Excerpt", "Author"],
+      ["Newest First", "Oldest First"],
     ]);
-    expect(checkedIn("Sort")).toEqual(["Newest first"]);
-    expect(checkedIn("Show")).toEqual(["Media and Text"]);
-    expect(checkedIn("Spacing")).toEqual(["32"]);
-    // Three between the feed's groups and one before the open element's view,
-    // which ends the panel.
-    expect(screen.getAllByRole("separator")).toHaveLength(4);
-    expect(screen.getByRole("menu").lastElementChild).toBe(all[4]);
+    expect(checkedIn("Text Under Media")).toEqual(["Always"]);
+    expect(checkedIn("Sort")).toEqual(["Newest First"]);
+    expect(screen.getAllByRole("separator")).toHaveLength(2);
+    expect(screen.getByRole("menu").lastElementChild).toBe(all[2]);
   });
 
   it("switches the parts of an element's text with the graph panel's checkboxes, all on by default (Д32)", async () => {
     const user = await openMenu();
-    const text = within(screen.getByRole("group", { name: "Text" }));
+    const text = within(screen.getByRole("group", { name: "Text Includes" }));
     const boxes = text.getAllByRole("menuitemcheckbox");
-    expect(boxes.map((box) => box.textContent)).toEqual(["Name", "Heading and Text", "Author"]);
+    expect(boxes.map((box) => box.textContent)).toEqual(["Name", "Excerpt", "Author"]);
     expect(boxes.map((box) => box.getAttribute("aria-checked"))).toEqual(["true", "true", "true"]);
     for (const box of boxes) {
       expect(box).toHaveClass("min-h-row", "px-plate", "text-base");
@@ -89,7 +81,7 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
     expect(JSON.parse(window.localStorage.getItem("mine.feed.text") ?? "null"))
       .toEqual({ name: false, heading_and_text: true, author: true });
     // The panel stays open, the switch off and its slot empty (Д3).
-    const name = within(screen.getByRole("group", { name: "Text" })).getByRole("menuitemcheckbox", { name: "Name" });
+    const name = within(screen.getByRole("group", { name: "Text Includes" })).getByRole("menuitemcheckbox", { name: "Name" });
     expect(name).toHaveAttribute("aria-checked", "false");
     expect(name.querySelector("[data-menu-icon-slot] svg")).toBeNull();
     expect(vi.mocked(emit)).toHaveBeenCalledWith("settings-changed", expect.objectContaining({ key: "mine.feed.text" }));
@@ -103,18 +95,16 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
       window.localStorage.setItem("mine.sidebar.listSpacing", "table");
       window.localStorage.setItem("mine.sidebar.listStyle", "plain");
       const user = userEvent.setup();
-      render(<DisplayMenu panel={panel} view={{ groups: [], largest: [], apply: () => false }} />);
+      render(<DisplayMenu panel={panel} view={{ groups: [], apply: () => false }} />);
       await user.click(screen.getByRole("button", { name: "Display options" }));
       for (const caption of ["Sidebar columns", "List spacing", "List style", "Sidebar style", "Compact stack edge"]) {
         expect(screen.queryByRole("group", { name: caption })).toBeNull();
       }
       expect(screen.queryByText("Sidebar columns")).toBeNull();
       expect(screen.queryByRole("menuitemcheckbox")).toBeNull();
-      // What the panel holds of its own: the open element's view alone.
+      // The panel holds nothing of its own.
       expect(screen.queryByRole("separator")).toBeNull();
-      expect(screen.getAllByRole("group").map((group) =>
-        document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,
-      )).toEqual(["Element view"]);
+      expect(screen.queryByRole("group")).toBeNull();
       const root = document.documentElement;
       for (const attribute of root.getAttributeNames()) {
         expect(attribute).not.toMatch(/^data-sidebar-(list-roomy|list-toc|hide-|stack-left)/);
@@ -124,27 +114,20 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
   );
 
   it.each([
-    ["elements", "Media and Text"],
-    ["media", "Text on Hover"],
-    ["media-only", "Media Only"],
+    ["elements", "Always"],
+    ["media", "On Hover"],
+    // The retired presentation, the same at rest (Д31).
+    ["media-only", "On Hover"],
   ])("marks the stored presentation %s by its label when it opens (Д10, Д18)", async (stored, label) => {
     window.localStorage.setItem("mine.feed.show", stored);
     reloadFeedDisplay();
     await openMenu();
-    expect(checkedIn("Show")).toEqual([label]);
-  });
-
-  it("stores Media Only under its own value (Д31)", async () => {
-    const user = await openMenu();
-    await user.click(screen.getByRole("menuitemradio", { name: "Media Only" }));
-    expect(getFeedDisplay().show).toBe("media-only");
-    expect(window.localStorage.getItem("mine.feed.show")).toBe("media-only");
-    expect(checkedIn("Show")).toEqual(["Media Only"]);
+    expect(checkedIn("Text Under Media")).toEqual([label]);
   });
 
   it("writes the presentations' labels in one place, the menu's list (Д10)", () => {
     const source = readFileSync("src/components/FeedDisplayMenu.tsx", "utf8");
-    for (const label of ["Media and Text", "Text on Hover", "Media Only"]) {
+    for (const label of ["Always", "On Hover"]) {
       expect(source.split(`"${label}"`)).toHaveLength(2);
     }
   });
@@ -156,35 +139,23 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
       expect(item).not.toHaveClass("pl-8");
       expect(item.firstElementChild).toHaveAttribute("data-menu-icon-slot");
     }
-    const newest = screen.getByRole("menuitemradio", { name: "Newest first" });
+    const newest = screen.getByRole("menuitemradio", { name: "Newest First" });
     expect(newest.querySelector("[data-menu-icon-slot] svg")).toHaveClass("size-[13px]");
-    const oldest = screen.getByRole("menuitemradio", { name: "Oldest first" });
+    const oldest = screen.getByRole("menuitemradio", { name: "Oldest First" });
     expect(oldest.querySelector("[data-menu-icon-slot] svg")).toBeNull();
   });
 
   it("applies each choice at once and stays open", async () => {
     const user = await openMenu();
-    await user.click(screen.getByRole("menuitemradio", { name: "Oldest first" }));
-    await user.click(screen.getByRole("menuitemradio", { name: "Text on Hover" }));
-    await user.click(screen.getByRole("menuitemradio", { name: "24" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Oldest First" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "On Hover" }));
 
     expect(getFeedDisplay()).toEqual({ sort: "oldest", show: "media", text: ALL_FEED_TEXT_PARTS });
     expect(window.localStorage.getItem("mine.feed.sort")).toBe("oldest");
     expect(window.localStorage.getItem("mine.feed.show")).toBe("media");
-    expect(window.localStorage.getItem("mine.spacing")).toBe("24");
     expect(screen.getByRole("menu")).toBeInTheDocument();
-    expect(checkedIn("Sort")).toEqual(["Oldest first"]);
-    expect(checkedIn("Show")).toEqual(["Text on Hover"]);
-    expect(checkedIn("Spacing")).toEqual(["24"]);
-  });
-
-  it.each(["8", "2"])("applies Spacing %s like the other steps", async (step) => {
-    const user = await openMenu();
-    await user.click(screen.getByRole("menuitemradio", { name: step }));
-    expect(window.localStorage.getItem("mine.spacing")).toBe(step);
-    expect(document.documentElement.style.getPropertyValue("--edge-rhythm")).toBe(`${step}px`);
-    expect(checkedIn("Spacing")).toEqual([step]);
-    expect(vi.mocked(emit)).toHaveBeenCalledWith("settings-changed", expect.objectContaining({ key: "mine.spacing" }));
+    expect(checkedIn("Sort")).toEqual(["Oldest First"]);
+    expect(checkedIn("Text Under Media")).toEqual(["On Hover"]);
   });
 
   it("works from the keyboard and returns focus to the button on Escape", async () => {
@@ -194,7 +165,7 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
     await user.keyboard("{Enter}");
     expect(screen.getByRole("menu")).toBeInTheDocument();
     await user.keyboard("{ArrowDown}{Enter}");
-    expect(getFeedDisplay().sort).toBe("oldest");
+    expect(getFeedDisplay().show).toBe("media");
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     const trigger = screen.getByRole("button", { name: "Display options" });
@@ -209,16 +180,23 @@ describe("Display menu (SPEC_FEED_DISPLAY.md, Д1 to Д3)", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  /// SPEC_DEEP_AUDIT.md, Е6.7: a choice of Sort or Show reaches the other
-  /// tabs and windows, with its value, as Spacing does.
-  it("tells the other tabs the Sort and the Show chosen", async () => {
+  /// SPEC_FEED_DISPLAY.md, Д18: a choice is the space's, and reaches its other
+  /// tabs with its value (SPEC_DEEP_AUDIT.md, Е6.7).
+  it("keeps the choices under the space on the page and tells its other tabs", async () => {
+    showFeedDisplayOf("materials");
     const user = await openMenu();
     vi.mocked(emit).mockClear();
 
-    await user.click(screen.getByRole("menuitemradio", { name: "Oldest first" }));
-    await user.click(screen.getByRole("menuitemradio", { name: "Text on Hover" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Oldest First" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "On Hover" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Author" }));
 
-    expect(emit).toHaveBeenCalledWith("settings-changed", { key: "mine.feed.sort", value: "oldest" });
-    expect(emit).toHaveBeenCalledWith("settings-changed", { key: "mine.feed.show", value: "media" });
+    expect(emit).toHaveBeenCalledWith("settings-changed", { key: "mine.feed.sort:materials", value: "oldest" });
+    expect(emit).toHaveBeenCalledWith("settings-changed", { key: "mine.feed.show:materials", value: "media" });
+    expect(emit).toHaveBeenCalledWith("settings-changed", {
+      key: "mine.feed.text:materials",
+      value: JSON.stringify({ name: true, heading_and_text: true, author: false }),
+    });
+    expect(window.localStorage.getItem("mine.feed.sort")).toBeNull();
   });
 });

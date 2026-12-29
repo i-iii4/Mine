@@ -66,11 +66,17 @@ export type MembershipAnswer = void | Promise<boolean | void>;
  *  «Ошибка»). */
 function PickerNameRefusal({ reason }: { reason: string }) {
   return (
-    <p role="alert" className="px-plate py-1.5 text-sm text-destructive" data-collection-picker-name-refusal="">
+    <p role="alert" className="mx-surface px-plate py-1.5 text-sm text-destructive" data-collection-picker-name-refusal="">
       {reason}
     </p>
   );
 }
+
+/** A row's count: a text with no plate, on the plate's inset from the row's
+ *  edge, as the name on the other side. The slot it stands in is on the
+ *  Connect button's inset, which is the button's own room above and below. */
+const PICKER_COUNT_CLASS =
+  "mr-[calc(var(--spacing-plate)-(var(--menu-row-height)-24px)/2)] text-sm text-muted-foreground";
 
 export const COLLECTION_PICKER_CONTENT_CLASS =
   "flex flex-col overflow-hidden p-0";
@@ -272,7 +278,6 @@ export function CollectionPicker({
     : null;
   const createActive = canCreate && boundedActiveIndex === createActionIndex;
   const rowSize = layout === "edge" ? "clipper" : "default";
-  const listPadding = layout === "edge" ? "default" : "compact";
   const listRowCount = Math.max(actionCount, 1);
 
   useEffect(() => {
@@ -449,9 +454,8 @@ export function CollectionPicker({
       <QuantizedMenuScrollArea
         rowCount={listRowCount}
         rowSize={rowSize}
-        paddingY={listPadding}
         className="min-h-0 flex-1"
-        innerClassName={cn(layout === "edge" ? "p-surface" : "px-surface py-0.5")}
+        innerClassName="p-surface"
       >
         {filtered.map((tc, rowIndex) => {
           const hasTag = optimisticTags.includes(tc.tag);
@@ -482,21 +486,16 @@ export function CollectionPicker({
               onPointerMove={(event) => handleRowPointerMove(event, rowIndex)}
               onClick={() => toggleTag(tc.tag, hasTag)}
             >
-              <span className="flex-1 truncate text-left text-foreground">
+              <span className="min-w-0 flex-1 truncate text-left text-foreground">
                 {title}
               </span>
               <div
                 className="relative flex h-6 shrink-0 items-center justify-end"
-                style={{ width: SIDEBAR_ROW_ACTION_BUTTON_PX }}
+                // The button's room is there while the button is: at rest the
+                // name goes up to the count.
+                style={buttonVisible ? { width: SIDEBAR_ROW_ACTION_BUTTON_PX } : undefined}
               >
-                <span
-                  className={cn(
-                    "absolute right-0 text-sm text-muted-foreground",
-                    buttonVisible ? "opacity-0" : "opacity-100",
-                  )}
-                >
-                  {tc.count}
-                </span>
+                {!buttonVisible && <span className={PICKER_COUNT_CLASS}>{tc.count}</span>}
                 <button
                   type="button"
                   onPointerDown={(event) => {
@@ -547,14 +546,14 @@ export function CollectionPicker({
             data-collection-picker-create-active={createActive ? "true" : undefined}
           >
             <Plus className="size-[13px] shrink-0" />
-            <span>
+            <span className="min-w-0 truncate">
               Create &ldquo;{trimmed}&rdquo;
             </span>
           </button>
         )}
 
         {filtered.length === 0 && !offersCreate && (
-          <p className="flex h-[var(--menu-row-height)] items-center justify-center px-plate text-sm text-muted-foreground">
+          <p className="flex h-[var(--menu-row-height)] items-center px-plate text-base text-muted-foreground">
             No collections
           </p>
         )}
@@ -749,9 +748,8 @@ export function BatchCollectionPicker({
 
       <QuantizedMenuScrollArea
         rowCount={listRowCount}
-        paddingY="compact"
         className="min-h-0 flex-1"
-        innerClassName="px-surface py-0.5"
+        innerClassName="p-surface"
       >
         {filtered.map((tc, rowIndex) => {
           const membership = batchMembershipState(selectedSlugs, tagLookup, pendingStates, tc.tag);
@@ -782,21 +780,16 @@ export function BatchCollectionPicker({
               onPointerMove={(event) => handleRowPointerMove(event, rowIndex)}
               onClick={() => toggleTag(tc.tag)}
             >
-              <span className="flex-1 truncate text-left text-foreground">
+              <span className="min-w-0 flex-1 truncate text-left text-foreground">
                 {title}
               </span>
               <div
                 className="relative flex h-6 shrink-0 items-center justify-end"
-                style={{ width: SIDEBAR_ROW_ACTION_BUTTON_PX }}
+                // The button's room is there while the button is: at rest the
+                // name goes up to the count.
+                style={buttonVisible ? { width: SIDEBAR_ROW_ACTION_BUTTON_PX } : undefined}
               >
-                <span
-                  className={cn(
-                    "absolute right-0 text-sm text-muted-foreground",
-                    buttonVisible ? "opacity-0" : "opacity-100",
-                  )}
-                >
-                  {tc.count}
-                </span>
+                {!buttonVisible && <span className={PICKER_COUNT_CLASS}>{tc.count}</span>}
                 <button
                   type="button"
                   onPointerDown={(event) => {
@@ -847,14 +840,14 @@ export function BatchCollectionPicker({
             data-collection-picker-create-active={createActive ? "true" : undefined}
           >
             <Plus className="size-[13px] shrink-0" />
-            <span>
+            <span className="min-w-0 truncate">
               Create &ldquo;{trimmed}&rdquo;
             </span>
           </button>
         )}
 
         {filtered.length === 0 && !offersCreate && (
-          <p className="flex h-[var(--menu-row-height)] items-center justify-center px-plate text-sm text-muted-foreground">
+          <p className="flex h-[var(--menu-row-height)] items-center px-plate text-base text-muted-foreground">
             No collections
           </p>
         )}

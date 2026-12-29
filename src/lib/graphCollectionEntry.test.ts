@@ -9,7 +9,7 @@ import {
   useGraphCollectionEntry,
 } from "./graphCollectionEntry";
 
-describe("graphCollectionEntry (SPEC_GRAPH_VIEW.md, ВК1–ВК8; SPEC_SETTINGS_WINDOW.md, «Opening a collection»)", () => {
+describe("graphCollectionEntry (SPEC_GRAPH_VIEW.md, ВК1–ВК8)", () => {
   beforeEach(() => {
     localStorage.clear();
     reloadGraphCollectionEntry();

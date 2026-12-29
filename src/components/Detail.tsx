@@ -42,6 +42,7 @@ import {
   METADATA_LABEL_CLASSES,
   METADATA_VALUE_BASE_CLASSES,
 } from "@/components/MetadataRow";
+import { PANEL_SECTION_ACTIONS_CLASSES, PANEL_SECTION_HEADING_CLASSES, PanelSection } from "./PanelSection";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -163,7 +164,7 @@ import { useDetailFrame } from "./detailFrame";
 import type { EditorLead, EditorTextSelection } from "./editing/NoteEditor";
 import { EditorImagePlacementContext } from "./editing/editorImagePlacement";
 import { actOnReadingPart, clickEvent } from "./reading/readingIntents";
-import { MenuSpecView, menuSurfaceClass } from "./MenuSpecView";
+import { MenuSpecView, menuSurfaceProps } from "./MenuSpecView";
 import { SpecPointMenu, type SpecPointMenuHandle } from "./SpecPointMenu";
 import { microPreviewFromIndexedElement, microPreviewFromLightElement } from "./MicroPreviewThumbnail";
 import { ElementRow } from "./ElementRow";
@@ -1196,15 +1197,12 @@ type MetadataValueMode = "truncate" | "wrap";
 /**
  * A section of the open element's panel: the metadata with its buttons, the
  * Related notes, the association sections. The section's surface, the level of
- * the second chrome row, in both themes (user's decision of 06.10.2026).
- * Its plates (row lights, buttons) stand the surface's inset off the frame,
- * and what has no plate under it stands the plate's inset further in
- * (DESIGN_SYSTEM.md, «Система отступов поверхностей»).
+ * the second chrome row, in both themes (user's decision of 06.10.2026):
+ * `PanelSection`, no narrower than the panel.
  */
-function DetailPanelSection({ className, style, ...props }: HTMLAttributes<HTMLElement>) {
+function DetailPanelSection({ style, ...props }: HTMLAttributes<HTMLElement>) {
   return (
-    <section
-      className={cn("overflow-hidden rounded-[var(--radius-element)] border border-border bg-card p-surface", className)}
+    <PanelSection
       style={{ minWidth: DETAIL_METADATA_PANEL_MIN_WIDTH_PX, ...style }}
       data-detail-panel-section
       {...props}
@@ -1272,11 +1270,7 @@ function DetailActionRow({
   onCreateAndAssign: (tag: string, elementSlug: string) => void;
 }) {
   return (
-    // Buttons standing on the box, not in a row, keep 8 px off its edge like
-    // the feed element's and the chrome's buttons (user's decision of
-    // 08.10.2026): the box's 4 plus their own 4. Still 4 apart and 4 under
-    // the last row.
-    <div className="m-surface flex min-w-0 items-center gap-surface" data-detail-action-row>
+    <div className={PANEL_SECTION_ACTIONS_CLASSES} data-detail-action-row>
       {element.url && isSafeUrl(element.url) && (
         <Button
           type="button"
@@ -1485,13 +1479,6 @@ function PanelElementRows({
     </div>
   );
 }
-
-/**
- * The heading of a section of the panel: a row of the section at its top, the
- * text 8 px off the frame across like the feed element's text and the metadata
- * labels (user's decision of 08.10.2026), over the rows' thumbnails.
- */
-const PANEL_SECTION_HEADING_CLASSES = "flex h-row min-w-0 items-center px-surface";
 
 /**
  * The open element's Related notes in a section of the panel, like the metadata
@@ -3834,8 +3821,7 @@ function TextSelectionActionBar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
-            widthRole={createSpec.role}
-            className={menuSurfaceClass(createSpec.role)}
+            {...menuSurfaceProps(createSpec)}
           >
             <MenuSpecView spec={createSpec} dispatch={createElementFromMenu} open={createMenu.onPage} />
           </DropdownMenuContent>
@@ -4429,7 +4415,7 @@ function escapeStaysWith(target: EventTarget | null): boolean {
 /** The open element's menu chord from the command registry, rebinding
  *  included (SPEC_AUDIT_FIXES.md, Ф11). */
 function isDetailCommandK(event: KeyboardEvent): boolean {
-  return commandById("element-menu-open").matches?.(event) ?? false;
+  return commandById("open-menu").matches?.(event) ?? false;
 }
 
 function shouldIgnoreDetailCommandK(event: KeyboardEvent): boolean {

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MenuSpecView, menuSurfaceClass } from "@/components/MenuSpecView";
+import { MenuSpecView, menuSurfaceProps } from "@/components/MenuSpecView";
 import { SearchMenuInput } from "@/components/SearchMenuInput";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { elementConnectSpec } from "@/lib/elementMenuEntries";
@@ -35,12 +35,12 @@ function linesOnPage() {
 const TAGS = [{ tag: "Web", count: 1 }, { tag: "Read", count: 2 }];
 const GROUP = { elements: ["one", "two"], tags: TAGS, lookup: new Map([["one", ["Web"]], ["two", ["Web"]]]) };
 const MENUS: readonly (readonly [string, number, MenuSpec])[] = [
-  ["the menu of a selection", 1, groupSelectionSpec({ count: 2, inCollection: true, error: null, picker: GROUP })],
+  ["the menu of a selection", 4, groupSelectionSpec({ count: 2, inCollection: true, error: null, picker: GROUP })],
   ["an element's Connect", 1, elementConnectSpec({ element: "one", selected: ["Web"], tags: TAGS, currentTag: "Web" })],
   ["a selection's Connect", 1, groupConnectSpec(GROUP)],
   ["a new element's collections", 1, newElementSpec(TAGS, "Web")],
-  ["the space menu", 2, {
-    role: "search",
+  ["the space menu", 3, {
+    role: "list",
     entries: [{
       kind: "widget",
       id: "spaces",
@@ -57,7 +57,7 @@ describe("the lines of a menu (ГМ9)", () => {
       render(
         <DropdownMenu open modal={false}>
           <DropdownMenuTrigger>Open</DropdownMenuTrigger>
-          <DropdownMenuContent widthRole={spec.role} className={menuSurfaceClass(spec.role)}>
+          <DropdownMenuContent {...menuSurfaceProps(spec)}>
             <MenuSpecView spec={spec} dispatch={() => Promise.resolve({ kind: "done" })} open />
           </DropdownMenuContent>
         </DropdownMenu>,
@@ -78,6 +78,6 @@ describe("the lines of a menu (ГМ9)", () => {
     fireEvent.pointerUp(trigger, { button: 0, pointerId: 1 });
     fireEvent.click(trigger, { detail: 1 });
     await screen.findByRole("menuitem", { name: "b" });
-    expect(linesOnPage()).toEqual(["menu-line", "menu-line"]);
+    expect(linesOnPage()).toEqual(["menu-line", "menu-line", "menu-line"]);
   });
 });

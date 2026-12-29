@@ -2,10 +2,9 @@
 // «Панель графа»).
 //
 // One value for every tab and window, kept between launches in one object
-// under one key. Two surfaces change it: the graph's Display panel in a tab
-// and the Graph section of the Settings window. Both go through
+// under one key. The graph's Display panel changes it through
 // `setGraphPreference`, which stores the object, tells this page's readers at
-// once and announces the change to the other windows; a window hearing that
+// once and announces the change to the other windows; a tab hearing that
 // announcement adopts the value and calls `reloadGraphPreferences`.
 //
 // Collections and their membership edges are the graph's skeleton and always

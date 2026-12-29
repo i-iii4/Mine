@@ -45,6 +45,8 @@ export interface MinePageCrop {
   start(unused: unknown, cropId?: string): void;
   /** Cancel crop `cropId` if it is the one under way; absent in a script that predates named crops. */
   cancel?(cropId: string): void;
+  /** Take `area` of the visible page as crop `cropId`, for a command of `mine clip` that names it. */
+  capture(area: { x: number; y: number; width: number; height: number }, cropId: string): void;
 }
 
 declare global {

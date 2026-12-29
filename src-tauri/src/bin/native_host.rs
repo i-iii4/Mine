@@ -8,6 +8,7 @@
 // - list_channels: return channels from SQLite index
 // - save_element: create a new element in the vault
 // - create_channel: create a new channel
+// - agent_listen, agent_report: the commands of `mine clip` (SPEC_AGENT_CLIP.md)
 //
 // Contract: SPEC_CLIPPER.md
 
@@ -20,6 +21,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
+use mine_lib::agent_clip::AgentServer;
 use mine_lib::domain::element::{parse_markdown_document, ElementFile, FrontmatterType, DateTime, Frontmatter};
 use mine_lib::domain::channel::Channel;
 use mine_lib::domain::collection::{normalize_collection_ref, validate_collection_ref};
@@ -4604,6 +4606,60 @@ fn handle_confirm_connection_check(launch_origin: Option<&str>, params: serde_js
     }
 }
 
+/// The extension's word that its browser profile takes the commands of
+/// `mine clip`, or no longer does (SPEC_AGENT_CLIP.md, АК5).
+#[derive(serde::Deserialize)]
+struct AgentListen {
+    enabled: bool,
+    profile: String,
+}
+
+/// Open or close the socket of `mine clip` as the extension says. `server`
+/// belongs to the main loop: it closes with the helper.
+fn handle_agent_listen(server: &mut Option<AgentServer>, params: serde_json::Value) {
+    // The earlier socket goes first: the new one takes its place.
+    *server = None;
+    let opened = serde_json::from_value::<AgentListen>(params).map_err(|error| error.to_string()).and_then(|ask| {
+        if !ask.enabled {
+            return Ok(None);
+        }
+        let app = mine_lib::agent_clip::launching_app();
+        let name = app.as_deref().and_then(Path::file_stem).map_or("Browser".into(), |name| name.to_string_lossy().into_owned());
+        let browser = mine_lib::agent_clip::Browser { name, profile: ask.profile, app };
+        let still_current = || !replaced_by_newer_helper();
+        AgentServer::open(&native_app_data_dir()?, browser, still_current, |message| send_response(&message))
+            .map(Some)
+            .map_err(|error| error.to_string())
+    });
+    match opened {
+        Ok(opened) => {
+            *server = opened;
+            send_response(&serde_json::json!({ "ok": true }));
+        }
+        Err(error) => send_journaled_error("agent_listen", &format!("could not listen for mine clip: {error}")),
+    }
+}
+
+/// The extension's word on a command of `mine clip`: a sign of work or the
+/// answer.
+#[derive(serde::Deserialize)]
+struct AgentReport {
+    id: u64,
+    #[serde(flatten)]
+    progress: mine_lib::agent_clip::Progress,
+    result: Option<serde_json::Value>,
+}
+
+fn handle_agent_report(server: Option<&AgentServer>, params: serde_json::Value) {
+    let (Some(server), Ok(report)) = (server, serde_json::from_value::<AgentReport>(params)) else {
+        return;
+    };
+    match report.result {
+        Some(result) => server.finish(report.id, result),
+        None => server.progress(report.id, report.progress),
+    }
+}
+
 /// The identity of an executable file: a new build installed at the same
 /// path is a different file (SPEC_CLIPPER.md, К4).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4783,6 +4839,9 @@ fn main() {
         }
     }
 
+    // Open while the extension takes the commands of `mine clip`.
+    let mut agent: Option<AgentServer> = None;
+
     // Process messages until stdin is closed
     loop {
         // Reset the correlation id; it is set again once the request parses.
@@ -4817,6 +4876,13 @@ fn main() {
             continue;
         }
 
+        // A word on a command under way is passed on by a replaced helper too:
+        // the command waits for it at this one's socket.
+        if req.action == "agent_report" {
+            handle_agent_report(agent.as_ref(), req.params);
+            continue;
+        }
+
         // A newer helper was installed: this process does nothing with the
         // request and ends; the extension reconnects to the new helper and
         // sends the request again (К4).
@@ -4836,6 +4902,11 @@ fn main() {
             continue;
         }
 
+        if req.action == "agent_listen" {
+            handle_agent_listen(&mut agent, req.params);
+            continue;
+        }
+
         // Every request runs on a thread of its own: a Save, the folder
         // chooser, an external tool or a request waiting for iCloud never
         // holds the others (SPEC_CLIPPER.md, 3d, В1; SPEC_DEEP_AUDIT.md, Н9).
@@ -4843,6 +4914,7 @@ fn main() {
         let upload = upload_server.clone();
         spawn_request(writes, move || serve_request(req, upload));
     }
+    drop(agent);
     // The browser closed the connection or a newer helper took over. A save
     // or a new collection already begun is finished; a tool still running
     // for a request nobody waits for any more ends with this process

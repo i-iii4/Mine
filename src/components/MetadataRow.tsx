@@ -11,6 +11,13 @@ export const METADATA_LABEL_CLASSES =
 export const METADATA_VALUE_BASE_CLASSES =
   "block min-w-0 font-sans text-sm leading-4 text-foreground";
 
+/** The hairline under every row but the last; where it stands under the row
+ *  is the row's own (`after:bottom-*`). */
+const SEPARATOR_CLASSES =
+  "relative after:absolute after:left-0 after:right-0 after:border-t after:border-border last:after:hidden";
+/** The hairline on the bottom edge of a box's row. */
+export const ROW_SEPARATOR_CLASSES = `${SEPARATOR_CLASSES} after:bottom-0`;
+
 /** Clickable metadata value (e.g. Source domain): plain text, underline on
  *  hover and in the keyboard's focus, its focus look (DESIGN_SYSTEM.md,
  *  «Своя рамка фокуса у каждого элемента»). */
@@ -65,7 +72,8 @@ export function MetadataRow({
   return (
     <div
       className={cn(
-        "relative grid w-full grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-4 after:absolute after:left-0 after:right-0 after:border-t after:border-border last:after:hidden",
+        "grid w-full grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-4",
+        SEPARATOR_CLASSES,
         METADATA_ROW_SPACING_CLASSES[spacing],
       )}
       data-metadata-row

@@ -47,7 +47,7 @@
    that over the glass, so each has a shade of the same hue here; the dark
    secondary text holds it as it is. */
 :root {
-  --glass-menu-seen: 0.24;
+  --glass-menu-seen: 0.12;
   --glass-blur: 30px;
   --glass-saturation: 1.9;
   --glass-menu-material-seen: 0.52;
@@ -116,6 +116,7 @@
 
    The line is worked the same way (ГМ9): the popover turned over, mixed
    with the border at 1 : (1 - a) and brought back. */
+:root[data-nav-glass] [data-settings-nav],
 :root:not([data-menu-panel]),
 :root[data-menu-panel] [data-floating-menu] {
   --glass-menu-tint-share: calc((1 - var(--glass-menu-through)) * 100%);
@@ -165,6 +166,7 @@
    page's plain background the material is its fill over the background,
    at `seen`, held by its tone: that is the tint's `under`, and over it the
    menu is its own colour. */
+:root[data-nav-glass] [data-settings-nav],
 :root[data-menu-panel] [data-floating-menu] {
   --glass-menu-through: calc(var(--glass-menu-seen) / var(--glass-menu-material-seen));
   --glass-menu-under: color(from var(--background) srgb
@@ -205,8 +207,20 @@
   transform: var(--menu-leaving-place) !important;
 }
 
+/* ГМ11. The settings window's navigation is the same glass: the backend lays
+   the same material under the page's left side (menu_panel/native.rs,
+   `lay_side_glass`) and marks the root `data-nav-glass`; in a browser, with
+   no mark, it is solid. Its edge and the frame of its search field are lines
+   over that fill, as a menu's are (ГМ9). */
+:root[data-nav-glass] [data-settings-nav] {
+  --settings-nav-fill: var(--glass-menu-fill);
+  --input: var(--glass-menu-line);
+  --sidebar-border: var(--glass-menu-line);
+}
+
 /* ГМ10. A menu's text takes its shades by the palette's own names, so no
    row names a colour of the glass. */
+:root[data-nav-glass] [data-settings-nav],
 [data-floating-menu] {
   --muted-foreground: var(--glass-menu-muted);
   --destructive: var(--glass-menu-destructive);
@@ -236,6 +250,14 @@
   --destructive: inherit;
   --detach: inherit;
 }
+:root[data-nav-glass][data-reduce-transparency] [data-settings-nav] {
+  --settings-nav-fill: initial;
+  --input: inherit;
+  --sidebar-border: inherit;
+  --muted-foreground: inherit;
+  --destructive: inherit;
+  --detach: inherit;
+}
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root:not([data-menu-panel]),
   :root[data-menu-panel] [data-floating-menu][data-menu-glass] {
@@ -248,6 +270,14 @@
     backdrop-filter: none;
   }
   :root [data-floating-menu] {
+    --muted-foreground: inherit;
+    --destructive: inherit;
+    --detach: inherit;
+  }
+  :root[data-nav-glass] [data-settings-nav] {
+    --settings-nav-fill: initial;
+    --input: inherit;
+    --sidebar-border: inherit;
     --muted-foreground: inherit;
     --destructive: inherit;
     --detach: inherit;

@@ -23,6 +23,7 @@ vi.mock("@tauri-apps/api/webview", () => ({
 
 const commands = vi.hoisted(() => ({
   getTabbarBootstrap: vi.fn<() => Promise<TabBarState | null>>(),
+  elementDropLands: vi.fn(async () => undefined),
   reportDropSlot: vi.fn(async () => undefined),
   toggleWindowSidebar: vi.fn(async () => undefined),
   startWindowDrag: vi.fn(async () => undefined),

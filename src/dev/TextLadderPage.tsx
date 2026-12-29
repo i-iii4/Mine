@@ -318,18 +318,8 @@ function SpaceMenuPiece() {
           </span>
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem>
-          <MenuIconSlot>
-            <FolderOpen className="size-[13px]" />
-          </MenuIconSlot>
-          Reveal in Finder
-        </DropdownMenuItem>
-        <DropdownMenuItem>
-          <MenuIconSlot>
-            <Plus className="size-[13px]" />
-          </MenuIconSlot>
-          Add space
-        </DropdownMenuItem>
+        <DropdownMenuItem>Reveal in Finder</DropdownMenuItem>
+        <DropdownMenuItem>Add space</DropdownMenuItem>
       </StaticMenu>
     </div>
   );

@@ -5,6 +5,7 @@ import { safeMarkdownUrl } from "@/lib/markdownUrl";
 import { PlayBadge } from "@/components/PlayBadge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useAgentClip } from "./hooks/useAgentClip";
 import { useClipperState } from "./hooks/useClipperState";
 import { resolveCaptureResult } from "./lib/captureResult";
 import { TypeSwitcher } from "./components/TypeSwitcher";
@@ -130,6 +131,7 @@ function TypeRow({
 
 export function PopupApp() {
   const clipper = useClipperState();
+  useAgentClip(clipper);
 
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);

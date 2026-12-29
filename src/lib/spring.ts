@@ -6,7 +6,8 @@
 // (sidebarListMorph.ts), the preview window (hoverPreviewWindow.ts), the pose
 // of what is dragged (dragPose.ts). The element's window has a spring of its
 // own response and takes the settling rule from here (elementPeek.ts); a
-// dropped element grows into its window on that one (dragGrowth.ts).
+// dropped element grows into its window (dragGrowth.ts) and goes into its
+// target (dragLanding.ts) on that one.
 //
 // The step response is x(t) = 1 − (1 + ωt)·e^(−ωt), ω = 2π / response; it
 // lasts until it is within 0.1% of the target, (1 + ωt)·e^(−ωt) = 0.001, and
@@ -24,20 +25,20 @@ function springRemainder(omegaT: number): number {
   return (1 + omegaT) * Math.exp(-omegaT);
 }
 
-/** ωt where the remainder, which falls monotonically, reaches the settle
- *  threshold: bisection. */
-function springSettleOmegaT(): number {
+/** ωt where the remainder, which falls monotonically, comes to `left`:
+ *  bisection. */
+function omegaTWithLeft(left: number): number {
   let low = 0;
   let high = 50;
   for (let step = 0; step < 60; step += 1) {
     const middle = (low + high) / 2;
-    if (springRemainder(middle) > SPRING_SETTLE) low = middle;
+    if (springRemainder(middle) > left) low = middle;
     else high = middle;
   }
   return high;
 }
 
-const SETTLE_OMEGA_T = springSettleOmegaT();
+const SETTLE_OMEGA_T = omegaTWithLeft(SPRING_SETTLE);
 const OMEGA = (2 * Math.PI) / SPRING_RESPONSE_S;
 
 /** The spring's settling time from rest, ms: a move's duration. */
@@ -48,6 +49,12 @@ export const SPRING_MS = Math.round((SETTLE_OMEGA_T / OMEGA) * 1000);
  *  elementPeek.ts, has a spring of its own). */
 export function springSettleMs(responseS: number): number {
   return Math.round((SETTLE_OMEGA_T / ((2 * Math.PI) / responseS)) * 1000);
+}
+
+/** How long the spring of `responseS` from rest takes to go `share` of its
+ *  way, ms. */
+export function springShareMs(share: number, responseS: number): number {
+  return (omegaTWithLeft(1 - share) / ((2 * Math.PI) / responseS)) * 1000;
 }
 
 /** The spring from rest as a CSS `linear()` easing, ending exactly on 1. */

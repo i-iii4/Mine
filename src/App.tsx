@@ -21,10 +21,9 @@ import {
   useLocation,
 } from "react-router";
 import { Plus, X } from "lucide-react";
-import { AppSettingsMenu } from "@/components/AppSettingsMenu";
+import { AppSettingsButton } from "@/components/AppSettingsButton";
 import { Button } from "@/components/ui/button";
 import { ChromeRow, ChromeShell } from "@/components/ChromeRow";
-import type { SettingsSection } from "@/lib/settingsSections";
 import { isTauri } from "@tauri-apps/api/core";
 import { listenPage } from "@/lib/pageEvents";
 import { noteSpaceShown } from "@/lib/pictureVersions";
@@ -143,11 +142,10 @@ import {
 } from "@/lib/bottomActionBarVisibility";
 import { DENSITY_STORAGE_KEY, applyDensity, getStoredDensity } from "@/lib/density";
 import {
-  FEED_SHOW_STORAGE_KEY,
-  FEED_SORT_STORAGE_KEY,
-  FEED_TEXT_STORAGE_KEY,
   getFeedDisplay,
+  isFeedDisplayKey,
   reloadFeedDisplay,
+  showFeedDisplayOf,
   useFeedDisplay,
 } from "@/lib/feedDisplay";
 import {
@@ -280,9 +278,9 @@ import type {
   TabLocation,
   TabView,
   ElementDragDrop,
-  DragAction,
   ElementDragOver,
   ScreenPoint,
+  ScreenRect,
   ElementTabsConfirm,
   MergeTiming,
   TabVisibility,
@@ -345,6 +343,7 @@ import {
   setWindowSidebar,
   newTab,
   answerElementTabs,
+  elementDropLands,
   openDroppedElements,
   reportElementAction,
 } from "@/lib/commands";
@@ -378,7 +377,7 @@ import { useTopRowWrap } from "@/hooks/useTopRowWrap";
 import { useThumbnailUpgrade } from "@/hooks/useThumbnailUpgrade";
 import { useChannelPreviewsEvents } from "@/hooks/useChannelPreviewsEvents";
 import { useChromeDragGesture } from "@/hooks/useChromeDragGesture";
-import { cancelLibraryDrag, useStaleDragRecovery } from "@/hooks/useStaleDragRecovery";
+import { cancelLibraryDrag, useRightPressCancelsDrag, useStaleDragRecovery } from "@/hooks/useStaleDragRecovery";
 import { useProjectionRevisionOwner } from "@/hooks/useProjectionRevisionOwner";
 import { useCommandOverrides } from "@/hooks/useCommandOverrides";
 import { VaultPicker } from "@/components/VaultPicker";
@@ -433,6 +432,7 @@ import {
   type PreviewCommandInput,
 } from "@/hooks/useImagePreviewCommands";
 import { flipWindowButtonStyleHere } from "@/lib/buttonStyle";
+import { TOOLBAR_BUTTONS_STORAGE_KEY, reloadToolbarButtons } from "@/lib/toolbarButtons";
 import { ButtonStyleNotice } from "@/components/ButtonStyleNotice";
 import {
   GRAPH_PREFERENCES_STORAGE_KEY,
@@ -457,15 +457,25 @@ import { SearchOverlay } from "@/components/SearchOverlay";
 import { DeleteElementDialog } from "@/components/DeleteElementDialog";
 import { OpenElementTabsDialog } from "@/components/OpenElementTabsDialog";
 import { SidebarSearchDropTarget } from "@/components/SidebarSearchDropTarget";
+import { useLandingTarget } from "@/hooks/useLandingTarget";
 import { useElementDragAcrossWindows, type ElementDragAcrossInput } from "@/hooks/useElementDragAcrossWindows";
 import { OpenElementElsewhereContext, OpenElementsElsewhereContext, type OpenPlace } from "@/lib/openPlace";
 import { copyHere, refreshOtherSpaces } from "@/lib/spaceCopy";
-import { ELEMENT_DRAG_DROP_EVENT, ELEMENT_DRAG_OVER_EVENT, ELEMENT_TABS_CONFIRM_EVENT, dropTargetAt } from "@/lib/remoteElementDrop";
+import {
+  ELEMENT_DRAG_DROP_EVENT,
+  ELEMENT_DRAG_OVER_EVENT,
+  ELEMENT_TABS_CONFIRM_EVENT,
+  dropPlaceAt,
+  dropTargetAt,
+  sameDropWord,
+  type DropWord,
+} from "@/lib/remoteElementDrop";
 import { NO_DRAG_TARGET, collectionsOfAll, dragActionAt, sameDragTarget, type DragTarget } from "@/lib/dragAction";
 import { reportElements } from "@/lib/elementReports";
 import { ignoreDropClick, ignoreReleaseClick, takeReleaseClick } from "@/lib/cancelledDragClick";
-import { PageDrag, type PageDrop } from "@/lib/pageDrag";
-import { PageDragView } from "@/components/DragView";
+import { PageDrag, type PageDrop, type PageLeaving } from "@/lib/pageDrag";
+import { dragLandingMs } from "@/lib/dragLanding";
+import { PageDragView, type DragHand } from "@/components/DragView";
 import { outsideLook } from "@/lib/outsidePreviewSource";
 import { asksBeforeOpening, elementTabsOrder } from "@/lib/elementTabDrop";
 import { logMergeTiming } from "@/lib/mergeTiming";
@@ -477,6 +487,7 @@ import {
 } from "@/components/ImagePreviewOverlay";
 import { COPY_PATH_FAILED_TITLE, copyTextToClipboard } from "@/lib/clipboard";
 import { setCollectionMemberships } from "@/lib/collectionHover";
+import { hearEditMenu } from "@/lib/editMenu";
 
 
 
@@ -487,6 +498,8 @@ const DropZone = lazy(async () => {
 
 
 const GRID_PAGE_SIZE = 200;
+/// A page with no end: Select All reads what is left of the feed at once.
+const REST_OF_FEED = Number.MAX_SAFE_INTEGER;
 /// Delays before each automatic read after a failed feed read: the route's
 /// re-read and the next page each spend their own run of them. The number of
 /// entries bounds the retries: a store that keeps failing leaves its error on
@@ -564,6 +577,12 @@ interface PageCommands {
   newCollectionAction(at: KeyboardPlace): CommandAct | null;
   switchSpaceAction(at: KeyboardPlace): CommandAct | null;
   elementMenuAction(at: KeyboardPlace): CommandAct | null;
+}
+
+/** What the outside window draws of elements let go here goes into `into`, or
+ *  fades where it is (SPEC_DRAG_ACTIONS.md, ДП25). */
+function landElements(into: ScreenRect | null): void {
+  elementDropLands(into).catch((error: unknown) => logTabBarFailure("name where the dropped elements go", error));
 }
 
 function isImagePreviewTarget(target: EventTarget | null): boolean {
@@ -1108,11 +1127,11 @@ export function AppWithVault({
   const [bottomActionBarHidden, setBottomActionBarHidden] = useState(
     getStoredBottomActionBarHidden,
   );
-  // The graph's Display panel on this page and the Settings window change
-  // the same value (SPEC_GRAPH_VIEW.md, «Панель графа»).
+  // The graph's Display panel changes it, on this page or in another tab
+  // (SPEC_GRAPH_VIEW.md, «Панель графа»).
   const graphPreferences = useGraphPreferences();
   // Where a collection the graph on screen does not hold enters it, chosen
-  // in the Settings window (SPEC_GRAPH_VIEW.md, ВК1–ВК8).
+  // in the same panel (SPEC_GRAPH_VIEW.md, ВК1–ВК8).
   const graphCollectionEntry = useGraphCollectionEntry();
   // Grid or Graph is the tab's own (SPEC_TABS.md, В78).
   const [mainViewMode, setMainViewMode] = useState<MainViewMode>(() => restoreView?.mode ?? "grid");
@@ -1228,7 +1247,7 @@ export function AppWithVault({
   const [selectedElement, setSelectedElement] = useState<LightElement | IndexedElement | null>(null);
   const selectedElementRef = useRef(selectedElement);
   selectedElementRef.current = selectedElement;
-  // SPEC_ELEMENT_PEEK.md, О1, О9, О16: the «Element view» the open element
+  // SPEC_ELEMENT_PEEK.md, О1, О9, О16: the «Open elements in» the open element
   // stands by, Full page or Peek: the one chosen when it opened, or the one
   // its own button chose since; whether the right part holds the window.
   // From them the view it stands in (`openElementView`); how its window's
@@ -1354,6 +1373,14 @@ export function AppWithVault({
   const [overlayDressing, setOverlayDressing] = useState<"row" | "point">("point");
   /// Collection order produced by a drop, shown until the reload confirms it.
   const [pendingTagOrder, setPendingTagOrder] = useState<string[] | null>(null);
+  /// How what the page drew went once let go (SPEC_DRAG_ACTIONS.md, ДП22):
+  /// `null`, at once. It outlives the drag state like the dressing.
+  const [pageLeaving, setPageLeaving] = useState<PageLeaving | null>(null);
+  const dragHandRef = useRef<DragHand | null>(null);
+  /// The hand of the view on its way out stays with it when the next one comes.
+  const holdDragHand = useCallback((hand: DragHand | null) => {
+    if (hand !== null) dragHandRef.current = hand;
+  }, []);
   const [activeDragMediaAsset, setActiveDragMediaAsset] = useState<MediaAssetDragPreview | null>(null);
   /// The dragged picture left the window as its file: AppKit's session draws
   /// it now, and this page's drag takes nothing (SPEC_MEDIA_ASSET_ACTIONS.md,
@@ -2459,7 +2486,7 @@ export function AppWithVault({
     }, delay);
   }, [cancelPageRetry]);
 
-  const loadNextPage = useCallback(async ({ retry }: { retry: boolean }) => {
+  const loadNextPage = useCallback(async ({ retry, rest = false }: { retry: boolean; rest?: boolean }) => {
     if (paginationRequestRef.current || !hasMoreElements) return;
     // A newer route load has not landed: the list on screen is not the one the
     // next page continues.
@@ -2491,7 +2518,7 @@ export function AppWithVault({
     let olderThanList = false;
     setLoadingMoreElements(true);
     try {
-      const grid = await fetchGridElements(placeAtStart, lastAtStart, GRID_PAGE_SIZE, orderAtStart, "page");
+      const grid = await fetchGridElements(placeAtStart, lastAtStart, rest ? REST_OF_FEED : GRID_PAGE_SIZE, orderAtStart, "page");
       if (
         vaultPathRef.current !== pathAtStart
         || currentPlaceKeyRef.current !== placeKeyAtStart
@@ -2557,14 +2584,14 @@ export function AppWithVault({
         setLoadingMoreElements(false);
       }
       // Read now, the page is not older than the list.
-      if (olderThanList) void loadNextPageRef.current({ retry });
+      if (olderThanList) void loadNextPageRef.current({ retry, rest });
     }
   }, [appliedRouteLoadId, gridLoadError, hasMoreElements, projectionRevisionOwner, schedulePageRetry]);
   const loadNextPageRef = useRef(loadNextPage);
   loadNextPageRef.current = loadNextPage;
 
-  // The feed's own request for the next page.
-  const loadMoreElements = useCallback(() => loadNextPage({ retry: false }), [loadNextPage]);
+  // The feed's own request for the next page, or for all that is left of it.
+  const loadMoreElements = useCallback((part?: { rest: boolean }) => loadNextPage({ retry: false, rest: part?.rest }), [loadNextPage]);
 
   // Paint the first page immediately, then warm exactly one additional page
   // for the active route. Subsequent pages remain demand-driven by Grid's
@@ -2666,6 +2693,11 @@ export function AppWithVault({
             derivedStoreReady: result.derived_store_ready,
             elapsedMs: Math.round(performance.now() - started),
           });
+          // The space's own feed choices, before its first element is read
+          // (SPEC_FEED_DISPLAY.md, Д18): that read takes its order, so the
+          // change of order asks for no second one.
+          showFeedDisplayOf(result.vault_id);
+          appliedFeedSortRef.current = getFeedDisplay().sort;
           setIndexBuiltOnOpen(!result.derived_store_ready);
           // Pictures of another space drawn before have their own addresses
           // from here (SPEC_THUMBNAILS.md, «Адрес картинки»).
@@ -3690,9 +3722,12 @@ export function AppWithVault({
   /// collection's row, the open collection's feed, or the sidebar's filter,
   /// where they found an untitled collection (decision of 16.11.2026).
   const [remoteTarget, setRemoteTarget] = useState<DragTarget>(NO_DRAG_TARGET);
-  const remoteDropRowKey = remoteTarget.kind === "collection" && remoteTarget.at === "row" ? `tag:${remoteTarget.tag}` : null;
-  const remoteFeedOver = remoteTarget.kind === "collection" && remoteTarget.at === "feed";
-  const remoteSearchOver = remoteTarget.kind === "new_collection";
+  /// The same, kept bright under what was just let go on it, from any window.
+  const { target: landingTarget, hold: holdLandingTarget, release: releaseLandingTarget } = useLandingTarget();
+  const litTarget = remoteTarget.kind === "nowhere" ? landingTarget : remoteTarget;
+  const remoteDropRowKey = litTarget.kind === "collection" && litTarget.at === "row" ? `tag:${litTarget.tag}` : null;
+  const remoteFeedOver = litTarget.kind === "collection" && litTarget.at === "feed";
+  const remoteSearchOver = litTarget.kind === "new_collection";
   // The other spaces `Copy to Space` offers: read for this space, and again
   // as the window comes forward, after a space was added or removed.
   useEffect(() => {
@@ -3713,7 +3748,7 @@ export function AppWithVault({
       return { target, action: dragActionAt(target, { kind: "elements", connected, copy }) };
     };
     // What this page said last of the elements over it; nothing once they left.
-    let said: DragAction | null | undefined;
+    let said: DropWord | null = null;
     let over: { point: ScreenPoint; copy: boolean; connected: string[] } | null = null;
     const answer = () => {
       if (over === null) return;
@@ -3721,15 +3756,16 @@ export function AppWithVault({
       // Elements of another space are copied, not found a collection of.
       const answering = over.copy && target.kind === "new_collection" ? NO_DRAG_TARGET : target;
       setRemoteTarget((shown) => (sameDragTarget(shown, answering) ? shown : answering));
-      if (action === said) return;
-      said = action;
-      reportElements((seq) => reportElementAction(seq, action)).catch((error: unknown) => {
+      const word: DropWord = { action, into: dropPlaceAt(over.point, action) };
+      if (said !== null && sameDropWord(word, said)) return;
+      said = word;
+      reportElements((seq) => reportElementAction(seq, word.action, word.into)).catch((error: unknown) => {
         logTabBarFailure("name what a drop here would do", error);
       });
     };
     const gone = () => {
       over = null;
-      said = undefined;
+      said = null;
       setRemoteTarget(NO_DRAG_TARGET);
       window.removeEventListener("scroll", answer, true);
     };
@@ -3748,7 +3784,14 @@ export function AppWithVault({
       listenPage<ElementDragDrop>(ELEMENT_DRAG_DROP_EVENT, (event) => {
         gone();
         const { point, slugs, from_vault: fromVault, connected } = event.payload;
-        performElementDropRef.current(dropAt(point, fromVault !== null, connected), slugs, fromVault);
+        const drop = dropAt(point, fromVault !== null, connected);
+        if (drop.action !== "open_in_new_window") {
+          const into = dropPlaceAt(point, drop.action);
+          landElements(into);
+          holdLandingTarget(drop);
+          releaseLandingTarget(dragLandingMs(into));
+        }
+        performElementDropRef.current(drop, slugs, fromVault);
       }),
       listenPage<ElementTabsConfirm>(ELEMENT_TABS_CONFIRM_EVENT, (event) => setElementTabsAsked(event.payload.count)),
       listenPage<null>(MEDIA_FILE_DRAG_OUT_EVENT, () => {
@@ -3760,14 +3803,16 @@ export function AppWithVault({
       window.removeEventListener("scroll", answer, true);
       for (const subscription of subscriptions) void subscription.then((unlisten) => unlisten(), () => undefined);
     };
-  }, [tabPage]);
+  }, [holdLandingTarget, releaseLandingTarget, tabPage]);
+  // ⌘A of the feed and of the page's fields (SPEC_EDITING.md, Л12).
+  useEffect(() => (tabPage ? hearEditMenu() : undefined), [tabPage]);
   const answerElementTabsAsked = useCallback((open: boolean) => {
     setElementTabsAsked(null);
     answerElementTabs(open).catch((error: unknown) => logTabBarFailure("open the elements in new tabs", error));
   }, []);
 
-  const handleOpenSettings = useCallback((section?: SettingsSection) => {
-    void openSettingsWindow(section).catch((error: unknown) => {
+  const handleOpenSettings = useCallback(() => {
+    void openSettingsWindow().catch((error: unknown) => {
       logTabBarFailure("open Settings", error);
     });
   }, []);
@@ -3821,10 +3866,12 @@ export function AppWithVault({
         applyElementRadius(getStoredElementRadius());
       } else if (key === DENSITY_STORAGE_KEY) {
         applyDensity(getStoredDensity());
-      } else if (key === FEED_SORT_STORAGE_KEY || key === FEED_SHOW_STORAGE_KEY || key === FEED_TEXT_STORAGE_KEY) {
-        // Sort, Show and the text parts chosen in another tab
-        // (SPEC_DEEP_AUDIT.md, Е6.7; SPEC_FEED_DISPLAY.md, Д32).
+      } else if (isFeedDisplayKey(key)) {
+        // The feed's choices of a space, chosen in another tab: this page
+        // re-reads its own space's (SPEC_FEED_DISPLAY.md, Д18).
         reloadFeedDisplay();
+      } else if (key === TOOLBAR_BUTTONS_STORAGE_KEY) {
+        reloadToolbarButtons();
       } else if (key === ELEMENT_VIEW_STORAGE_KEY) {
         // SPEC_ELEMENT_PEEK.md, О1: the open element's view chosen in another tab.
         reloadElementView();
@@ -3926,7 +3973,7 @@ export function AppWithVault({
         navigate(historyDirection);
         return;
       }
-      if (commandPressed("element-menu-open", e)) {
+      if (commandPressed("open-menu", e)) {
         const act = pageCommandsRef.current.elementMenuAction(keyPlace(e));
         if (act === null) return;
         e.preventDefault();
@@ -4043,7 +4090,7 @@ export function AppWithVault({
   }, [elementHandover, selectedElement]);
 
   // SPEC_ELEMENT_PEEK.md, О1, О9 (user's decision of 30.10.2026): the
-  // open element's buttons choose «Element view» as the Display panel does, stored
+  // open element's buttons choose «Open elements in» as the settings window does, stored
   // and told to every tab and window, and this element follows it at once.
   const chooseOpenElementView = useCallback((next: ElementView) => {
     setElementView(next);
@@ -4365,6 +4412,7 @@ export function AppWithVault({
     elementOpen: selectedElement !== null,
     sidebarShown,
     openedForKeyboard: sidebarOpenedForKeyboard,
+    overFeed: sidebarNarrow,
     setOpenedForKeyboard: setSidebarKeyboardVisit,
     // The row last lit by ⌘⌥↑↓ is not lit again as this focus ends.
     onEnter: clearSidebarKeyboardNavigationFocus,
@@ -4771,6 +4819,17 @@ export function AppWithVault({
   }, [selectedElement]);
   pageCommandsRef.current = { newCollectionAction, switchSpaceAction, elementMenuAction };
 
+  // A place or an element opened from the sidebar over the feed closes it after the
+  // move, however it was opened: it hides what was opened (SPEC_NARROW_WINDOW.md, У6;
+  // user's decision of 29.12.2026 for the one shown for the keyboard). Beside the feed
+  // nothing closes, and there the one shown for the keyboard goes as the focus leaves
+  // it (SPEC_KEYBOARD.md, М8).
+  const closeSidebarOverFeed = useCallback((byKey = false) => {
+    if (!sidebarNarrow) return;
+    setSidebarOpenedForKeyboard(false);
+    closeSidebarOverlay(byKey);
+  }, [closeSidebarOverlay, sidebarNarrow]);
+
   const activateSidebarSearchNavigationRow = useCallback((rowKey: string | null) => {
     if (!rowKey) return;
     const route = sidebarRowKeyToRoute(rowKey);
@@ -4778,37 +4837,31 @@ export function AppWithVault({
     // A key's move: the list's scroll and the closing stand at once
     // (SPEC_MOTION_LEVELS.md, С2, С10).
     navigate(route, { state: MOVED_BY_KEY_STATE });
-    // Enter in the filter goes to the collection like a click on its row:
-    // the sidebar over the feed closes after the move (У6, У11). Shown for the
-    // keyboard, it goes only as the focus leaves it (SPEC_KEYBOARD.md, М8).
-    if (!sidebarOpenedForKeyboard) closeSidebarOverlay(true);
-  }, [closeSidebarOverlay, navigate, sidebarOpenedForKeyboard]);
+    // Enter in the filter goes to the collection like a click on its row (У11).
+    closeSidebarOverFeed(true);
+  }, [closeSidebarOverFeed, navigate]);
 
-  // A row or an element opened from the sidebar over the feed closes it after
-  // the move (SPEC_NARROW_WINDOW.md, У6); beside the feed closing is a no-op.
   // ⌘-click, the row's menu, renaming and a new collection never reach here.
   // The element's window closes as the route lands, the new feed under it
-  // (SPEC_ELEMENT_PEEK.md, О11). Shown for the keyboard, it goes only as the focus
-  // leaves it (SPEC_KEYBOARD.md, М8).
+  // (SPEC_ELEMENT_PEEK.md, О11).
   const handleSidebarNavClick = useCallback(() => {
     if (detailViewRef.current !== "peek") handleDetailClose();
-    if (!sidebarOpenedForKeyboard) closeSidebarOverlay();
-  }, [closeSidebarOverlay, handleDetailClose, sidebarOpenedForKeyboard]);
+    closeSidebarOverFeed();
+  }, [closeSidebarOverFeed, handleDetailClose]);
   // The row of the place the feed stands on, pressed over an open element: no
   // move, the element closes as by its ×.
   const handleSidebarElementClose = useCallback(() => {
     handleDetailClose();
-    closeSidebarOverlay();
-  }, [closeSidebarOverlay, handleDetailClose]);
+    closeSidebarOverFeed();
+  }, [closeSidebarOverFeed, handleDetailClose]);
   const handleSidebarSameClick = useCallback(() => {
     handleScrollToTop();
-    // Shown for the keyboard, it goes only as the focus leaves it (SPEC_KEYBOARD.md, М8).
-    if (!sidebarOpenedForKeyboard) closeSidebarOverlay();
-  }, [closeSidebarOverlay, handleScrollToTop, sidebarOpenedForKeyboard]);
+    closeSidebarOverFeed();
+  }, [closeSidebarOverFeed, handleScrollToTop]);
   const handleSidebarOpenElement = useCallback((element: IndexedElement) => {
     openDetailElement(element);
-    closeSidebarOverlay();
-  }, [closeSidebarOverlay, openDetailElement]);
+    closeSidebarOverFeed();
+  }, [closeSidebarOverFeed, openDetailElement]);
 
   const handleSidebarSearchKeyDown = useCallback((event: ReactKeyboardEvent<HTMLInputElement>) => {
     // A key composing text is the input method's: its Enter confirms the composition
@@ -5105,6 +5158,10 @@ export function AppWithVault({
 
   const handleDndStart = useCallback(
     (event: DragStartEvent) => {
+      // What was let go last is on its way out no longer.
+      dragHandRef.current?.stop();
+      setPageLeaving(null);
+      releaseLandingTarget(0);
       const id = String(event.active.id);
       const data = event.active.data.current as ({
         type?: string;
@@ -5199,7 +5256,7 @@ export function AppWithVault({
         }
       }
     },
-    [elements, clearElementDrag, pageDrag],
+    [elements, clearElementDrag, pageDrag, releaseLandingTarget],
   );
 
   const handleDndEnd = useCallback(
@@ -5208,6 +5265,7 @@ export function AppWithVault({
       // follow the row's link.
       ignoreDropClick();
       // What the caption said: the drop does that and nothing else.
+      const leaving = pageDrag.leaving(asksBeforeOpening(elementDragSlugs.length));
       const drop = pageDrag.end();
       // The picture went out as its file: AppKit's session took the drop.
       const mediaOut = mediaFileOutRef.current;
@@ -5220,6 +5278,7 @@ export function AppWithVault({
       const { active, over } = event;
       if (mediaOut) return;
       const activeId = String(active.id);
+      const landsMs = leaving === null ? 0 : dragLandingMs(leaving.into);
       const activeData = active.data.current as ({
         type?: string;
         slug?: string;
@@ -5227,6 +5286,9 @@ export function AppWithVault({
       const { action, target } = drop;
       if (activeData?.type === "media_asset") {
         const payload = activeData as MediaAssetDragPayload;
+        setPageLeaving(leaving);
+        holdLandingTarget(drop);
+        releaseLandingTarget(landsMs);
         if (action === "new_collection") void createUntitledCollection({ type: "media_asset", payload });
         else if (action === "create_element" && target.kind === "collection") void handleMediaAssetDrop(payload, target.tag);
         return;
@@ -5238,6 +5300,9 @@ export function AppWithVault({
           : null;
       clearActiveMineTextSelectionDragPayload();
       if (textSelectionPayload) {
+        setPageLeaving(leaving);
+        holdLandingTarget(drop);
+        releaseLandingTarget(landsMs);
         if (action === "new_collection") {
           void createUntitledCollection({ type: "text_selection", payload: textSelectionPayload });
         } else if (action === "create_element" && target.kind === "collection") {
@@ -5258,19 +5323,28 @@ export function AppWithVault({
       // Let go over a bar, another window or none, the elements are the
       // backend's, which took the drop (В86; SPEC_OUTSIDE_WINDOW.md, ПК4).
       const slugs = resolveElementDragSlugs(activeId, activeData);
+      setPageLeaving(elementsDrawer === "outside" ? null : leaving);
+      holdLandingTarget(drop);
       void letElementsGo().then((here) => {
-        if (here) performElementDrop(drop, slugs, null);
+        releaseLandingTarget(here ? landsMs : 0);
+        if (!here) return;
+        if (leaving !== null) landElements(leaving.into);
+        performElementDrop(drop, slugs, null);
       });
     },
     [
       createUntitledCollection,
       clearElementDrag,
+      elementDragSlugs.length,
+      elementsDrawer,
       handleMediaAssetDrop,
       handleReorderTag,
       handleTextSelectionDrop,
+      holdLandingTarget,
       letElementsGo,
       pageDrag,
       performElementDrop,
+      releaseLandingTarget,
     ],
   );
 
@@ -5285,7 +5359,7 @@ export function AppWithVault({
     clearActiveMineTextSelectionDragPayload();
   }, [clearElementDrag, pageDrag]);
 
-  // Escape, or a cancel by the backend, with the button still down: its release is no click.
+  // Escape, a right press, or a cancel by the backend, with the button still down: its release is no click.
   const handleDndCancel = useCallback(() => {
     resetDrag();
     ignoreReleaseClick();
@@ -5297,13 +5371,12 @@ export function AppWithVault({
     takeReleaseClick();
   }, [resetDrag]);
 
-  useStaleDragRecovery(
-    elementDragActive
-      || activeDragTag !== null
-      || activeDragMediaAsset !== null
-      || activeDragTextSelection !== null,
-    recoverStaleDrag,
-  );
+  const dragActive = elementDragActive
+    || activeDragTag !== null
+    || activeDragMediaAsset !== null
+    || activeDragTextSelection !== null;
+  useStaleDragRecovery(dragActive, recoverStaleDrag);
+  useRightPressCancelsDrag(dragActive);
 
   // ── Element tag management (context menu) ───────────────────────────────────
 
@@ -5552,7 +5625,7 @@ export function AppWithVault({
               one part and takes the whole row. */}
           <div className="relative flex h-full flex-1 items-center justify-end pl-3" data-top-row-surface="">
             {/* A tab's settings menu lives in its window's tab bar (В43). */}
-            {!tabPage && <AppSettingsMenu onSelectSection={handleOpenSettings} />}
+            {!tabPage && <AppSettingsButton onOpen={handleOpenSettings} />}
           </div>
         </ChromeRow>
         <div className="flex min-h-0 flex-1 items-center justify-center">
@@ -5768,7 +5841,7 @@ export function AppWithVault({
       "sidebar-navigate": {},
       "sidebar-open": sidebarEnterName !== null && { run: () => sidebarKeyboardFocus.open(), name: sidebarEnterName },
       // Everything's row has no menu.
-      "sidebar-menu": sidebarKeyboardFocus.rowKey !== SIDEBAR_ALL_ROW_KEY && { run: () => sidebarKeyboardFocus.openMenu() },
+      "sidebar-menu": sidebarKeyboardFocus.rowKey !== SIDEBAR_ALL_ROW_KEY && { run: () => sidebarKeyboardFocus.openMenu(), command: "open-menu" },
       "sidebar-go": { run: () => sidebarKeyboardFocus.go() },
       "sidebar-unfocus": {
         run: () => sidebarKeyboardFocus.unfocus(),
@@ -6024,7 +6097,7 @@ export function AppWithVault({
             selectionHostRef={setSelectionCommandsHost}
           />
           {/* A tab's settings menu lives in its window's tab bar (В43). */}
-          {!tabPage && <AppSettingsMenu onSelectSection={handleOpenSettings} />}
+          {!tabPage && <AppSettingsButton onOpen={handleOpenSettings} />}
         </div>
           );
         }}
@@ -6479,7 +6552,9 @@ export function AppWithVault({
     </ChromeShell>
 
     <DragOverlay
-      dropAnimation={overlayDressing === "row" ? tagRowDropAnimation() : null}
+      dropAnimation={overlayDressing === "row"
+        ? tagRowDropAnimation()
+        : pageLeaving && (() => dragHandRef.current?.land(pageLeaving.into))}
       modifiers={overlayDressing === "row"
         ? TAG_ROW_OVERLAY_MODIFIERS
         : dragLift === DRAG_LIFT_BY_CORNER ? POINT_OVERLAY_MODIFIERS : LIFTED_OVERLAY_MODIFIERS}
@@ -6488,7 +6563,7 @@ export function AppWithVault({
       {pointDragContent !== null && (
         // Drawn outside, the page's element goes unseen and keeps its box
         // (SPEC_OUTSIDE_WINDOW.md, ПК2).
-        <PageDragView drag={pageDrag} drawer={activeDragElements.length > 0 ? elementsDrawer : "page"} lift={dragLift}>
+        <PageDragView drag={pageDrag} drawer={activeDragElements.length > 0 ? elementsDrawer : "page"} lift={dragLift} hand={holdDragHand}>
           {pointDragContent}
         </PageDragView>
       )}
@@ -6551,7 +6626,7 @@ interface RouteContext {
   onColumnCountChange: (count: number) => void;
   hasMoreElements: boolean;
   loadingMoreElements: boolean;
-  onLoadMoreElements: () => void;
+  onLoadMoreElements: (part?: { rest: boolean }) => void;
   onOpenElement: (element: LightElement | IndexedElement) => void;
   onOpenElementMenu: (element: LightElement | IndexedElement, point: { x: number; y: number }) => void;
   hoverPreviewFrozen: boolean;

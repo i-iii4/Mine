@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -258,32 +258,6 @@ describe("ElementHoverMenu", () => {
     expect(container.querySelector(BOTTOM_ROW)).not.toHaveAttribute("data-element-lift-gpu");
   });
 
-  it("has no row of collections on an element that does not lift: its plus alone at the bottom right (SPEC_FEED_DISPLAY.md, Д31)", () => {
-    const { container } = render(
-      <ElementHoverMenu
-        element={makeElement()}
-        vaultPath="/vault"
-        tags={[]}
-        onToggleTag={vi.fn()}
-        onCreateAndAssign={vi.fn()}
-        onRequestRename={vi.fn()}
-        onRequestDelete={vi.fn()}
-        lifts={false}
-        keyboardLift
-      />,
-    );
-
-    expect(container.querySelector(BOTTOM_ROW)).toBeNull();
-    expect(container.querySelector("[data-element-lift]")).toBeNull();
-    // Connect stands alone at the bottom right, hidden from the keyboard's
-    // element like the top buttons (user's decision of 12.11.2026).
-    const plus = container.querySelector("[data-element-hover-connect-action]");
-    expect(plus).toHaveClass("bottom-2", "right-2", "group-hover:opacity-100", "opacity-0");
-    expect(within(plus as HTMLElement).getByRole("button", { name: "Connect" })).toBeInTheDocument();
-    expect(container.querySelector("[data-element-hover-more-action]")).toHaveClass("group-hover:opacity-100");
-    expect(screen.getByRole("button", { name: "Element actions" })).toBeInTheDocument();
-  });
-
   it("reports when a pointer menu holds the bottom row, the element lift's pin", async () => {
     const onActionsPinnedChange = vi.fn();
     render(
@@ -411,7 +385,7 @@ describe("ElementHoverMenu", () => {
     expect(webClipboard).not.toHaveBeenCalled();
   });
 
-  it("copies the element's link right after Source, and has no Copy Link without one", async () => {
+  it("copies the element's link, and has no Copy Link without one", async () => {
     const { unmount } = render(
       <ElementHoverMenu
         element={makeElement()}
@@ -426,12 +400,11 @@ describe("ElementHoverMenu", () => {
     );
 
     const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent?.trim());
-    expect(items.indexOf("Copy Link")).toBe(items.indexOf("Source") + 1);
-    // A line of its own between the collections and the link, and between
-    // the link and the file (user's decision of 12.11.2026).
+    // The main commands, then what copies (user's decision of 28.12.2026).
+    expect(items.slice(0, 2)).toEqual(["Connect", "Source"]);
     const sequence = () => Array.from(screen.getByRole("menu").querySelectorAll("[role='menuitem'], [role='separator']"))
       .map((node) => (node.getAttribute("role") === "separator" ? "—" : node.textContent?.trim()));
-    expect(sequence().slice(0, 7)).toEqual(["Connect", "—", "Source", "Copy Link", "—", "Reveal in Finder", "Copy Path"]);
+    expect(sequence().slice(0, 8)).toEqual(["Connect", "Source", "—", "Copy Link", "—", "Reveal in Finder", "Copy Path", "Rename…"]);
     fireEvent.click(screen.getByText("Copy Link"));
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith("https://example.com");
@@ -452,8 +425,7 @@ describe("ElementHoverMenu", () => {
     );
     expect(await screen.findByText("Copy Path")).toBeInTheDocument();
     expect(screen.queryByText("Copy Link")).toBeNull();
-    // No link group, and no second line where it would stand.
-    expect(sequence().slice(0, 4)).toEqual(["Connect", "—", "Reveal in Finder", "Copy Path"]);
+    expect(sequence().slice(0, 6)).toEqual(["Connect", "—", "Reveal in Finder", "Copy Path", "Rename…", "—"]);
   });
 
   it("shows Rename in the overflow menu", async () => {
@@ -515,11 +487,12 @@ describe("ElementHoverMenu", () => {
     // Disconnect (Unlink) and Delete (Trash2) now carry real icons.
     expect(disconnectItem.closest("[role='menuitem']")?.querySelector("svg")).toBeTruthy();
     expect(deleteItem.closest("[role='menuitem']")?.querySelector("svg")).toBeTruthy();
-    for (const item of [revealItem, copyItem, renameItem]) {
-      const menuItem = item.closest("[role='menuitem']");
-      expect(menuItem?.querySelector("[data-menu-icon-slot]")).toBeTruthy();
-      expect(menuItem?.querySelector("svg")).toBeNull();
+    // The commands of the file on disk have theirs in every menu.
+    for (const [item, icon] of [[renameItem, "pencil"], [revealItem, "folder-open"], [copyItem, "copy"]] as const) {
+      expect(item.closest("[role='menuitem']")?.querySelector(`[data-menu-icon-slot] .lucide-${icon}`)).not.toBeNull();
     }
+    // A group without icons keeps no place for them.
+    expect(screen.getByText("Copy Link").closest("[role='menuitem']")?.querySelector("[data-menu-icon-slot]")).toBeNull();
   });
 
   it("opens the same element actions from a point anchor without a contextmenu event", async () => {

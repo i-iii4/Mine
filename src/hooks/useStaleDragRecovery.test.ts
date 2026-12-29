@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, renderHook } from "@testing-library/react";
-import { useStaleDragRecovery } from "./useStaleDragRecovery";
+import { useRightPressCancelsDrag, useStaleDragRecovery } from "./useStaleDragRecovery";
 
 describe("stale drag recovery", () => {
   const libraryCancel = vi.fn();
@@ -28,6 +28,21 @@ describe("stale drag recovery", () => {
     renderHook(() => useStaleDragRecovery(true, reset));
     fireEvent.pointerDown(window, { button: 2 });
     expect(reset).not.toHaveBeenCalled();
+  });
+
+  /// ДП5, decision of the user 28.12.2026.
+  it("lets go of what is dragged on a right press, which then opens no menu; with nothing dragged the press is the menu's", () => {
+    const menu = vi.fn();
+    document.body.addEventListener("contextmenu", menu);
+    const hook = renderHook((props: { dragged: boolean }) => useRightPressCancelsDrag(props.dragged), { initialProps: { dragged: true } });
+    // `false`: the page's own menu is refused.
+    expect(fireEvent.contextMenu(document.body)).toBe(false);
+    expect(libraryCancel).toHaveBeenCalledOnce();
+    expect(menu).not.toHaveBeenCalled();
+    hook.rerender({ dragged: false });
+    expect(fireEvent.contextMenu(document.body)).toBe(true);
+    expect(menu).toHaveBeenCalledOnce();
+    document.body.removeEventListener("contextmenu", menu);
   });
 
   it("does nothing while no drag is recorded", () => {

@@ -7,10 +7,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ChromeCloseButton } from "./ChromeCloseButton";
 import { ChromeActions } from "./ChromeRow";
-import { MenuSpecView, menuSurfaceClass } from "./MenuSpecView";
+import { MenuSpecView, menuSurfaceProps } from "./MenuSpecView";
 import { commandById } from "@/lib/commandRegistry";
 import { menuPlateOf } from "@/lib/floatingLayer";
 import { lastInputIsKey } from "@/lib/motionInput";
+import { useToolbarButtonPlate } from "@/lib/toolbarButtons";
 import { selectedElementCountLabel } from "@/lib/groupSelection";
 import { useGroupSelectionMenu, type GroupSelectionMenuInput } from "@/hooks/useGroupSelectionMenu";
 import { useSpecMenu } from "@/hooks/useSpecMenu";
@@ -55,6 +56,7 @@ export function GroupSelectionCommands(props: GroupSelectionCommandsProps) {
   });
   const connectRef = connectTrigger.triggerProps.ref;
   const windowDrag = useChromeDragGesture({ disabled: !props.movesWindow });
+  const buttonPlate = useToolbarButtonPlate();
 
   // The row's Disconnect is the menu's own command: the selection stays
   // until the answer, and a Disconnect that was not made keeps it, to be
@@ -114,7 +116,7 @@ export function GroupSelectionCommands(props: GroupSelectionCommandsProps) {
                   Connect
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent widthRole={menu.spec.role} className={menuSurfaceClass(menu.spec.role)}>
+              <DropdownMenuContent {...menuSurfaceProps(menu.spec)}>
                 <MenuSpecView spec={menu.spec} dispatch={menu.act} open={connect.onPage} />
               </DropdownMenuContent>
             </DropdownMenu>
@@ -154,6 +156,7 @@ export function GroupSelectionCommands(props: GroupSelectionCommandsProps) {
             </Button>
 
             <ChromeCloseButton
+              plate={buttonPlate}
               label="Clear selection"
               shortcut={commandById("clear-selection").combo}
               onClick={onClearSelection}

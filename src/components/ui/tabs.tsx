@@ -35,8 +35,9 @@ function Tabs({
 
 type TabsListVariant = "default" | "line" | "chrome"
 /** The pill's size: `row` stands in a chrome row (a 24px pill on the row's
- *  height), `panel` in the settings window and the clipper (a 32px pill). */
-type TabsListSize = "row" | "panel"
+ *  height), `setting` in a row of the settings window (the same 24px in the
+ *  window's own text), `panel` in the clipper (a 32px pill). */
+type TabsListSize = "row" | "setting" | "panel"
 
 /** The list's variant, for its triggers. */
 const TabsListVariantContext = React.createContext<TabsListVariant>("default")
@@ -65,6 +66,7 @@ const tabsListVariants = cva(
 
 const pillSizeClasses: Record<TabsListSize, string> = {
   row: "chrome-control [--tabs-pill-height:var(--chrome-control-plate-height)] font-mono text-sm group-data-[orientation=horizontal]/tabs:h-[var(--chrome-row-content-height)]",
+  setting: "[--tabs-pill-height:var(--chrome-control-plate-height)] text-base group-data-[orientation=horizontal]/tabs:h-[var(--tabs-pill-height)]",
   panel: "[--tabs-pill-height:32px] text-base group-data-[orientation=horizontal]/tabs:h-[var(--tabs-pill-height)]",
 }
 
@@ -232,7 +234,7 @@ const registryTriggerClasses = cn(
 // and curve as the button's slide, Перемещение, so a label lights as the
 // button arrives.
 const chromeTriggerClasses =
-  "relative inline-flex h-[var(--tabs-pill-height)] min-w-[var(--tabs-pill-height)] shrink-0 items-center justify-center gap-1 rounded-1 px-[1ch] leading-none whitespace-nowrap text-muted-foreground outline-none motion-safe:transition-colors motion-safe:duration-(--motion-move) motion-safe:ease-(--motion-move-ease) hover:text-foreground focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:text-tertiary-foreground data-[state=active]:text-foreground has-[>svg:only-child]:px-0 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg.lucide]:size-[13px]"
+  "relative inline-flex h-[var(--tabs-pill-height)] min-w-[var(--tabs-pill-height)] shrink-0 items-center justify-center gap-1 rounded-1 px-[1ch] leading-none whitespace-nowrap text-muted-foreground outline-none motion-safe:transition-colors motion-safe:duration-(--motion-move) motion-safe:ease-(--motion-move-ease) hover:text-foreground focus-visible:outline-1 focus-visible:outline-solid focus-visible:-outline-offset-1 focus-visible:outline-ring disabled:pointer-events-none disabled:text-tertiary-foreground data-[state=active]:text-foreground has-[>svg:only-child]:px-0 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg.lucide]:size-[13px]"
 
 function TabsTrigger({
   className,

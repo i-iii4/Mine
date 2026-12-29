@@ -2,7 +2,7 @@ import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditMenuCommand, FocusedEditor } from "@/types";
 import { reportFocusedEditor } from "./commands";
-import { EDIT_MENU_EVENT, refreshEditMenu, registerEditMenuEditor, type EditMenuEditor } from "./editMenu";
+import { EDIT_MENU_EVENT, hearEditMenu, refreshEditMenu, registerEditMenuEditor, registerSelectAll, type EditMenuEditor } from "./editMenu";
 
 // SPEC_EDITING.md, Л12 (row 50.24): the page tells the backend whether its
 // note editor holds the focus and what its history can do, and carries out
@@ -103,6 +103,32 @@ describe("the Edit menu in the page (SPEC_EDITING.md, Л12)", () => {
     emitCommand("select_all");
     expect(fake.ran).toEqual([]);
     expect(execCommand.mock.calls).toEqual([["undo"], ["selectAll"]]);
+    Reflect.deleteProperty(document, "execCommand");
+  });
+
+  it("offers Select All to the feed after the editor in focus and before the field in focus", async () => {
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
+    const taken: Array<EventTarget | null> = [];
+    releases.push(hearEditMenu(), registerSelectAll((target) => {
+      taken.push(target);
+      return target === document.body;
+    }));
+    emitCommand("select_all");
+    expect([taken.length, execCommand.mock.calls.length]).toEqual([1, 0]);
+    // A field in focus is not the feed's; Undo never is.
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    emitCommand("select_all");
+    emitCommand("undo");
+    expect(taken).toEqual([document.body, field]);
+    expect(execCommand.mock.calls).toEqual([["selectAll"], ["undo"]]);
+    const fake = fakeEditor();
+    releases.push(registerEditMenuEditor(fake.editor));
+    fake.field.focus();
+    emitCommand("select_all");
+    expect([fake.ran, taken.length]).toEqual([["select_all"], 2]);
     Reflect.deleteProperty(document, "execCommand");
   });
 

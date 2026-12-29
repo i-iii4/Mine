@@ -25,7 +25,7 @@ function renderList(over: Partial<SpaceListProps> = {}) {
   render(
     <DropdownMenu open onOpenChange={onOpenChange}>
       <DropdownMenuTrigger>Open</DropdownMenuTrigger>
-      <DropdownMenuContent widthRole="search" className="overflow-hidden p-0">
+      <DropdownMenuContent widthRole="list" className="overflow-hidden p-0">
         <SpaceList spaces={[ARCHIVE, OLD]} unavailable={[GONE]} tabs open {...handlers} {...over} />
       </DropdownMenuContent>
     </DropdownMenu>,
@@ -109,6 +109,19 @@ describe("SpaceList", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
     fireEvent.keyDown(field, { key: "Escape" });
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  // DESIGN_SYSTEM.md, «Поля строки меню»: room is kept for a button only
+  // while the button shows.
+  it("gives a name the whole row until its buttons show", () => {
+    renderList();
+    const holder = row("Archive").closest("[data-vault-switcher-row]") as HTMLElement;
+    const kept = () => /(?:^|\s)pr-\d/.test(row("Archive").className);
+    expect(kept()).toBe(false);
+    fireEvent.pointerEnter(holder);
+    expect(kept()).toBe(true);
+    fireEvent.pointerLeave(holder);
+    expect(kept()).toBe(false);
   });
 
   it("moves the lit row with the arrows and chooses it with Enter, the caret staying in the field", async () => {

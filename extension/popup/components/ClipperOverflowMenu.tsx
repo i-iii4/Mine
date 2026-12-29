@@ -5,7 +5,7 @@
 // (SPEC_CLIPPER.md, «Доработки после живого просмотра», пункт 5 и Р11).
 
 import { useEffect, useState } from "react";
-import { AppWindow, Download, MoreHorizontal } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,7 +15,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MenuIconSlot } from "@/components/ui/menu-icon-slot";
 import "../../lib/feedButtonSettings.js";
 import type { FeedButtonSettings } from "../../lib/feedButtonSettings.types";
 import { sendToNative } from "../lib/messaging";
@@ -69,6 +68,12 @@ export function ClipperOverflowMenu({ canOpenApp, vaultPath, onRetryConnection, 
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedButtons, setFeedButton] = useFeedButtonSettings();
+  const settled = (change: Promise<void>) => {
+    void change.then(
+      () => setError(null),
+      (cause) => setError(cause instanceof Error ? cause.message : String(cause)),
+    );
+  };
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
@@ -93,9 +98,6 @@ export function ClipperOverflowMenu({ canOpenApp, vaultPath, onRetryConnection, 
               });
             }}
           >
-            <MenuIconSlot>
-              <AppWindow className="size-[13px]" />
-            </MenuIconSlot>
             Open app
           </DropdownMenuItem>
         ) : onRetryConnection ? (
@@ -117,9 +119,6 @@ export function ClipperOverflowMenu({ canOpenApp, vaultPath, onRetryConnection, 
               });
             }}
           >
-            <MenuIconSlot>
-              <Download className="size-[13px]" />
-            </MenuIconSlot>
             Download app
           </DropdownMenuItem>
         )}
@@ -130,17 +129,12 @@ export function ClipperOverflowMenu({ canOpenApp, vaultPath, onRetryConnection, 
             checked={feedButtons[key]}
             // A switch keeps the menu open: the other one is a click away.
             onSelect={(event) => event.preventDefault()}
-            onCheckedChange={(checked) => {
-              void setFeedButton(key, checked === true).then(
-                () => setError(null),
-                (cause) => setError(cause instanceof Error ? cause.message : String(cause)),
-              );
-            }}
+            onCheckedChange={(checked) => settled(setFeedButton(key, checked === true))}
           >
             {label}
           </DropdownMenuCheckboxItem>
         ))}
-        {error && <p className="px-2 py-1 text-sm text-destructive" role="alert">{error}</p>}
+        {error && <p className="px-plate py-1.5 text-sm text-destructive" role="alert">{error}</p>}
       </DropdownMenuContent>
     </DropdownMenu>
   );

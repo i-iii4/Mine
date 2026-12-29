@@ -15,11 +15,6 @@ export interface DisplayChoice<T extends string> {
   label: string;
 }
 
-/** The choices of `values`, each with its label. */
-export function labelledChoices<T extends string>(values: readonly T[], labels: Record<T, string>): DisplayChoice<T>[] {
-  return values.map((value) => ({ value, label: labels[value] }));
-}
-
 /** A group of a panel: its caption, then the choice of one value under it. */
 export function displayChoice<T extends string>(
   id: string,
@@ -43,13 +38,11 @@ export function chosenValue<T extends string>(action: MenuAction, id: string, ch
 }
 
 /**
- * The groups of a panel's part as they stand, the same at their largest
- * while the panel is open, and the way a choice is applied: `apply` says
- * whether the choice was this part's.
+ * The groups of a view's panel as they stand and the way a choice is applied:
+ * `apply` says whether the choice was one of theirs.
  */
 export interface DisplayGroups {
   groups: readonly (readonly MenuEntry[])[];
-  largest: readonly (readonly MenuEntry[])[];
   apply: (action: MenuAction) => boolean;
 }
 

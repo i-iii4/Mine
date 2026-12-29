@@ -46,7 +46,7 @@ describe("the four elements of the user's decision, every part on", () => {
     expect(shown(lonePicture())).toEqual({ name: "IMG_0042" });
     const descriptor = deriveElementLayoutDescriptor(lonePicture(), "elements");
     expect(descriptor.textUnderMedia).toBe(true);
-    // Text on Hover keeps the name for the lift's caption.
+    // `media` keeps the name for the lift's caption.
     expect(deriveElementLayoutDescriptor(lonePicture(), "media").textShown).toBe("on-lift");
   });
 
@@ -145,15 +145,6 @@ describe("the height of the name's line (Д25, Д32)", () => {
     expect(elementHasExactDeterministicHeight(picture, new Map(), "elements", WITHOUT_NAME)).toBe(true);
     expect(elementHasExactDeterministicHeight(picture, new Map(), "elements", ALL_FEED_TEXT_PARTS)).toBe(false);
     expect(elementHasExactDeterministicHeight(picture, new Map(), "media", ALL_FEED_TEXT_PARTS)).toBe(true);
-  });
-
-  it("is the same in Text on Hover and Media Only for an element with media", () => {
-    const article = articleNamedByHeading();
-    const widths = countedWordWidths(article);
-    for (const parts of EVERY_TEXT_PARTS) {
-      expect(computeElementHeight(article, COLUMN, widths, "media", parts))
-        .toBe(computeElementHeight(article, COLUMN, widths, "media-only", parts));
-    }
   });
 });
 

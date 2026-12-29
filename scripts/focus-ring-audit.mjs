@@ -104,7 +104,7 @@ function tauriMock({ noteBody, sourceBody = null, readOnly = false, menuWindow =
   const find = (args) => elements.find((b) => b.slug === args?.slug) ?? elements[0];
   const answers = {
     get_vault_path: "/vault",
-    open_vault: { indexed: elements.length, derived_store_ready: true, thumbs_root: "/thumbs" },
+    open_vault: { vault_id: "space", indexed: elements.length, derived_store_ready: true, thumbs_root: "/thumbs" },
     selection_generation: 1,
     list_known_vaults: ["/vault"],
     list_spaces: [],

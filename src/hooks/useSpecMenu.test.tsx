@@ -16,7 +16,7 @@ function spec(label: string, note: string | null = null): MenuSpec {
   return {
     role: "action",
     entries: [
-      { kind: "item", id: "reveal", label, icon: null, variant: "default", truncate: false, disabled: false, stays_open: false, plain: false, detail: null },
+      { kind: "item", id: "reveal", label, icon: null, variant: "default", truncate: false, disabled: false, stays_open: false, detail: null },
       ...(note === null ? [] : [{ kind: "separator" } as const, { kind: "note", text: note, tone: "error" } as const]),
     ],
   };

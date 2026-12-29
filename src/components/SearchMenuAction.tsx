@@ -43,8 +43,11 @@ export function SearchMenuAction({
       // global.css puts the highlight out while it is on (menuBlink.ts).
       data-menu-blink={blinkOff ? "" : undefined}
       className={cn(
-        "relative flex h-[var(--menu-row-height)] w-full cursor-default items-center gap-2 rounded-1 px-2 py-0 text-left text-base outline-hidden select-none",
+        "relative flex h-[var(--menu-row-height)] w-full cursor-default items-center gap-2 rounded-1 px-plate py-0 text-left text-base outline-hidden select-none",
         "hover:state-active focus-visible:state-active",
+        // An icon reads as in every menu's row (`DropdownMenuItem`): muted at
+        // rest, the text's colour while the row is lit.
+        !active && !disabled && "[&_svg]:text-muted-foreground hover:[&_svg]:text-foreground focus-visible:[&_svg]:text-foreground",
         active && "state-active",
         disabled && "pointer-events-none text-tertiary-foreground",
         className,

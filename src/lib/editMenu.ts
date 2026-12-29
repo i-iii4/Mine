@@ -5,12 +5,14 @@
 // its note editors holds the focus and what that editor's history can do
 // (`report_focused_editor`), whenever either changes; the backend sends
 // `edit-menu-command` here only while it holds the focus, and enables Undo
-// and Redo by the history. Anywhere else the backend sends the stock items'
-// actions, and nothing of this module takes part.
+// and Redo by the history. Select All comes here whatever holds the focus:
+// the feed selects its elements by it (SPEC_GROUP_SELECTION.md, «Select All»).
+// Any other command outside the editor is the stock item's action, and nothing
+// of this module takes part.
 //
-// A command that comes once the editor has lost the focus does what the
-// stock item would have done to the field in focus (`document.execCommand`).
-// The module listens only while an editor of the page is registered.
+// A command that neither an editor nor the feed takes does what the stock item
+// would have done to the field in focus (`document.execCommand`). The page of a
+// tab listens for its whole life, any other while an editor of it is registered.
 
 import type { EditMenuCommand, FocusedEditor } from "@/types";
 import { logFailure } from "./appLog";
@@ -41,7 +43,13 @@ export interface EditMenuEditor {
   run(command: EditMenuCommand): void;
 }
 
+/** Takes Select All at `target`, what holds the page's focus, or leaves it. */
+export type SelectAllTaker = (target: EventTarget | null) => boolean;
+
 const editors = new Set<EditMenuEditor>();
+const selectAllTakers = new Set<SelectAllTaker>();
+/** Who needs the commands heard: the tab's page, and each editor. */
+let commandHolders = 0;
 /** What the backend heard last: nothing holds the focus when a page starts
  *  (`get_tab_bootstrap` forgets the page's earlier report). */
 let reported: FocusedEditor | null = null;
@@ -88,10 +96,46 @@ function carryOut(command: EditMenuCommand) {
     refreshEditMenu();
     return;
   }
-  // The focus left the editor before the command came: the field in focus
-  // takes it, as from the stock item. `execCommand` is the page's way to
-  // the same editing command; it has no successor.
+  if (command === "select_all") {
+    for (const take of selectAllTakers) {
+      if (take(document.activeElement)) return;
+    }
+  }
+  // The field in focus takes it, as from the stock item. `execCommand` is the
+  // page's way to the same editing command; it has no successor.
   document.execCommand(PAGE_COMMANDS[command]);
+}
+
+/** Hear the Edit menu's commands until the release. */
+export function hearEditMenu(): () => void {
+  if (commandHolders === 0) {
+    unlistenCommands = listenPage<EditMenuCommand>(EDIT_MENU_EVENT, (event) => carryOut(event.payload));
+  }
+  commandHolders += 1;
+  return once(() => {
+    commandHolders -= 1;
+    if (commandHolders > 0) return;
+    const unlisten = unlistenCommands;
+    unlistenCommands = null;
+    void unlisten?.then((stop) => stop(), (error: unknown) => logFailure(EDIT_MENU_LOG, error));
+  });
+}
+
+/** Offer Select All to `take` before the field in focus. Returns the release. */
+export function registerSelectAll(take: SelectAllTaker): () => void {
+  selectAllTakers.add(take);
+  return () => {
+    selectAllTakers.delete(take);
+  };
+}
+
+function once(release: () => void): () => void {
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    release();
+  };
 }
 
 function listen() {
@@ -100,7 +144,6 @@ function listen() {
   document.addEventListener("visibilitychange", scheduleRefresh);
   window.addEventListener("focus", scheduleRefresh);
   window.addEventListener("blur", scheduleRefresh);
-  unlistenCommands = listenPage<EditMenuCommand>(EDIT_MENU_EVENT, (event) => carryOut(event.payload));
 }
 
 function stopListening() {
@@ -113,9 +156,6 @@ function stopListening() {
     clearTimeout(refreshTimer);
     refreshTimer = null;
   }
-  const unlisten = unlistenCommands;
-  unlistenCommands = null;
-  void unlisten?.then((stop) => stop(), (error: unknown) => logFailure(EDIT_MENU_LOG, error));
 }
 
 /** Let the Edit menu reach `editor` while it holds the focus. Returns the
@@ -123,13 +163,12 @@ function stopListening() {
 export function registerEditMenuEditor(editor: EditMenuEditor): () => void {
   if (editors.size === 0) listen();
   editors.add(editor);
+  const stopHearing = hearEditMenu();
   refreshEditMenu();
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
+  return once(() => {
     editors.delete(editor);
     refreshEditMenu();
     if (editors.size === 0) stopListening();
-  };
+    stopHearing();
+  });
 }

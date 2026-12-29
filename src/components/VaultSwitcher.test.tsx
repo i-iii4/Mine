@@ -171,14 +171,12 @@ describe("VaultSwitcher", () => {
     expect(screen.getByRole("menuitem", { name: "Add space" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Reveal in Finder" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Copy Path" })).toBeInTheDocument();
-    // Icons live in two places only: the per-row actions, and the pinned
-    // commands below the divider. A space row is still a name and nothing else.
+    // A space row is a name and nothing else: icons live in the per-row
+    // actions and in the pinned commands of the folder.
     const content = document.querySelector("[data-slot='dropdown-menu-content']");
     const icons = content?.querySelectorAll("svg") ?? [];
     for (const icon of icons) {
-      const allowed = icon.closest("[data-vault-switcher-row-actions]")
-        ?? icon.closest("[data-vault-switcher-pinned-actions]");
-      expect(allowed).not.toBeNull();
+      expect(icon.closest("[data-vault-switcher-row-actions], [data-vault-switcher-pinned-actions]")).not.toBeNull();
     }
   });
 
@@ -241,29 +239,22 @@ describe("VaultSwitcher", () => {
     const pinned = document.querySelector("[data-vault-switcher-pinned-actions]") as HTMLElement;
     expect(within(pinned).getAllByRole("menuitem").map((item) => item.textContent?.trim()))
       .toEqual(["Reveal in Finder", "Copy Path", "Add space"]);
+    // User's decision of 29.12.2026: a line parts Add space from the two.
+    expect([...pinned.children].map((group) => [
+      group.classList.contains("border-t"),
+      within(group as HTMLElement).getAllByRole("menuitem").map((item) => item.textContent?.trim()),
+    ])).toEqual([[true, ["Reveal in Finder", "Copy Path"]], [true, ["Add space"]]]);
   });
 
-  it("gives the pinned actions a leading icon and space rows an empty slot of the same width", async () => {
+  // The commands of a folder on disk have their icons in every menu; the
+  // spaces have none, and their group keeps no place for one
+  // (SPEC_MENU_WINDOW.md, 2.3).
+  it("gives the pinned actions their icons, and starts the spaces at the row's edge", async () => {
     await openSwitcherWithSpaces();
-
-    for (const name of ["Reveal in Finder", "Copy Path", "Add space"]) {
-      const action = screen.getByRole("menuitem", { name });
-      const slot = action.querySelector("[data-menu-icon-slot]");
-      expect(slot).not.toBeNull();
-      // Leading position: the slot is the first child, so the icon sits left of
-      // the label the way ordinary menu rows are built.
-      expect(action.firstElementChild).toBe(slot);
-      expect(slot?.querySelector("svg")).not.toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Тест" }).querySelector("[data-menu-icon-slot], svg")).toBeNull();
+    for (const [name, icon] of [["Reveal in Finder", "folder-open"], ["Copy Path", "copy"], ["Add space", "folder-plus"]] as const) {
+      expect(screen.getByRole("menuitem", { name }).querySelector(`[data-menu-icon-slot] .lucide-${icon}`)).not.toBeNull();
     }
-    // Copy Path carries lucide's Copy, 13 px, like its neighbours.
-    const copyIcon = screen.getByRole("menuitem", { name: "Copy Path" }).querySelector("svg");
-    expect(copyIcon).toHaveClass("lucide-copy", "size-[13px]");
-
-    // One text column through the whole menu: the row keeps the slot, empty.
-    const row = screen.getByRole("menuitem", { name: "Тест" });
-    const rowSlot = row.querySelector("[data-menu-icon-slot]");
-    expect(rowSlot).not.toBeNull();
-    expect(rowSlot?.querySelector("svg")).toBeNull();
   });
 
   it("reaches the pinned actions with arrow navigation", async () => {
@@ -299,9 +290,9 @@ describe("VaultSwitcher", () => {
     );
   });
 
-  // DESIGN_SYSTEM.md, «Ширина» (11.10.2026): a list under a search field has
-  // the search width, and the query never changes it.
-  it("gives the space list the search width, the same while it is filtered", async () => {
+  // DESIGN_SYSTEM.md, «Ширина» (28.12.2026): a list of names has the width of
+  // a menu of actions, and the query never changes it.
+  it("gives the space list the width of a list of names, the same while it is filtered", async () => {
     commandMocks.listKnownVaults.mockResolvedValue(["/tmp/Mine", "/tmp/Журнал", "/tmp/Фотоальбомы"]);
 
     render(<VaultSwitcher currentPath="/tmp/Mine" onVaultSelected={vi.fn()} surface="topChrome" />);
@@ -309,11 +300,11 @@ describe("VaultSwitcher", () => {
     fireEvent.click(screen.getByRole("button", { name: /Switch space: Mine/ }));
     const search = await screen.findByRole("textbox", { name: "Search spaces" });
     const menu = document.querySelector<HTMLElement>("[data-vault-switcher-menu]");
-    expect(menu).toHaveAttribute("data-floating-menu", "search");
+    expect(menu).toHaveAttribute("data-floating-menu", "list");
 
     fireEvent.change(search, { target: { value: "Фото" } });
     await waitFor(() => expect(screen.queryByRole("menuitem", { name: "Журнал" })).not.toBeInTheDocument());
-    expect(menu).toHaveAttribute("data-floating-menu", "search");
+    expect(menu).toHaveAttribute("data-floating-menu", "list");
     expect(menu?.style.width).toBe("");
     expect(menu?.style.minWidth).toBe("");
   });
@@ -996,8 +987,8 @@ describe("the space menu in the menu panel", () => {
       true,
     ));
     // The list at its tallest: the field, eight rows, the three pinned
-    // actions.
-    expect(opens()[0]?.size).toEqual({ width: 300, height: 412 });
+    // actions in two groups.
+    expect(opens()[0]?.size).toEqual({ width: 240, height: 421 });
     await waitFor(() => expect(trigger.getAttribute("data-state")).toBe("open"));
     expect(screen.queryByRole("menu")).toBeNull();
   });

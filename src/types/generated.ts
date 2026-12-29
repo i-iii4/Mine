@@ -502,7 +502,7 @@ export type DropItem =
 { kind: "elements"; title: string; dropped: boolean }
 
 /**
- * A command of the Edit menu that the note editor carries out itself.
+ * A command of the Edit menu that the page carries out itself.
  */
 export type EditMenuCommand = "undo" | "redo" | "select_all"
 
@@ -1217,7 +1217,7 @@ export type MenuEntry =
 /**
  * A command: choosing it closes the menu, unless it stays open.
  */
-{ kind: "item"; id: string; label: string; icon: MenuIcon | null; variant: MenuItemVariant; truncate: boolean; disabled: boolean; stays_open: boolean; plain: boolean; detail: string | null } |
+{ kind: "item"; id: string; label: string; icon: MenuIcon | null; variant: MenuItemVariant; truncate: boolean; disabled: boolean; stays_open: boolean; detail: string | null } |
 /**
  * A choice of one value out of a few: a row for each, the chosen one
  * ticked. Choosing applies at once.
@@ -1241,12 +1241,12 @@ export type MenuEntry =
  * A row that opens a menu beside it. Its content holds no submenu
  * (МО15).
  */
-{ kind: "submenu"; id: string; label: string; icon: MenuIcon | null; plain: boolean; content: MenuSpec } | { kind: "widget"; id: string; widget: MenuWidget }
+{ kind: "submenu"; id: string; label: string; icon: MenuIcon | null; content: MenuSpec } | { kind: "widget"; id: string; widget: MenuWidget }
 
 /**
  * The icons a menu's row may carry: a closed set, drawn by the page.
  */
-export type MenuIcon = "plus" | "external" | "unlink" | "trash" | "pencil" | "folder"
+export type MenuIcon = "plus" | "external" | "unlink" | "trash" | "pencil" | "folder_open" | "folder_input" | "copy" | "merge" | "download"
 
 /**
  * How a command's row reads: an ordinary one, one that breaks a link and
@@ -1761,10 +1761,12 @@ export type MenuWidgetAction =
 { kind: "add_space" }
 
 /**
- * What sets a menu's width (МО5): a menu of commands, or a list under a
- * search field, which fills its surface with no inset of the surface's.
+ * What sets a menu's width (МО5): a menu of commands; a list of names under
+ * a search field; or a list under a search field whose rows hold a Connect
+ * button beside the name. The two lists fill their surface with no inset of
+ * the surface's.
  */
-export type MenuWidthRole = "action" | "search"
+export type MenuWidthRole = "action" | "list" | "search"
 
 export type MergeElementsError = { kind: "no_vault" } |
 /**
@@ -2102,7 +2104,12 @@ export type OutsideCollection = { row_key: string; name: string; count: number; 
  * What the source's element needs that its page alone knows: the space, the
  * sidebar's order of collections (`publishCollectionOrder`).
  */
-export type OutsideLook = { vault_path: string; thumbs_root_path: string | null; collection_order: TagCount[] }
+export type OutsideLook = {
+/**
+ * The space whose feed choices the element is drawn with
+ * (SPEC_FEED_DISPLAY.md, Д18); null before the source opened one.
+ */
+vault_id: string | null; vault_path: string; thumbs_root_path: string | null; collection_order: TagCount[] }
 
 /**
  * What the backend tells the outside window's page.
@@ -2126,6 +2133,11 @@ export type OutsidePageMessage =
  * Numbered within its drag (НО7).
  */
 { kind: "drag_look"; session: number; number: number; action: DragAction | null; place: CaptionPlace } |
+/**
+ * The element was let go: it goes into the place `into` on the page and
+ * fades there, or fades where it is with none (ДП22).
+ */
+{ kind: "drag_land"; session: number; into: ScreenRect | null } |
 /**
  * The element was let go: it grows into the window at `to` on the page
  * (ДП17).
@@ -3089,7 +3101,12 @@ state: string; joined_callers: number; inventory_markdown: number; content_reads
  */
 error_files: ReconcileFileError[]; elapsed_ms: number; fast_path_hits: number }
 
-export type VaultOpenResult = { indexed: number; errors: number; sync_in_progress: boolean;
+export type VaultOpenResult = {
+/**
+ * The space's identity: what is kept for a space on the page is kept
+ * under it (SPEC_FEED_DISPLAY.md, Д18).
+ */
+vault_id: string; indexed: number; errors: number; sync_in_progress: boolean;
 /**
  * The index holds a finished snapshot. False while the first pass
  * builds it: the opening notice is then the only sign (Х28).

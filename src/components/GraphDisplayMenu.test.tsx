@@ -8,6 +8,7 @@ import {
   reloadGraphPreferences,
   setGraphPreference,
 } from "@/lib/graphPreferences";
+import { getGraphCollectionEntry, GRAPH_COLLECTION_ENTRY_STORAGE_KEY, reloadGraphCollectionEntry } from "@/lib/graphCollectionEntry";
 import { FeedDisplayMenu } from "./FeedDisplayMenu";
 import { GraphDisplayMenu } from "./GraphDisplayMenu";
 
@@ -15,6 +16,7 @@ describe("The graph's Display panel (SPEC_GRAPH_VIEW.md, «Панель граф
   beforeEach(() => {
     localStorage.clear();
     reloadGraphPreferences();
+    reloadGraphCollectionEntry();
     vi.mocked(emit).mockClear();
   });
 
@@ -78,19 +80,20 @@ describe("The graph's Display panel (SPEC_GRAPH_VIEW.md, «Панель граф
     expect(shapes[1]).toEqual(shapes[0]);
   });
 
-  it("offers one Links group with Wikilinks and Related notes, both on by default, and no switch for collections", async () => {
+  it("offers the Links with Wikilinks and Related notes, both on by default, and the way a collection opens; no switch for collections", async () => {
     await openMenu();
-    // The open element's view follows (SPEC_ELEMENT_PEEK.md, О1).
     const groups = screen.getAllByRole("group");
     expect(groups.map((group) =>
       document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,
-    )).toEqual(["Links", "Element view"]);
+    )).toEqual(["Links", "Opening a collection"]);
+    expect(within(groups[1]!).getAllByRole("menuitemradio").map((item) => [item.textContent, item.getAttribute("aria-checked")]))
+      .toEqual([["Center", "true"], ["Pan to it", "false"]]);
     expect(within(groups[0]!).getAllByRole("menuitemcheckbox").map((item) => item.textContent))
       .toEqual(["Wikilinks", "Related notes"]);
     expect(switchedOn()).toEqual(["Wikilinks", "Related notes"]);
     expect(screen.queryByText("Collections")).not.toBeInTheDocument();
     // No feed choices here (the trial «Light canvas» is, PLAN 47.7).
-    expect(screen.queryByRole("menuitemradio", { name: "Newest first" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitemradio", { name: "Newest First" })).not.toBeInTheDocument();
   });
 
   it("keeps every row on the menu's text column, the check in the leading icon slot", async () => {
@@ -105,6 +108,15 @@ describe("The graph's Display panel (SPEC_GRAPH_VIEW.md, «Панель граф
     expect(on.querySelector("[data-menu-icon-slot] svg")).toHaveClass("size-[13px]");
     const off = screen.getByRole("menuitemcheckbox", { name: "Related notes" });
     expect(off.querySelector("[data-menu-icon-slot] svg")).toBeNull();
+  });
+
+  it("chooses how a collection off the graph opens, tells the other windows and stays open (ВК1 to ВК8)", async () => {
+    const user = await openMenu();
+    await user.click(screen.getByRole("menuitemradio", { name: "Pan to it" }));
+    expect(getGraphCollectionEntry()).toBe("pan");
+    expect(screen.getByRole("menuitemradio", { name: "Pan to it" })).toHaveAttribute("aria-checked", "true");
+    expect(emit).toHaveBeenCalledExactlyOnceWith("settings-changed", { key: GRAPH_COLLECTION_ENTRY_STORAGE_KEY, value: "pan" });
+    expect(screen.getByRole("menu")).toBeInTheDocument();
   });
 
   it("marks the stored switches when it opens", async () => {

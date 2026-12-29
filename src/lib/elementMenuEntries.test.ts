@@ -26,27 +26,47 @@ function entry(spec: MenuSpec, id: string): MenuEntry | undefined {
 }
 
 describe("elementMenuSpec", () => {
-  it("groups the element's collections, its link, its file and the element itself", () => {
-    const spec = elementMenuSpec({ hasUrl: true, disconnectFrom: "Web", tableCommands: [], picker: PICKER });
+  // The main commands, then a group for each thing a command does; what
+  // takes the element out of the collection and what deletes it last, apart
+  // (user's decision of 28.12.2026; SPEC_MENU_WINDOW.md, 2.3).
+  it("holds every command in its group, in the order decided", () => {
+    const spec = elementMenuSpec({
+      hasUrl: true,
+      hasText: true,
+      hasMedia: true,
+      spaces: [{ vaultId: "v2", name: "Work" }],
+      opensElsewhere: true,
+      disconnectFrom: "Web",
+      tableCommands: [{ id: "row-above", label: "Add Row Above", destructive: false, separatorBefore: false }],
+      picker: PICKER,
+    });
     expect(spec.role).toBe("action");
     expect(rows(spec)).toEqual([
-      "connect",
-      "separator",
-      "source",
-      "copy-link",
-      "separator",
-      "reveal",
-      "copy-path",
-      "separator",
-      "rename",
-      "disconnect",
-      "delete",
+      "connect", "source",
+      "separator", "table",
+      "separator", "open-tab", "open-window",
+      "separator", "copy-markdown", "copy-media", "copy-link",
+      "separator", "reveal", "copy-path", "copy-to-space", "rename",
+      "separator", "disconnect",
+      "separator", "delete",
     ]);
   });
 
-  it("has no link group without a link, no Disconnect off a collection, Table only with a table", () => {
+  // A press by habit must not meet another command: Disconnect is there only
+  // in a collection's feed, and moves Delete alone, which asks first.
+  it("keeps every command above Disconnect in its place in a collection and out of it", () => {
+    for (const hasUrl of [true, false]) {
+      const input = { hasUrl, hasText: true, hasMedia: true, opensElsewhere: true, tableCommands: [], picker: PICKER };
+      const everything = rows(elementMenuSpec({ ...input, disconnectFrom: null }));
+      const collection = rows(elementMenuSpec({ ...input, disconnectFrom: "Web" }));
+      expect(collection.slice(0, collection.indexOf("disconnect"))).toEqual(everything.slice(0, everything.indexOf("delete")));
+      expect(collection.slice(collection.indexOf("disconnect"))).toEqual(["disconnect", "separator", "delete"]);
+    }
+  });
+
+  it("has no Source and no Copy Link without a link, no Disconnect off a collection, Table only with a table", () => {
     const spec = elementMenuSpec({ hasUrl: false, disconnectFrom: null, tableCommands: [], picker: PICKER });
-    expect(rows(spec)).toEqual(["connect", "separator", "reveal", "copy-path", "separator", "rename", "delete"]);
+    expect(rows(spec)).toEqual(["connect", "separator", "reveal", "copy-path", "rename", "separator", "delete"]);
     const withTable = elementMenuSpec({
       hasUrl: false,
       disconnectFrom: null,
@@ -56,20 +76,20 @@ describe("elementMenuSpec", () => {
       ],
       picker: PICKER,
     });
-    expect(rows(withTable)[1]).toBe(ELEMENT_MENU_TABLE_ID);
+    expect(rows(withTable).slice(0, 3)).toEqual(["connect", "separator", ELEMENT_MENU_TABLE_ID]);
     const table = entry(withTable, ELEMENT_MENU_TABLE_ID);
     expect(table).toMatchObject({ kind: "submenu", label: "Table", content: { role: "action" } });
     // A command's own id inside the table's, its separator before it.
     expect(table?.kind === "submenu" && table.content.entries).toEqual([
-      { kind: "item", id: "table:row-above", label: "Add Row Above", icon: null, variant: "default", truncate: false, disabled: false, stays_open: false, plain: false, detail: null },
+      { kind: "item", id: "table:row-above", label: "Add Row Above", icon: null, variant: "default", truncate: false, disabled: false, stays_open: false, detail: null },
       { kind: "separator" },
-      { kind: "item", id: "table:delete-table", label: "Delete Table", icon: null, variant: "destructive", truncate: false, disabled: false, stays_open: false, plain: false, detail: null },
+      { kind: "item", id: "table:delete-table", label: "Delete Table", icon: "trash", variant: "destructive", truncate: false, disabled: false, stays_open: false, detail: null },
     ]);
   });
 
   it("names the collection Disconnect leaves, and marks what detaches and what deletes", () => {
     const spec = elementMenuSpec({ hasUrl: true, disconnectFrom: "Web", tableCommands: [], picker: PICKER });
-    expect(entry(spec, "disconnect")).toMatchObject({ label: "Disconnect from “Web”", icon: "unlink", variant: "detach", truncate: true, disabled: false, stays_open: false, plain: false, detail: null });
+    expect(entry(spec, "disconnect")).toMatchObject({ label: "Disconnect from “Web”", icon: "unlink", variant: "detach", truncate: true, disabled: false, stays_open: false, detail: null });
     expect(entry(spec, "delete")).toMatchObject({ icon: "trash", variant: "destructive" });
     expect(entry(spec, "source")).toMatchObject({ icon: "external", variant: "default" });
   });
@@ -81,7 +101,6 @@ describe("elementMenuSpec", () => {
       id: ELEMENT_MENU_CONNECT_ID,
       label: "Connect",
       icon: "plus",
-      plain: false,
       content: elementConnectSpec(PICKER),
     });
     // Connect alone, the element's plus: the picker is the whole menu, a list
@@ -163,53 +182,43 @@ describe("elementMenuSpec", () => {
     expect(onCopyMedia).toHaveBeenCalledWith(["Media/photo.jpg", "Media/inline.png"]);
   });
 
-  // The element's content, its Markdown and its media, a group between the
-  // link and the note's file, each item only when there is something to copy
-  // (user's decision of 02.12.2026; Apple HIG, Menus).
-  it("groups the note's Markdown and its media between the link and the file", () => {
+  // The more of the element a copy carries, the higher it stands, and each
+  // command is there only when there is something to copy (user's decisions
+  // of 02.12.2026 and 28.12.2026).
+  it("copies the text, the media and the link, in this order, each only when it is there", () => {
+    const copies = (input: { hasUrl: boolean; hasText: boolean; hasMedia: boolean }) =>
+      rows(elementMenuSpec({ ...input, disconnectFrom: null, tableCommands: [], picker: PICKER })).filter((id) => id.startsWith("copy-") && id !== "copy-path");
+    expect(copies({ hasUrl: true, hasText: true, hasMedia: true })).toEqual(["copy-markdown", "copy-media", "copy-link"]);
+    expect(copies({ hasUrl: false, hasText: true, hasMedia: false })).toEqual(["copy-markdown"]);
+    expect(copies({ hasUrl: true, hasText: false, hasMedia: false })).toEqual(["copy-link"]);
     const article = elementMenuSpec({ hasUrl: true, hasText: true, hasMedia: true, disconnectFrom: null, tableCommands: [], picker: PICKER });
-    expect(rows(article)).toEqual([
-      "connect", "separator", "source", "copy-link", "separator", "copy-markdown", "copy-media",
-      "separator", "reveal", "copy-path", "separator", "rename", "delete",
-    ]);
     expect(entry(article, "copy-markdown")).toMatchObject({ label: "Copy as Markdown", stays_open: false });
     expect(entry(article, "copy-media")).toMatchObject({ label: "Copy Media", stays_open: true });
-    // A note without a link and without media: the content group holds the
-    // Markdown alone.
-    const note = elementMenuSpec({ hasUrl: false, hasText: true, hasMedia: false, disconnectFrom: null, tableCommands: [], picker: PICKER });
-    expect(rows(note)).toEqual(["connect", "separator", "copy-markdown", "separator", "reveal", "copy-path", "separator", "rename", "delete"]);
-    // A link without text and without media: neither item.
-    const link = elementMenuSpec({ hasUrl: true, hasText: false, hasMedia: false, disconnectFrom: null, tableCommands: [], picker: PICKER });
-    expect(rows(link)).toEqual(["connect", "separator", "source", "copy-link", "separator", "reveal", "copy-path", "separator", "rename", "delete"]);
     // The copy's word stands under Copy Media.
     const waiting = elementMenuSpec({ hasUrl: false, hasMedia: true, copyNote: { text: "Downloading 2 files from iCloud", tone: "waiting" }, disconnectFrom: null, tableCommands: [], picker: PICKER });
-    expect(rows(waiting).slice(rows(waiting).indexOf("copy-media"), rows(waiting).indexOf("copy-media") + 2)).toEqual(["copy-media", "note"]);
+    expect(rows(waiting).slice(rows(waiting).indexOf("copy-media"), rows(waiting).indexOf("copy-media") + 3)).toEqual(["copy-media", "note", "separator"]);
   });
 
-  // Copy to Space ends the content group, a submenu of the other spaces
-  // (decision of 02.12.2026); with no other space, no item.
-  it("offers Copy to Space after the content's copies, only with another space", () => {
+  // Copy to Space makes files in another space's folder and touches no
+  // clipboard: it stands with the file's commands (user's decision of
+  // 29.12.2026). With no other space, no item.
+  it("offers Copy to Space among the file's commands, only with another space", () => {
     const spaces = [{ vaultId: "v2", name: "Work" }, { vaultId: "v3", name: "Archive" }];
     const spec = elementMenuSpec({ hasUrl: false, hasText: true, hasMedia: true, spaces, disconnectFrom: null, tableCommands: [], picker: PICKER });
     expect(rows(spec)).toEqual([
-      "connect", "separator", "copy-markdown", "copy-media", "copy-to-space",
-      "separator", "reveal", "copy-path", "separator", "rename", "delete",
+      "connect", "separator", "copy-markdown", "copy-media",
+      "separator", "reveal", "copy-path", "copy-to-space", "rename", "separator", "delete",
     ]);
     const submenu = entry(spec, "copy-to-space");
-    expect(submenu).toMatchObject({ kind: "submenu", label: "Copy to Space" });
+    expect(submenu).toMatchObject({ kind: "submenu", label: "Copy to Space", icon: "folder_input" });
     expect(submenu?.kind === "submenu" ? rows(submenu.content) : []).toEqual(["copy-to:v2", "copy-to:v3"]);
-    // Copy to Space alone makes the content group.
-    expect(rows(elementMenuSpec({ hasUrl: false, spaces, disconnectFrom: null, tableCommands: [], picker: PICKER })))
-      .toEqual(["connect", "separator", "copy-to-space", "separator", "reveal", "copy-path", "separator", "rename", "delete"]);
     expect(rows(elementMenuSpec({ hasUrl: false, spaces: [], disconnectFrom: null, tableCommands: [], picker: PICKER })))
       .not.toContain("copy-to-space");
   });
 
-  // Opening first, before Connect, only in a tab's page (decision of the
-  // user 02.12.2026; Apple HIG, Menus).
-  it("opens the element in a new tab or window first, in a tab's page", () => {
+  it("opens the element in a new tab or window only in a tab's page, under the main commands", () => {
     const spec = elementMenuSpec({ hasUrl: false, opensElsewhere: true, disconnectFrom: null, tableCommands: [], picker: PICKER });
-    expect(rows(spec).slice(0, 4)).toEqual(["open-tab", "open-window", "separator", "connect"]);
+    expect(rows(spec).slice(0, 5)).toEqual(["connect", "separator", "open-tab", "open-window", "separator"]);
     expect(entry(spec, "open-tab")).toMatchObject({ label: "Open in New Tab" });
     expect(entry(spec, "open-window")).toMatchObject({ label: "Open in New Window" });
     const onOpenElsewhere = vi.fn();

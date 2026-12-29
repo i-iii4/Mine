@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { ELEMENT_DRAG_LOST_EVENT, ELEMENT_DRAG_PLACE_EVENT, ELEMENT_DRAG_VIEW_EVENT } from "@/hooks/useElementDragAcrossWindows";
-import { ELEMENT_DRAG_DROP_EVENT, ELEMENT_DRAG_OVER_EVENT, ELEMENT_TABS_CONFIRM_EVENT, dropTargetAt } from "./remoteElementDrop";
+import { ELEMENT_DRAG_DROP_EVENT, ELEMENT_DRAG_OVER_EVENT, ELEMENT_TABS_CONFIRM_EVENT, dropPlaceAt, dropTargetAt } from "./remoteElementDrop";
 
 /** The sidebar's rows as the point finds them, the topmost first. */
 function under(...rows: (string | null)[]) {
@@ -59,6 +59,24 @@ describe("elements dragged in another window over this page (SPEC_OUTSIDE_WINDOW
     document.body.append(surface);
     document.elementsFromPoint = () => [field];
     expect(at(10, 20)).toEqual({ kind: "new_collection" });
+  });
+
+  it("names the row or the field as the place of what is dropped there, and none where it has no place (SPEC_DRAG_ACTIONS.md, ДП23)", () => {
+    const POINT = { x: 10, y: 20 };
+    const ROW = { x: 0, y: 0, width: 288, height: 40 };
+    under("tag:Reading");
+    document.querySelector("[data-sidebar-row]")!.getBoundingClientRect = () => new DOMRect(0, 0, 288, 40);
+    for (const action of ["connect", "copy_to_space", "create_element"] as const) expect(dropPlaceAt(POINT, action)).toEqual(ROW);
+    for (const action of ["connected", null] as const) expect(dropPlaceAt(POINT, action)).toBeNull();
+    const field = document.createElement("div");
+    field.setAttribute("data-sidebar-search-drop", "");
+    field.getBoundingClientRect = () => new DOMRect(60, 0, 228, 39);
+    document.elementsFromPoint = () => [field];
+    expect(dropPlaceAt(POINT, "new_collection")).toEqual({ x: 60, y: 0, width: 228, height: 39 });
+    // Elements of another space are copied past the field.
+    expect(dropPlaceAt(POINT, "copy_to_space")).toBeNull();
+    under("all");
+    expect(dropPlaceAt(POINT, "connect")).toBeNull();
   });
 
   it("hears the backend's events by their names", () => {

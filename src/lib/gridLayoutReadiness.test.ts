@@ -121,12 +121,10 @@ describe("exact deterministic heights", () => {
   });
 
   it("an element waits for its text's metrics only where its text part is drawn", () => {
-    // SPEC_FEED_DISPLAY.md, Д15, Д31: the text a presentation draws decides
-    // it; in `media` an element with media keeps its text for the lift's caption,
-    // in `media-only` it shows it nowhere.
+    // SPEC_FEED_DISPLAY.md, Д15: the text a presentation draws decides it; in
+    // `media` an element with media keeps its text for the lift's caption.
     const described = { ...picture(1), body: "Evening over the bay" };
     expect(elementHasExactDeterministicHeight(described, new Map(), "media")).toBe(true);
-    expect(elementHasExactDeterministicHeight(described, new Map(), "media-only")).toBe(true);
     expect(elementHasExactDeterministicHeight(described, new Map(), "elements")).toBe(false);
     expect(elementHasExactDeterministicHeight(described, new Map([[1, widths]]), "elements")).toBe(true);
   });

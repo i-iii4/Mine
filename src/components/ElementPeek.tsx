@@ -1,6 +1,6 @@
 // SPEC_ELEMENT_PEEK.md (user's requests of 23.10.2026): the open element's
-// window over the right part, the view «Peek» of the Display panel's «Element
-// view» (src/lib/elementView.ts). The page decides which element is open and how
+// window over the right part, the view «Peek» of the settings' «Open
+// elements in» (src/lib/elementView.ts). The page decides which element is open and how
 // the next closing goes; this component owns the window's motion.
 //
 // The right part (О3; user's decision of 23.10.2026) runs from the top of
@@ -15,7 +15,8 @@
 // reversal turns back from where the window is without a jump or a break in
 // speed (О12). When the collection or the view changes under it, the window
 // lands nowhere: it fades with a small move down, the new place behind it
-// (О11). Only `transform` and `opacity` move: the frame is drawn in
+// (О11). Out of an element the page's top row covers part of it comes from
+// under the row, and goes back under it (О10). Only `transform` and `opacity` move: the frame is drawn in
 // pieces while the window moves, the content is clipped by a box scaled to
 // the frame and scaled back inside it, and the element's picture rides a clip of
 // its own (elementPeek.ts). At rest the window is one plain surface with no
@@ -92,6 +93,7 @@ import {
   pairPeekGallery,
   peekClosingKind,
   peekContentOpacity,
+  peekCoverEdge,
   peekFrameCut,
   peekFrameTransforms,
   peekInputByKey,
@@ -140,6 +142,7 @@ import { usePeekWidth, type PeekWidth } from "@/lib/elementView";
 import type { DetailLayoutMode } from "@/lib/detailLayout";
 import { MOTION_SPRING_MOVE_MS, MOTION_SURFACE_MS, motionLevel, roleEasing, roleMs, springMotion, type MotionLevel, type MotionOptions } from "@/lib/motion";
 import { lastInputIsKey } from "@/lib/motionInput";
+import { useToolbarButtonPlate } from "@/lib/toolbarButtons";
 import { createPoseRunner, type PoseTargets } from "@/lib/poseMotion";
 import { cn } from "@/lib/utils";
 import type { IndexedElement, LightElement, RenameElementError, TagCount } from "@/types";
@@ -252,6 +255,10 @@ interface PeekMotion {
   ride: number;
   /** The element's frame, in the window's space (`element` only). */
   element: PeekRect | null;
+  /** The page's top row covers part of the element (`element` only): the row's
+   *  lower edge and the window's top, in the right part's space, the two ends
+   *  of `peekCoverEdge`. */
+  cover: { row: number; window: number } | null;
   /** The pictures it carries, in the order they stand on the page. */
   flights: PeekFlight[];
   /** `resize`: the window's width at either end of the spring, 0 and 1;
@@ -629,6 +636,10 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
   // closing, by their addresses.
   const restPicturesRef = useRef<Map<string, PeekPicture>>(new Map());
   const scrimRef = useRef<HTMLDivElement>(null);
+  // What cuts the moving window by the top row's edge (О10), the box and
+  // what stands still in it.
+  const coverRef = useRef<HTMLDivElement>(null);
+  const coveredRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -778,15 +789,29 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
     for (const flight of motion?.flights ?? []) if (flight.hidden) flight.hidden.style.visibility = "";
   };
 
-  /** Back to the plain surface's place: no transform, no fade. */
+  /** Cuts everything of the window above `edge` (the right part's px): the
+   *  box over the right part goes down to it and clips, what stands in it is
+   *  moved back by as much, so only `transform` moves (О12). Null, no cut:
+   *  a window no row covers is not touched. */
+  const writeCover = useCallback((edge: number | null) => {
+    const cover = coverRef.current;
+    const covered = coveredRef.current;
+    if (!cover || !covered || (edge === null && cover.style.transform === "")) return;
+    cover.style.overflow = edge === null ? "" : "clip";
+    cover.style.transform = edge === null ? "" : `translateY(${edge}px)`;
+    covered.style.transform = edge === null ? "" : `translateY(${-edge}px)`;
+  }, []);
+
+  /** Back to the plain surface's place: no transform, no fade, no cut. */
   const clearMotion = useCallback(() => {
+    writeCover(null);
     for (const node of [scrimRef.current, anchorRef.current, surfaceRef.current, contentRef.current]) {
       if (!node) continue;
       node.style.transform = "";
       node.style.opacity = "";
     }
     if (contentRef.current) writeHeaderEdges(contentRef.current, null);
-  }, []);
+  }, [writeCover]);
 
   /** The window's step back as it is now: its own spring's share, carried
    *  by a movement under way (an opening or a closing is the window's way
@@ -855,7 +880,7 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
   /** Back to the plain surface: no transform, no layer. */
   const clearInline = useCallback(() => {
     clearMotion();
-    for (const node of [anchorRef.current, surfaceRef.current, contentRef.current]) {
+    for (const node of [coverRef.current, coveredRef.current, anchorRef.current, surfaceRef.current, contentRef.current]) {
       if (node) node.style.willChange = "";
     }
   }, [clearMotion]);
@@ -947,7 +972,8 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
   const expandEnds = useCallback((): { laid: PeekRect; full: PeekRect; window: PeekRect } | null => {
     const anchor = anchorRef.current;
     const probe = placeProbeRef.current;
-    // The window's own root over the right part, which both boxes stand in.
+    // The box the window stands in, over the whole right part as the unseen
+    // box's own is (`coveredRef`).
     const root = anchor?.parentElement;
     if (!anchor || !probe || !root) return null;
     const x = anchor.offsetLeft;
@@ -978,6 +1004,7 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
     const fullPageWay = motion.kind === "expand" ? expandEnds() : null;
     if (motion.kind === "expand" && !fullPageWay) return;
     writeNudge();
+    writeCover(motion.cover && peekCoverEdge(motion.cover.row, motion.cover.window, clampUnit(motion.spring.position)));
     const place = fullPageWay ? fullPageWay.laid : laid();
     let shown: PeekRect;
     // The window's share: of the element's corner and fill against its own, of
@@ -985,10 +1012,13 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
     let p: number;
     if (fullPageWay) {
       // Between the full page (0) and the window's place (1): the edges move,
-      // the corner, the line, the shadow and the scrim go by the share, the
-      // window itself never fades (О17).
+      // the corner, the line and the shadow go by the share, the window
+      // itself never fades (О17). Nor does the scrim: the feed shows round
+      // the window until its edges reach the right part's, and a scrim fading
+      // on the way would show it sharp there. The window covers it whole
+      // where it comes and goes.
       p = clampUnit(motion.spring.position);
-      scrim.style.opacity = String(p);
+      scrim.style.opacity = "1";
       anchor.style.opacity = "1";
       shown = lerpPeekRect(fullPageWay.full, fullPageWay.window, p);
     } else if (motion.kind === "resize") {
@@ -1080,7 +1110,7 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
         piece.underline.style.opacity = flight.fades === "share" ? opacity : String(1 - p);
       }
     });
-  }, [expandEnds, writeNudge]);
+  }, [expandEnds, writeCover, writeNudge]);
 
   /** At rest the carried picture goes once the window's own original shows
    *  under it, so the end needs no swap; the window's frame shows again.
@@ -1293,6 +1323,9 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
       surface.style.willChange = "transform";
       contentNode.style.willChange = "transform, opacity";
     }
+    if (motion.cover) {
+      for (const node of [coverRef.current, coveredRef.current]) if (node) node.style.willChange = "transform";
+    }
     anchor.style.willChange = "opacity";
     paint();
     if (motion.frame === null) motion.frame = requestAnimationFrame(tick);
@@ -1467,6 +1500,9 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
       rideStart: rideFrom,
       ride: rideFrom,
       element: place?.rect ?? null,
+      cover: place && source?.coveredTo !== undefined
+        ? { row: source.coveredTo - box.y + anchor.offsetTop, window: anchor.offsetTop }
+        : null,
       flights,
       widths: [null, null],
       windowWidth,
@@ -1524,6 +1560,7 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
       rideStart: 0,
       ride: 0,
       element: null,
+      cover: null,
       flights: [],
       widths: [fromWidth, null],
       windowWidth: null,
@@ -1699,6 +1736,7 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
       rideStart: 0,
       ride: 0,
       element: null,
+      cover: null,
       flights: [],
       widths: [null, null],
       windowWidth: null,
@@ -2762,6 +2800,11 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
           onClose();
         }}
       />}
+      {/* The window comes from under the top row and goes back under it: while
+          the row covers part of its element, this pair cuts it at the row's
+          edge (О10); else two plain boxes over the right part. */}
+      <div ref={coverRef} className={cn("pointer-events-none absolute inset-0", MOVED_CLASS)} data-element-peek-cover="">
+      <div ref={coveredRef} className={cn("pointer-events-none absolute inset-0", MOVED_CLASS)}>
       <div
         ref={anchorRef}
         className={cn("pointer-events-none absolute", MOVED_CLASS, leavingAsDialog && MODAL_SURFACE_LEAVE_CLASS)}
@@ -2818,6 +2861,8 @@ export function ElementPeek({ element, view: elementView, opening, exit, placeRe
         {view && cut && <PeekFrameOver view={view} cut={cut} toFullPage={view.kind === "expand"} />}
         </div>
       </div>
+      </div>
+      </div>
       {/* Over the window, in the field over it (О15). */}
       <div
         aria-hidden="true"
@@ -2868,7 +2913,7 @@ export function ElementPeekPlate({
   onCheckFileName: (element: PeekElement, newStem: string) => Promise<RenameElementError | null>;
   /** The element's name, for the element's `Rename…` to reach. */
   nameFieldRef?: Ref<ChromeNameFieldHandle>;
-  /** Chooses «Element view: Full page»: the same element stands full (О9, О16). */
+  /** Chooses «Open elements in» Full Page: the same element stands full (О9, О16). */
   onExpand: () => void;
   /** Whether the full page holds its button back to the window: a right part
    *  too narrow for the window has none (requirement 35). */
@@ -2879,6 +2924,7 @@ export function ElementPeekPlate({
   // The page counts ⌘K over every open element; the plate's menu answers the
   // requests that came since this window opened.
   const menuBaselineRef = useRef(menuOpenRequestSequence);
+  const buttonPlate = useToolbarButtonPlate();
   // On its way to the full page the header stands as the full page's top
   // row does, with its button back to the window (О17, п. 5).
   const stance = useContext(PeekStanceContext);
@@ -2921,7 +2967,7 @@ export function ElementPeekPlate({
             onRequestRename={onRequestRename}
             onRequestDelete={onRequestDelete}
             triggerVariant="chrome"
-            triggerShortcut={commandById("element-menu-open").combo}
+            triggerShortcut={commandById("open-menu").combo}
             openRequestSequence={menuOpenRequestSequence - menuBaselineRef.current}
             // The menu opens on the click: a press that drags the window by
             // the header opens nothing (В88).
@@ -2938,6 +2984,7 @@ export function ElementPeekPlate({
               type="button"
               variant="chrome"
               size="chrome-icon"
+              plate={buttonPlate}
               aria-label="Open as full page"
               onClick={onExpand}
               data-element-peek-expand=""
@@ -2945,7 +2992,7 @@ export function ElementPeekPlate({
               <ViewToggleIcon to={stance === "full" ? "window" : "full"} />
             </Button>
           )}
-          <ChromeCloseButton onClick={onClose} />
+          <ChromeCloseButton plate={buttonPlate} onClick={onClose} />
         </ChromeActions>
       </div>
       <Separator data-chrome-divider="" />

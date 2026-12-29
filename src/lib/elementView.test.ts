@@ -10,7 +10,7 @@ describe("elementView", () => {
     act(() => reloadElementView());
   });
 
-  it("is Full page until Peek is chosen, and keeps the choice", () => {
+  it("is Full Page until Peek is chosen, and keeps the choice", () => {
     expect(getElementView()).toBe("full");
     setElementView("peek");
     expect(localStorage.getItem(ELEMENT_VIEW_STORAGE_KEY)).toBe("peek");
@@ -53,7 +53,7 @@ describe("elementView", () => {
       expect(over(471)).toBe("peek");
     });
 
-    it("offers the way to the window full page whenever the right part holds it, whatever «Element view»", () => {
+    it("offers the way to the window full page whenever the right part holds it, whatever «Open elements in»", () => {
       expect(offersPeekCollapse({ chosen: "full", areaHolds: true })).toBe(true);
       expect(offersPeekCollapse({ chosen: "full", areaHolds: false })).toBe(false);
       // Peek too narrow for the window: full page, and no way to a window

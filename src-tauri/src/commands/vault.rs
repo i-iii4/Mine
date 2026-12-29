@@ -5,6 +5,7 @@
 //
 // Contract: SPEC_INTEGRATION.md#commands/vault
 
+use crate::commands::edit_sessions;
 use crate::commands::effects::VaultChangedPayload;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,6 +35,9 @@ use crate::watcher::watch;
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct VaultOpenResult {
+    /// The space's identity: what is kept for a space on the page is kept
+    /// under it (SPEC_FEED_DISPLAY.md, Д18).
+    pub vault_id: String,
     pub indexed: usize,
     pub errors: usize,
     pub sync_in_progress: bool,
@@ -47,8 +51,9 @@ impl VaultOpenResult {
     /// The one answer to opening a space, whether this call opened it or
     /// another tab already had (SPEC_VAULT_LIFECYCLE.md, П31): the two paths
     /// cannot tell different stories about the same index.
-    fn opened(indexed: usize, derived_store_ready: bool, vault: &VaultLayout) -> Self {
+    fn opened(vault_id: &str, indexed: usize, derived_store_ready: bool, vault: &VaultLayout) -> Self {
         Self {
+            vault_id: vault_id.to_owned(),
             indexed,
             errors: 0,
             sync_in_progress: false,
@@ -578,13 +583,61 @@ pub(crate) fn record_current_space(app: &AppHandle, vault_id: &str, path: &str) 
     record_opened_space(app, vault_id, path);
 }
 
-/// The write layout of the space `vault_id`, else of the most recently used
-/// tab's space (SPEC_TABS.md, В71).
+/// The folder and the derived store of the listed space `vault_id` while no
+/// tab has it open: the settings window shows and chooses its folders of new
+/// files too (SPEC_SETTINGS_WINDOW.md, «Страница пространства»). The folder
+/// must carry the identity the list gives it; one still in iCloud is waited
+/// for.
+fn listed_space_layout(
+    cfg: &serde_json::Map<String, serde_json::Value>,
+    vaults_dir: &Path,
+    vault_id: &str,
+) -> Result<VaultLayout, CommandError> {
+    let record = crate::space_registry::records(cfg)
+        .into_iter()
+        .find(|record| record.vault_id.as_deref() == Some(vault_id))
+        .ok_or(CommandError::NoVault)?;
+    let root = PathBuf::from(&record.path);
+    match crate::space_registry::read_identity(&root, CloudRead::Wait) {
+        Ok(Some(id)) if id == vault_id => {
+            Ok(VaultLayout::with_derived_root(root, vaults_dir.join(vault_id)))
+        }
+        Ok(_) => Err(CommandError::NoVault),
+        Err(cause) => {
+            log::warn!("space at {} not read: {cause}", record.path);
+            Err(CommandError::SpaceIdentityUnreadable { path: record.path })
+        }
+    }
+}
+
+/// [`listed_space_layout`] by the app's own list; `None` when a tab has the
+/// space open, or when no space is named.
+fn closed_space_layout(
+    app: &AppHandle,
+    state: &AppState,
+    vault_id: Option<&str>,
+) -> Result<Option<VaultLayout>, CommandError> {
+    let Some(vault_id) = vault_id.filter(|id| state.spaces.get(id).is_none()) else {
+        return Ok(None);
+    };
+    let serde_json::Value::Object(cfg) = load_config(app) else {
+        return Err(CommandError::NoVault);
+    };
+    let vaults_dir = derived_stores_dir(app).ok_or(CommandError::NoVault)?;
+    listed_space_layout(&cfg, &vaults_dir, vault_id).map(Some)
+}
+
+/// The write layout of the space `vault_id`, open or not, else of the most
+/// recently used tab's space (SPEC_TABS.md, В71).
 #[tauri::command(async)]
 pub fn get_vault_write_layout(
+    app: AppHandle,
     state: State<'_, AppState>,
     vault_id: Option<String>,
 ) -> Result<VaultWriteLayoutDto, CommandError> {
+    if let Some(vault) = closed_space_layout(&app, &state, vault_id.as_deref())? {
+        return Ok(VaultWriteLayoutDto::from(&load_opening_write_layout(&vault)?));
+    }
     let space = chosen_space(&state, vault_id.as_deref())?;
     let vault_state = space
         .vault_state
@@ -618,6 +671,10 @@ pub fn set_vault_write_layout(
     .validate()
     .map_err(|e| CommandError::Internal(e.to_string()))?;
 
+    if let Some(vault) = closed_space_layout(&app, &state, vault_id.as_deref())? {
+        save_write_layout(&vault, &requested)?;
+        return Ok(VaultWriteLayoutDto::from(&requested));
+    }
     let space = chosen_space(&state, vault_id.as_deref())?;
     // The layout is a file of the space (SPEC_VAULT_LIFECYCLE.md, П22а).
     space.may_write()?;
@@ -965,7 +1022,7 @@ fn reuse_open_space(
                     ),
                 );
                 append_startup_trace(app, "startup", "milestone=local_snapshot_opened");
-                return Ok(Some(VaultOpenResult::opened(indexed, ready, &vs.vault)));
+                return Ok(Some(VaultOpenResult::opened(space.vault_id(), indexed, ready, &vs.vault)));
             }
         }
     }
@@ -1187,7 +1244,7 @@ fn initialize_vault(
         }
     };
 
-    let opened = VaultOpenResult::opened(indexed, derived_store_ready, &vault);
+    let opened = VaultOpenResult::opened(space.vault_id(), indexed, derived_store_ready, &vault);
     space.publish(VaultState { conn, vault }, prepared_watcher);
     // Switching away can miss watcher events for this vault. Every selection
     // therefore invalidates the in-memory clean generation; the existing local
@@ -1317,7 +1374,7 @@ fn open_presumed(
     }
     let identity = vault.vault_id_path();
     crate::storage::icloud_downloads::request_downloads([identity.as_path()]);
-    let opened = VaultOpenResult::opened(indexed, true, &vault);
+    let opened = VaultOpenResult::opened(space.vault_id(), indexed, true, &vault);
     space.publish_presumed(VaultState { conn, vault });
     // The index is the last good snapshot; its pass waits for the identity.
     state.freshness.mark_committed_snapshot_available(path);
@@ -1451,10 +1508,13 @@ fn watch_space_root(app: &AppHandle, space: Arc<OpenSpace>) {
             let mut lost = false;
             loop {
                 std::thread::sleep(if lost { LOST_SPACE_CHECK_INTERVAL } else { SPACE_ROOT_CHECK_INTERVAL });
-                let state = if lost {
-                    check_lost_space(&host, &space)
-                } else {
-                    check_space_root(&host, &space)
+                let state = {
+                    let _look = space.root_look.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    if lost {
+                        check_lost_space(&host, &space)
+                    } else {
+                        check_space_root(&host, &space)
+                    }
                 };
                 if !keeps_watching(&state) {
                     break;
@@ -1691,6 +1751,87 @@ fn layout_space_id(layout: &VaultLayout) -> Option<String> {
         .and_then(|name| name.to_str())
         .filter(|name| crate::space_registry::is_space_id(name))
         .map(str::to_string)
+}
+
+/// Rename the folder of the known space `vault_id` where it stands
+/// (SPEC_VAULT_LIFECYCLE.md, П33). The space follows its folder as after a
+/// rename in the Finder (П30), at once; one no tab shows changes its address
+/// in the list alone.
+#[tauri::command(async)]
+pub fn rename_space_folder(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    vault_id: String,
+    name: String,
+) -> Result<(), CommandError> {
+    let name = crate::domain::vault::typed_folder_name(&name)
+        .map_err(|reason| CommandError::NameRefused(reason.into()))?;
+    // What is typed in the space's notes is written before its folder moves.
+    edit_sessions::flush(&app, &edit_sessions::FlushScope::Space(vault_id.clone()));
+    let _write = crate::storage::source_mutation::begin_write()
+        .map_err(|error| CommandError::Internal(error.to_string()))?;
+    if let Some(space) = state.spaces.get(&vault_id).filter(|space| space.root().is_some()) {
+        space.may_write()?;
+        return rename_open_space(&AppSpaceRoot(app), &space, &name);
+    }
+    let serde_json::Value::Object(cfg) = load_config(&app) else {
+        return Err(CommandError::NoVault);
+    };
+    let record = crate::space_registry::records(&cfg)
+        .into_iter()
+        .find(|record| record.vault_id.as_deref() == Some(vault_id.as_str()))
+        .ok_or(CommandError::NoVault)?;
+    if !crate::space_registry::is_available(&record) {
+        return Err(CommandError::Internal(format!("the space's folder is not there: {}", record.path)));
+    }
+    let to = rename_folder(Path::new(&record.path), &name)?;
+    record_moved_space(&app, &record.path, &to.to_string_lossy());
+    crate::tabs::space_renamed(&app, &vault_id);
+    Ok(())
+}
+
+/// Rename the folder of the open `space` and reopen it there.
+fn rename_open_space(host: &impl SpaceRootHost, space: &OpenSpace, name: &str) -> Result<(), CommandError> {
+    let _look = space.root_look.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (from, to) = {
+        // No command of the space writes while its folder moves.
+        let session = space
+            .vault_state
+            .lock()
+            .map_err(|_| CommandError::Internal("vault state mutex poisoned".into()))?;
+        let from = session.as_ref().ok_or(CommandError::NoVault)?.vault.root().to_path_buf();
+        let to = rename_folder(&from, name)?;
+        (from.to_string_lossy().into_owned(), to.to_string_lossy().into_owned())
+    };
+    if from == to {
+        return Ok(());
+    }
+    // The folder has its new name whatever comes next: a space that could not
+    // be reopened there is found by its watch.
+    if let Err(error) = host.reopen_moved(space, &from, &to) {
+        log::warn!("cannot reopen the renamed space at {to}: {error}");
+    }
+    Ok(())
+}
+
+/// Give `folder` the name `name` where it stands; answers its new path.
+fn rename_folder(folder: &Path, name: &str) -> Result<PathBuf, CommandError> {
+    let to = folder.with_file_name(name);
+    if to == folder {
+        return Ok(to);
+    }
+    // Its own name in other letter case finds the folder itself where the
+    // disk ignores case, and is free.
+    if std::fs::symlink_metadata(&to).is_ok() && !files::names_same_entry(folder, &to) {
+        return Err(CommandError::NameRefused(format!(
+            "A file or folder named \"{name}\" already exists."
+        )));
+    }
+    // The system itself puts a folder in the place of nothing but an empty
+    // one, so what appears there after the check is not lost.
+    std::fs::rename(folder, &to)
+        .map_err(|error| CommandError::Internal(format!("cannot rename the folder: {error}")))?;
+    Ok(to)
 }
 
 /// Legacy derived stores may predate the current preview/feed metadata
@@ -3092,6 +3233,36 @@ mod identity_claim_tests {
         assert!(!session_serves(&session_a, &p));
     }
 
+    /// The settings window chooses the folders of a space no tab has open:
+    /// by the list, and only in a folder that carries the space's identity.
+    #[test]
+    fn a_listed_space_gives_its_folders_without_a_tab() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().canonicalize().unwrap();
+        let vaults = root.join("vaults");
+        let folder = root.join("Notes");
+        std::fs::create_dir_all(folder.join(".mine")).unwrap();
+        std::fs::write(folder.join(".mine/vault-id"), "notes\n").unwrap();
+        let mut cfg = serde_json::Map::new();
+        space_registry::record_open(&mut cfg, "notes", &folder.to_string_lossy(), 1);
+
+        let vault = listed_space_layout(&cfg, &vaults, "notes").unwrap();
+        assert_eq!((vault.root(), vault.derived_root()), (folder.as_path(), vaults.join("notes").as_path()));
+        let chosen = VaultWriteLayout {
+            elements: "Elements".into(),
+            media: "Files/Pictures".into(),
+            collections: String::new(),
+        };
+        save_write_layout(&vault, &chosen).unwrap();
+        assert_eq!(load_opening_write_layout(&vault).unwrap(), chosen);
+
+        assert!(matches!(listed_space_layout(&cfg, &vaults, "other"), Err(CommandError::NoVault)));
+        // Another space stands in the folder now: nothing of it is read as
+        // the listed one's.
+        std::fs::write(folder.join(".mine/vault-id"), "stranger\n").unwrap();
+        assert!(matches!(listed_space_layout(&cfg, &vaults, "notes"), Err(CommandError::NoVault)));
+    }
+
     /// 30.11.2026: a folder added with Settings > Spaces > Add Space was
     /// listed without an identity, so the app, which reopens a space only by
     /// its identity (Ф8), had nothing to open. Listed by the rule every
@@ -3320,6 +3491,54 @@ mod space_root_watch_tests {
         assert_eq!(check_space_root(&host, lease.space()), RootWatch::Followed(moved.clone()));
         assert_eq!(*host.reopened.borrow(), vec![(ID.to_string(), a, moved)]);
         assert!(host.announced.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_rename_of_the_open_space_moves_its_folder_and_reopens_it_there() {
+        // SPEC_VAULT_LIFECYCLE.md, П33.
+        let dir = tempfile::tempdir().unwrap();
+        let spaces = SpaceHost::with_grace(Duration::from_millis(20));
+        let (lease, a, moved) = open_space_a(&spaces, dir.path());
+        std::fs::create_dir(&a).unwrap();
+        std::fs::write(Path::new(&a).join("note.md"), "words").unwrap();
+        let host = RootHost::new(Located::Here { path: a.clone() });
+
+        rename_open_space(&host, lease.space(), "A renamed").unwrap();
+
+        assert!(!Path::new(&a).exists());
+        assert_eq!(std::fs::read_to_string(Path::new(&moved).join("note.md")).unwrap(), "words");
+        assert_eq!(*host.reopened.borrow(), vec![(ID.to_string(), a, moved)]);
+    }
+
+    #[test]
+    fn a_name_taken_beside_the_space_is_refused_and_nothing_moves() {
+        let dir = tempfile::tempdir().unwrap();
+        let spaces = SpaceHost::with_grace(Duration::from_millis(20));
+        let (lease, a, moved) = open_space_a(&spaces, dir.path());
+        std::fs::create_dir(&a).unwrap();
+        // An empty folder too: the system alone would replace it.
+        std::fs::create_dir(&moved).unwrap();
+        let host = RootHost::new(Located::Here { path: a.clone() });
+
+        let refused = rename_open_space(&host, lease.space(), "A renamed");
+
+        assert!(matches!(refused, Err(CommandError::NameRefused(_))), "{refused:?}");
+        assert!(Path::new(&a).is_dir() && Path::new(&moved).is_dir());
+        assert!(host.reopened.borrow().is_empty());
+        // Its own name saves nothing.
+        rename_open_space(&host, lease.space(), "A").unwrap();
+        assert!(host.reopened.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_folder_takes_its_own_name_in_other_letters() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("work");
+        std::fs::create_dir(&folder).unwrap();
+        let to = rename_folder(&folder, "Work").unwrap();
+        let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        assert_eq!(names, ["Work"]);
+        assert_eq!(to, dir.path().join("Work"));
     }
 
     #[test]

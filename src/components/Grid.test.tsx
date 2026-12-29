@@ -26,11 +26,12 @@ import {
   type MasonryLayout,
 } from "@/lib/masonryLayout";
 import { computeElementHeight } from "@/lib/elementHeight";
-import { reloadFeedDisplay, setFeedShow, setFeedTextPart } from "@/lib/feedDisplay";
+import { reloadFeedDisplay, setFeedTextPart } from "@/lib/feedDisplay";
 import { WITHOUT_NAME } from "@/test/textParts";
 import { HOVER_INTENT } from "@/lib/hoverIntent";
 import { menuBadgeNodeOf } from "./ElementHoverMenu";
 import { commandById, setCommandOverrides } from "@/lib/commandRegistry";
+import { EDIT_MENU_EVENT, hearEditMenu } from "@/lib/editMenu";
 import { useOfferedBarCommands, type OfferedEntry } from "@/lib/barCommands";
 import {
   getElementSelectionSummary,
@@ -1793,30 +1794,6 @@ describe("Grid — no collapse after add / revisit", () => {
         expect(rowOf("element-9451")).toHaveClass("opacity-0");
       });
 
-      describe("in Media Only (SPEC_FEED_DISPLAY.md, Д31)", () => {
-        beforeEach(() => setFeedShow("media-only"));
-        afterEach(() => setFeedShow("elements"));
-
-        it("lifts neither the pointer's element nor the keyboard's: the top buttons and the chord alone answer", async () => {
-          await feed();
-          const node = gridItemForSlug("element-9451")!;
-          step(node, 0, 10);
-          step(node, 1, 100);
-          // The pointer has arrived: its top buttons answer, and nothing rises.
-          expect(frameOf("element-9451")).toHaveAttribute("data-element-buttons-hover");
-          expect(frameOf("element-9451")).not.toHaveAttribute("data-element-lift-hover");
-          expect(rowOf("element-9451")).toBeNull();
-          expect(node.querySelector("[data-element-hover-more-action]")).toHaveClass("group-hover:opacity-100");
-
-          await focusOn("element-9452");
-          expect(frameOf("element-9452")).not.toHaveAttribute("data-element-lift-pinned");
-          expect(frameOf("element-9452")).not.toHaveAttribute("data-element-buttons-pinned");
-          expect(rowOf("element-9452")).toBeNull();
-          expect(gridItemForSlug("element-9452")?.querySelector("[data-feed-grid-action-badge]")).toHaveTextContent("⌘K");
-          expect(gridItemForSlug("element-9452")?.querySelector("[data-element-hover-more-action]")).toHaveClass("opacity-0");
-        });
-      });
-
       it("leaves the pointer's row as ever, with its names and plus, stopping before the edge", async () => {
         await feed();
         const node = gridItemForSlug("element-9451")!;
@@ -2078,7 +2055,8 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(within(selectionActions!).getAllByRole("button")).toEqual(
       actionBarQueries.getAllByRole("button"),
     );
-    // The close control is the chrome one: 24px plate lit on hover.
+    // The close control is the chrome one: 24px plate, raised as the row's
+    // buttons are by default (DESIGN_SYSTEM.md, «Иконочные кнопки хрома»).
     const clearSelection = actionBarQueries.getByRole("button", {
       name: "Clear selection",
     });
@@ -2087,7 +2065,7 @@ describe("Grid — no collapse after add / revisit", () => {
     expect(clearSelection).toHaveAttribute("data-chrome-control");
     expect(clearSelection.querySelector("[data-chrome-plate]")).toHaveClass(
       "w-6",
-      "group-hover/chrome:state-active",
+      "button-depth",
     );
     expect(actionBarQueries.getByRole("button", { name: /Connect/i })).toHaveAttribute(
       "data-variant",
@@ -2123,6 +2101,53 @@ describe("Grid — no collapse after add / revisit", () => {
 
     expect(selectedWrapper).not.toHaveAttribute("data-feed-grid-item-selected");
     expect(screen.queryByText("1 element")).not.toBeInTheDocument();
+  });
+
+  /// SPEC_GROUP_SELECTION.md, «Select All»: decision of the user 28.12.2026.
+  it("selects every element of the feed with Select All, the part not read yet too, until another choice", async () => {
+    vi.useFakeTimers();
+    const release = hearEditMenu();
+    const selectAll = () => act(async () => {
+      window.dispatchEvent(new CustomEvent(EDIT_MENU_EVENT, { detail: { event: EDIT_MENU_EVENT, payload: "select_all" } }));
+    });
+    const onLoadMoreElements = vi.fn();
+    const all = [9521, 9522, 9523, 9524].map((id) => makeElement(id));
+    for (const { id } of all) setElementHeight(id, 200);
+    const view = (count: number, more: boolean, loading = false, props = {}) => (
+      <Grid {...BASE_PROPS} elements={all.slice(0, count)} hasMoreElements={more} loadingMoreElements={loading} onLoadMoreElements={onLoadMoreElements} {...props} />
+    );
+    const { rerender } = render(view(2, true));
+    await flushAsync();
+    onLoadMoreElements.mockClear();
+    // Under a dialog, an open element or a sidebar row the feed takes nothing.
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
+    rerender(view(2, true, false, { keyboardNavigationDisabled: true }));
+    await selectAll();
+    expect([execCommand.mock.calls, screen.queryByText(/selected/)]).toEqual([[["selectAll"]], null]);
+    Reflect.deleteProperty(document, "execCommand");
+    rerender(view(2, true));
+
+    await selectAll();
+    expect(screen.getByText("2 elements selected")).toBeInTheDocument();
+    expect(onLoadMoreElements).toHaveBeenCalledWith({ rest: true });
+    rerender(view(2, true, true));
+    rerender(view(3, false));
+    await flushAsync();
+    expect(screen.getByText("3 elements selected")).toBeInTheDocument();
+    // The feed is read whole: an element saved later is not of that choice.
+    rerender(view(4, false));
+    await flushAsync();
+    expect(screen.getByText("3 elements selected")).toBeInTheDocument();
+    // Another choice while the rest is on its way: what comes is not selected.
+    rerender(view(2, true));
+    await flushAsync();
+    await selectAll();
+    fireEvent.click(document.querySelector('[data-element-slug="element-9521"]')!);
+    rerender(view(4, false));
+    await flushAsync();
+    expect(screen.getByText("1 element selected")).toBeInTheDocument();
+    release();
   });
 
   it("turns plain element clicks into selection toggles while group selection is active", async () => {
@@ -2868,13 +2893,13 @@ describe("Grid — no collapse after add / revisit", () => {
       await Promise.resolve();
     });
 
-    // Settings rebinds the batch menu while the feed is on screen; nothing in
+    // Settings rebinds the menu's chord while the feed is on screen; nothing in
     // the feed re-renders for it.
-    act(() => setCommandOverrides({ "batch-menu": { key: "j", meta: true } }));
+    act(() => setCommandOverrides({ "open-menu": { key: "j", meta: true } }));
     try {
       // The focused element's badge shows the chord the press will answer.
       const badge = document.querySelector("[data-feed-grid-action-badge]");
-      expect(badge).toHaveTextContent(commandById("batch-menu").combo);
+      expect(badge).toHaveTextContent(commandById("open-menu").combo);
       expect(badge).not.toHaveTextContent("⌘K");
 
       const old = fireEvent.keyDown(window, { key: "k", metaKey: true });
@@ -3281,6 +3306,139 @@ describe("Grid — no collapse after add / revisit", () => {
 
     expect(document.querySelector("[data-feed-grid-marquee-selection]")).toBeNull();
     expect(screen.getByText("2 elements selected")).toBeInTheDocument();
+  });
+
+  /// SPEC_GROUP_SELECTION.md, «Marquee With Shift»: decision of the user 29.12.2026.
+  it("draws the marquee from an element with Shift held, adds to the selection and opens nothing on release", async () => {
+    vi.useFakeTimers();
+    const elements = [9551, 9552, 9553, 9554].map((id) => makeElement(id));
+    for (const { id } of elements) setElementHeight(id, 200);
+    const onElementClick = vi.fn();
+    render(<Grid {...BASE_PROPS} elements={elements} onElementClick={onElementClick} />);
+    await flushAsync();
+    const layoutEl = document.querySelector("[data-grid-layout]") as HTMLElement;
+    layoutEl.getBoundingClientRect = vi.fn(() => new DOMRect(0, 0, 1200, 300));
+    const nodeOf = (id: number) => document.querySelector(`[data-element-slug="element-${id}"]`) as HTMLElement;
+    const selected = () => elements.map(({ slug }) => slug).filter((slug) => gridItemForSlug(slug)?.hasAttribute("data-feed-grid-item-selected"));
+    const at = (x: number, y: number, more = {}) => ({ pointerId: 1, button: 0, buttons: 1, shiftKey: true, detail: 1, clientX: x, clientY: y, ...more });
+    const from = nodeOf(9552);
+
+    // A press without a drag is Shift+click still.
+    fireEvent.click(nodeOf(9551), at(20, 20));
+    expect(selected()).toEqual(["element-9551"]);
+    fireEvent.pointerDown(from, at(500, 100));
+    fireEvent.pointerMove(from, at(502, 101));
+    expect(document.querySelector("[data-feed-grid-marquee-selection]")).toBeNull();
+    fireEvent.pointerUp(from, at(502, 101, { buttons: 0 }));
+    expect(selected()).toEqual(["element-9551"]);
+
+    // Let go off the feed, the press is over by the next move.
+    fireEvent.pointerDown(from, at(500, 100));
+    fireEvent.pointerMove(from, at(700, 150, { buttons: 0 }));
+    expect(selected()).toEqual(["element-9551"]);
+
+    // The rectangle adds what it covers and gives back what it leaves.
+    fireEvent.pointerDown(from, at(500, 100));
+    fireEvent.pointerMove(from, at(700, 150));
+    expect(document.querySelector("[data-feed-grid-marquee-selection]")).not.toBeNull();
+    expect(selected()).toEqual(["element-9551", "element-9552", "element-9553"]);
+    fireEvent.pointerMove(from, at(510, 150));
+    expect(selected()).toEqual(["element-9551", "element-9552"]);
+    fireEvent.pointerUp(from, at(510, 150, { buttons: 0 }));
+    fireEvent.click(from, at(510, 150));
+    expect(document.querySelector("[data-feed-grid-marquee-selection]")).toBeNull();
+    expect(selected()).toEqual(["element-9551", "element-9552"]);
+
+    // The next click is an element's own again; with ⌘ there is no marquee.
+    fireEvent.pointerDown(from, at(500, 100));
+    fireEvent.pointerUp(from, at(500, 100));
+    fireEvent.click(from, at(500, 100));
+    expect(selected()).toEqual(["element-9551"]);
+    fireEvent.pointerDown(from, at(500, 100, { metaKey: true }));
+    fireEvent.pointerMove(from, at(700, 150, { metaKey: true }));
+    expect(document.querySelector("[data-feed-grid-marquee-selection]")).toBeNull();
+    expect(onElementClick).not.toHaveBeenCalled();
+  });
+
+  /// SPEC_FEED_SCROLL_PERFORMANCE.md, «Переход в начало и в конец ленты»:
+  /// decisions of the user 28.12.2026.
+  it("takes ⌘↓ and End to the end of the whole feed, ⌘↑ and Home to its start, and leaves the keys where the feed hears none", async () => {
+    vi.useFakeTimers();
+    const all = Array.from({ length: 80 }, (_, index) => makeElement(9801 + index));
+    for (const { id } of all) setElementHeight(id, 300);
+    const onLoadMoreElements = vi.fn(async () => {});
+    const view = (count: number, more: boolean, loading = false, props = {}) => (
+      <Grid {...BASE_PROPS} elements={all.slice(0, count)} hasMoreElements={more} loadingMoreElements={loading} onLoadMoreElements={onLoadMoreElements} {...props} />
+    );
+    const { rerender } = render(view(40, true));
+    await flushAsync();
+    const feed = document.querySelector("[data-grid-scroll]") as HTMLElement;
+    const layout = document.querySelector("[data-grid-layout]") as HTMLElement;
+    const mounted = () => [...document.querySelectorAll<HTMLElement>("[data-feed-grid-item]")].map((node) => Number(node.dataset.feedGridItemIndex));
+    const chord = async (key: string, target: Window | Element = window) => {
+      const taken = !fireEvent.keyDown(target, { key, metaKey: true });
+      await flushAsync();
+      return taken;
+    };
+    onLoadMoreElements.mockClear();
+
+    // The rest is read first, and the feed waits for it where it stands.
+    onLoadMoreElements.mockImplementation(() => new Promise(() => {}));
+    expect(await chord("ArrowDown")).toBe(true);
+    expect(onLoadMoreElements).toHaveBeenCalledWith({ rest: true });
+    rerender(view(40, true, true));
+    await flushAsync();
+    expect(feed.scrollTop).toBe(0);
+    rerender(view(80, false));
+    await flushAsync();
+    const end = feed.scrollTop;
+    expect(end).toBeGreaterThan(Number.parseFloat(layout.style.height) / 2);
+    expect(mounted()).toContain(79);
+    expect(mounted()).not.toContain(0);
+
+    expect(await chord("ArrowUp")).toBe(true);
+    expect(feed.scrollTop).toBe(0);
+    expect(mounted()).toContain(0);
+    expect(mounted()).not.toContain(79);
+
+    const plain = async (key: string, target: Window | Element = window) => {
+      const taken = !fireEvent.keyDown(target, { key });
+      await flushAsync();
+      return taken;
+    };
+    expect(await plain("End")).toBe(true);
+    expect(feed.scrollTop).toBe(end);
+    expect(await plain("Home")).toBe(true);
+    expect(feed.scrollTop).toBe(0);
+
+    // A field and an open element keep the keys.
+    const field = document.body.appendChild(document.createElement("input"));
+    expect([await chord("ArrowDown", field), await plain("End", field)]).toEqual([false, false]);
+    field.remove();
+    rerender(view(80, false, false, { keyboardNavigationDisabled: true }));
+    expect([await chord("ArrowDown"), await plain("End")]).toEqual([false, false]);
+    expect(feed.scrollTop).toBe(0);
+
+    // The rest cannot be read: the end of what is loaded.
+    rerender(view(40, true));
+    await flushAsync();
+    onLoadMoreElements.mockImplementation(async () => {});
+    await chord("ArrowDown");
+    expect(feed.scrollTop).toBeGreaterThan(0);
+    expect(feed.scrollTop).toBeLessThan(end);
+    await chord("ArrowUp");
+
+    // An arrow or a press while the rest is on its way drops the jump.
+    onLoadMoreElements.mockImplementation(() => new Promise(() => {}));
+    for (const leave of [() => fireEvent.keyDown(window, { key: "ArrowRight" }), () => fireEvent.pointerDown(feed, { button: 2 })]) {
+      rerender(view(40, true));
+      await flushAsync();
+      await chord("ArrowDown");
+      leave();
+      rerender(view(80, false));
+      await flushAsync();
+      expect(feed.scrollTop).toBe(0);
+    }
   });
 
   it("scrolls the feed and keeps selecting while a marquee drag is held at the edge", async () => {
@@ -4688,10 +4846,10 @@ describe("bottom-bar command availability", () => {
     fireEvent.keyDown(window, { key: "Enter", shiftKey: true });
     await flushAsync();
     expect(barEntries()).toEqual(["clear-selection", "element-menu", "navigate"]);
-    expect(bar.entries.get("element-menu")?.command).toBe("batch-menu");
+    expect(bar.entries.get("element-menu")?.command).toBe("open-menu");
     act(() => bar.entries.get("clear-selection")!.run("pointer"));
     await flushAsync();
     expect(barEntries()).toEqual(["element-menu", "navigate", "open-focused"]);
-    expect(bar.entries.get("element-menu")?.command).toBe("element-menu");
+    expect(bar.entries.get("element-menu")?.command).toBe("open-menu");
   });
 });

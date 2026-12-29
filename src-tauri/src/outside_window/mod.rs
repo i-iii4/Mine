@@ -80,6 +80,9 @@ pub struct OutsideWindowStatus {
 /// sidebar's order of collections (`publishCollectionOrder`).
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct OutsideLook {
+    /// The space whose feed choices the element is drawn with
+    /// (SPEC_FEED_DISPLAY.md, Д18); null before the source opened one.
+    pub vault_id: Option<String>,
     pub vault_path: String,
     pub thumbs_root_path: Option<String>,
     pub collection_order: Vec<TagCount>,
@@ -264,6 +267,9 @@ pub enum OutsidePageMessage {
     /// (SPEC_DRAG_ACTIONS.md, ДП1, ДП9).
     /// Numbered within its drag (НО7).
     DragLook { session: u32, number: u32, action: Option<DragAction>, place: CaptionPlace },
+    /// The element was let go: it goes into the place `into` on the page and
+    /// fades there, or fades where it is with none (ДП22).
+    DragLand { session: u32, into: Option<ScreenRect> },
     /// The element was let go: it grows into the window at `to` on the page
     /// (ДП17).
     DragOpen { session: u32, to: ScreenRect },
@@ -356,7 +362,8 @@ struct DragView {
     look: (u32, Instant),
     /// From that move to the frame of each look, in the log at the drag's end.
     looks: Vec<Duration>,
-    /// Let go to become a window: `tabs::element_window` ends it.
+    /// Let go: `tabs::element_window` says how it goes, and its picture is on
+    /// the page until the page has drawn that, or another begins.
     held: bool,
 }
 
@@ -685,6 +692,7 @@ pub fn open_preview(app: &AppHandle, caller: &Webview, request: PreviewOpenReque
         end(app, earlier, OutsideCloseReason::Superseded);
     }
     element_window::stop(app);
+    clear_drag(app);
     if let Err(why) = native::place_window(&window, frame, OutsideUse::Preview) {
         log::warn!("outside window: showing {} of {source} not placed, drawn in the app window: {why}", request.show);
         return Err(OutsideRefusal::NotPlaced);
@@ -859,13 +867,22 @@ fn tell_drag_look(app: &AppHandle) {
     }
 }
 
-/// The element was let go and stays where it is, its growth to come
+/// The element was let go and stays where it is until where it goes is known
 /// (`tabs::element_window`); the drag's number, none with nothing drawn here.
 pub fn hold_drag() -> Option<u32> {
     book().drag.as_mut().map(|drag| {
         drag.held = true;
         drag.id
     })
+}
+
+/// The held element goes into the place `into` of the screen, or fades where it
+/// is (ДП22): the page draws it to the end, over whatever is under it.
+pub fn land_drag(app: &AppHandle, into: Option<ScreenRect>) {
+    let Some(session) = book().drag.as_ref().map(|drag| drag.id) else { return };
+    let frame = app.get_webview_window(OUTSIDE_LABEL).and_then(|window| native::frame_of(&window));
+    let into = into.zip(frame).map(|(into, frame)| on_page(into, frame));
+    emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, OutsidePageMessage::DragLand { session, into });
 }
 
 /// The held element grows into the window at `to`. Whether it can: this
@@ -894,20 +911,19 @@ pub fn reveal_over_drag(app: &AppHandle, window: &tauri::Window) {
 
 /// No window came of the held element: it fades where it is.
 pub fn fade_drag(app: &AppHandle) {
-    if let Some(faded) = book().drag.take() {
-        emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, OutsidePageMessage::DragFade { session: faded.id });
-    }
+    let Some(session) = book().drag.as_ref().map(|drag| drag.id) else { return };
+    emit_to_labels(app, [OUTSIDE_LABEL], TO_PAGE_EVENT, OutsidePageMessage::DragFade { session });
 }
 
-/// The drag is over: the dragged element goes in this frame, unless it is
-/// held to become a window.
+/// The drag is over: the dragged element goes in this frame, unless it was let
+/// go and has its own way out.
 pub fn end_drag(app: &AppHandle) {
     if book().drag.as_ref().is_some_and(|drag| !drag.held) {
         clear_drag(app);
     }
 }
 
-/// The dragged element, held or not, goes in this frame.
+/// The dragged element, held or on its way out, goes in this frame.
 pub fn clear_drag(app: &AppHandle) {
     let ended = book().drag.take();
     if let Some(ended) = ended {

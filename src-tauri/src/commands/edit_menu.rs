@@ -5,8 +5,9 @@
 //! A page reports with [`report_focused_editor`] whenever its note editor
 //! takes or loses the focus and whenever its history changes. A command of
 //! the menu goes to the visible tab of the tab window in focus as
-//! `edit-menu-command` when that page reported its editor in focus; anywhere
-//! else it is the system's action, as the stock items sent.
+//! `edit-menu-command` when that page carries it out: any of them with its
+//! editor in focus, Select All always. Anywhere else it is the system's
+//! action, as the stock items sent.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -17,8 +18,8 @@ use super::space_events;
 use super::state::AppState;
 use crate::domain::edit_menu::{self, EditMenuCommand, EditMenuRoute, FocusedEditor};
 
-/// The event that asks a page to carry out a command of the Edit menu in its
-/// note editor; the payload is the [`EditMenuCommand`].
+/// The event that asks a page to carry out a command of the Edit menu; the
+/// payload is the [`EditMenuCommand`].
 pub const EDIT_MENU_EVENT: &str = "edit-menu-command";
 
 /// The id of the Edit submenu.
@@ -69,18 +70,18 @@ fn menu_page(app: &AppHandle) -> Option<String> {
     snapshot.window(&window).map(|saved| saved.active_tab.label())
 }
 
-/// What the page in use reported, with its label.
-fn focused_editor(app: &AppHandle) -> Option<(String, FocusedEditor)> {
+/// The page in use, with what it reported.
+fn page_in_use(app: &AppHandle) -> Option<(String, Option<FocusedEditor>)> {
     let label = menu_page(app)?;
-    let focused = app.state::<AppState>().focused_editors.of(&label)?;
+    let focused = app.state::<AppState>().focused_editors.of(&label);
     Some((label, focused))
 }
 
 /// The item of `command` was chosen or its keys pressed.
 pub fn run(app: &AppHandle, command: EditMenuCommand) {
-    let focused = focused_editor(app);
-    match (edit_menu::route(focused.as_ref().map(|(_, editor)| *editor)), focused) {
-        (EditMenuRoute::Editor, Some((label, _))) => {
+    let page = page_in_use(app);
+    match (edit_menu::route(command, page.as_ref().map(|(_, focused)| *focused)), page) {
+        (EditMenuRoute::Page, Some((label, _))) => {
             space_events::emit_to_labels(app, [label], EDIT_MENU_EVENT, command);
         }
         _ => crate::tabs::native::send_system_edit_action(app, command),
@@ -90,7 +91,7 @@ pub fn run(app: &AppHandle, command: EditMenuCommand) {
 /// Enable the three items for the page in use (Л12). Called on every report
 /// and when the menu is built anew.
 pub fn reflect(app: &AppHandle) {
-    let focused = focused_editor(app).map(|(_, editor)| editor);
+    let focused = page_in_use(app).and_then(|(_, focused)| focused);
     let Some(menu) = app.menu() else {
         return;
     };

@@ -210,12 +210,26 @@ mod imp {
                 NSPoint::new(frame.x, primary - (frame.y + frame.height)),
                 NSSize::new(frame.width, frame.height),
             );
-            // SAFETY: a live NSWindow on the main thread.
-            unsafe {
+            // SAFETY: a live NSWindow on the main thread. It cannot be key,
+            // so ordering it out and in moves the keyboard nowhere.
+            let (visible, in_front) = unsafe {
                 let _: () = msg_send![window, setLevel: level_of(what)];
                 let _: () = msg_send![window, setFrame: to, display: false];
+                // A window on the screen since before the app window went full
+                // screen is not on the desktop that made: macOS puts it on the
+                // one in front only as it comes to the screen.
+                let nothing: *mut AnyObject = std::ptr::null_mut();
+                let _: () = msg_send![window, orderOut: nothing];
+                let _: () = msg_send![window, orderFrontRegardless];
+                let visible: bool = msg_send![window, isVisible];
+                let in_front: bool = msg_send![window, isOnActiveSpace];
+                (visible, in_front)
+            };
+            if visible && in_front {
+                Ok(())
+            } else {
+                Err(format!("the window is not on the desktop in front: visible={visible} on_active_space={in_front}"))
             }
-            Ok(())
         })
     }
 
@@ -415,11 +429,13 @@ pub fn reveal_window(window: &WebviewWindow) {
 }
 
 /// Set the window's level for `what` and its frame to `frame`, in points
-/// from the main screen's top left.
+/// from the main screen's top left, and bring it to the desktop in front
+/// there: an app window's full screen is a desktop of its own (НО4).
 ///
 /// # Errors
 ///
-/// No NSWindow or screen, or AppKit threw.
+/// No NSWindow or screen, AppKit threw, or the window is not on the desktop
+/// in front: what its page drew would be seen by no one (НО9).
 pub fn place_window(window: &WebviewWindow, frame: ScreenRect, what: OutsideUse) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {

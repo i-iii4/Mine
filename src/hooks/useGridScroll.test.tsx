@@ -50,6 +50,20 @@ function Harness({
   );
 }
 
+function StagedHarness({ positions, staged }: { positions: MasonryPosition[]; staged: number | null }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const getVisibleItems = useCallback(
+    (scrollTop: number) => visibleForViewport(positions, scrollTop, 100),
+    [positions],
+  );
+  const visible = useGridScroll(scrollRef, { getVisibleItems, viewportHeight: 100, stagedScrollTop: staged });
+  return (
+    <div ref={scrollRef} data-testid="scroll">
+      <div data-testid="visible">{visible.map((item) => item.index).join(",")}</div>
+    </div>
+  );
+}
+
 function CountingHarness({
   positions,
   overscan,
@@ -126,6 +140,23 @@ describe("useGridScroll", () => {
     // Exactly one render for the prop change itself. The identity-change effect
     // must not bump scrollTick because the visible set did not change.
     expect(after - before).toBe(1);
+  });
+
+  /// SPEC_FEED_SCROLL_PERFORMANCE.md, «Переход в начало и в конец ленты».
+  it("keeps the staged screen mounted beside the one on screen until the feed stands there", () => {
+    const positions = [position(0, 0), position(1, 90), position(2, 5000), position(3, 5090)];
+    const { rerender } = render(<StagedHarness positions={positions} staged={null} />);
+    const visible = () => screen.getByTestId("visible").textContent;
+    expect(visible()).toBe("0,1");
+    rerender(<StagedHarness positions={positions} staged={5000} />);
+    expect(visible()).toBe("0,1,2,3");
+    const scroll = screen.getByTestId("scroll");
+    act(() => {
+      scroll.scrollTop = 5000;
+      scroll.dispatchEvent(new Event("scroll"));
+    });
+    rerender(<StagedHarness positions={positions} staged={null} />);
+    expect(visible()).toBe("2,3");
   });
 
   it("synchronously updates the visible window when a native scroll jump would blank the viewport", () => {

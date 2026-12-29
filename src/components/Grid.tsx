@@ -63,6 +63,7 @@ import { FEED_COLUMN_MIN_WIDTH_PX, computeElementHeight } from "@/lib/elementHei
 import { computeFeedPlaybackSurfaceEnvelope } from "@/lib/elementHeight";
 import { LayoutCache } from "@/lib/layoutCache";
 import { fetchWordWidths, measureTopFirst } from "@/lib/fontMetrics";
+import { useFeedEdgeJump } from "@/hooks/useFeedEdgeJump";
 import { useGridScroll } from "@/hooks/useGridScroll";
 import type { FeedKeyboardFocus } from "@/hooks/useSidebarKeyboardFocus";
 import type { WordWidths } from "@/types/fontMetrics";
@@ -109,6 +110,7 @@ import {
   isOverlayKeyboardTarget,
 } from "@/lib/keyboardTargets";
 import { commandById, commandPressed } from "@/lib/commandRegistry";
+import { registerSelectAll } from "@/lib/editMenu";
 import {
   offerOf,
   referenceWhile,
@@ -128,6 +130,8 @@ import {
   elementCanRenderFromDeterministicHeight,
   elementSlugFromKeyboardTarget,
   clampedScrollTopForAnchor,
+  feedEdgeOfKey,
+  feedEndScrollTop,
   feedPointerPosition,
   findLayoutNeighborSlug,
   findMarqueeSelectionSlugs,
@@ -148,6 +152,7 @@ import {
   layoutPointFromPointerEvent,
   marqueeAutoScrollVelocity,
   marqueeIsActive,
+  isShiftMarqueePress,
   rectFromPoints,
   scrollPositionIntoView,
   scrollToArrowWalk,
@@ -358,7 +363,8 @@ interface GridProps {
   heightDriftAuditMode?: boolean;
   hasMoreElements?: boolean;
   loadingMoreElements?: boolean;
-  onLoadMoreElements?: () => void;
+  /** Read on from the last element: a page, or all the `rest` of the feed. */
+  onLoadMoreElements?: (part?: { rest: boolean }) => void | Promise<void>;
   /**
    * The feed scrolled or reflowed. `read` tells where it stands now: the
    * first element whose top edge is at or below the feed's top edge and that
@@ -661,6 +667,10 @@ export function Grid({
       void subscription.then((stop) => stop()).catch(() => {});
     };
   }, []);
+  /** Select All took the whole feed, and a part of it is not read yet: what
+   *  comes in is selected too, until any other choice (SPEC_GROUP_SELECTION.md,
+   *  «Select All»). */
+  const [selectingAll, setSelectingAll] = useState(false);
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
   const [marqueeSelection, setMarqueeSelection] = useState<MarqueeSelection | null>(null);
   // Last pointer position of the held marquee drag, in client coordinates. The
@@ -1338,11 +1348,42 @@ export function Grid({
     [visibilityIndex, viewportHeight],
   );
 
+  const landAtFeedEdge = (scrollTop: number) => {
+    const scrollNode = parentRef.current;
+    if (!scrollNode || Math.abs(scrollNode.scrollTop - scrollTop) <= 0.5) return;
+    scrollNode.scrollTop = scrollTop;
+    latestScrollTopRef.current = scrollNode.scrollTop;
+    // A jump has no speed and no direction: measured from where it began it
+    // would be the fastest scroll there is, with the widest window.
+    scrollSignalSampleRef.current = {
+      scrollTop: scrollNode.scrollTop,
+      timeMs: performance.now(),
+      scrollVelocityPxMs: 0,
+      isFastScrolling: false,
+    };
+    renderEdgeHoldRef.current = { scope: renderEdgeHoldScope, hold: null };
+    // The keyboard's focus stays on its element and does not call the feed back.
+    arrowWalkScrollRef.current = null;
+    suppressedFocusedScrollSlugRef.current = focusedSlug;
+    scrollNode.dispatchEvent(new Event("scroll"));
+  };
+  const { stagedScrollTop, jumpTo: jumpToFeedEdge, cancelJump: cancelFeedEdgeJump } = useFeedEdgeJump({
+    endScrollTop: feedEndScrollTop(layout, viewportHeight, gridTopInset),
+    // «Settled» of a list whose widths are not asked for yet is the list before.
+    laidOut: allElementsHaveExactHeights
+      || (wordMetricsSettled && wordMetricsLedgerRef.current?.elements === elements),
+    hasMoreElements,
+    loadingMoreElements,
+    onLoadMoreElements,
+    land: landAtFeedEdge,
+  });
+
   const visibleItems = useGridScroll(parentRef, {
     getVisibleItems,
     getEmergencyVisibleItems,
     resetKey: generationKey,
     viewportHeight,
+    stagedScrollTop,
   });
   mountedItemsRef.current = visibleItems;
 
@@ -1596,15 +1637,19 @@ export function Grid({
   }, [elements, committedEndIndex, gridTopInset, layout, restoreScrollAnchor, viewportHeight]);
 
   // Priority zone — elements in this range get eager image loading.
-  const priorityBounds = useMemo(() => {
-    return {
+  const priorityZones = useMemo(() => {
+    const zones = [{
       start: Math.max(0, scrollTop - scrollReadinessWindows.priorityBeforePx),
       end: scrollTop + viewportHeight + scrollReadinessWindows.priorityAfterPx,
-    };
+    }];
+    // The screen the feed is about to stand at loads its pictures already.
+    if (stagedScrollTop !== null) zones.push({ start: stagedScrollTop, end: stagedScrollTop + viewportHeight });
+    return zones;
   }, [
     scrollReadinessWindows.priorityAfterPx,
     scrollReadinessWindows.priorityBeforePx,
     scrollTop,
+    stagedScrollTop,
     viewportHeight,
   ]);
 
@@ -1751,12 +1796,14 @@ export function Grid({
     suppressedFocusedScrollSlugRef.current = null;
     sidebarReturnSlugRef.current = null;
     arrowWalkScrollRef.current = null;
+    cancelFeedEdgeJump();
     setFocusedSlug(null);
     setFeedInteractionMode("pointer");
     setPinnedActionMenuSlug(null);
     setSelectedSlugs(new Set());
+    setSelectingAll(false);
     setMarqueeSelection(null);
-  }, [routeKey]);
+  }, [cancelFeedEdgeJump, routeKey]);
 
   useEffect(() => {
     if (focusedSlug && !elementsBySlug.has(focusedSlug)) {
@@ -1890,6 +1937,7 @@ export function Grid({
   }, [onElementMenuOpenChange]);
 
   const clearSelection = useCallback(() => {
+    setSelectingAll(false);
     setSelectedSlugs(new Set());
     setMarqueeSelection(null);
   }, []);
@@ -1933,6 +1981,7 @@ export function Grid({
   }, [clearSelection, detailOpen]);
 
   const toggleSelectedSlug = useCallback((slug: string) => {
+    setSelectingAll(false);
     setSelectedSlugs((current) => {
       const next = new Set(current);
       if (next.has(slug)) {
@@ -1990,16 +2039,57 @@ export function Grid({
 
 
   const applyMarqueeSelection = useCallback((selection: MarqueeSelection) => {
+    // Nothing to add to the whole feed.
+    if (selection.added && selectingAll) return;
     const rect = rectFromPoints(selection.start, selection.current);
-    setSelectedSlugs(new Set(
-      findMarqueeSelectionSlugs(
+    const kept = selection.added ? [...selection.added].filter((slug) => elementsBySlug.has(slug)) : [];
+    setSelectingAll(false);
+    setSelectedSlugs(new Set([
+      ...kept,
+      ...findMarqueeSelectionSlugs(
         layout.positions,
         elements,
         rect,
         renderReadyElementIds,
       ),
-    ));
-  }, [elements, layout.positions, renderReadyElementIds]);
+    ]));
+  }, [elements, elementsBySlug, layout.positions, renderReadyElementIds, selectingAll]);
+
+  // With Shift the marquee starts anywhere, over an element too
+  // (SPEC_GROUP_SELECTION.md, «Marquee With Shift»). Heard on the way down: an
+  // element's buttons keep their presses from the feed. The press alone changes
+  // nothing and captures nothing, so without a drag it is still Shift+click.
+  const marqueeClickRef = useRef(false);
+  const handleShiftPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    marqueeClickRef.current = false;
+    if (!isShiftMarqueePress(event)) return;
+    const start = layoutPointFromPointerEvent(event.currentTarget, event);
+    if (!start) return;
+    marqueePointerClientRef.current = { x: event.clientX, y: event.clientY };
+    setMarqueeSelection({
+      pointerId: event.pointerId,
+      start,
+      current: start,
+      active: false,
+      added: selectedSlugs,
+    });
+  }, [selectedSlugs]);
+
+  // WebKit's own answer to the press would stretch a text selection or scroll
+  // the feed beside the marquee's autoscroll. An element still takes the focus
+  // from it by hand (src/lib/elementPressScroll.ts).
+  const handleShiftMouseDown = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+    if (isShiftMarqueePress(event)) event.preventDefault();
+  }, []);
+
+  /** The click of a Shift marquee's release belongs to nothing under it. A
+   *  click of a key (`detail` 0) is no release. */
+  const handleMarqueeClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!marqueeClickRef.current || event.detail === 0) return;
+    marqueeClickRef.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, []);
 
   const handleGridPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (
@@ -2024,6 +2114,7 @@ export function Grid({
       start,
       current: start,
       active: false,
+      added: null,
     });
     setFeedInteractionMode("pointer");
     setFocusedSlug(null);
@@ -2031,6 +2122,13 @@ export function Grid({
 
   const handleGridPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (!marqueeSelection || marqueeSelection.pointerId !== event.pointerId) return;
+    // A Shift press not yet a drag captures nothing: let go outside the feed,
+    // it is over by the next move.
+    if (marqueeSelection.added && !marqueeSelection.active && event.buttons === 0) {
+      marqueePointerClientRef.current = null;
+      setMarqueeSelection(null);
+      return;
+    }
     const current = layoutPointFromPointerEvent(event.currentTarget, event);
     if (!current) return;
 
@@ -2043,6 +2141,11 @@ export function Grid({
     };
     setMarqueeSelection(next);
     if (next.active) {
+      if (next.added && !marqueeSelection.active) {
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        setFeedInteractionMode("pointer");
+        setFocusedSlug(null);
+      }
       applyMarqueeSelection(next);
     }
   }, [applyMarqueeSelection, marqueeSelection]);
@@ -2051,8 +2154,9 @@ export function Grid({
     if (!marqueeSelection || marqueeSelection.pointerId !== event.pointerId) return;
     event.preventDefault();
     if (marqueeSelection.active) {
+      marqueeClickRef.current = marqueeSelection.added !== null;
       applyMarqueeSelection(marqueeSelection);
-    } else {
+    } else if (!marqueeSelection.added) {
       clearSelection();
     }
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
@@ -2188,6 +2292,23 @@ export function Grid({
     selectedSlugs.size,
   ]);
 
+  // ⌘A comes from the Edit menu, which has its keys first (`editMenu.ts`).
+  useEffect(() => registerSelectAll((target) => {
+    if (!navigateAvailable(target)) return false;
+    setSelectingAll(true);
+    return true;
+  }), [navigateAvailable]);
+
+  useEffect(() => {
+    if (!selectingAll) return;
+    setSelectedSlugs(new Set(elements.map((element) => element.slug)));
+    if (!hasMoreElements) {
+      setSelectingAll(false);
+    } else if (!loadingMoreElements) {
+      onLoadMoreElements?.({ rest: true });
+    }
+  }, [elements, hasMoreElements, loadingMoreElements, onLoadMoreElements, selectingAll]);
+
   /** Escape clears the selection while there is one. */
   const clearSelectionAction = useCallback((target: EventTarget | null): CommandAct | null => (
     feedHearsKeys(target) && selectedSlugs.size > 0 ? () => clearSelection() : null
@@ -2203,7 +2324,7 @@ export function Grid({
     "open-focused": offerOf(openFocusedAction(keyboardPlace.target)),
     "element-menu": offerOf(
       elementMenuAction(keyboardPlace.target, scrollTop, viewportHeight),
-      { command: selectedSlugs.size > 0 ? "batch-menu" : "element-menu" },
+      { command: "open-menu" },
     ),
     "clear-selection": offerOf(clearSelectionAction(keyboardPlace.target)),
   });
@@ -2287,21 +2408,28 @@ export function Grid({
     };
     scrollNode.addEventListener("wheel", leaveWalk, { passive: true });
     scrollNode.addEventListener("pointerdown", leaveWalk);
+    // A press also drops a jump that waits for the feed's rest. The wheel does
+    // not: a flick's inertia sends it for a second after the fingers left.
+    scrollNode.addEventListener("pointerdown", cancelFeedEdgeJump);
     return () => {
       scrollNode.removeEventListener("wheel", leaveWalk);
       scrollNode.removeEventListener("pointerdown", leaveWalk);
+      scrollNode.removeEventListener("pointerdown", cancelFeedEdgeJump);
     };
-  }, []);
+  }, [cancelFeedEdgeJump]);
+
+  // What takes the keys from the feed drops a jump that still waits.
+  useEffect(() => {
+    if (keyboardNavigationDisabled) cancelFeedEdgeJump();
+  }, [cancelFeedEdgeJump, keyboardNavigationDisabled]);
 
   useEffect(() => {
     if (keyboardNavigationDisabled) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       // The menu answers the chord the registry holds at this keypress,
-      // rebound or not: with a selection it is the batch menu and its own
-      // command, otherwise the element menu (SPEC_AUDIT_FIXES.md, Ф11).
-      const menuCommand = selectedSlugs.size > 0 ? "batch-menu" : "element-menu";
-      const commandK = commandById(menuCommand).matches?.(event) ?? false;
+      // rebound or not (SPEC_AUDIT_FIXES.md, Ф11).
+      const commandK = commandPressed("open-menu", event);
       const scrollNode = parentRef.current;
       const currentScrollTop = scrollNode?.scrollTop ?? scrollTop;
       const currentViewportHeight = scrollNode?.clientHeight || viewportHeight;
@@ -2331,6 +2459,15 @@ export function Grid({
         event.preventDefault();
         event.stopPropagation();
         onOpenElementElsewhere(element, openPlaceOf(event) === "window");
+        return;
+      }
+
+      // ⌘↑, ⌘↓, Home and End are the feed's own: WebKit would carry the viewport over
+      // places with no elements (SPEC_FEED_SCROLL_PERFORMANCE.md).
+      const edge = feedEdgeOfKey(event);
+      if (edge !== null && navigateAvailable(event.target)) {
+        event.preventDefault();
+        jumpToFeedEdge(edge);
         return;
       }
 
@@ -2407,6 +2544,7 @@ export function Grid({
 
       if (!isGridArrowKey(event.key) || !navigateAvailable(event.target)) return;
       event.preventDefault();
+      cancelFeedEdgeJump();
       blockedPointerPositionRef.current = lastPointerPositionRef.current;
       setFeedInteractionMode("keyboard");
       // A held arrow lifts nothing on its way; the element it stops on lifts
@@ -2512,11 +2650,13 @@ export function Grid({
   }, [
     elements,
     elementsBySlug,
+    cancelFeedEdgeJump,
     clearSelectionAction,
     elementMenuAction,
     feedHearsKeys,
     feedInteractionMode,
     focusedSlug,
+    jumpToFeedEdge,
     keyboardNavigationDisabled,
     layout.positions,
     navigateAvailable,
@@ -2837,6 +2977,9 @@ export function Grid({
     <div
       ref={parentRef}
       onContextMenu={handleContextMenu}
+      onPointerDownCapture={handleShiftPointerDown}
+      onMouseDownCapture={handleShiftMouseDown}
+      onClickCapture={handleMarqueeClick}
       onPointerDown={handleGridPointerDown}
       onPointerMove={(event) => {
         handleIntentPointerMove(event);
@@ -2865,7 +3008,7 @@ export function Grid({
           elements={elements}
           visibleItems={visibleItems}
           totalHeight={layout.totalHeight}
-          priorityBounds={priorityBounds}
+          priorityZones={priorityZones}
           liveElementIds={renderReadyElementIds}
           activePlaybackSlugs={activePlaybackSlugs}
           thumbVersions={thumbVersions}
@@ -3014,7 +3157,7 @@ function VirtualMasonryLayout({
   elements,
   visibleItems,
   totalHeight,
-  priorityBounds,
+  priorityZones,
   liveElementIds,
   activePlaybackSlugs,
   thumbVersions,
@@ -3024,7 +3167,7 @@ function VirtualMasonryLayout({
   elements: LightElement[];
   visibleItems: MasonryPosition[];
   totalHeight: number;
-  priorityBounds: { start: number; end: number };
+  priorityZones: readonly { start: number; end: number }[];
   liveElementIds: ReadonlySet<number>;
   activePlaybackSlugs: Set<string>;
   thumbVersions?: ReadonlyMap<string, number>;
@@ -3043,9 +3186,7 @@ function VirtualMasonryLayout({
             key={element.id}
             element={element}
             item={item}
-            priority={
-              item.top <= priorityBounds.end && item.bottom >= priorityBounds.start
-            }
+            priority={priorityZones.some((zone) => item.top <= zone.end && item.bottom >= zone.start)}
             isCommitted={isLive}
             allowPlayback={activePlaybackSlugs.has(element.slug)}
             thumbVersion={thumbVersions?.get(element.slug) ?? 0}
@@ -3199,7 +3340,7 @@ const GridItem = memo(function GridItem({
             hoverEnabled={context.hoverEnabled && !isPinnedActionMenuAnchor}
             menuHeld={element.slug === context.menuHeldSlug}
             hoverArmed={hoverArmed}
-            menuBadge={isFocused ? (context.selectedSlugs.size > 0 ? "batch-menu" : "element-menu") : null}
+            menuBadge={isFocused}
             keyboardLift={isFocused && !isSelected && !context.arrowHeld}
             dragElements={dragElements}
             clearSelectionOnDragStart={clearSelectionOnDragStart}

@@ -60,6 +60,7 @@ const TAXONOMY: TaxonomySnapshot = {
 };
 
 const VAULT_OPEN: VaultOpenResult = {
+  vault_id: "space",
   indexed: ALL_ELEMENTS.length,
   errors: 0,
   sync_in_progress: false,

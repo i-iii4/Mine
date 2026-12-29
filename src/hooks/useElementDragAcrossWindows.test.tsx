@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PageDrag } from "@/lib/pageDrag";
-import type { DragAction, ElementDragBegin, ElementStack, LightElement } from "@/types";
+import type { DragAction, ElementDragBegin, ElementStack, LightElement, ScreenRect } from "@/types";
 import {
   ELEMENT_DRAG_LOST_EVENT,
   ELEMENT_DRAG_PLACE_EVENT,
@@ -21,8 +21,8 @@ vi.mock("@/lib/commands", () => ({
   updateElementDrag: async (seq: number, update: unknown) => {
     told.push(["update", seq, update]);
   },
-  reportElementAction: async (seq: number, action: DragAction | null) => {
-    told.push(["action", seq, action]);
+  reportElementAction: async (seq: number, action: DragAction | null, into: ScreenRect | null) => {
+    told.push(["action", seq, action, into]);
   },
   elementDragHanded: async (seq: number) => {
     told.push(["handed", seq]);
@@ -53,7 +53,7 @@ const STACK: ElementStack = {
   thumb_versions: [null],
   width: 147,
   grab: { x: 100, y: 30 }, slack: { x: 0, y: 0 }, raised: 0,
-  look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] },
+  look: { vault_id: null, vault_path: "/vault", thumbs_root_path: null, collection_order: [] },
 };
 
 function input(fields: Partial<ElementDragAcrossInput> = {}): ElementDragAcrossInput {
@@ -152,6 +152,40 @@ describe("elements dragged past the window", () => {
     await settle();
     expect(told.slice(1).map(([name, , action]) => [name, action])).toEqual([["action", "open_in_new_window"], ["action", null]]);
     hook.unmount();
+  });
+
+  /// ДП25: the outside window draws what goes into the row, and has to know
+  /// the row before the release.
+  it("names the row a drop goes into with the action, and again when the list brings another under a pointer at rest", async () => {
+    const rowAt = (tag: string, y: number) => {
+      const row = document.createElement("div");
+      row.dataset.sidebarRow = "";
+      row.dataset.sidebarRowKey = `tag:${tag}`;
+      row.getBoundingClientRect = () => new DOMRect(0, y, 288, 40);
+      document.body.append(row);
+      return row;
+    };
+    const [later, next] = [rowAt("Later", 280), rowAt("Next", 290)];
+    beginOnPage();
+    const hook = setup(input());
+    await settle();
+    document.elementsFromPoint = () => [later];
+    act(() => {
+      pointTo(100, 300);
+      pointTo(104, 300);
+    });
+    document.elementsFromPoint = () => [next];
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    await settle();
+    expect(told.slice(1).map(([name, , action, into]) => [name, action, into])).toEqual([
+      ["action", "connect", { x: 0, y: 280, width: 288, height: 40 }],
+      ["action", "connect", { x: 0, y: 290, width: 288, height: 40 }],
+    ]);
+    hook.unmount();
+    later.remove();
+    next.remove();
   });
 
   it("draws the element itself or leaves it to the outside window as the backend says, of this drag only, and says when its own is unseen", async () => {

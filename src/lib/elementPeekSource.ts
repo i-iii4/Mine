@@ -21,6 +21,9 @@ import {
 /** The feed's elements stand in its scroll (Grid.tsx). */
 const FEED_ROOT_SELECTOR = "[data-grid-scroll]";
 
+/** The graph's, on its canvas (GraphView.tsx). */
+const GRAPH_ROOT_SELECTOR = "[data-graph-view]";
+
 /** An element's frame in the feed, by its slug (FeedElement.tsx, `ElementFrame`). */
 export function feedElementSelector(slug: string): string {
   // Inside a quoted attribute value only the quote and the backslash need
@@ -250,18 +253,31 @@ export function readFeedPeekSource(frame: HTMLElement): PeekSource {
   };
 }
 
+/** `source` as a person sees it in the right part `area`: null when none of it
+ *  is on screen, and with `coveredTo` when the page's top row covers part of
+ *  it. The right part starts at the top of that row, over the feed or the
+ *  graph (`root`), which starts under it, under both rows when there are two
+ *  (SPEC_NARROW_WINDOW.md, У10). */
+function seenPeekSource(source: PeekSource, root: Element | null, area: PeekRect): PeekSource | null {
+  const top = root ? Math.max(area.y, rectOf(root).y) : area.y;
+  const seen = { ...area, y: top, height: Math.max(0, area.y + area.height - top) };
+  if (!peekRectsOverlap(source.rect, seen)) return null;
+  return source.rect.y < top ? { ...source, coveredTo: top } : source;
+}
+
 /** Where the element `slug` stands, if any of it is on screen in the right
  *  part `area` (which lies over the feed, not round it): in the feed, else
  *  on the graph. */
 export function findPeekSource(area: HTMLElement, slug: string): PeekSource | null {
   const areaRect = rectOf(area);
-  const frame = area.ownerDocument.querySelector<HTMLElement>(feedElementSelector(slug));
+  const page = area.ownerDocument;
+  const frame = page.querySelector<HTMLElement>(feedElementSelector(slug));
   if (frame) {
-    const source = readFeedPeekSource(frame);
-    if (peekRectsOverlap(source.rect, areaRect)) return source;
+    const source = seenPeekSource(readFeedPeekSource(frame), frame.closest(FEED_ROOT_SELECTOR), areaRect);
+    if (source) return source;
   }
   const graph = readPeekGraphSource(slug);
-  return graph && peekRectsOverlap(graph.rect, areaRect) ? graph : null;
+  return graph && seenPeekSource(graph, page.querySelector(GRAPH_ROOT_SELECTOR), areaRect);
 }
 
 /** The open element's picture in the window's content: its one media frame

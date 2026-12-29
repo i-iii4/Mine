@@ -65,7 +65,7 @@ function setup(options: { wide?: boolean } = {}) {
     outside: hoverPreviewOutsideBesidePanel<HoverPreviewNodeTarget, FeedElement>({
       panel,
       side: "after",
-      look: () => ({ vault_path: "/vault", thumbs_root_path: null, collection_order: [] }),
+      look: () => ({ vault_id: null, vault_path: "/vault", thumbs_root_path: null, collection_order: [] }),
       content: (element) => outsideElementContent(element),
     }),
     onShown: (target) => shown.push(target?.slug ?? null),
@@ -132,7 +132,7 @@ describe("a preview with no room beside its panel goes outside (SPEC_OUTSIDE_WIN
 
   it("sends what only this page knows: the space and the sidebar's order of collections (НО7)", () => {
     publishCollectionOrder([{ tag: "Reading", count: 3 }]);
-    expect(outsideLook("/vault", null)).toEqual({ vault_path: "/vault", thumbs_root_path: null, collection_order: [{ tag: "Reading", count: 3 }] });
+    expect(outsideLook("/vault", null)).toEqual({ vault_id: null, vault_path: "/vault", thumbs_root_path: null, collection_order: [{ tag: "Reading", count: 3 }] });
     publishCollectionOrder([]);
     expect(outsideCollectionContent({
       kind: "collection",

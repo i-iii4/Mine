@@ -55,7 +55,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
     await waitFor(() => expect(told).toContainEqual({ kind: "ready" }));
     expect(document.querySelector("[data-hover-preview-window]")).toBeNull();
 
-    send({ kind: "preview", session: 1, area: { left: 22, top: 22, right: 262, bottom: 1102 }, look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] } });
+    send({ kind: "preview", session: 1, area: { left: 22, top: 22, right: 262, bottom: 1102 }, look: { vault_id: null, vault_path: "/vault", thumbs_root_path: null, collection_order: [] } });
     send({
       kind: "preview_step",
       session: 1,
@@ -79,7 +79,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
       kind: "drag",
       session: 7,
       tip: { x: 274, y: 80 },
-      stack: { elements: [ELEMENT], width: 147, grab: { x: 100, y: 30 }, slack: { x: 9, y: 0 }, raised: 1, thumb_versions: [null], look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
+      stack: { elements: [ELEMENT], width: 147, grab: { x: 100, y: 30 }, slack: { x: 9, y: 0 }, raised: 1, thumb_versions: [null], look: { vault_id: null, vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
     });
     const node = document.querySelector<HTMLElement>("[data-outside-drag]");
     expect(node).not.toBeNull();
@@ -99,6 +99,32 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
     expect(document.querySelector("[data-outside-drag]")).toBeNull();
   });
 
+  it("takes the element into the place it was let go to, and is clear once it is gone (SPEC_DRAG_ACTIONS.md, ДП25)", async () => {
+    render(<OutsideWindowApp tell={() => undefined} />);
+    const drag = (session: number): OutsidePageMessage => ({
+      kind: "drag",
+      session,
+      tip: { x: 274, y: 80 },
+      stack: { elements: [ELEMENT], width: 147, grab: { x: 100, y: 30 }, slack: { x: 0, y: 0 }, raised: 0, thumb_versions: [null], look: { vault_id: null, vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
+    });
+    const view = () => document.querySelector<HTMLElement>("[data-drag-view-element]");
+    await act(async () => undefined);
+    send(drag(7));
+    send({ kind: "drag_look", session: 7, number: 1, action: "connect", place: { row: "below", beside: false } });
+    // jsdom lays nothing out and plays nothing: at the end of its way at once.
+    view()!.getBoundingClientRect = () => new DOMRect(270, 76, 120, 160);
+    send({ kind: "drag_land", session: 6, into: null });
+    expect(view()!.style.opacity).toBe("");
+    send({ kind: "drag_land", session: 7, into: { x: 0, y: 60, width: 288, height: 40 } });
+    await waitFor(() => expect(view()).toBeNull());
+    // The next one is not touched by the end of the last.
+    send(drag(8));
+    send({ kind: "drag_land", session: 8, into: null });
+    send(drag(9));
+    await act(async () => undefined);
+    expect(view()!.style.opacity).toBe("");
+  });
+
   it("shows what a drop would do as the backend says, and tells the frame that has it (SPEC_DRAG_ACTIONS.md, ДП12, ДП15)", async () => {
     const told: OutsidePageReport[] = [];
     render(<OutsideWindowApp tell={(report) => told.push(report)} />);
@@ -107,7 +133,7 @@ describe("the outside window's page (SPEC_OUTSIDE_WINDOW.md, НО1, НО6)", () 
       kind: "drag",
       session: 7,
       tip: { x: 274, y: 80 },
-      stack: { elements: [ELEMENT], width: 240, grab: { x: 100, y: 30 }, slack: { x: 9, y: 0 }, raised: 1, thumb_versions: [null], look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
+      stack: { elements: [ELEMENT], width: 240, grab: { x: 100, y: 30 }, slack: { x: 9, y: 0 }, raised: 1, thumb_versions: [null], look: { vault_id: null, vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
     });
     const element = () => document.querySelector<HTMLElement>("[data-drag-view-element]")!.style.transform;
     const caption = () => document.querySelector<HTMLElement>("[data-drag-caption]")!;

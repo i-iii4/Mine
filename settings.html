@@ -14,6 +14,9 @@
       @media (prefers-color-scheme: dark) {
         html, body { background: oklch(0.14 0 0); }
       }
+      /* The window lies on the system's material (commands/settings.rs):
+         the page paints its two halves itself. */
+      :root[data-nav-glass], :root[data-nav-glass] body, :root[data-nav-glass] #root { background: transparent; }
     </style>
   </head>
   <body>

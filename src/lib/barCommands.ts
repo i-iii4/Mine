@@ -41,7 +41,7 @@ export interface BarOffer {
    *  entry (`Navigate`, `Switch collection`), which is never pressed. */
   run?: CommandAct;
   /** The command of the registry that names the entry and its keys, when it is
-   *  not the entry's own id (`element-menu` shows `batch-menu` under a selection). */
+   *  not the entry's own id (`element-menu` shows `open-menu`). */
   command?: string;
   /** A name the state gives the entry (`↵ Source`, `Clear`). */
   name?: string;

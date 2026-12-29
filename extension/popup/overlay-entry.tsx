@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { OverlayShell } from "./OverlayShell";
+import type { AgentClip } from "../lib/agentClip.types";
 import type { ClipperEdits } from "./lib/clipperEdits";
 import { clearOpenClip, parseOpenClip, type OpenClip } from "./lib/openClip";
 import { DEFAULT_OVERLAY_BOUNDS, OVERLAY_BOUNDS_KEY, parseOverlayBounds, type OverlayBounds } from "./lib/overlayBounds";
@@ -124,8 +125,11 @@ function keepInDocument(host: HTMLElement, onReturn: () => void): () => void {
 /// The editor of mount `generation`, or `null` when a close came while the
 /// stylesheet was loading. `returnFocus` is what had the keyboard on the page
 /// when the editor opened; `restored` is the clip it reopens after its page
-/// changed (Р7), or `null` for a new clip.
-async function mount(generation: number, returnFocus: Element | null, restored: OpenClip | null): Promise<OverlayHandle | null> {
+/// changed (Р7), or `null` for a new clip; `agent` is the command of `mine clip`
+/// it opens for (SPEC_AGENT_CLIP.md, АК6), or `null`.
+async function mount(
+  generation: number, returnFocus: Element | null, restored: OpenClip | null, agent: AgentClip | null,
+): Promise<OverlayHandle | null> {
   if (!documentHoldsOverlay()) throw new Error("This page cannot show the clipper overlay");
   const [css, bounds] = await Promise.all([loadCss(), loadBounds()]);
   if (generation !== overlayGeneration) return null;
@@ -281,7 +285,7 @@ async function mount(generation: number, returnFocus: Element | null, restored: 
   // it, the panel (М6).
   const reactRoot = createRoot(appRoot);
   flushSync(() => {
-    reactRoot.render(<OverlayShell portalContainer={floatingRoot} edits={edits} restored={restored} initialBounds={bounds} />);
+    reactRoot.render(<OverlayShell portalContainer={floatingRoot} edits={edits} restored={restored} agent={agent} initialBounds={bounds} />);
   });
   layer.follow();
 
@@ -299,11 +303,16 @@ async function mount(generation: number, returnFocus: Element | null, restored: 
 /// clip's (SPEC_CLIPPER_DRAFTS_REMOVAL.md, Ч11). The kept clip does not take
 /// the keyboard: the clipper takes it only when clicked (SPEC_CLIPPER.md, Р5).
 /// An open while a mount is under way gets that mount: its editor has not
-/// read its launch yet (Г3.1).
-export function showClipperOverlay(freshMaterial = true): Promise<void> {
+/// read its launch yet (Г3.1). A command of `mine clip` gets an editor of its
+/// own once that mount is over.
+export async function showClipperOverlay(freshMaterial = true, agent: AgentClip | null = null): Promise<void> {
+  if (agent) {
+    await pendingMount;
+    return beginMount(true, null, agent);
+  }
   if (pendingMount) return pendingMount;
   if (current && current.edits.changed && !freshMaterial && current.pageUrl === window.location.href) {
-    return Promise.resolve();
+    return;
   }
   return beginMount(true, null);
 }
@@ -323,11 +332,11 @@ export function restoreClipperOverlay(clip: OpenClip): Promise<void> {
 /// may otherwise apply a pending update in between (В4.6). The replaced clip
 /// is gone: background stops keeping it, and the new editor hands over its
 /// own (Ч12).
-function beginMount(replace: boolean, restored: OpenClip | null): Promise<void> {
+function beginMount(replace: boolean, restored: OpenClip | null, agent: AgentClip | null = null): Promise<void> {
   const previous = replace ? current : null;
   current = null;
   const generation = overlayGeneration;
-  const mounting = mount(generation, pageKeyboardOwner(previous), restored).then((handle) => {
+  const mounting = mount(generation, pageKeyboardOwner(previous), restored, agent).then((handle) => {
     if (handle && generation === overlayGeneration) current = handle;
     else if (handle) unmount(handle);
   }).finally(() => {
@@ -509,7 +518,8 @@ function onRuntimeMessage(msg: unknown): Promise<void> | null {
   if (typeof msg !== "object" || msg === null) return null;
   const action = (msg as { action?: unknown }).action;
   if (action === "showClipperOverlay") {
-    const message = msg as { freshMaterial?: unknown; restore?: unknown };
+    // Background of the same build wrote the agent's choice (К4).
+    const message = msg as { freshMaterial?: unknown; restore?: unknown; agent?: AgentClip };
     if ("restore" in message) {
       // The clip background kept for this tab. One this version cannot open
       // is dropped rather than replaced by a capture of this page (Р7).
@@ -520,7 +530,7 @@ function onRuntimeMessage(msg: unknown): Promise<void> | null {
     }
     // A launch from a background that does not say treats as new material,
     // as every launch did before Ч11.
-    return showClipperOverlay(message.freshMaterial !== false);
+    return showClipperOverlay(message.freshMaterial !== false, message.agent ?? null);
   }
   if (action === "hideClipperOverlay") hideClipperOverlay();
   if (action === "closeClipperOverlay") closeClipperOverlay();
@@ -535,7 +545,7 @@ function onMessage(msg: unknown, _sender: unknown, sendResponse: (response: unkn
     msg !== null &&
     (msg as { action?: unknown }).action === "mineClipperIsOpen"
   ) {
-    sendResponse({ open: isClipperOverlayOpen() });
+    sendResponse({ open: isClipperOverlayOpen(), edited: current?.edits.changed === true });
     return false;
   }
   const opening = onRuntimeMessage(msg);

@@ -1,8 +1,8 @@
 import { CLOUD_BADGE_DELAY_MS, CLOUD_STATE_LABEL } from "@/lib/cloudContent";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { render as renderUi, screen, fireEvent, waitFor, act, within, cleanup } from "@testing-library/react";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { render as renderUi, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FeedElement, DragElementStackPreview, ReadOnlyElementPreview } from "./FeedElement";
 import {
@@ -31,7 +31,6 @@ import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import { lightElement } from "@/test/elements";
 import { MOTION_ENTER_MS, MOTION_EXIT_MS, MOTION_LEVELS, type MotionLevel } from "@/lib/motion";
-import { setMotionLevel } from "@/test/motionLevel";
 import { installPictureDecode } from "@/test/pictureDecode";
 import { MAX_PREVIEW_MISSES } from "@/lib/previewMisses";
 import { NAME_NOT_MEASURED } from "@/test/wordWidths";
@@ -2859,7 +2858,7 @@ describe("the element lift's motion in global.css (SPEC_ELEMENT_STATES.md, С8.4
     });
     return rule ? rule.slice(rule.indexOf("{") + 1) : "";
   };
-  const TOP_BUTTONS = ":is([data-element-hover-more-action], [data-element-hover-connect-action], [data-element-hover-overlay])";
+  const TOP_BUTTONS = ":is([data-element-hover-more-action], [data-element-hover-overlay])";
   const TRAVELLING = ["[data-element-lift]", '[data-element-media-outline="on-lift"]', "[data-element-lift-fade]", '[data-element-lift="tray"]', '[data-element-lift="caption"]', TOP_BUTTONS];
   const hovered = (part: string) => `[data-element-lift-hover]:hover ${part}`;
   const pinned = (part: string) => `[data-element-lift-pinned] ${part}`;
@@ -3284,230 +3283,6 @@ describe("Element previews show the feed element in its final hover state (SPEC_
   });
 });
 
-describe("Media Only: no lift, the buttons alone answer the pointer (SPEC_FEED_DISPLAY.md, Д31)", () => {
-  const menuProps = {
-    tags: [],
-    onToggleTag: vi.fn(),
-    onCreateAndAssign: vi.fn(),
-    onRequestRename: vi.fn(),
-    onRequestDelete: vi.fn(),
-  };
-  const imageManifest = (path: string) => JSON.stringify({
-    kind: "image", primary_preview_path: path, width: 1280, height: 960,
-    preview_width: 640, preview_height: 480, tiles: [], overflow_count: 0,
-  });
-  const picture = () => element({
-    element_kind: "media", url: "https://example.com/sunset", title: null, media_file: "Media/Sunset.jpg",
-    content_heading: "Sunset", display_title: "Sunset", fallback_label: "Sunset",
-    preview_text: "Evening over the bay", preview_manifest: imageManifest("sunset.jpg"), collections: ["Art"],
-  });
-  const textPost = () => element({
-    element_kind: "article", title: "A post", url: null,
-    body: "Words of the post.", preview_text: "Words of the post.", author: "Author", collections: ["Art"],
-  });
-  const mediaPost = () => element({
-    element_kind: "article", title: "A post with media", url: null,
-    body: "Words\n\n![](Media/one.jpg)", preview_text: "Words", collections: ["Web"],
-    preview_manifest: JSON.stringify({
-      kind: "image", primary_preview_path: "post.jpg", width: 800, height: 600,
-      preview_width: 800, preview_height: 600,
-      tiles: [{ source_path: "Media/one.jpg", preview_path: "post.preview-1.jpg",
-        width: 800, height: 600, preview_width: 800, preview_height: 600,
-        is_video: false, is_video_poster: false }],
-      overflow_count: 0,
-    }),
-  });
-  const pictureLink = () => element({
-    element_kind: "link", title: "Linked page", url: "https://example.com/page",
-    preview_manifest: imageManifest("page.jpg"), collections: [],
-  });
-  const samples = [
-    ["a picture with words", picture],
-    ["a text post", textPost],
-    ["a post with media", mediaPost],
-    ["a link with its page picture", pictureLink],
-  ] as const;
-  const parse = (markup: string) => new DOMParser().parseFromString(markup, "text/html");
-  const frameIn = (root: ParentNode) => root.querySelector<HTMLElement>("[data-feed-element-frame]")!;
-  const feedMarkup = (value: LightElement, show: FeedShow, withActions: boolean) => renderToStaticMarkup(
-    <FeedShowContext.Provider value={show}>
-      <FeedElement element={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} {...(withActions ? menuProps : {})} />
-    </FeedShowContext.Provider>,
-  );
-  const inMediaOnly = (value: LightElement, props: Partial<ComponentProps<typeof FeedElement>> = {}) => render(
-    <FeedShowContext.Provider value="media-only">
-      <FeedElement element={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} {...menuProps} {...props} />
-    </FeedShowContext.Provider>,
-  );
-
-  afterEach(() => {
-    setFeedShow("elements");
-    publishCollectionOrder([]);
-  });
-
-  it.each(samples)("draws %s at rest exactly as Text on Hover does", (_kind, make) => {
-    // Without hover actions nothing lifts in either: the elements are the same.
-    expect(feedMarkup(make(), "media-only", false)).toBe(feedMarkup(make(), "media", false));
-    // With them, the same content under the parts hover brings.
-    const content = (show: FeedShow) => {
-      const frame = frameIn(parse(feedMarkup(make(), show, true)));
-      frame.querySelectorAll("[data-element-hover-overlay], [data-element-top-row], [data-element-hover-bottom-actions], [data-element-hover-connect-action], [data-element-caption]")
-        .forEach((node) => node.remove());
-      return frame.innerHTML;
-    };
-    expect(content("media-only")).toBe(content("media"));
-  });
-
-  it.each(samples)("does not lift %s under the pointer: no lift, no caption, no row; the buttons answer", (_kind, make) => {
-    const value = make();
-    const { container } = inMediaOnly(value);
-    const frame = frameIn(container);
-    expect(frame).not.toHaveAttribute("data-element-lift-hover");
-    expect(frame).not.toHaveAttribute("data-element-lift-pinned");
-    expect(frame.style.getPropertyValue("--element-lift")).toBe("");
-    expect(frame).toHaveAttribute("data-element-buttons-hover");
-    expect(frame).toHaveClass("group");
-    expect(container.querySelector("[data-element-caption]")).toBeNull();
-    expect(container.querySelector("[data-element-lift='tray'], [data-element-hover-bottom-actions]")).toBeNull();
-    const buttons = container.querySelector("[data-element-hover-more-action]")!;
-    expect(buttons).toHaveClass("group-hover:opacity-100", "opacity-0");
-    expect(within(buttons as HTMLElement).getByRole("button", { name: "Element actions", hidden: true })).toBeInTheDocument();
-    expect(within(buttons as HTMLElement).queryByRole("button", { name: "Source", hidden: true }) !== null).toBe(value.url !== null);
-    // Connect as a plus at the bottom right, on hover with the top buttons
-    // (user's decision of 12.11.2026).
-    const plus = container.querySelector("[data-element-hover-connect-action]")!;
-    expect(plus).toHaveClass("absolute", "bottom-2", "right-2", "group-hover:opacity-100", "opacity-0");
-    expect(within(plus as HTMLElement).getByRole("button", { name: "Connect", hidden: true })).toBeInTheDocument();
-  });
-
-  it("shows an element's text nowhere when it has media, and a text element's as ever", () => {
-    inMediaOnly(picture());
-    expect(screen.queryByText("Evening over the bay")).toBeNull();
-    cleanup();
-    inMediaOnly(textPost());
-    expect(screen.getByText("Words of the post.")).toBeInTheDocument();
-  });
-
-  it("answers no hover while hover is off or the pointer has not arrived (С8.6)", () => {
-    const off = inMediaOnly(picture(), { hoverEnabled: false });
-    expect(frameIn(off.container)).not.toHaveAttribute("data-element-buttons-hover");
-    off.unmount();
-    const unarmed = inMediaOnly(picture(), { hoverArmed: false });
-    expect(frameIn(unarmed.container)).not.toHaveAttribute("data-element-buttons-hover");
-    expect(frameIn(unarmed.container)).not.toHaveClass("group");
-  });
-
-  // SPEC_MOTION_LEVELS.md, «Тесты» п. 8; Д31: nothing lifts at any level,
-  // and the top buttons fade on the lift's times, which the level sets.
-  it.each(MOTION_LEVELS)("lifts nothing at the level %s, under the pointer or the keyboard", (level) => {
-    setMotionLevel(level);
-    const pointer = inMediaOnly(picture());
-    expect(frameIn(pointer.container)).not.toHaveAttribute("data-element-lift-hover");
-    expect(frameIn(pointer.container)).not.toHaveAttribute("data-element-lift-pinned");
-    expect(frameIn(pointer.container).style.getPropertyValue("--element-lift")).toBe("");
-    pointer.unmount();
-    const keyboard = inMediaOnly(picture(), { keyboardLift: true, hoverEnabled: false, menuBadge: "element-menu" });
-    expect(frameIn(keyboard.container)).not.toHaveAttribute("data-element-lift-pinned");
-    expect(keyboard.container.querySelector("[data-element-lift='tray'], [data-element-caption]")).toBeNull();
-  });
-
-  it("fades the top buttons in 200 and 150 ms in every mode: they answer the pointer", () => {
-    for (const level of MOTION_LEVELS) expect(liftTimes(level), level).toEqual({ up: 200, down: 150 });
-  });
-
-  it("keeps the keyboard's element down: its chord in the top row, no row of collections", () => {
-    const { container } = inMediaOnly(picture(), { keyboardLift: true, hoverEnabled: false, menuBadge: "element-menu" });
-    const frame = frameIn(container);
-    expect(frame).not.toHaveAttribute("data-element-lift-pinned");
-    expect(frame).not.toHaveAttribute("data-element-buttons-pinned");
-    expect(frame).not.toHaveAttribute("data-element-buttons-hover");
-    expect(container.querySelector("[data-feed-grid-action-badge]")).toHaveTextContent("⌘K");
-    expect(container.querySelector("[data-element-hover-more-action]")).toHaveClass("opacity-0");
-    expect(container.querySelector("[data-element-hover-connect-action]")).toHaveClass("opacity-0");
-    expect(container.querySelector("[data-element-hover-bottom-actions]")).toBeNull();
-  });
-
-  it("holds the top buttons while a menu the pointer opened is up, still without a lift", async () => {
-    const { container } = inMediaOnly(picture());
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Element actions", hidden: true }), { button: 0, ctrlKey: false, pointerType: "mouse" });
-    await waitFor(() => expect(frameIn(container)).toHaveAttribute("data-element-buttons-pinned"));
-    expect(frameIn(container)).not.toHaveAttribute("data-element-lift-pinned");
-    expect(container.querySelector("[data-element-hover-more-action]")).toHaveClass("opacity-100");
-    expect(container.querySelector("[data-element-hover-connect-action]")).toHaveClass("opacity-100");
-    expect(await screen.findByText("Connect")).toBeInTheDocument();
-  });
-
-  it("opens the collection picker from the plus, holding the buttons, still without a lift", async () => {
-    const { container } = inMediaOnly(picture());
-    const plus = within(container.querySelector<HTMLElement>("[data-element-hover-connect-action]")!)
-      .getByRole("button", { name: "Connect", hidden: true });
-    fireEvent.pointerDown(plus, { button: 0, ctrlKey: false, pointerType: "mouse" });
-    await waitFor(() => expect(frameIn(container)).toHaveAttribute("data-element-buttons-pinned"));
-    expect(frameIn(container)).not.toHaveAttribute("data-element-lift-pinned");
-    expect(container.querySelector("[data-element-hover-more-action]")).toHaveClass("opacity-100");
-    expect(container.querySelector("[data-element-hover-connect-action]")).toHaveClass("opacity-100");
-  });
-
-  it("fades the top buttons on the lift's clock, and moves nothing else on hover", () => {
-    const css = readFileSync("src/styles/global.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-    const rules = css.split("}");
-    const TOP_BUTTONS = ":is([data-element-hover-more-action], [data-element-hover-connect-action], [data-element-hover-overlay])";
-    const bodyOf = (selector: string) => {
-      const rule = rules.find((candidate) => {
-        const opening = candidate.indexOf("{");
-        return opening !== -1 && candidate.slice(0, opening).split(/,\s*\n/).map((part) => part.trim()).includes(selector);
-      });
-      return rule ? rule.slice(rule.indexOf("{") + 1) : "";
-    };
-    for (const selector of [`[data-element-buttons-hover]:hover ${TOP_BUTTONS}`, `[data-element-buttons-pinned] ${TOP_BUTTONS}`]) {
-      expect(bodyOf(selector), selector).toContain("opacity var(--lift-up)");
-    }
-    expect(bodyOf(TOP_BUTTONS)).toContain("opacity var(--lift-down)");
-    // The attributes of an element that does not lift name the top buttons alone:
-    // no rule moves, washes or shows anything else for them.
-    const named = rules.filter((rule) => rule.includes("data-element-buttons-"));
-    expect(named).toHaveLength(1);
-    const selectors = named[0]!.slice(0, named[0]!.indexOf("{")).split(/,\s*\n/).map((part) => part.trim())
-      .filter((part) => part.includes("data-element-buttons-"));
-    for (const selector of selectors) expect(selector.endsWith(TOP_BUTTONS), selector).toBe(true);
-  });
-
-  it.each(samples)("shows %s as a preview at rest: no caption, no row, the feed element's height", (kind, make) => {
-    setFeedShow("media-only");
-    const value = make();
-    const { container } = render(
-      <ReadOnlyElementPreview element={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" width={288} />,
-    );
-    const frame = frameIn(container);
-    expect(frame).toHaveAttribute("data-element-preview");
-    expect(frame).not.toHaveAttribute("data-element-preview-unfolded");
-    expect(container.querySelector("[data-element-caption], [data-element-preview-collections], [data-element-preview-row-room], [data-element-preview-media-box]")).toBeNull();
-    // The preview is the feed element at this width, as at rest in the feed: both
-    // drawn as markup, so their styles read alike.
-    const loaded = (markup: string) => {
-      const drawn = frameIn(parse(markup));
-      drawn.querySelectorAll("[loading]").forEach((node) => node.removeAttribute("loading"));
-      return drawn;
-    };
-    const preview = loaded(renderToStaticMarkup(
-      <ReadOnlyElementPreview element={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" width={288} />,
-    ));
-    const feed = loaded(renderToStaticMarkup(
-      <FeedShowContext.Provider value="media-only">
-        <WithoutName>
-          <ElementColumnWidthContext.Provider value={288}>
-            <FeedElement element={value} vaultPath={VAULT} thumbsRootPath="/tmp/thumbs" onClick={vi.fn()} />
-          </ElementColumnWidthContext.Provider>
-        </WithoutName>
-      </FeedShowContext.Provider>,
-    ));
-    expect(preview.innerHTML).toBe(feed.innerHTML);
-    // Media that fills the element takes the box the feed reserves for it; a text
-    // element takes its content's own height, as in the feed.
-    expect(preview.style.height).toBe(kind === "a text post" ? "" : `${computeElementHeight(value, 288, null, "media-only")}px`);
-  });
-});
-
 describe("Element without a preview: pending, missing, unreadable (SPEC_ELEMENT_MEDIA_GEOMETRY.md, «Элемент без превью»)", () => {
   const COLUMN = 320;
   const ELEMENT_BORDER = 2;
@@ -3841,7 +3616,7 @@ describe("the name's line and the switches of the text parts (SPEC_FEED_DISPLAY.
     expect(name!.node.hasAttribute("data-element-name")).toBe(true);
   });
 
-  it("says the name in the lift's caption of Text on Hover, first", () => {
+  it("says the name in the lift's caption with the text on hover, first", () => {
     const picture = NAMED_ELEMENTS[2][1]();
     const markup = renderToStaticMarkup(
       <FeedShowContext.Provider value="media">

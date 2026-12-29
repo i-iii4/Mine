@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { chosenValue, displayChoice, displaySpec, labelledChoices, type DisplayChoice } from "./displayMenu";
+import { chosenValue, displayChoice, displaySpec, type DisplayChoice } from "./displayMenu";
 import { menuSpecSize } from "./menuSpec";
 import type { MenuEntry } from "@/types";
 
 const SORT: DisplayChoice<"newest" | "oldest">[] = [
-  { value: "newest", label: "Newest first" },
-  { value: "oldest", label: "Oldest first" },
+  { value: "newest", label: "Newest First" },
+  { value: "oldest", label: "Oldest First" },
 ];
 
 describe("a group of a Display panel", () => {
@@ -16,16 +16,9 @@ describe("a group of a Display panel", () => {
         kind: "radio",
         id: "sort",
         value: "oldest",
-        options: [{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }],
+        options: [{ value: "newest", label: "Newest First" }, { value: "oldest", label: "Oldest First" }],
         closes: false,
       },
-    ]);
-  });
-
-  it("labels its values in their order", () => {
-    expect(labelledChoices(["full", "peek"] as const, { peek: "Peek", full: "Full page" })).toEqual([
-      { value: "full", label: "Full page" },
-      { value: "peek", label: "Peek" },
     ]);
   });
 
@@ -60,6 +53,6 @@ describe("a Display panel", () => {
 
   it("counts a caption as a line, a choice as a row for each value, a switch as a row", () => {
     // Sort: 28 and two rows; the separator 9; Links: 28 and two rows.
-    expect(menuSpecSize(displaySpec([sort, links])).size).toEqual({ width: 240, height: 10 + (28 + 2 * 32) + 9 + (28 + 2 * 32) });
+    expect(menuSpecSize(displaySpec([sort, links])).size).toEqual({ width: 160, height: 10 + (28 + 2 * 32) + 9 + (28 + 2 * 32) });
   });
 });

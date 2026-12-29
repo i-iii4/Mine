@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { MENU_ACTION_MAX_WIDTH_PX, MENU_ACTION_MIN_WIDTH_PX } from "@/lib/menuSpec";
 
 const css = readFileSync(path.join(process.cwd(), "src/styles/global.css"), "utf8");
 
@@ -78,7 +79,7 @@ describe("menu width roles", () => {
     return new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`).exec(css)?.[1] ?? null;
   };
 
-  // The width global.css gives a menu of `role` when the window leaves
+  // The width global.css gives a list of `role` when the window leaves
   // `available` pixels for it.
   function menuWidthPx(role: string, available: number): number {
     const base = ruleBody("[data-floating-menu]") ?? "";
@@ -92,27 +93,34 @@ describe("menu width roles", () => {
     return Math.min(Number(roleWidth), available);
   }
 
-  it("gives a menu of actions or a panel 240px and a list under a search field 300px", () => {
-    expect(menuWidthPx("action", 10_000)).toBe(240);
+  it("gives a list of names 240px, and a list with a Connect button in its rows 300px", () => {
+    expect(menuWidthPx("list", 10_000)).toBe(240);
     expect(menuWidthPx("search", 10_000)).toBe(300);
   });
 
-  it("has exactly the two roles", () => {
+  it("has exactly the three roles", () => {
     const roles = [...css.matchAll(/\[data-floating-menu="([^"]+)"\]/g)].map((match) => match[1]);
-    expect(roles).toEqual(["action", "search"]);
+    expect(roles).toEqual(["action", "list", "search"]);
   });
 
-  it("never sizes a menu by its rows: only the window's room narrows it", () => {
+  it("makes a menu of actions as wide as its longest row, within its bounds and the window's room", () => {
+    const body = ruleBody('[data-floating-menu="action"]');
+    expect(body).toMatch(/\bwidth: var\(--floating-menu-width, max-content\);/);
+    expect(body).toContain(`min-width: min(${MENU_ACTION_MIN_WIDTH_PX}px, var(--floating-menu-available-width));`);
+    expect(body).toContain(`max-width: min(${MENU_ACTION_MAX_WIDTH_PX}px, var(--floating-menu-available-width));`);
+  });
+
+  it("never sizes a list by its rows: only the window's room narrows it", () => {
     for (const selector of [
       "[data-floating-menu]",
-      '[data-floating-menu="action"]',
+      '[data-floating-menu="list"]',
       '[data-floating-menu="search"]',
     ]) {
       const body = ruleBody(selector);
       expect(body).not.toBeNull();
       expect(body).not.toMatch(/max-content|fit-content|min-content|min-width|max-width/);
     }
-    expect(menuWidthPx("action", 200)).toBe(200);
+    expect(menuWidthPx("list", 200)).toBe(200);
     expect(menuWidthPx("search", 260)).toBe(260);
     expect(css).not.toMatch(/data-floating-menu-width/);
   });

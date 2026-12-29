@@ -215,6 +215,13 @@ path = "tests/frame_context_menu_window.rs"
 harness = false
 required-features = ["desktop"]
 
+# The keyboard of a tab window with real pages (SPEC_TABS.md, В84).
+[[test]]
+name = "tab_keyboard_window"
+path = "tests/tab_keyboard_window.rs"
+harness = false
+required-features = ["desktop"]
+
 [dev-dependencies]
 indoc = "2"
 

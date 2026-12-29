@@ -19,30 +19,37 @@ function findDroppableContainer(
  *  untitled collection (decision of 16.11.2026; SidebarSearchDropTarget.tsx). */
 export const SIDEBAR_SEARCH_DROP_ID = "sidebar-search";
 
-export function sidebarDropIdFromPoint(
+/** What of the sidebar takes a drop at a point: the target's id, and the row
+ *  or the field itself. */
+export function sidebarDropAt(
   pointerCoordinates: { x: number; y: number } | null,
-): string | null {
+): { id: string; node: HTMLElement } | null {
   if (!pointerCoordinates || typeof document.elementsFromPoint !== "function") {
     return null;
   }
 
   for (const node of document.elementsFromPoint(pointerCoordinates.x, pointerCoordinates.y)) {
-    if (node.closest("[data-sidebar-search-drop]")) return SIDEBAR_SEARCH_DROP_ID;
+    const field = node.closest<HTMLElement>("[data-sidebar-search-drop]");
+    if (field) return { id: SIDEBAR_SEARCH_DROP_ID, node: field };
     const row = node.closest<HTMLElement>("[data-sidebar-row]");
     if (!row) continue;
 
     const rowKey = row.dataset.sidebarRowKey ?? null;
     if (rowKey?.startsWith("tag:")) {
-      return rowKey;
+      return { id: rowKey, node: row };
     }
 
     const dropTag = row.dataset.sidebarTextDropTag;
     if (dropTag) {
-      return `tag:${dropTag}`;
+      return { id: `tag:${dropTag}`, node: row };
     }
   }
 
   return null;
+}
+
+export function sidebarDropIdFromPoint(pointerCoordinates: { x: number; y: number } | null): string | null {
+  return sidebarDropAt(pointerCoordinates)?.id ?? null;
 }
 
 /** The key of the sidebar's row at (`x`, `y`), whether it takes a drop or not. */

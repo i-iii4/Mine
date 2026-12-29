@@ -41,15 +41,12 @@ describe("command registry", () => {
     expect(commandsForContext("sidebar").map((command) => [command.combo, command.name])).toEqual([
       ["↑↓", "Navigate"],
       ["↵", "Open"],
-      ["⌘K", "Command"],
       ["→", "Back"],
       ["esc", "Unfocus"],
       ["⇧⌘↑", "Move up"],
       ["⇧⌘↓", "Move down"],
     ]);
-    // Only the chord that opens the row's menu may be rebound.
-    expect(commandsForContext("sidebar").filter((command) => !command.fixed).map((command) => command.id))
-      .toEqual(["sidebar-menu"]);
+    expect(commandsForContext("sidebar").every((command) => command.fixed)).toBe(true);
     expect(commandById("sidebar-go").matches?.(keydown({ key: "ArrowRight" }))).toBe(true);
     expect(commandById("sidebar-go").matches?.(keydown({ key: "ArrowRight", shiftKey: true }))).toBe(false);
   });
@@ -99,7 +96,7 @@ describe("command registry", () => {
 
   it("matches a letter through its physical key, not the printed one", () => {
     // With ⌥ held, or on a non-Latin layout, `key` is not the letter on the cap.
-    const menu = commandById("element-menu");
+    const menu = commandById("open-menu");
     expect(menu.matches!(keydown({ code: "KeyK", key: "л", metaKey: true }))).toBe(true);
   });
 

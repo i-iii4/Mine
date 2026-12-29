@@ -25,7 +25,7 @@
 // lib/extensionBuild.js compares it with the build of the files on disk (К4).
 // dist/legacy-names.js is the clipper's module of the old names of an
 // element, the one the popup imports (SPEC_ELEMENT_NAMING.md, ЭН6.1).
-importScripts("dist/build-identity.js", "dist/legacy-names.js", "lib/extensionBuild.js", "generated/save-core/mine_core.js", "lib/mineCore.js", "lib/saveProtocol.js", "lib/standaloneVault.js", "lib/youtubeSource.js", "lib/browserFile.js", "lib/pageFiles.js");
+importScripts("dist/build-identity.js", "dist/legacy-names.js", "lib/extensionBuild.js", "generated/save-core/mine_core.js", "lib/mineCore.js", "lib/saveProtocol.js", "lib/standaloneVault.js", "lib/youtubeSource.js", "lib/browserFile.js", "lib/pageFiles.js", "lib/agentAccess.js", "lib/agentClip.js");
 
 const HOST_NAME = "com.mine.clipper.v1";
 // Must match extension/popup/popup-layout.css body { width: 360px }
@@ -59,8 +59,9 @@ try {
 /** @typedef {chrome.runtime.MessageSender & { tab: TabWithId }} TabSender */
 /**
  * What an opening of the clipper carries (`launchOptions`). The context-menu
- * target and the post a page already read pass through as they came.
- * @typedef {{ fallbackUrl?: string | null, contextMenu?: unknown, preloaded?: unknown, allowWindowFallback?: boolean }} OpenOptions
+ * target and the post a page already read pass through as they came. `agent`
+ * is the choice of a command of `mine clip` (SPEC_AGENT_CLIP.md, АК6).
+ * @typedef {{ fallbackUrl?: string | null, contextMenu?: unknown, preloaded?: unknown, allowWindowFallback?: boolean, agent?: import("./lib/agentClip.types").AgentClip }} OpenOptions
  */
 /**
  * The clip of an open overlay as this worker keeps it: it reads only what
@@ -436,6 +437,7 @@ async function takeClipperLaunch(sender) {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   stopAwaitingNextDocument(tabId);
+  agentClips?.clipperGone(tabId);
   void forgetClipperLaunch(tabId).catch(() => undefined);
   void clearOpenClip(tabId).catch(() => undefined);
   // An overlay closes with its tab: a pending update may apply (К4).
@@ -773,7 +775,9 @@ async function openClipperUiNow(tab, options) {
   // Files an update replaced are opened by the worker of their build, after
   // the reload into it (К4).
   const files = await filesOfRunningBuild();
-  if (files === "reload") return openAfterReload(tab, { options: launchOptions(options) });
+  // A command of `mine clip` is not kept for after the reload: `mine` sends
+  // it again.
+  if (files === "reload") return options.agent ? "deferred" : openAfterReload(tab, { options: launchOptions(options) });
   if (files === "refused") {
     // The person learns why nothing opens, on the page they asked on
     // (19.10.2026).
@@ -790,11 +794,12 @@ async function openClipperUiNow(tab, options) {
     contextMenu: options.contextMenu ?? null,
     preloaded: options.preloaded ?? null,
   });
-  const freshMaterial = Boolean(options.contextMenu || options.preloaded);
+  const freshMaterial = Boolean(options.contextMenu || options.preloaded || options.agent);
+  const extra = options.agent ? { agent: options.agent } : {};
 
   if (tabId && isContentScriptCompatible(tabUrl)) {
     try {
-      if (await showExistingClipperOverlay(tabId, freshMaterial)) {
+      if (await showExistingClipperOverlay(tabId, freshMaterial, extra)) {
         return "overlay";
       }
 
@@ -809,7 +814,7 @@ async function openClipperUiNow(tab, options) {
         target: { tabId },
         files: ["dist/overlay.js"],
       });
-      if (await showExistingClipperOverlay(tabId, freshMaterial)) {
+      if (await showExistingClipperOverlay(tabId, freshMaterial, extra)) {
         return "overlay";
       }
       throw new Error("overlay injected but did not acknowledge show");
@@ -1378,6 +1383,9 @@ let nativePortFeatures = null;
  */
 /** @type {Map<number, PendingCall>} */
 const pendingCallbacks = new Map();
+// The commands of `mine clip` on this connection, once the worker has started.
+/** @type {import("./lib/agentClip.types").AgentClipWorker | null} */
+let agentClips = null;
 let messageId = 0;
 /** @type {Map<string, { dataUrl: string, contentType: string, createdAt: number }>} */
 const screenshotUploads = new Map();
@@ -1485,6 +1493,7 @@ function dropNativePort(port) {
   if (nativePort !== port) return;
   nativePort = null;
   nativePortFeatures = null;
+  agentClips?.connectionLost();
 }
 
 /// Take every request still waiting on `port`. The others wait on a newer
@@ -1532,8 +1541,12 @@ function getNativePort() {
     // again. Never an answer (SPEC_DEEP_AUDIT.md, Н9).
     if (msg.progress === true) {
       pending?.restart?.();
+      agentClips?.helperWorks();
       return;
     }
+    // A command of `mine clip`, which no request of the clipper asked for
+    // (SPEC_AGENT_CLIP.md, АК5).
+    if (agentClips?.fromHelper(msg)) return;
     if (typeof id === "number" && pending) {
       const { resolve, timeout, action } = pending;
       pendingCallbacks.delete(id);
@@ -2904,8 +2917,15 @@ chrome.runtime.onMessage.addListener((/** @type {unknown} */ message, sender, se
     return true;
   }
 
+  // The clipper of a command of `mine clip` tells how it goes.
+  if (msg.action === "agentClipReport") {
+    if (isPageTopFrame(sender)) agentClips?.fromClipper(sender.tab.id, msg);
+    return false;
+  }
+
   // The clipper overlay closed: the moment an update can apply (К4).
   if (msg.action === "mineClipperClosed") {
+    if (sender.tab?.id !== undefined) agentClips?.clipperGone(sender.tab.id);
     void reloadIfUpdated().catch((error) => console.warn("[Mine] extension reload failed:", failureText(error)));
     return false;
   }
@@ -3095,6 +3115,7 @@ chrome.runtime.onMessage.addListener((/** @type {unknown} */ message, sender, se
   // completes (СП4). The tab without a kept clip gets nothing then.
   if (msg.action === "openClipPageHidden") {
     if (!isPageTopFrame(sender)) return false;
+    agentClips?.clipperGone(sender.tab.id);
     awaitNextDocument(sender.tab.id);
     return false;
   }
@@ -3184,6 +3205,32 @@ chrome.runtime.onMessage.addListener((/** @type {unknown} */ message, sender, se
   return false;
 });
 
+// ── Commands of `mine clip` (SPEC_AGENT_CLIP.md) ─────────────────────────
+const agentClipWorker = globalThis.MineAgentClip.create({
+  ask: (message) => sendNativeMessage(message),
+  tell: (message) => {
+    try {
+      nativePort?.postMessage(message);
+    } catch (error) {
+      // The connection is gone: its end is heard on its own.
+      console.warn("[Mine] a word on a command of mine clip was not sent:", failureText(error));
+    }
+  },
+  filesOfRunningBuild,
+  anotherBuild: FILES_OF_ANOTHER_BUILD,
+  updateWaits: UPDATE_WAITS_FOR_CLIPPER,
+  isReadable: isContentScriptCompatible,
+  openClipper: (tab, { agent, contextMenu }) => openClipperUi(tab, { agent, contextMenu, allowWindowFallback: false }),
+  clipperIsOpen: (tabId) => overlayOpenIn(tabId, false),
+  holdUpdate: trackClipperOpening,
+});
+agentClips = agentClipWorker;
+// Registered as the worker starts: the browser wakes it for this at its own
+// start, and the connection opens without anyone opening the clipper.
+chrome.runtime.onStartup.addListener(() => {
+  void agentClipWorker.browserStarted();
+});
+
 // ── Worker start (SPEC_CLIPPER.md, К4, 25.11.2026) ───────────────────────
 //
 // A reload an earlier run of this worker made pending and did not do (the
@@ -3200,3 +3247,5 @@ void resumePendingReload().catch((error) => console.warn("[Mine] the pending upd
 // The probe's registration follows the kept clips across the worker's stops,
 // a reload into an update included: a probe left with no clip goes (СП3).
 void syncOpenClipProbe();
+
+void agentClipWorker.start();

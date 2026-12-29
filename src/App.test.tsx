@@ -26,7 +26,7 @@ import { setMotionLevel } from "@/test/motionLevel";
 import { MemoryRouter, Router, createPath, type Navigator, type To } from "react-router";
 import { isTauri } from "@tauri-apps/api/core";
 
-import type { ChannelDto, CollectionDeleted, DeleteElementMedia, DeleteElementOutcome, DeleteElementPlan, DeleteElementsOutcome, DeleteElementsPlan, DragAction, GridSnapshot, IndexedElement, LightElement, SidebarLayout, SidebarOverlay, TabBootstrap, TabLocation, TabView, TaxonomySnapshot, VaultOpenResult } from "@/types";
+import type { ChannelDto, CollectionDeleted, DeleteElementMedia, DeleteElementOutcome, DeleteElementPlan, DeleteElementsOutcome, DeleteElementsPlan, DragAction, GridSnapshot, IndexedElement, LightElement, ScreenRect, SidebarLayout, SidebarOverlay, TabBootstrap, TabLocation, TabView, TaxonomySnapshot, VaultOpenResult } from "@/types";
 import { App, AppWithVault } from "./App";
 import { GRAPH_COLLECTION_ENTRY_STORAGE_KEY, reloadGraphCollectionEntry } from "@/lib/graphCollectionEntry";
 import { APP_MAIN_MIN_WIDTH_PX, APP_MIN_WIDTH_PX } from "@/lib/appLayout";
@@ -126,8 +126,9 @@ const commandMocks = vi.hoisted(() => ({
   beginElementDrag: vi.fn(async (_seq: number, _begin: unknown) => undefined),
   updateElementDrag: vi.fn(async (_seq: number, _update: unknown) => undefined),
   endElementDrag: vi.fn(async (_seq: number) => undefined),
-  reportElementAction: vi.fn(async (_seq: number, _action: DragAction | null) => undefined),
+  reportElementAction: vi.fn(async (_seq: number, _action: DragAction | null, _into: ScreenRect | null) => undefined),
   elementDropIsHere: vi.fn(async () => true),
+  elementDropLands: vi.fn(async (_into: ScreenRect | null) => undefined),
   openDroppedElements: vi.fn(async () => undefined),
   copyElementsHere: vi.fn(async (_vault: string, _slugs: string[], _collection: string | null) => ({ copied: [], failed: [] })),
 }));
@@ -257,6 +258,7 @@ vi.mock("@/lib/commands", () => ({
   endElementDrag: commandMocks.endElementDrag,
   reportElementAction: commandMocks.reportElementAction,
   elementDropIsHere: commandMocks.elementDropIsHere,
+  elementDropLands: commandMocks.elementDropLands,
   openDroppedElements: commandMocks.openDroppedElements,
   copyElementsHere: commandMocks.copyElementsHere,
 }));
@@ -450,7 +452,7 @@ vi.mock("@/components/Grid", async () => {
     const keysAct = !keyboardNavigationDisabled;
     useBarCommands({
       navigate: keysAct && elements.length > 0 && {},
-      "element-menu": keysAct && menuOffered && { run: () => {}, command: selection ? "batch-menu" : "element-menu" },
+      "element-menu": keysAct && menuOffered && { run: () => {}, command: "open-menu" },
       "clear-selection": keysAct && selection && { run: () => setSelection(false) },
     });
     return (
@@ -744,6 +746,7 @@ vi.mock("@/components/Sidebar", async () => {
       searchQuery = "",
       topRow = null,
       isDropDragging = false,
+      remoteDropRowKey = null,
       onDeleteTag,
       onCreateChannel,
       onNavClick,
@@ -768,6 +771,7 @@ vi.mock("@/components/Sidebar", async () => {
       searchQuery?: string;
       topRow?: ReactNode;
       isDropDragging?: boolean;
+      remoteDropRowKey?: string | null;
       onDeleteTag?: (tag: string) => void | Promise<void>;
       onCreateChannel?: (tag: string) => void | Promise<void>;
       onNavClick?: () => void;
@@ -782,6 +786,7 @@ vi.mock("@/components/Sidebar", async () => {
         <nav
           data-sidebar-mock=""
           data-sidebar-mock-drop-dragging={String(isDropDragging)}
+          data-sidebar-mock-lit={remoteDropRowKey ?? undefined}
           data-sidebar-mock-keyboard-row={keyboardFocusRowKey ?? undefined}
           // The creation row and what opened it (SPEC_MOTION_LEVELS.md, С8).
           data-sidebar-mock-creating={isCreatingChannel ? (isCreatingChannelByKey ? "key" : "pointer") : undefined}
@@ -883,6 +888,7 @@ function indexedElement(id: number, slug: string, title = slug): IndexedElement 
 
 function vaultOpenResult(overrides: Partial<VaultOpenResult> = {}): VaultOpenResult {
   return {
+    vault_id: "space",
     indexed: 2,
     errors: 0,
     sync_in_progress: false,
@@ -1643,7 +1649,7 @@ describe("AppWithVault", () => {
       expect(entries()).not.toContain("navigate");
       expect(bar("↑↓ Navigate")).toBeInTheDocument();
       expect(bar("↵ Open")).toBeInTheDocument();
-      expect(bar("⌘K Command")).toBeInTheDocument();
+      expect(bar("⌘K Open menu")).toBeInTheDocument();
       expect(bar("→ Back")).toBeInTheDocument();
       expect(bar("esc Unfocus")).toBeInTheDocument();
       fireEvent.keyDown(window, { key: "ArrowUp" });
@@ -2889,7 +2895,7 @@ describe("AppWithVault", () => {
 
         it("⌘K opens the row's own menu, as with no query", async () => {
           await onFilteredRow("be");
-          expect(bar("⌘K Command")).toBeInTheDocument();
+          expect(bar("⌘K Open menu")).toBeInTheDocument();
         });
 
         it("the pointer ends the mode, the query staying and the row forgotten", async () => {
@@ -3084,7 +3090,7 @@ describe("AppWithVault", () => {
           expect(field()).toHaveValue("al");
         });
 
-        it("over the feed the panel stays through Enter in the field as well", async () => {
+        it("over the feed the panel goes on Enter in the field and on a row", async () => {
           sidebarResizeState.collapsed = true;
           const narrowWindow = window.innerWidth;
           window.innerWidth = 500;
@@ -3095,13 +3101,15 @@ describe("AppWithVault", () => {
             filterTo("alpha");
             press({ key: "Enter" });
             await waitFor(() => expect(grid()).toHaveTextContent("alpha:1"));
-            expect(document.querySelector("[data-sidebar-overlay]")).not.toBeNull();
-            // The field's Escape is the field's; the next one is the focus's, and the panel goes.
-            press({ key: "Escape" });
+            expect(document.querySelector("[data-sidebar-overlay]")).toBeNull();
+
+            reachEdge();
             expect(focusedRowKey()).toBe("tag:alpha");
             expect(document.querySelector("[data-sidebar-overlay]")).not.toBeNull();
-            fireEvent.keyDown(document.querySelector("[data-sidebar-overlay-panel]") as HTMLElement, { key: "Escape" });
+            press({ key: "Enter" });
             expect(focusedRowKey()).toBeNull();
+            expect(document.querySelector("[data-sidebar-overlay]")).toBeNull();
+            expect(commandMocks.setWindowSidebar).not.toHaveBeenCalled();
           } finally {
             window.innerWidth = narrowWindow;
           }
@@ -4152,8 +4160,8 @@ describe("AppWithVault", () => {
     });
 
     expect(document.querySelector("[data-bottom-action-bar]")).toBeInTheDocument();
-    const settingsMenu = screen.getByRole("button", { name: "Mine settings" });
-    expect(settingsMenu.closest("header")).toBeInTheDocument();
+    const settings = screen.getByRole("button", { name: "Mine settings" });
+    expect(settings.closest("header")).toBeInTheDocument();
 
     // The settings window writes localStorage and emits settings-changed;
     // the main window re-reads the key (test setup bridges Tauri events
@@ -4171,13 +4179,11 @@ describe("AppWithVault", () => {
       expect(document.querySelector("[data-bottom-action-bar]")).not.toBeInTheDocument();
     });
 
-    expect(screen.getByRole("button", { name: "Mine settings" })).toBe(settingsMenu);
-    const menuSlot = settingsMenu.closest("[data-top-chrome-settings-menu]");
-    expect(menuSlot?.nextElementSibling).toBeNull();
+    expect(screen.getByRole("button", { name: "Mine settings" })).toBe(settings);
+    expect(settings.closest("[data-top-chrome-settings]")?.nextElementSibling).toBeNull();
     expect(document.querySelector("[data-main-view-mode-switcher]")).toBeInTheDocument();
-    fireEvent.keyDown(settingsMenu, { key: "ArrowDown" });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "New files" }));
-    expect(commandMocks.openSettingsWindow).toHaveBeenCalledExactlyOnceWith("layout");
+    fireEvent.click(settings);
+    expect(commandMocks.openSettingsWindow).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("uses the secondary top bar for non-compact Detail chrome instead of body overlays", async () => {
@@ -4191,14 +4197,14 @@ describe("AppWithVault", () => {
       expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2");
     });
 
-    const settingsMenu = screen.getByRole("button", { name: "Mine settings" });
+    const settings = screen.getByRole("button", { name: "Mine settings" });
 
     fireEvent.click(screen.getByRole("button", { name: "Open alpha-element" }));
     await waitFor(() => {
       expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
     });
-    expect(screen.getByRole("button", { name: "Mine settings" })).toBe(settingsMenu);
-    expect(settingsMenu.closest("[data-top-chrome-settings-menu]")?.nextElementSibling).toBeNull();
+    expect(screen.getByRole("button", { name: "Mine settings" })).toBe(settings);
+    expect(settings.closest("[data-top-chrome-settings]")?.nextElementSibling).toBeNull();
 
     // The All / Connected switch left every mode (03.10.2026): an open element
     // brings no collection filter anywhere.
@@ -4437,9 +4443,9 @@ describe("AppWithVault", () => {
   });
 
   // SPEC_ELEMENT_PEEK.md, О1, О9, О16 (user's decision of 30.10.2026): the open
-  // element's buttons choose «Element view», stored as the Display panel stores it,
+  // element's buttons choose «Open elements in», stored as the settings window stores it,
   // and the element follows it at once.
-  it("switches the open element between full page and its window by choosing «Element view»", async () => {
+  it("switches the open element between full page and its window by choosing «Open elements in»", async () => {
     reloadElementView();
     try {
       render(
@@ -4456,12 +4462,12 @@ describe("AppWithVault", () => {
       await waitFor(() => {
         expect(screen.getByTestId("detail-title")).toHaveTextContent("alpha-element");
       });
-      // Full page by «Element view»: the right part holds the window, so the way
+      // Full page by «Open elements in»: the right part holds the window, so the way
       // to it stands between the menu and the close.
       const fullPage = document.querySelector<HTMLElement>("[data-secondary-detail-top-menu]")!;
-      const collapse = within(fullPage).getByRole("button", { name: "Collapse to window" });
+      const collapse = within(fullPage).getByRole("button", { name: "Open in peek" });
       expect(within(fullPage).getAllByRole("button").map((button) => button.getAttribute("aria-label")))
-        .toEqual(["Element actions", "Collapse to window", "Close"]);
+        .toEqual(["Element actions", "Open in peek", "Close"]);
 
       fireEvent.click(collapse);
       expect(localStorage.getItem(ELEMENT_VIEW_STORAGE_KEY)).toBe("peek");
@@ -4654,6 +4660,9 @@ describe("AppWithVault", () => {
         await letGo(FAR);
         expect(commandMocks.setElementsMembership).toHaveBeenCalledWith(["alpha-element", "beta-element"], "beta", true);
         expect(ran()).toEqual({ ...NOTHING, connect: 1 });
+        // The page says where they go, for whoever draws them (ДП25).
+        expect(commandMocks.elementDropLands).toHaveBeenCalledTimes(1);
+        expect(commandMocks.elementDropLands).toHaveBeenCalledWith({ x: 0, y: 0, width: 0, height: 0 });
       });
 
       const PICTURE = { type: "media_asset", asset: { source_slug: "alpha-element", media_ref: "a.png" }, imageSrc: "asset://a.png" };
@@ -6849,7 +6858,7 @@ describe("AppWithVault", () => {
       // the event carries the value.
       act(() => {
         window.dispatchEvent(new CustomEvent("settings-changed", {
-          detail: { payload: { key: "mine.feed.sort", value: "oldest" } },
+          detail: { payload: { key: "mine.feed.sort:space", value: "oldest" } },
         }));
       });
 
@@ -6860,10 +6869,33 @@ describe("AppWithVault", () => {
 
       act(() => {
         window.dispatchEvent(new CustomEvent("settings-changed", {
-          detail: { payload: { key: "mine.feed.show", value: "media" } },
+          detail: { payload: { key: "mine.feed.show:space", value: "media" } },
         }));
       });
       expect(getFeedDisplay().show).toBe("media");
+    } finally {
+      window.localStorage.clear();
+      reloadFeedDisplay();
+    }
+  });
+
+  it("reads a space in its own order from the first page, once (Д18)", async () => {
+    window.localStorage.setItem("mine.feed.sort:reading", "oldest");
+    window.localStorage.setItem("mine.feed.show:reading", "media");
+    commandMocks.openVault.mockResolvedValue(vaultOpenResult({ vault_id: "reading" }));
+    commandMocks.listGridElements.mockReset();
+    commandMocks.listGridElements.mockImplementation(async (_tag, _offset, limit, order) =>
+      isSearchOverlayQuery(limit, order) ? gridSnapshot([]) : gridSnapshot([element(1, "oldest-element"), element(2, "newest-element")]));
+    try {
+      render(
+        <MemoryRouter initialEntries={["/"]}>
+          <AppWithVault vaultPath="/vault" onVaultSelected={vi.fn()} />
+        </MemoryRouter>,
+      );
+      await waitFor(() => expect(screen.getByTestId("grid")).toHaveTextContent("__all__:2"));
+      expect(getFeedDisplay()).toMatchObject({ sort: "oldest", show: "media" });
+      const reads = commandMocks.listGridElements.mock.calls.filter(([, , limit, order]) => !isSearchOverlayQuery(limit, order));
+      expect(reads.map(([, , , order]) => order)).toEqual(["oldest"]);
     } finally {
       window.localStorage.clear();
       reloadFeedDisplay();
@@ -8056,6 +8088,36 @@ describe("AppWithVault", () => {
         await drop({ point: ON_FEED });
         expect(commandMocks.addTag).toHaveBeenCalledTimes(2);
         expect(commandMocks.addTag).toHaveBeenLastCalledWith("gamma-element", "beta");
+        expect(commandMocks.openDroppedElements).toHaveBeenCalledTimes(1);
+      });
+
+      it("names the row they go into, keeps it bright until they are gone, and names none elsewhere (ДП22, ДП25)", async () => {
+        const lit = () => document.querySelector<HTMLElement>("[data-sidebar-mock]")!.dataset.sidebarMockLit ?? null;
+        const places = () => commandMocks.elementDropLands.mock.calls.map(([into]) => into);
+        const beta = rowOf("beta");
+        beta.getBoundingClientRect = () => new DOMRect(0, 120, 288, 40);
+        found = [beta];
+        await over({ x: 5, y: 5 });
+        vi.useFakeTimers();
+        try {
+          await drop();
+          expect(places()).toEqual([{ x: 0, y: 120, width: 288, height: 40 }]);
+          // It connects without waiting for the way there.
+          expect(commandMocks.addTag).toHaveBeenCalledWith("gamma-element", "beta");
+          await act(async () => vi.advanceTimersByTime(250));
+          expect(lit()).toBe("tag:beta");
+          await act(async () => vi.advanceTimersByTime(6));
+          expect(lit()).toBeNull();
+        } finally {
+          vi.useRealTimers();
+        }
+        await drop({ connected: ["beta"] });
+        found = [];
+        await drop({ point: ON_FEED });
+        expect(places().slice(1)).toEqual([null, null]);
+        // A new window is told by its own word alone.
+        await drop();
+        expect(places()).toHaveLength(3);
         expect(commandMocks.openDroppedElements).toHaveBeenCalledTimes(1);
       });
 

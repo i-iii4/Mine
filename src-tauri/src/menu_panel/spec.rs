@@ -23,12 +23,15 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-/// What sets a menu's width (МО5): a menu of commands, or a list under a
-/// search field, which fills its surface with no inset of the surface's.
+/// What sets a menu's width (МО5): a menu of commands; a list of names under
+/// a search field; or a list under a search field whose rows hold a Connect
+/// button beside the name. The two lists fill their surface with no inset of
+/// the surface's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum MenuWidthRole {
     Action,
+    List,
     Search,
 }
 
@@ -41,7 +44,11 @@ pub enum MenuIcon {
     Unlink,
     Trash,
     Pencil,
-    Folder,
+    FolderOpen,
+    FolderInput,
+    Copy,
+    Merge,
+    Download,
 }
 
 /// How a command's row reads: an ordinary one, one that breaks a link and
@@ -161,9 +168,6 @@ pub enum MenuEntry {
         /// command is done, or shows in it what the command waits for or
         /// why it failed (МО24). The row blinks as every chosen row does.
         stays_open: bool,
-        /// The row has no leading slot: its menu has no column of icons, the
-        /// settings' sections for one. A plain row carries no icon.
-        plain: bool,
         /// A second line of text under the label: what the command leaves
         /// as it is.
         detail: Option<String>,
@@ -194,8 +198,6 @@ pub enum MenuEntry {
         id: String,
         label: String,
         icon: Option<MenuIcon>,
-        /// The row has no leading slot, as a plain item's.
-        plain: bool,
         content: MenuSpec,
     },
     Widget {
@@ -220,16 +222,14 @@ pub enum MenuSpecError {
     DuplicateId(String),
     #[error("the submenu {0:?} holds a submenu")]
     NestedSubmenu(String),
-    #[error("the row {0:?} has an icon and no slot for it")]
-    PlainWithIcon(String),
     #[error("the choice {0:?} offers the value {1:?} twice")]
     DuplicateOption(String, String),
 }
 
 impl MenuSpec {
     /// The description is a menu: every id is there and is the only one of
-    /// its kind in the whole menu, no submenu holds a submenu, a row with no
-    /// slot carries no icon, and a choice offers each value once.
+    /// its kind in the whole menu, no submenu holds a submenu, and a choice
+    /// offers each value once.
     pub fn validate(&self) -> Result<(), MenuSpecError> {
         let mut ids = HashSet::new();
         self.validate_level(None, &mut ids)
@@ -252,9 +252,6 @@ impl MenuSpec {
                 return Err(MenuSpecError::DuplicateId(id.to_string()));
             }
             match entry {
-                MenuEntry::Item { plain: true, icon: Some(_), .. } | MenuEntry::Submenu { plain: true, icon: Some(_), .. } => {
-                    return Err(MenuSpecError::PlainWithIcon(id.to_string()));
-                }
                 MenuEntry::Submenu { content, .. } => {
                     if let Some(outer) = inside {
                         return Err(MenuSpecError::NestedSubmenu(outer.to_string()));
@@ -354,7 +351,6 @@ mod tests {
             truncate: false,
             disabled: false,
             stays_open: false,
-            plain: false,
             detail: None,
         }
     }
@@ -364,7 +360,6 @@ mod tests {
             id: id.to_string(),
             label: id.to_string(),
             icon: Some(MenuIcon::Plus),
-            plain: false,
             content: MenuSpec { role: MenuWidthRole::Action, entries },
         }
     }
@@ -389,8 +384,7 @@ mod tests {
                 id: "connect".to_string(),
                 label: "Connect".to_string(),
                 icon: Some(MenuIcon::Plus),
-                plain: false,
-                content: MenuSpec { role: MenuWidthRole::Search, entries: vec![picker] },
+                    content: MenuSpec { role: MenuWidthRole::Search, entries: vec![picker] },
             },
             MenuEntry::Separator,
             item("reveal"),
@@ -417,8 +411,7 @@ mod tests {
                 id: "connect".to_string(),
                 label: "Connect".to_string(),
                 icon: Some(MenuIcon::Plus),
-                plain: false,
-                content: MenuSpec { role: MenuWidthRole::Search, entries: vec![picker] },
+                    content: MenuSpec { role: MenuWidthRole::Search, entries: vec![picker] },
             },
             item("delete"),
             MenuEntry::Separator,
@@ -455,7 +448,6 @@ mod tests {
             truncate: false,
             disabled: false,
             stays_open: true,
-            plain: false,
             detail: None,
         };
         let spec = menu(vec![
@@ -463,8 +455,7 @@ mod tests {
                 id: "create".to_string(),
                 label: "Create Element".to_string(),
                 icon: Some(MenuIcon::Plus),
-                plain: false,
-                content: MenuSpec { role: MenuWidthRole::Search, entries: vec![picker.clone()] },
+                    content: MenuSpec { role: MenuWidthRole::Search, entries: vec![picker.clone()] },
             },
             MenuEntry::Separator,
             copy.clone(),
@@ -472,7 +463,7 @@ mod tests {
         assert_eq!(spec.validate(), Ok(()));
         assert_eq!(
             serde_json::to_string(&copy).unwrap(),
-            r#"{"kind":"item","id":"copy-media","label":"Copy Media","icon":null,"variant":"default","truncate":false,"disabled":false,"stays_open":true,"plain":false,"detail":null}"#,
+            r#"{"kind":"item","id":"copy-media","label":"Copy Media","icon":null,"variant":"default","truncate":false,"disabled":false,"stays_open":true,"detail":null}"#,
         );
         assert_eq!(
             serde_json::to_string(&picker).unwrap(),
@@ -489,29 +480,28 @@ mod tests {
         // A row that says nothing of its states is no item: the page says
         // each. A second line of text is the one thing a row may leave out.
         assert!(serde_json::from_str::<MenuEntry>(
-            r#"{"kind":"item","id":"a","label":"A","icon":null,"variant":"default","truncate":false,"disabled":false,"stays_open":false}"#
+            r#"{"kind":"item","id":"a","label":"A","icon":null,"variant":"default","truncate":false,"disabled":false}"#
         )
         .is_err());
         assert!(serde_json::from_str::<MenuEntry>(
-            r#"{"kind":"item","id":"a","label":"A","icon":null,"variant":"default","truncate":false,"disabled":false,"stays_open":false,"plain":false}"#
+            r#"{"kind":"item","id":"a","label":"A","icon":null,"variant":"default","truncate":false,"disabled":false,"stays_open":false}"#
         )
         .is_ok());
     }
 
     #[test]
-    fn a_chromes_menu_is_a_menu_with_its_choices_its_switches_and_its_plain_rows() {
+    fn a_chromes_menu_is_a_menu_with_its_choices_its_switches_and_its_rows() {
         let option = |value: &str| MenuOption { value: value.to_string(), label: value.to_string() };
         let sort = MenuEntry::Radio { id: "sort".to_string(), value: "newest".to_string(), options: vec![option("newest"), option("oldest")], closes: false };
         let links = MenuEntry::Checkbox { id: "links.wikilinks".to_string(), label: "Wikilinks".to_string(), checked: true };
-        let section = |plain: bool, icon: Option<MenuIcon>| MenuEntry::Item {
+        let section = MenuEntry::Item {
             id: "appearance".to_string(),
             label: "Appearance".to_string(),
-            icon,
+            icon: None,
             variant: MenuItemVariant::Default,
             truncate: false,
             disabled: false,
             stays_open: false,
-            plain,
             detail: None,
         };
         let spec = menu(vec![
@@ -521,7 +511,7 @@ mod tests {
             MenuEntry::Caption { text: "Links".to_string() },
             links.clone(),
             MenuEntry::Separator,
-            section(true, None),
+            section,
         ]);
         assert_eq!(spec.validate(), Ok(()));
         assert_eq!(
@@ -549,12 +539,8 @@ mod tests {
             menu(vec![MenuEntry::Radio { id: "sort".to_string(), value: "newest".to_string(), options: vec![option("newest"), option("newest")], closes: true }]).validate(),
             Err(MenuSpecError::DuplicateOption("sort".to_string(), "newest".to_string())),
         );
-        assert_eq!(
-            menu(vec![section(true, Some(MenuIcon::Plus))]).validate(),
-            Err(MenuSpecError::PlainWithIcon("appearance".to_string())),
-        );
         // The tab bar's logo menu: a row of two lines, and a submenu's row
-        // with no slot that opens a choice which closes the menu.
+        // that opens a choice which closes the menu.
         let remove = MenuEntry::Item {
             id: "remove".to_string(),
             label: "Remove Space".to_string(),
@@ -563,22 +549,17 @@ mod tests {
             truncate: false,
             disabled: false,
             stays_open: false,
-            plain: false,
             detail: Some("Files stay on disk".to_string()),
         };
-        let menus = |icon: Option<MenuIcon>| MenuEntry::Submenu {
+        let menus = MenuEntry::Submenu {
             id: "menus".to_string(),
             label: "Menus".to_string(),
-            icon,
-            plain: true,
+            icon: None,
             content: menu(vec![MenuEntry::Radio { id: "menus.mode".to_string(), value: "web".to_string(), options: vec![option("web"), option("window")], closes: true }]),
         };
-        assert_eq!(menu(vec![remove.clone(), menus(None)]).validate(), Ok(()));
-        assert!(serde_json::to_string(&remove).unwrap().ends_with(r#""plain":false,"detail":"Files stay on disk"}"#));
-        assert!(serde_json::to_string(&menus(None)).unwrap().starts_with(r#"{"kind":"submenu","id":"menus","label":"Menus","icon":null,"plain":true,"content":"#));
-        assert_eq!(menu(vec![menus(Some(MenuIcon::Plus))]).validate(), Err(MenuSpecError::PlainWithIcon("menus".to_string())));
-        // The icons of a collection's row in the sidebar.
-        assert_eq!(serde_json::to_string(&[MenuIcon::Pencil, MenuIcon::Folder]).unwrap(), r#"["pencil","folder"]"#);
+        assert_eq!(menu(vec![remove.clone(), MenuEntry::Separator, menus.clone()]).validate(), Ok(()));
+        assert!(serde_json::to_string(&remove).unwrap().ends_with(r#""stays_open":false,"detail":"Files stay on disk"}"#));
+        assert!(serde_json::to_string(&menus).unwrap().starts_with(r#"{"kind":"submenu","id":"menus","label":"Menus","icon":null,"content":"#));
     }
 
     #[test]
@@ -632,7 +613,7 @@ mod tests {
         let text = serde_json::to_string(&spec).unwrap();
         assert_eq!(
             text,
-            r#"{"role":"action","entries":[{"kind":"item","id":"reveal","label":"reveal","icon":null,"variant":"default","truncate":false,"disabled":false,"stays_open":false,"plain":false,"detail":null},{"kind":"separator"}]}"#,
+            r#"{"role":"action","entries":[{"kind":"item","id":"reveal","label":"reveal","icon":null,"variant":"default","truncate":false,"disabled":false,"stays_open":false,"detail":null},{"kind":"separator"}]}"#,
         );
         assert_eq!(serde_json::from_str::<MenuSpec>(&text).unwrap(), spec);
         // What is not an entry is no menu: the backend refuses it.

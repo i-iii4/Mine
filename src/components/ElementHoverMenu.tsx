@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import type { IndexedElement, LightElement, MenuAction, MenuAnswer, MenuOpener, MenuSpec, MenuWidgetAction, TagCount } from "@/types";
 import { collectionRefLabel } from "@/lib/collections";
 import { isSafeUrl } from "@/lib/assets";
-import { MenuSpecView, menuSurfaceClass, type MenuDispatch } from "./MenuSpecView";
+import { MenuSpecView, menuSurfaceProps, type MenuDispatch } from "./MenuSpecView";
 import { openLinkInBrowser } from "@/lib/systemActions";
 import { useElementMembership } from "@/hooks/useElementMembership";
 import { useCollectionNameCheck, type CollectionNameCheck } from "@/hooks/useCollectionNameRefusal";
@@ -53,6 +53,7 @@ import { copyToSpace, copyToSpaceId, otherSpaces, useOtherSpaces, type SpaceTarg
 import { OpenElementElsewhereContext, type OpenElementElsewhere } from "@/lib/openPlace";
 import { menuPlateOf } from "@/lib/floatingLayer";
 import { lastInputIsKey } from "@/lib/motionInput";
+import { useToolbarButtonPlate } from "@/lib/toolbarButtons";
 import { currentInputAt, type MenuPanelSession } from "@/lib/menuPanelSource";
 import { usePanelMenu } from "@/hooks/usePanelMenu";
 
@@ -114,11 +115,7 @@ type ElementHoverMenuPropsWithState = ElementHoverMenuProps & {
   /// compositing layer of their own — see the comment at the More button.
   videoUnderneath?: boolean;
   /// The keyboard's element shows the chord of its menu at the end of the top row.
-  menuBadge?: ElementMenuBadgeCommand | null;
-  /// The element lifts (SPEC_ELEMENT_STATES.md, С8): only then does a row of its
-  /// collections rise with it. In `media-only` no element lifts, and hover
-  /// brings up the top buttons alone (SPEC_FEED_DISPLAY.md, Д31).
-  lifts?: boolean;
+  menuBadge?: boolean;
   /// The keyboard's element lifts as on hover and shows its collections' names,
   /// with no buttons (SPEC_ELEMENT_STATES.md, С8.5).
   keyboardLift?: boolean;
@@ -135,9 +132,6 @@ type ElementHoverMenuPropsWithState = ElementHoverMenuProps & {
   onActionsPinnedChange?: (pinned: boolean) => void;
 };
 
-/// The menu ⌘K opens on the keyboard's element, one element's or the selection's.
-export type ElementMenuBadgeCommand = "element-menu" | "batch-menu";
-
 /// The plate the keyboard's menu comes out of (SPEC_ELEMENT_STATES.md, С8.8; user's
 /// decision of 05.11.2026), found from the menu's trigger.
 export function menuBadgeNodeOf(trigger: HTMLElement): HTMLElement | null {
@@ -146,7 +140,7 @@ export function menuBadgeNodeOf(trigger: HTMLElement): HTMLElement | null {
 
 /// The chord that opens the focused element's menu, as the registry holds it now:
 /// a rebind in Settings relabels the badge at once (SPEC_AUDIT_FIXES.md, Ф11).
-function ElementMenuBadge({ command, videoUnderneath }: { command: ElementMenuBadgeCommand; videoUnderneath: boolean }) {
+function ElementMenuBadge({ videoUnderneath }: { videoUnderneath: boolean }) {
   useCommandOverrides();
   return (
     <div
@@ -154,7 +148,7 @@ function ElementMenuBadge({ command, videoUnderneath }: { command: ElementMenuBa
       className={cn("flex h-6 items-center rounded-1 bg-component-fill px-[1ch] font-sans text-sm font-semibold text-foreground", videoUnderneath && "transform-gpu")}
       data-feed-grid-action-badge=""
     >
-      {commandById(command).combo}
+      {commandById("open-menu").combo}
     </div>
   );
 }
@@ -231,7 +225,7 @@ function stopProp(e: React.MouseEvent | React.PointerEvent) {
 
 /** The element menu's chord from the command registry, rebinding included. */
 function isCommandK(event: ReactKeyboardEvent): boolean {
-  return commandById("element-menu").matches?.(event.nativeEvent) ?? false;
+  return commandById("open-menu").matches?.(event.nativeEvent) ?? false;
 }
 
 /** The feed element's `···` and ⌘K menus open off their plate by the one rule
@@ -508,6 +502,8 @@ export function ElementMoreMenu<TElement extends LightElement | IndexedElement>(
   onCloseAutoFocus,
   plateOf,
 }: ElementMoreMenuProps<TElement>) {
+  // Only the open element's menu, a chrome icon button, draws a plate.
+  const buttonPlate = useToolbarButtonPlate();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuOpenRef = useRef(false);
   const lastOpenRequestSequenceRef = useRef(0);
@@ -586,6 +582,7 @@ export function ElementMoreMenu<TElement extends LightElement | IndexedElement>(
         <Button
           variant={triggerVariant}
           size={triggerSize ?? (triggerVariant === "chrome" ? "chrome-icon" : "icon")}
+          plate={buttonPlate}
           aria-label="Element actions"
           shortcut={triggerShortcut}
           className={className}
@@ -821,8 +818,7 @@ export const ElementHoverMenu = memo(function ElementHoverMenu({
   openMoreMenuRequestSequence = 0,
   hoverEnabled = true,
   videoUnderneath = false,
-  menuBadge = null,
-  lifts = true,
+  menuBadge = false,
   keyboardLift = false,
   hoverArmed = false,
   menuHeld = false,
@@ -953,7 +949,7 @@ export const ElementHoverMenu = memo(function ElementHoverMenu({
           }}
         />
       </div>
-      {menuBadge && <ElementMenuBadge command={menuBadge} videoUnderneath={videoUnderneath} />}
+      {menuBadge && <ElementMenuBadge videoUnderneath={videoUnderneath} />}
       </div>
 
       {/* The element's collections, left-aligned, and Connect as a plus at the
@@ -961,74 +957,37 @@ export const ElementHoverMenu = memo(function ElementHoverMenu({
           It shows only where the element lifts: under the pointer, held by a menu
           the pointer opened, or on the keyboard's element, there as names alone,
           running to the element's right edge, where the row's own fade ends: there
-          is no plus to stop at (С8.5, С8.9). An element that does not lift has no
-          row: its plus stands alone below (SPEC_FEED_DISPLAY.md, Д31). */}
-      {lifts && (
-        <div
-          className={cn(
-            "pointer-events-none absolute bottom-2 left-2 z-[5] flex items-center gap-1",
-            // As tall as with the plus, so the letters stand where the pointer's do.
-            keyboardRow ? "right-0 h-6" : "right-2",
-            hoverEnabled && "group-hover:pointer-events-auto group-hover:opacity-100",
-            hoverActionsPinned ? "pointer-events-auto opacity-100" : keyboardLift ? "opacity-100" : "opacity-0",
-          )}
-          data-element-lift="tray"
-          data-element-lift-gpu={videoUnderneath ? "" : undefined}
-          data-element-hover-bottom-actions=""
-          data-element-hover-enabled={hoverEnabled ? "true" : undefined}
-          data-element-keyboard-row={keyboardRow ? "" : undefined}
-          onClick={stopProp}
-          onPointerDown={stopProp}
-          onTransitionEnd={(event) => {
-            if (keyboardRow && !keyboardLift && event.target === event.currentTarget && event.propertyName === "opacity") {
-              setKeyboardRow(false);
-            }
-          }}
-        >
-          <ElementCollectionsRow collections={element.collections} order={tags} readOnly={keyboardRow} />
-          {!keyboardRow && (
-            <ElementConnectMenu
-              element={element}
-              tags={tags}
-              currentTag={currentTag}
-              onToggleTag={onToggleTag}
-              onCreateAndAssign={onCreateAndAssign}
-              className="ml-auto"
-              onCloseAutoFocus={noFocusBackAfterPress}
-              onOpenChange={(open) => {
-                if (open) onInteractionStart?.();
-                else if (pointerIsOnMenu()) setHeldPastClose(true);
-                setChannelOpen(open);
-              }}
-            />
-          )}
-        </div>
-      )}
-
-      {/* An element that does not lift (`media-only`) shows Connect as a plus at
-          its bottom right, with the top buttons and as they do: on hover and
-          while a menu the pointer opened is up, never for the keyboard; no
-          row, no names (SPEC_FEED_DISPLAY.md, Д31; user's decision of
-          12.11.2026). */}
-      {!lifts && (
-        <div
-          className={cn(
-            "pointer-events-none absolute bottom-2 right-2 z-[5] flex items-center",
-            videoUnderneath && "transform-gpu",
-            hoverEnabled && "group-hover:pointer-events-auto group-hover:opacity-100",
-            (anyMenuOpen && !effectiveKeyboardMenuOpen) || heldPastClose || menuHeld ? "pointer-events-auto opacity-100" : "opacity-0",
-          )}
-          data-element-hover-connect-action=""
-          data-element-hover-enabled={hoverEnabled ? "true" : undefined}
-          onClick={stopProp}
-          onPointerDown={stopProp}
-        >
+          is no plus to stop at (С8.5, С8.9). */}
+      <div
+        className={cn(
+          "pointer-events-none absolute bottom-2 left-2 z-[5] flex items-center gap-1",
+          // As tall as with the plus, so the letters stand where the pointer's do.
+          keyboardRow ? "right-0 h-6" : "right-2",
+          hoverEnabled && "group-hover:pointer-events-auto group-hover:opacity-100",
+          hoverActionsPinned ? "pointer-events-auto opacity-100" : keyboardLift ? "opacity-100" : "opacity-0",
+        )}
+        data-element-lift="tray"
+        data-element-lift-gpu={videoUnderneath ? "" : undefined}
+        data-element-hover-bottom-actions=""
+        data-element-hover-enabled={hoverEnabled ? "true" : undefined}
+        data-element-keyboard-row={keyboardRow ? "" : undefined}
+        onClick={stopProp}
+        onPointerDown={stopProp}
+        onTransitionEnd={(event) => {
+          if (keyboardRow && !keyboardLift && event.target === event.currentTarget && event.propertyName === "opacity") {
+            setKeyboardRow(false);
+          }
+        }}
+      >
+        <ElementCollectionsRow collections={element.collections} order={tags} readOnly={keyboardRow} />
+        {!keyboardRow && (
           <ElementConnectMenu
             element={element}
             tags={tags}
             currentTag={currentTag}
             onToggleTag={onToggleTag}
             onCreateAndAssign={onCreateAndAssign}
+            className="ml-auto"
             onCloseAutoFocus={noFocusBackAfterPress}
             onOpenChange={(open) => {
               if (open) onInteractionStart?.();
@@ -1036,35 +995,29 @@ export const ElementHoverMenu = memo(function ElementHoverMenu({
               setChannelOpen(open);
             }}
           />
-        </div>
-      )}
+        )}
+      </div>
     </>
   );
 });
 
 /// What the feed's lift had brought up on an element taken from under the
 /// pointer, as `ElementHoverMenu` stands on it: the top buttons, and the row of
-/// collections with its plus, or the plus alone where the element does not lift.
-/// It is seen while the dragged element is held raised and goes down with it
-/// (src/styles/dragView.css; SPEC_ELEMENT_STATES.md, С10.5). Nothing in it can
-/// be pressed.
-export function ElementRaisedParts({ element, lifts }: { element: LightElement; lifts: boolean }) {
+/// collections with its plus. It is seen while the dragged element is held
+/// raised and goes down with it (src/styles/dragView.css;
+/// SPEC_ELEMENT_STATES.md, С10.5). Nothing in it can be pressed.
+export function ElementRaisedParts({ element }: { element: LightElement }) {
   const order = useCollectionOrder();
-  const plus = <Button variant="raised" size="icon-xs" className="ml-auto"><Plus aria-hidden="true" /></Button>;
   return (
     <div aria-hidden="true" inert>
       <div className="absolute right-2 top-2 z-[5] flex items-center gap-1 opacity-0" data-element-hover-more-action="">
         {element.url != null && isSafeUrl(element.url) && <ElementSourceButton url={element.url} />}
         <Button variant="raised" size="icon-xs"><MoreHorizontal /></Button>
       </div>
-      {lifts ? (
-        <div className="absolute bottom-2 left-2 right-2 z-[5] flex items-center gap-1 opacity-0" data-element-lift="tray">
-          <ElementCollectionsRow collections={element.collections} order={order} readOnly />
-          {plus}
-        </div>
-      ) : (
-        <div className="absolute bottom-2 right-2 z-[5] flex items-center opacity-0" data-element-hover-connect-action="">{plus}</div>
-      )}
+      <div className="absolute bottom-2 left-2 right-2 z-[5] flex items-center gap-1 opacity-0" data-element-lift="tray">
+        <ElementCollectionsRow collections={element.collections} order={order} readOnly />
+        <Button variant="raised" size="icon-xs" className="ml-auto"><Plus aria-hidden="true" /></Button>
+      </div>
     </div>
   );
 }
@@ -1180,8 +1133,7 @@ export function ElementConnectMenu({
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        widthRole={spec.role}
-        className={menuSurfaceClass(spec.role)}
+        {...menuSurfaceProps(spec)}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <MenuSpecView spec={spec} dispatch={act} open={onPage} />

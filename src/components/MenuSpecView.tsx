@@ -16,8 +16,8 @@
 // a menu with another kind of entry brings the kind with it
 // (SPEC_MENU_WINDOW.md, section 14).
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { ExternalLink, FolderOpen, Pencil, Plus, Trash2, Unlink, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Copy, Download, ExternalLink, FolderInput, FolderOpen, Merge, Pencil, Plus, Trash2, Unlink, type LucideIcon } from "lucide-react";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuGroup,
@@ -30,6 +30,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MenuIconSlot } from "@/components/ui/menu-icon-slot";
+import { menuGroupHasIcons, menuSpecWidth } from "@/lib/menuSpec";
 import { cn } from "@/lib/utils";
 import type { MenuAction, MenuAnswer, MenuEntry, MenuIcon, MenuSpec, MenuWidget, MenuWidgetAction, MenuWidthRole } from "@/types";
 import { BatchCollectionPicker, COLLECTION_PICKER_CONTENT_CLASS, CollectionPicker } from "./CollectionPicker";
@@ -46,7 +47,11 @@ const MENU_ICONS: Record<MenuIcon, LucideIcon> = {
   unlink: Unlink,
   trash: Trash2,
   pencil: Pencil,
-  folder: FolderOpen,
+  folder_open: FolderOpen,
+  folder_input: FolderInput,
+  copy: Copy,
+  merge: Merge,
+  download: Download,
 };
 
 /**
@@ -54,8 +59,16 @@ const MENU_ICONS: Record<MenuIcon, LucideIcon> = {
  * surface's own: a list under a search field fills its surface with no
  * inset, the field and the list each keeping its own.
  */
-export function menuSurfaceClass(role: MenuWidthRole): string | undefined {
-  return role === "search" ? COLLECTION_PICKER_CONTENT_CLASS : undefined;
+function menuSurfaceClass(role: MenuWidthRole): string | undefined {
+  return role === "action" ? undefined : COLLECTION_PICKER_CONTENT_CLASS;
+}
+
+/** What the surface of the menu `spec` takes: its role, its insets and, for a
+ *  menu of actions, the width it counts. */
+export function menuSurfaceProps(spec: MenuSpec): { widthRole: MenuWidthRole; className?: string; style?: CSSProperties } {
+  const surface = { widthRole: spec.role, className: menuSurfaceClass(spec.role) };
+  if (spec.role !== "action") return surface;
+  return { ...surface, style: { "--floating-menu-width": `${menuSpecWidth(spec)}px` } as CSSProperties };
 }
 
 function IconSlot({ icon }: { icon: MenuIcon | null }) {
@@ -373,7 +386,8 @@ export function MenuSpecView({ spec, dispatch, open, collisionPadding, onKeyDown
         return (
           <div
             key={`note-${index}`}
-            className={cn("px-plate py-1.5 text-sm", entry.tone === "error" ? "text-destructive" : "text-muted-foreground")}
+            // A note wraps inside the menu and never widens it.
+            className={cn("w-0 min-w-full px-plate py-1.5 text-sm", entry.tone === "error" ? "text-destructive" : "text-muted-foreground")}
             data-menu-note={entry.tone}
           >
             {entry.text}
@@ -393,7 +407,7 @@ export function MenuSpecView({ spec, dispatch, open, collisionPadding, onKeyDown
               run(entry.id);
             }}
           >
-            {!entry.plain && <IconSlot icon={entry.icon} />}
+            {menuGroupHasIcons(entries, index) && <IconSlot icon={entry.icon} />}
             {entry.detail !== null ? (
               <span className="flex flex-col">
                 <span>{entry.label}</span>
@@ -428,12 +442,11 @@ export function MenuSpecView({ spec, dispatch, open, collisionPadding, onKeyDown
             onOpenChange={(next) => setOpenSubmenu((current) => (next ? entry.id : current === entry.id ? null : current))}
           >
             <DropdownMenuSubTrigger ref={(node) => setTrigger(entry.id, node)}>
-              {!entry.plain && <IconSlot icon={entry.icon} />}
+              {menuGroupHasIcons(entries, index) && <IconSlot icon={entry.icon} />}
               {entry.label}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent
-              widthRole={entry.content.role}
-              className={menuSurfaceClass(entry.content.role)}
+              {...menuSurfaceProps(entry.content)}
               collisionPadding={collisionPadding}
               onKeyDownCapture={onKeyDownCapture}
             >

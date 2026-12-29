@@ -530,7 +530,7 @@ describe.each(["window", "frame"] as const)("the open element sized by its %s: t
     pressEntry("related-to-list");
     expect(focusedRow()).toBe(0);
     expect(offeredIds()).toEqual(["related-back", "related-menu", "related-navigate", "related-open"]);
-    expect(offered.entries.get("related-menu")?.command).toBe("element-menu-open");
+    expect(offered.entries.get("related-menu")?.command).toBe("open-menu");
     press("ArrowDown");
     pressEntry("related-open");
     expect(onOpenRelatedNote).toHaveBeenCalledWith(RELATED[1], "here");
@@ -642,6 +642,7 @@ function SidebarFirst({ children }: { children: ReactNode }) {
     elementOpen: true,
     sidebarShown: true,
     openedForKeyboard: shownForKeys,
+    overFeed: false,
     setOpenedForKeyboard: setShownForKeys,
     filterQuery: query,
     setFilterQuery: setQuery,

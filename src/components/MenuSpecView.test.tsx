@@ -12,7 +12,7 @@ import { menuItem } from "@/lib/menuSpec";
 import { MOTION_MENU_BLINK_MS } from "@/lib/motion";
 import { mediaAssetSpec, newElementSpec, sourceVideoSpec } from "@/lib/openElementMenus";
 import type { MenuAnswer, MenuSpec } from "@/types";
-import { MenuSpecView, menuSurfaceClass, type MenuDispatch } from "./MenuSpecView";
+import { MenuSpecView, menuSurfaceProps, type MenuDispatch } from "./MenuSpecView";
 
 const PICKER: MenuSpec = {
   role: "search",
@@ -32,26 +32,25 @@ const PICKER: MenuSpec = {
 const SPEC: MenuSpec = {
   role: "action",
   entries: [
-    { kind: "submenu", id: "connect", label: "Connect", icon: "plus", plain: false, content: PICKER },
+    { kind: "submenu", id: "connect", label: "Connect", icon: "plus", content: PICKER },
     {
       kind: "submenu",
       id: "table",
       label: "Table",
       icon: null,
-      plain: false,
       content: {
         role: "action",
         entries: [
-          { kind: "item", id: "table:row", label: "Add Row", icon: null, variant: "default", truncate: false, disabled: false, stays_open: false, plain: false, detail: null },
+          { kind: "item", id: "table:row", label: "Add Row", icon: null, variant: "default", truncate: false, disabled: false, stays_open: false, detail: null },
           { kind: "separator" },
-          { kind: "item", id: "table:delete", label: "Delete Table", icon: null, variant: "destructive", truncate: false, disabled: false, stays_open: false, plain: false, detail: null },
+          { kind: "item", id: "table:delete", label: "Delete Table", icon: null, variant: "destructive", truncate: false, disabled: false, stays_open: false, detail: null },
         ],
       },
     },
     { kind: "separator" },
-    { kind: "item", id: "source", label: "Source", icon: "external", variant: "default", truncate: false, disabled: false, stays_open: false, plain: false, detail: null },
-    { kind: "item", id: "disconnect", label: "Disconnect from “A very long collection name”", icon: "unlink", variant: "detach", truncate: true, disabled: false, stays_open: false, plain: false, detail: null },
-    { kind: "item", id: "delete", label: "Delete", icon: "trash", variant: "destructive", truncate: false, disabled: false, stays_open: false, plain: false, detail: null },
+    { kind: "item", id: "source", label: "Source", icon: "external", variant: "default", truncate: false, disabled: false, stays_open: false, detail: null },
+    { kind: "item", id: "disconnect", label: "Disconnect from “A very long collection name”", icon: "unlink", variant: "detach", truncate: true, disabled: false, stays_open: false, detail: null },
+    { kind: "item", id: "delete", label: "Delete", icon: "trash", variant: "destructive", truncate: false, disabled: false, stays_open: false, detail: null },
   ],
 };
 
@@ -64,7 +63,7 @@ function InDropdown({ spec, dispatch }: { spec: MenuSpec; dispatch: MenuDispatch
   return (
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger>Open</DropdownMenuTrigger>
-      <DropdownMenuContent widthRole={spec.role} className={menuSurfaceClass(spec.role)}>
+      <DropdownMenuContent {...menuSurfaceProps(spec)}>
         <MenuSpecView spec={spec} dispatch={dispatch} open={open} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -176,7 +175,6 @@ describe("a selection's menu", () => {
         id: "connect",
         label: "Connect",
         icon: "plus",
-        plain: false,
         content: {
           role: "search",
           entries: [{
@@ -191,7 +189,7 @@ describe("a selection's menu", () => {
           }],
         },
       },
-      { kind: "item", id: "delete", label: "Delete", icon: "trash", variant: "destructive", truncate: false, disabled: false, stays_open: false, plain: false, detail: null },
+      { kind: "item", id: "delete", label: "Delete", icon: "trash", variant: "destructive", truncate: false, disabled: false, stays_open: false, detail: null },
       { kind: "separator" },
       { kind: "note", text: "The collections could not be read.", tone: "error" },
     ],
@@ -314,7 +312,7 @@ describe("an open element's menus", () => {
 
 describe("the chrome's menus", () => {
   const PANEL: MenuSpec = displaySpec([
-    displayChoice("sort", "Sort", "newest", [{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }]),
+    displayChoice("sort", "Sort", "newest", [{ value: "newest", label: "Newest First" }, { value: "oldest", label: "Oldest First" }]),
     [
       { kind: "caption", text: "Links" },
       { kind: "checkbox", id: "links.wikilinks", label: "Wikilinks", checked: true },
@@ -328,8 +326,8 @@ describe("the chrome's menus", () => {
 
   it("draws a choice as a group named by its caption, the chosen value ticked in the leading slot", async () => {
     renderMenu(PANEL, answers());
-    const newest = await screen.findByRole("menuitemradio", { name: "Newest first" });
-    const oldest = screen.getByRole("menuitemradio", { name: "Oldest first" });
+    const newest = await screen.findByRole("menuitemradio", { name: "Newest First" });
+    const oldest = screen.getByRole("menuitemradio", { name: "Oldest First" });
     expect([newest.getAttribute("aria-checked"), oldest.getAttribute("aria-checked")]).toEqual(["true", "false"]);
     expect(newest.querySelector("[data-menu-icon-slot] svg")).not.toBeNull();
     expect(oldest.querySelector("[data-menu-icon-slot] svg")).toBeNull();
@@ -352,7 +350,7 @@ describe("the chrome's menus", () => {
   it("sends a choice and a switch as actions that name them, and keeps the menu open", async () => {
     const dispatch = answers();
     renderMenu(PANEL, dispatch);
-    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Oldest first" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Oldest First" }));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Wikilinks" }));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Related notes" }));
     expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
@@ -361,7 +359,7 @@ describe("the chrome's menus", () => {
       { kind: "check", id: "links.related", checked: true },
     ]);
     // The description says what is chosen: nothing moves until a new one comes.
-    expect(screen.getByRole("menuitemradio", { name: "Newest first" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("menuitemradio", { name: "Newest First" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("menu")).toBeTruthy();
   });
 
@@ -377,12 +375,13 @@ describe("the chrome's menus", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
-  it("draws a command's second line under its label, and a submenu's row with no slot when plain", async () => {
+  it("draws a command's second line under its label, and a submenu's row with no place for an icon in a group without one", async () => {
     const spec: MenuSpec = {
       role: "action",
       entries: [
         menuItem("remove", "Remove Space", { icon: "unlink", variant: "detach", detail: "Files stay on disk" }),
-        { kind: "submenu", id: "menus", label: "Menus", icon: null, plain: true, content: { role: "action", entries: [menuItem("web", "Web", { plain: true })] } },
+        { kind: "separator" },
+        { kind: "submenu", id: "menus", label: "Menus", icon: null, content: { role: "action", entries: [menuItem("web", "Web")] } },
       ],
     };
     renderMenu(spec, answers());
@@ -397,15 +396,23 @@ describe("the chrome's menus", () => {
     expect(menus?.getAttribute("aria-haspopup")).toBe("menu");
   });
 
-  it("draws a row of a menu with no column of icons with no leading slot", async () => {
-    const sections: MenuSpec = {
+  // Apple HIG, Menus: a group's rows all have icons or none has, and only a
+  // group with icons keeps a place for them (SPEC_MENU_WINDOW.md, 2.3).
+  it("starts the labels of a group without icons at the row's edge, beside a group with icons", async () => {
+    renderMenu({
       role: "action",
-      entries: [menuItem("appearance", "Appearance", { plain: true }), menuItem("reveal", "Reveal in Finder")],
-    };
-    renderMenu(sections, answers());
-    const plain = await screen.findByRole("menuitem", { name: "Appearance" });
-    expect(plain.querySelector("[data-menu-icon-slot]")).toBeNull();
-    expect(plain.textContent).toBe("Appearance");
-    expect(screen.getByRole("menuitem", { name: "Reveal in Finder" }).firstElementChild?.hasAttribute("data-menu-icon-slot")).toBe(true);
+      entries: [
+        menuItem("source", "Source", { icon: "external" }),
+        { kind: "separator" },
+        menuItem("rename", "Rename…"),
+        { kind: "submenu", id: "copy-to-space", label: "Copy to Space", icon: null, content: { role: "action", entries: [menuItem("work", "Work")] } },
+        { kind: "separator" },
+        menuItem("delete", "Delete", { icon: "trash", variant: "destructive" }),
+      ],
+    }, answers());
+    await screen.findByRole("menuitem", { name: "Source" });
+    const slot = (name: string) => screen.getByRole("menuitem", { name }).querySelector("[data-menu-icon-slot]");
+    expect(["Source", "Rename…", "Copy to Space", "Delete"].map((name) => slot(name) !== null)).toEqual([true, false, false, true]);
+    expect(slot("Source")?.querySelector("svg")).not.toBeNull();
   });
 });

@@ -13,8 +13,7 @@
 // settings window and a new window draw macOS.
 //
 // Removing the tool is this module, the Retro and Linear rules of
-// buttons.css, the logo menu's Buttons item, the `flip-buttons` command and
-// ButtonStyleNotice.
+// buttons.css, the `flip-buttons` command and ButtonStyleNotice.
 
 import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -22,7 +21,7 @@ import { listenPage } from "./pageEvents";
 
 export type ButtonStyle = "macos" | "retro" | "linear";
 
-/** The styles in menu order, with their menu labels. */
+/** The styles in the order ⌃⌥B steps through them, with their names. */
 export const BUTTON_STYLES: readonly { value: ButtonStyle; label: string }[] = [
   { value: "macos", label: "macOS" },
   { value: "retro", label: "Retro" },
@@ -41,8 +40,7 @@ export type WindowButtonStyles = Readonly<Record<string, ButtonStyle>>;
  *  was first stored under, so windows keep their style. */
 export const WINDOW_BUTTON_STYLES_STORAGE_KEY = "mine.devPalette.windows";
 
-/** Bar → its tab pages: the window's style, and whether the page announces
- *  it (the visible one, when the switch was made in this window). */
+/** Bar → its tab pages: the window's style. */
 export const WINDOW_BUTTON_STYLE_EVENT = "dev-buttons-window";
 /** Tab page → its bar: the page stepped the window's style. */
 export const WINDOW_BUTTON_STYLE_SET_EVENT = "dev-buttons-set";
@@ -52,7 +50,6 @@ export const BUTTON_STYLE_NOTICE_EVENT = "mine:dev-buttons-notice";
 export interface WindowButtonStylePayload {
   window: string;
   style: ButtonStyle;
-  notice: boolean;
 }
 
 export interface WindowButtonStyleSetPayload {
@@ -89,7 +86,7 @@ export function withWindowButtonStyle(styles: WindowButtonStyles, window: string
   return { ...styles, [window]: style };
 }
 
-/** The next style in menu order, round. */
+/** The next style in order, round. */
 export function nextButtonStyle(style: ButtonStyle): ButtonStyle {
   const index = BUTTON_STYLES.findIndex((entry) => entry.value === style);
   return BUTTON_STYLES[(index + 1) % BUTTON_STYLES.length]?.value ?? DEFAULT_BUTTON_STYLE;
@@ -107,18 +104,15 @@ export function windowIdFromLabel(label: string): string | null {
   return match?.[1] ?? null;
 }
 
-/** What a bar sends: its style to every tab page, the notice to the visible
- *  one only, and only when the switch was made in this window. */
+/** What a bar sends: its style to every tab page. */
 export function windowButtonStyleMessages(
   window: string,
   style: ButtonStyle,
   tabs: readonly string[],
-  activeTab: string,
-  notice: boolean,
 ): { label: string; payload: WindowButtonStylePayload }[] {
   return tabs.map((tab) => ({
     label: `tab-${tab}`,
-    payload: { window, style, notice: notice && tab === activeTab },
+    payload: { window, style },
   }));
 }
 
@@ -186,28 +180,19 @@ export function sendWindowButtonStyle(
   windowId: string,
   style: ButtonStyle,
   tabs: readonly string[],
-  activeTab: string,
-  notice: boolean,
 ): void {
-  for (const { label, payload } of windowButtonStyleMessages(windowId, style, tabs, activeTab, notice)) {
+  for (const { label, payload } of windowButtonStyleMessages(windowId, style, tabs)) {
     void emitTo(label, WINDOW_BUTTON_STYLE_EVENT, payload).catch((error: unknown) => {
       console.error("Failed to send the window's button style:", error);
     });
   }
 }
 
-/** The bar's menu chose `style` for its window. */
-export function chooseWindowButtonStyle(windowId: string, style: ButtonStyle, tabs: readonly string[], activeTab: string): void {
-  storeWindowButtonStyle(windowId, style);
-  applyButtonStyle(style);
-  sendWindowButtonStyle(windowId, style, tabs, activeTab, true);
-}
-
 /** The bar follows a step made in one of its pages. */
-export function adoptWindowButtonStyleSet(windowId: string, style: ButtonStyle, tabs: readonly string[], activeTab: string): void {
+export function adoptWindowButtonStyleSet(windowId: string, style: ButtonStyle, tabs: readonly string[]): void {
   storeWindowButtonStyle(windowId, style);
   applyButtonStyle(style);
-  sendWindowButtonStyle(windowId, style, tabs, activeTab, false);
+  sendWindowButtonStyle(windowId, style, tabs);
 }
 
 // ── Tab page ──────────────────────────────────────────────────────────────
@@ -224,7 +209,6 @@ export function followWindowButtonStyle(): void {
   void listenPage<WindowButtonStylePayload>(WINDOW_BUTTON_STYLE_EVENT, (event) => {
     pageWindow = event.payload.window;
     applyButtonStyle(event.payload.style);
-    if (event.payload.notice) showNotice(event.payload.style);
   }).catch(() => {
     // Outside a Tauri page (a dev browser route) there is no bar to follow.
   });

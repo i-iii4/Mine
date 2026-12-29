@@ -26,13 +26,10 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { MenuSpecView, menuSurfaceClass, type MenuDispatch } from "@/components/MenuSpecView";
+import { MenuSpecView, menuSurfaceProps, type MenuDispatch } from "@/components/MenuSpecView";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { logFailure } from "@/lib/appLog";
 import { commandPressed } from "@/lib/commandRegistry";
-
-/** The commands that open a menu, each in its own place (SPEC_KEYBOARD.md). */
-const MENU_COMMANDS = ["element-menu", "element-menu-open", "batch-menu", "sidebar-menu"] as const;
 import { MENU_SHADOW_FIELD_PX, menuActionCloses } from "@/lib/menuSpec";
 import { glassUnderMenuPanel, reportMenuPanelPainted, reportMenuPanelProgress, reportMenuPanelReady, requestOfMenuPanel } from "@/lib/menuPanelCommands";
 import { MENU_PANEL_TO_PAGE_EVENT, MessageRow } from "@/lib/menuPanelProtocol";
@@ -188,7 +185,7 @@ export function MenuPanelApp() {
     // on the page when a key opens a menu. Radix has focused the menu by now:
     // the effects of a synchronous render ran with it. A list under a search
     // field keeps the keyboard in its field.
-    if (opening.by_key && opening.spec.role !== "search") {
+    if (opening.by_key && opening.spec.role === "action") {
       surface.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
     }
     // The layout's own measure, against the size the other page counted: the
@@ -332,7 +329,7 @@ export function MenuPanelApp() {
     // any menu command's, since the element's, the open element's, the
     // selection's and a sidebar row's menus each have a chord of their own
     // and any of them may have opened this one (AUDIT_KEYBOARD.md, 4.13).
-    if (!MENU_COMMANDS.some((id) => commandPressed(id, event.nativeEvent))) return;
+    if (!commandPressed("open-menu", event.nativeEvent)) return;
     event.preventDefault();
     event.stopPropagation();
     closeReasonRef.current = "escape";
@@ -340,6 +337,7 @@ export function MenuPanelApp() {
   }, [closeHere]);
 
   if (drawn === null) return null;
+  const surface = menuSurfaceProps(drawn.spec);
   return (
     <DropdownMenu
       open={open}
@@ -371,9 +369,8 @@ export function MenuPanelApp() {
         side={drawn.layout.side}
         align={drawn.layout.align}
         collisionPadding={MENU_SHADOW_FIELD_PX}
-        widthRole={drawn.spec.role}
-        className={menuSurfaceClass(drawn.spec.role)}
-        style={drawn.layout.max_height === null ? undefined : { maxHeight: drawn.layout.max_height }}
+        {...surface}
+        style={{ ...surface.style, ...(drawn.layout.max_height === null ? {} : { maxHeight: drawn.layout.max_height }) }}
         data-menu-panel-surface=""
         onEscapeKeyDown={() => {
           closeReasonRef.current = "escape";

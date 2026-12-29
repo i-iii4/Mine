@@ -99,6 +99,8 @@ export interface SidebarKeyboardFocusOptions {
   sidebarShown: boolean;
   /** The sidebar is on screen only because the keyboard opened it. */
   openedForKeyboard: boolean;
+  /** The sidebar lies over the feed (SPEC_NARROW_WINDOW.md, У4). */
+  overFeed: boolean;
   /** Shows the hidden sidebar for the keyboard, or hides it after, storing nothing. */
   setOpenedForKeyboard: (open: boolean) => void;
   /** A row took the focus. */
@@ -160,6 +162,7 @@ export function useSidebarKeyboardFocus({
   elementOpen,
   sidebarShown,
   openedForKeyboard,
+  overFeed,
   setOpenedForKeyboard,
   onEnter,
   filterQuery,
@@ -184,6 +187,7 @@ export function useSidebarKeyboardFocus({
     elementOpen,
     sidebarShown,
     openedForKeyboard,
+    overFeed,
     rowKey,
     from,
     fromElement,
@@ -316,14 +320,27 @@ export function useSidebarKeyboardFocus({
     endVisit();
   }, [endVisit, giveBack]);
 
-  // Enter, the row's main action, and the focus stays (М3): over an open element the
-  // element's connection toggles; in the feed the row opens by the path of a click.
+  // Enter, the row's main action (М3): over an open element the element's connection
+  // toggles; in the feed the row opens by the path of a click. The focus stays on the
+  // row. A sidebar over the feed hides the collection just opened: it goes at once, and
+  // the feed takes the focus, a new one at its first element (user's decision of
+  // 29.12.2026).
   const open = useCallback(() => {
-    const { rowKey: current, fromElement: came, elementOpen: overElement } = latestRef.current;
+    const now = latestRef.current;
+    const current = now.rowKey;
     if (current === null) return;
-    if (came && overElement) toggleFocusedSidebarRowConnection(current);
-    else openFocusedSidebarRow(current);
-  }, []);
+    if (now.fromElement && now.elementOpen) {
+      toggleFocusedSidebarRowConnection(current);
+      return;
+    }
+    openFocusedSidebarRow(current);
+    if (!now.overFeed) return;
+    if (current === now.currentRowKey) giveBack();
+    else leavingForRouteRef.current = true;
+    rememberedRowRef.current = null;
+    setFocus(null);
+    setOpenedForKeyboard(false);
+  }, [giveBack, setOpenedForKeyboard]);
 
   /** The focus ends with nothing focused; the sidebar stays where it is. The element
    *  it came from keeps the DOM focus it had. */
@@ -572,7 +589,7 @@ export function useSidebarKeyboardFocus({
         event.preventDefault();
         event.stopPropagation();
       };
-      if (commandById("sidebar-menu").matches?.(event)) {
+      if (commandById("open-menu").matches?.(event)) {
         // ⌘K stays this mode's inside the row's own menu and over an open element; only
         // a field or a dialog keeps the chord.
         if (isEditableKeyboardTarget(event.target) || (!isMenuOpen() && keyBelongsElsewhere(event.target))) return;

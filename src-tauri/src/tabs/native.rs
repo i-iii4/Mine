@@ -754,6 +754,7 @@ mod imp {
 
     use crate::domain::edit_menu::EditMenuCommand;
     use crate::outside_window::RevealMotion;
+    use crate::tabs::keyboard::{keep_from_hidden_pages, visible_page_is_due};
 
     /// The system's setting of a double click on a title bar, as the user
     /// left it: `None` when it was never touched.
@@ -905,25 +906,22 @@ mod imp {
         });
     }
 
-    /// Whether `responder` is a page or a view inside one.
-    unsafe fn inside_web_view(responder: &AnyObject) -> bool {
-        let is_view: bool = objc2::msg_send![responder, isKindOfClass: objc2::class!(NSView)];
-        if !is_view {
-            return false;
-        }
-        let mut view: *const AnyObject = responder;
-        while let Some(current) = view.as_ref() {
-            let web: bool = objc2::msg_send![current, isKindOfClass: objc2::class!(WKWebView)];
-            if web {
-                return true;
+    /// Keep the keyboard of `window` from its hidden pages (В84).
+    pub fn keep_keyboard_from_hidden_pages(window: &Window) {
+        let window = window.clone();
+        let _ = window.clone().run_on_main_thread(move || {
+            let Ok(ptr) = window.ns_window() else {
+                return;
+            };
+            // SAFETY: the live NSWindow of this window, on the main thread.
+            let kept = unsafe { keep_from_hidden_pages(&*(ptr as *const AnyObject)) };
+            if !kept {
+                log::warn!("keyboard hook is on another class; a hidden page may take the keyboard of its window");
             }
-            let parent: *mut AnyObject = objc2::msg_send![current, superview];
-            view = parent;
-        }
-        false
+        });
     }
 
-    /// Give the keyboard to `page` unless a page of its window has it. A new
+    /// Give the keyboard to `page` unless a page on the screen has it. A new
     /// window hands it to no page, and tao hands it back to the window's own
     /// view whenever the window's style changes (`set_style_mask`, tao
     /// 0.34.8 `util/mod.rs`); a shortcut the page listens for then goes
@@ -937,12 +935,8 @@ mod imp {
                 return;
             };
             // SAFETY: the live NSWindow of this window, on the main thread.
-            let held = unsafe {
-                let ns_window: &AnyObject = &*(ptr as *const AnyObject);
-                let responder: *mut AnyObject = objc2::msg_send![ns_window, firstResponder];
-                responder.as_ref().is_some_and(|responder| inside_web_view(responder))
-            };
-            if !held {
+            let due = unsafe { visible_page_is_due(&*(ptr as *const AnyObject)) };
+            if due {
                 let _ = page.set_focus();
             }
         });
@@ -977,8 +971,7 @@ mod imp {
     /// full screen by `toggleFullScreen:`; tao has no setting for it. Mine's
     /// answer takes the place of tao's in the delegate's class, once, and
     /// calls tao's first. The class is every Tauri window's, the settings
-    /// window included, which has no toolbar: the option changes nothing
-    /// there.
+    /// window included.
     pub fn hide_toolbar_in_full_screen(window: &Window) {
         let window = window.clone();
         let _ = window.clone().run_on_main_thread(move || {
@@ -1170,6 +1163,7 @@ mod imp {
     pub fn clear_page_background(_page: &Webview) {}
     pub fn set_page_seen(_page: &Webview, _seen: bool) {}
     pub fn keyboard_to_page(_window: &Window, _page: &Webview) {}
+    pub fn keep_keyboard_from_hidden_pages(_window: &Window) {}
     pub fn set_window_background(_window: &Window, _rgb: (f64, f64, f64)) {}
     pub fn set_window_alpha(_window: &Window, _alpha: f64) {}
     pub fn fade_in_window(_window: &Window, _motion: RevealMotion, done: impl Fn() + 'static) {
@@ -1226,7 +1220,13 @@ pub fn hide_toolbar_in_full_screen(window: &Window) {
     imp::hide_toolbar_in_full_screen(window);
 }
 
-/// Give the keyboard to `page` unless a page of `window` has it.
+/// Keep the keyboard of `window` from its hidden pages: a page that calls
+/// `focus()` with its tab hidden is refused (SPEC_TABS.md, В84).
+pub fn keep_keyboard_from_hidden_pages(window: &Window) {
+    imp::keep_keyboard_from_hidden_pages(window);
+}
+
+/// Give the keyboard to `page` unless a page of `window` on the screen has it.
 pub fn keyboard_to_page(window: &Window, page: &Webview) {
     imp::keyboard_to_page(window, page);
 }

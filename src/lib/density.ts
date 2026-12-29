@@ -1,4 +1,4 @@
-// The feed's spacing, Display's Spacing: the gap between the feed's elements and
+// The feed's spacing, `Element spacing` in the settings window: the gap between the feed's elements and
 // the feed's insets, nothing else (user's decision of 15.11.2026). The shell
 // outside the feed keeps its own interval, 16px (`--shell-rhythm`,
 // global.css), and the chrome its 8px inset (`--chrome-edge-pad`).
@@ -8,11 +8,11 @@
 
 import { useSyncExternalStore } from "react";
 
-/// The steps of the Display panel, in its order (user's decision of
-/// 15.11.2026: 8 and 2 after 32, 24 and 16).
+/// The steps of the settings window's pill, growing from left to right as
+/// `Element corners` beside it does (SPEC_FEED_DISPLAY.md, Д17).
 export type DensityStep = 32 | 24 | 16 | 8 | 2;
 
-export const DENSITY_STEPS: readonly DensityStep[] = [32, 24, 16, 8, 2];
+export const DENSITY_STEPS: readonly DensityStep[] = [2, 8, 16, 24, 32];
 
 export const DENSITY_STORAGE_KEY = "mine.spacing";
 

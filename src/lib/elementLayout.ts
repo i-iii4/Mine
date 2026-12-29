@@ -74,7 +74,7 @@ export interface ElementShownText {
   title: string;
   text: string;
   author: string;
-  /// `Heading and Text` is on: a search excerpt stands for the text.
+  /// The heading and the text are shown (`Excerpt`): a search excerpt stands for the text.
   headingAndText: boolean;
   /// The heading and the text are the ones cut after the name: their words
   /// are measured as `headingAfterName` and `previewAfterName`.
@@ -99,20 +99,15 @@ export interface ElementLayoutDescriptor {
   text: ElementShownText;
   /// `always`: in the text part under the media (`elements`, and every element
   /// without media). `on-lift`: only as the caption a lift brings up (`media`
-  /// with media, Е12). `never`: nowhere (`media-only` with media,
-  /// SPEC_FEED_DISPLAY.md, Д31).
+  /// with media, Е12).
   textShown: ElementTextShown;
   /// The text part stands under the shown media (Д20): the media then closes
   /// with its outline, the frame's ring mirrored under it.
   textUnderMedia: boolean;
-  /// The element rises on hover and under keyboard focus, bringing up its row of
-  /// collections (SPEC_ELEMENT_STATES.md, С8). In `media-only` no element does:
-  /// hover brings up its top buttons alone (SPEC_FEED_DISPLAY.md, Д31).
-  lifts: boolean;
 }
 
 /// Where an element shows its text (`ElementLayoutDescriptor.textShown`).
-export type ElementTextShown = "always" | "on-lift" | "never";
+export type ElementTextShown = "always" | "on-lift";
 
 export type LayoutElement = Omit<LightElement, "search_match" | "collections"> & {
   search_match?: LightElement["search_match"];
@@ -720,8 +715,6 @@ function textShownWithMedia(show: FeedShow): ElementTextShown {
       return "always";
     case "media":
       return "on-lift";
-    case "media-only":
-      return "never";
   }
   const _never: never = show;
   return _never;
@@ -729,10 +722,8 @@ function textShownWithMedia(show: FeedShow): ElementTextShown {
 
 /// The element in the feed's presentation (Е2, Е11) and choice of text parts (Е17).
 /// Every element follows the same rules: what it has, it shows. `media` shows an
-/// element's media alone and keeps its text for the lift's caption; `media-only`
-/// shows the same at rest, keeps the text for nothing and lifts no element
-/// (SPEC_FEED_DISPLAY.md, Д31); an element without media shows its text as in
-/// `elements`.
+/// element's media alone and keeps its text for the lift's caption; an element
+/// without media shows its text as in `elements`.
 export function deriveElementLayoutDescriptor(
   element: LayoutElement,
   show: FeedShow = "elements",
@@ -761,6 +752,5 @@ function describeElementLayout(element: LayoutElement, show: FeedShow, parts: Fe
     text,
     textShown,
     textUnderMedia: media !== null && textPartShown,
-    lifts: show !== "media-only",
   };
 }

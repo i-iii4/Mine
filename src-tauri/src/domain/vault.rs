@@ -455,6 +455,20 @@ pub fn name_problem(name: &str) -> Option<&'static str> {
     None
 }
 
+/// The name the person typed for a space's folder, or why it is refused. The
+/// rules of every typed name, and no `/`: the folder is renamed where it
+/// stands.
+pub fn typed_folder_name(raw: &str) -> Result<String, &'static str> {
+    let name = normalize_filename_stem(raw.trim());
+    if name.contains('/') {
+        return Err("A folder's name cannot contain /.");
+    }
+    match name_problem(&name) {
+        Some(reason) => Err(reason),
+        None => Ok(name),
+    }
+}
+
 // ─── Tests ──────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -474,6 +488,15 @@ mod tests {
         assert_eq!(normalize_typed_name("Архив/Башня"), "Архив/Башня");
         assert_eq!(normalize_typed_name("md"), "md");
         assert_eq!(normalize_typed_name("Cafe\u{301}"), "Caf\u{e9}");
+    }
+
+    #[test]
+    fn a_typed_folder_name_keeps_md_and_never_leaves_its_folder() {
+        assert_eq!(typed_folder_name(" Работа "), Ok("Работа".to_string()));
+        assert_eq!(typed_folder_name("Notes.md"), Ok("Notes.md".to_string()));
+        for refused in ["", "  ", "a/b", "/", ".hidden", "a:b"] {
+            assert!(typed_folder_name(refused).is_err(), "{refused:?}");
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@
 ///    `Settings`, `Find elements`). They are always available, used constantly,
 ///    and their shortcuts live in the native menu too; the bar is not where
 ///    anyone rediscovers them.
-/// 3. **Situational commands last** (`Focus`, `Command`). They exist only in
+/// 3. **Situational commands last** (`Focus`, `Open menu`). They exist only in
 ///    the state that offers them, and their combos are specific to this app,
 ///    so the bar is the only place they are ever seen.
 ///

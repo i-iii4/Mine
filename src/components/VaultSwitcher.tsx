@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { revealInFinder } from "@/lib/systemActions";
 import { COPY_PATH_FAILED_TITLE, copyTextToClipboard } from "@/lib/clipboard";
-import { Copy, FolderOpen, FolderPlus } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,7 +11,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { MenuTextTrigger } from "@/components/MenuTextTrigger";
-import { MenuIconSlot } from "@/components/ui/menu-icon-slot";
 import { MenuSpecView } from "@/components/MenuSpecView";
 import { UnavailableSpaceRow } from "@/components/SpaceList";
 import { useSpecMenu } from "@/hooks/useSpecMenu";
@@ -45,7 +43,7 @@ export const SPACE_LIST_ID = "spaces";
  */
 export function spaceMenuSpec(spaces: readonly MenuSpace[], unavailable: readonly MenuSpace[], tabs: boolean): MenuSpec {
   return {
-    role: "search",
+    role: "list",
     entries: [{ kind: "widget", id: SPACE_LIST_ID, widget: { kind: "space_list", spaces: [...spaces], unavailable: [...unavailable], tabs } }],
   };
 }
@@ -280,7 +278,7 @@ export function VaultSwitcher({
       <DropdownMenuContent
         side={isTopChrome ? "bottom" : "top"}
         onCloseAutoFocus={isTopChrome ? topChromeTrigger.handleCloseAutoFocus : undefined}
-        widthRole={isTopChrome ? "search" : "action"}
+        widthRole={isTopChrome ? "list" : "action"}
         className={isTopChrome ? "overflow-hidden p-0" : undefined}
         data-vault-switcher-menu={isTopChrome ? "" : undefined}
       >
@@ -297,7 +295,6 @@ export function VaultSwitcher({
                       void handleSwitch(path);
                     }}
                   >
-                    <MenuIconSlot />
                     <span className="min-w-0 truncate">
                       {vaultName(path)}
                     </span>
@@ -305,7 +302,6 @@ export function VaultSwitcher({
                 ))
               ) : unavailableSpaces.length === 0 ? (
                 <div className="flex items-center gap-2 px-plate py-1.5 text-base text-muted-foreground">
-                  <MenuIconSlot />
                   No other spaces
                 </div>
               ) : null}
@@ -319,25 +315,17 @@ export function VaultSwitcher({
             </div>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={handleRevealCurrent}>
-              <MenuIconSlot>
-                <FolderOpen className="size-[13px]" />
-              </MenuIconSlot>
               Reveal in Finder
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={handleCopyCurrentPath}>
-              <MenuIconSlot>
-                <Copy className="size-[13px]" />
-              </MenuIconSlot>
               Copy Path
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem
               onSelect={() => {
                 void handleAddSpace();
               }}
             >
-              <MenuIconSlot>
-                <FolderPlus className="size-[13px]" />
-              </MenuIconSlot>
               Add space
             </DropdownMenuItem>
           </>

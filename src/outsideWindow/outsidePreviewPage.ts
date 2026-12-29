@@ -6,7 +6,7 @@
 // it moves inside (ПН7).
 
 import { publishCollectionOrder } from "@/lib/elementCollections";
-import { reloadFeedDisplay } from "@/lib/feedDisplay";
+import { showFeedDisplayOf } from "@/lib/feedDisplay";
 import {
   HoverPreviewPresenter,
   type HoverPreviewDropReason,
@@ -54,6 +54,9 @@ export interface OutsideDrag {
   stack: ElementStack;
   look: OutsideDragLook;
   growth: OutsideDragGrowth | null;
+  /** Where on the page it was let go to, or with no place that it fades where
+   *  it is (SPEC_DRAG_ACTIONS.md, ДП22). */
+  landing: { into: ScreenRect | null } | null;
 }
 
 /** The new window it was dropped to (SPEC_DRAG_ACTIONS.md, ДП17): its frame on
@@ -175,9 +178,10 @@ export class OutsidePreviewPage {
           stack: message.stack,
           look: { number: 0, action: null, place: DRAG_CAPTION_REST },
           growth: null,
+          landing: null,
         };
         publishCollectionOrder(message.stack.look.collection_order);
-        reloadFeedDisplay();
+        showFeedDisplayOf(message.stack.look.vault_id);
         this.emit();
         return;
       case "drag_look": {
@@ -189,6 +193,11 @@ export class OutsidePreviewPage {
         this.emit();
         return;
       }
+      case "drag_land":
+        if (this.dragging?.id !== message.session) return;
+        this.dragging = { ...this.dragging, landing: { into: message.into } };
+        this.emit();
+        return;
       case "drag_open":
         this.grow(message.session, { to: message.to, stage: "growing" });
         return;
@@ -225,9 +234,9 @@ export class OutsidePreviewPage {
   private begin(id: number, area: PageArea, look: OutsideLook): void {
     this.drop();
     // The element is drawn as the source's: its order of collections, the
-    // feed's look from storage (SPEC_ELEMENT_STATES.md, С10.1).
+    // space's feed choices from storage (SPEC_ELEMENT_STATES.md, С10.1).
     publishCollectionOrder(look.collection_order);
-    reloadFeedDisplay();
+    showFeedDisplayOf(look.vault_id);
     const presenter = new HoverPreviewPresenter<OutsidePreviewTarget, PreviewContent>({
       place: placeIn(area),
       area: () => area,

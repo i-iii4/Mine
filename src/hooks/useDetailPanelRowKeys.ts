@@ -264,7 +264,7 @@ export function useDetailPanelRowKeys(
 
     const onRowKey = (event: KeyboardEvent, panel: PanelNow, item: HTMLElement) => {
       const index = panel.rows.indexOf(item);
-      if (commandById("element-menu-open").matches?.(event)) {
+      if (commandById("open-menu").matches?.(event)) {
         take(event);
         const rowKey = panelRowKeyOf(item);
         if (!event.repeat && rowKey !== null) requestMenu(rowKey);
@@ -536,7 +536,7 @@ export function useDetailPanelRowKeys(
     "related-open": (onButton && buttonName !== null && { run: press("open"), name: buttonName })
       || (onRow && { run: press("open") }),
     "related-to-list": onButton && hasRows && { run: press("toRows") },
-    "related-menu": onRow && { run: press("openMenu"), command: "element-menu-open" },
+    "related-menu": onRow && { run: press("openMenu"), command: "open-menu" },
     "related-back": (onButton || onRow) && { run: press("back") },
   });
 

@@ -23,10 +23,14 @@
 //     for the new window. This is the anti-blank path; it is not used during
 //     ordinary within-window scrolling.
 //
+//  4. A place the feed is about to stand at is mounted beside the one on
+//     screen while `stagedScrollTop` names it, so the jump there shows its
+//     elements in its first frame.
+//
 // See SPEC_GRID.md §002 for the design rationale.
 
 import { flushSync } from "react-dom";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MasonryPosition } from "@/lib/masonryLayout";
 
 export interface UseGridScrollOptions {
@@ -48,6 +52,9 @@ export interface UseGridScrollOptions {
    * rather than silently disabling itself.
    */
   viewportHeight?: number;
+  /** Where the feed is about to stand: its screen stays mounted beside the
+   *  one the feed stands at (src/hooks/useFeedEdgeJump.ts). */
+  stagedScrollTop?: number | null;
 }
 
 /** Item-by-item reference equality for two arrays of positions. */
@@ -93,12 +100,19 @@ function resolveViewportHeight(node: HTMLElement, measuredViewportHeight?: numbe
 export function useGridScroll(
   scrollNodeRef: React.RefObject<HTMLElement | null>,
   {
-    getVisibleItems,
-    getEmergencyVisibleItems = getVisibleItems,
+    getVisibleItems: getWindowItems,
+    getEmergencyVisibleItems = getWindowItems,
     resetKey,
     viewportHeight,
+    stagedScrollTop = null,
   }: UseGridScrollOptions,
 ): MasonryPosition[] {
+  const getVisibleItems = useCallback((scrollTop: number): MasonryPosition[] => {
+    const items = getWindowItems(scrollTop);
+    if (stagedScrollTop === null) return items;
+    const mounted = new Set(items);
+    return [...items, ...getEmergencyVisibleItems(stagedScrollTop).filter((item) => !mounted.has(item))];
+  }, [getEmergencyVisibleItems, getWindowItems, stagedScrollTop]);
   const scrollTopRef = useRef(0);
   // Opaque tick state: bumped by the scroll handler when the visible set
   // changes. The only purpose is to force useMemo to recompute visibleItems

@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo, createContext, useContext, forwardRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo, createContext, useContext, forwardRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { holdScrollUnderElementPress } from "@/lib/elementPressScroll";
 import { useDraggable } from "@dnd-kit/core";
 import type { IndexedElement, LightElement } from "@/types";
@@ -41,6 +41,7 @@ import {
 import { ELEMENT_HOVER_ACTION_MIN_HEIGHT, elementTextMaxLines, computeElementHeight } from "@/lib/elementHeight";
 import { buildFeedVideoPosterCandidates } from "@/lib/feedVideoPoster";
 import { getNavigationLabel } from "@/lib/displayTitle";
+import { DRAG_STACK_LAYERS } from "@/lib/dragStack";
 import { renderSearchHighlightedText, searchExcerptText } from "@/lib/searchHighlight";
 import {
   lightElementFromIndexed,
@@ -48,7 +49,7 @@ import {
   type ElementDragData,
 } from "@/lib/elementDrag";
 import { cn } from "@/lib/utils";
-import { ElementCollectionsRow, ElementHoverMenu, ElementRaisedParts, type ElementMenuBadgeCommand } from "./ElementHoverMenu";
+import { ElementCollectionsRow, ElementHoverMenu, ElementRaisedParts } from "./ElementHoverMenu";
 import { EDGE_FADE_WIDTH, createLiftFadeMaskStyle } from "@/lib/edgeFade";
 import { useCollectionOrder } from "@/lib/elementCollections";
 import { FeedVideoSurface } from "./FeedVideoSurface";
@@ -98,7 +99,7 @@ interface FeedElementProps {
   allowPlayback?: boolean;
   openMoreMenuRequestSequence?: number;
   /** The keyboard's element shows the chord of its menu in the top row. */
-  menuBadge?: ElementMenuBadgeCommand | null;
+  menuBadge?: boolean;
   /** The keyboard's element lifts as on hover, with no buttons (С8.5). */
   keyboardLift?: boolean;
   hoverEnabled?: boolean;
@@ -369,7 +370,11 @@ export function MeasuredElementFrame({
   );
 }
 
-export const FeedElement = memo(function FeedElement({ element, vaultPath, thumbsRootPath, thumbVersion, priority, allowPlayback = true, openMoreMenuRequestSequence = 0, menuBadge = null, keyboardLift = false, hoverEnabled = true, hoverArmed = true, menuHeld = false, dragElements: dragElementsProp, clearSelectionOnDragStart, onKeyboardMoreMenuOpenChange, onMenuOpenChange, onModifiedClick, onClick, tags, currentTag, onToggleTag, onCreateAndAssign, onRequestRename, onRequestDelete }: FeedElementProps) {
+/// dnd-kit types its listeners as a plain map of functions; with the pointer
+/// sensor alone the map holds `onPointerDown`, a React pointer handler.
+type ElementDragListeners = { onPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void };
+
+export const FeedElement = memo(function FeedElement({ element, vaultPath, thumbsRootPath, thumbVersion, priority, allowPlayback = true, openMoreMenuRequestSequence = 0, menuBadge = false, keyboardLift = false, hoverEnabled = true, hoverArmed = true, menuHeld = false, dragElements: dragElementsProp, clearSelectionOnDragStart, onKeyboardMoreMenuOpenChange, onMenuOpenChange, onModifiedClick, onClick, tags, currentTag, onToggleTag, onCreateAndAssign, onRequestRename, onRequestDelete }: FeedElementProps) {
   // The element draws again when its pictures were written again, loaded in the
   // feed then or not: every address of them takes the new version
   // (SPEC_THUMBNAILS.md, «Адрес картинки»).
@@ -405,11 +410,8 @@ export const FeedElement = memo(function FeedElement({ element, vaultPath, thumb
   // An element with hover actions shows its top buttons on hover (С8.8).
   const hasHoverActions = Boolean(tags && onToggleTag && onCreateAndAssign && onRequestRename && onRequestDelete);
   // It lifts to bring its row of collections up from under the bottom edge
-  // (С8), bare media its caption with it (С8.7), in every presentation but
-  // `media-only`: there hover brings up the top buttons alone and keyboard
-  // focus lifts nothing (SPEC_FEED_DISPLAY.md, Д31).
-  const lifts = hasHoverActions && descriptor.lifts;
-  const buttonsOnly = hasHoverActions && !descriptor.lifts;
+  // (С8), bare media its caption with it (С8.7).
+  const lifts = hasHoverActions;
   // The pointer's hover answers on this element (С8.6).
   const hoverAnswers = hoverEnabled && hoverArmed;
   // What the pointer's hover would show, held by a right click's menu: none
@@ -417,6 +419,11 @@ export const FeedElement = memo(function FeedElement({ element, vaultPath, thumb
   const held = menuHeld && hoverEnabled;
   const [actionsPinned, setActionsPinned] = useState(false);
 
+  // Shift selects: its press starts the feed's marquee and never this drag
+  // (SPEC_GROUP_SELECTION.md, «Marquee With Shift»).
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!event.shiftKey) (listeners as ElementDragListeners | undefined)?.onPointerDown?.(event);
+  };
   const handleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (onModifiedClick?.(element, event)) {
       return;
@@ -439,9 +446,10 @@ export const FeedElement = memo(function FeedElement({ element, vaultPath, thumb
       data-feed-element-drag-slugs={dragSlugs.length > 1 ? dragSlugs.join(" ") : undefined}
       {...attributes}
       {...listeners}
+      onPointerDown={handlePointerDown}
       role="button"
-      // The element's own name in every presentation: `media` and `media-only`
-      // clear the title and text, pictures carry an empty alt, and the hover
+      // The element's own name in every presentation: `media` clears the title
+      // and text, pictures carry an empty alt, and the hover
       // menu is always in the tree, so without it a screen reader names the
       // element only by its actions (Г4.7).
       aria-label={getNavigationLabel(element)}
@@ -456,11 +464,6 @@ export const FeedElement = memo(function FeedElement({ element, vaultPath, thumb
       // keyboard's focus (С8, С8.5).
       data-element-lift-hover={lifts && hoverAnswers ? "" : undefined}
       data-element-lift-pinned={lifts && (actionsPinned || keyboardLift || held) ? "" : undefined}
-      // An element that does not lift answers the pointer's hover and a menu the
-      // pointer opened with its top buttons alone, on the lift's clock; the
-      // keyboard's focus brings up nothing (Д31).
-      data-element-buttons-hover={buttonsOnly && hoverAnswers ? "" : undefined}
-      data-element-buttons-pinned={buttonsOnly && (actionsPinned || held) ? "" : undefined}
       style={lifts ? elementLiftStyle(descriptor) : undefined}
       className={cn(
         // The element's keyboard focus is the feed's (`data-feed-grid-item-focused`,
@@ -490,7 +493,6 @@ export const FeedElement = memo(function FeedElement({ element, vaultPath, thumb
           // into layers of their own.
           videoUnderneath={allowPlayback && element.feed_playback !== null}
           menuBadge={menuBadge}
-          lifts={descriptor.lifts}
           keyboardLift={keyboardLift}
           hoverArmed={hoverArmed}
           menuHeld={held}
@@ -746,8 +748,7 @@ const ELEMENT_SHADOW_CLASS: Record<ElementShadow, string | null> = {
 /// content stays whole from its top, a bare media element's caption stands
 /// under the media, and the element is taller by the room its row of
 /// collections needs, the row at the bottom as text, with no Source, More
-/// or Connect. In `media-only` the lift brings up nothing, so an unfolded
-/// preview stands at rest as the feed element does (SPEC_FEED_DISPLAY.md, Д31).
+/// or Connect.
 /// A dragged element stands at rest, as the feed element does under a drag (С8.5):
 /// `raised`, the share of the lift it was taken with, is where it starts from
 /// (С10.5, src/styles/dragView.css).
@@ -772,8 +773,6 @@ function StaticElement({
 }) {
   const { show, text: textParts } = useFeedDisplay();
   const descriptor = useMemo(() => deriveElementLayoutDescriptor(element, show, textParts), [element, show, textParts]);
-  // What the feed element's lift brings up, shown without the lift (С10.2).
-  const unfolds = unfolded && descriptor.lifts;
   // Media that fills its element takes the box the feed reserves for it at this
   // width; any other element takes its content's own height, the one the feed
   // reserves for it (SPEC_FEED_DISPLAY.md, Д15).
@@ -797,8 +796,8 @@ function StaticElement({
       <ElementColumnWidthContext.Provider value={width}>
       <ElementFrame
         data-element-preview=""
-        data-element-preview-unfolded={unfolds ? "" : undefined}
-        data-drag-raised={raised > 0 ? (descriptor.lifts ? "lift" : "buttons") : undefined}
+        data-element-preview-unfolded={unfolded ? "" : undefined}
+        data-drag-raised={raised > 0 ? "" : undefined}
         className={cn(
           "pointer-events-none",
           ELEMENT_SHADOW_CLASS[shadow],
@@ -807,12 +806,12 @@ function StaticElement({
         // media's reserved box, then the caption or the row's room.
         style={{
           width,
-          height: unfolds ? undefined : reservedHeight,
+          height: unfolded ? undefined : reservedHeight,
           ...(raised > 0 ? { ...elementLiftStyle(descriptor), "--drag-raised": raised } as CSSProperties : undefined),
         }}
       >
-        {raised > 0 && <ElementRaisedParts element={element} lifts={descriptor.lifts} />}
-        {unfolds ? (
+        {raised > 0 && <ElementRaisedParts element={element} />}
+        {unfolded ? (
           <>
             {reservedHeight === undefined
               ? content
@@ -823,7 +822,7 @@ function StaticElement({
             <PreviewCollectionsRow collections={element.collections} />
           </>
         ) : content}
-        {raised > 0 && descriptor.lifts && <ElementLiftCaption descriptor={descriptor} />}
+        {raised > 0 && <ElementLiftCaption descriptor={descriptor} />}
       </ElementFrame>
       </ElementColumnWidthContext.Provider>
       </FeedTextPartsContext.Provider>
@@ -942,13 +941,6 @@ export function DragElementPreview({
     />
   );
 }
-
-const DRAG_STACK_LAYERS = [
-  { index: 0, x: 0, y: 0, rotate: 0, shadow: "lg" },
-  { index: 1, x: -6, y: -6, rotate: -0.9, shadow: "md" },
-  { index: 2, x: 7, y: -11, rotate: 0.75, shadow: "sm" },
-  { index: 3, x: -2, y: -16, rotate: -0.45, shadow: "sm" },
-] as const;
 
 /** How many elements the dragged stack draws: its layers. The outside window
  *  gets as many (SPEC_OUTSIDE_WINDOW.md, ПК1). */

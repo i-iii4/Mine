@@ -280,7 +280,7 @@ describe("the dictionary of entities in visible strings (DESIGN_SYSTEM.md, «С�
     const clipper = CLIPPER.flatMap(visibleStrings);
     expect(page.some((visible) => visible.place === "attribute aria-label" && visible.text === "Element actions")).toBe(true);
     expect(page.some((visible) => visible.place === "jsx" && /ESC to close element/.test(visible.text))).toBe(true);
-    expect(page.some((visible) => visible.text === "Element view")).toBe(true);
+    expect(page.some((visible) => visible.text === "Open elements in")).toBe(true);
     expect(clipper.some((visible) => /Element counts will appear shortly/.test(visible.text))).toBe(true);
     expect(rustMenuTitles().map((title) => title.text)).toEqual(expect.arrayContaining(["Find Elements", "Find Collections", "Undo", "Hide Sidebar"]));
   });

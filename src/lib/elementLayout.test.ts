@@ -385,7 +385,7 @@ describe("deriveElementContent (SPEC_ELEMENT_UNIFIED.md, Е3)", () => {
     const row = { element_kind: "media" as const, media_file: mediaFile, width: 1200, height: 800, url, author: "@someone", preview_manifest: manifest };
     const ofProperty = makeElement({ ...row, media_file_origin: "property", body: "" });
     const ofText = makeElement({ ...row, media_file_origin: "body", body: embed });
-    for (const show of ["elements", "media", "media-only"] as const) {
+    for (const show of ["elements", "media"] as const) {
       expect(deriveElementLayoutDescriptor(ofText, show)).toEqual(deriveElementLayoutDescriptor(ofProperty, show));
     }
     expect(content(ofText).media).toEqual(content(ofProperty).media);
@@ -659,50 +659,6 @@ describe("one element in both presentations (SPEC_ELEMENT_UNIFIED.md, Е2, Е8, 
   });
 });
 
-describe("Media Only: the elements of Text on Hover with no text and no lift (SPEC_FEED_DISPLAY.md, Д31)", () => {
-  const imageManifest = readyImageManifest({ previewWidth: 640, previewHeight: 480 });
-  const withMedia = [
-    ["a post with a picture and text", () => makeElement({
-      element_kind: "article", title: "A post", body: "Some words\n\n![](photo.jpg)",
-      media_urls: "[\"photo.jpg\"]", preview_text: "Some words", author: "Ann", preview_manifest: imageManifest,
-    })],
-    ["a picture with its own heading and text", () => makeElement({
-      element_kind: "media", media_file: "Media/Sunset.jpg", fallback_label: "Sunset",
-      content_heading: "Evening light", preview_text: "Over the bay", preview_manifest: imageManifest,
-    })],
-    ["a picture without words", () => makeElement({
-      element_kind: "media", media_file: "Media/Sunset.jpg", fallback_label: "Sunset", preview_manifest: imageManifest,
-    })],
-    ["a link with its page picture", () => pageLink({ source: [1200, 630], artifact: [1200, 630] })],
-  ] as const;
-  const withoutMedia = [
-    ["a text post", () => makeElement({ element_kind: "article", title: "Only words", body: "Just text", preview_text: "Just text", author: "Ann" })],
-    ["a link without a picture", () => makeElement({ element_kind: "link", title: "Bare page", url: "https://example.com/bare" })],
-    ["a note with an empty body", () => makeElement({ element_kind: "article", body: "" })],
-  ] as const;
-
-  it.each(withMedia)("shows %s at rest as Text on Hover does, its text nowhere, and does not lift", (_element, make) => {
-    const still = deriveElementLayoutDescriptor(make(), "media-only");
-    expect(still).toEqual({ ...deriveElementLayoutDescriptor(make(), "media"), textShown: "never", lifts: false });
-    expect(still.textUnderMedia).toBe(false);
-  });
-
-  it.each(withoutMedia)("leaves %s as the other presentations show it, without a lift", (_element, make) => {
-    for (const show of ["elements", "media"] as const) {
-      expect(deriveElementLayoutDescriptor(make(), "media-only"))
-        .toEqual({ ...deriveElementLayoutDescriptor(make(), show), lifts: false });
-    }
-  });
-
-  it("lifts every element in Media and Text and in Text on Hover", () => {
-    for (const [, make] of [...withMedia, ...withoutMedia]) {
-      for (const show of ["elements", "media"] as const) {
-        expect(deriveElementLayoutDescriptor(make(), show).lifts).toBe(true);
-      }
-    }
-  });
-});
-
 describe("the media's outline over a text part (SPEC_FEED_DISPLAY.md, Д20)", () => {
   const imageManifest = readyImageManifest({ previewWidth: 640, previewHeight: 480 });
   const galleryManifest = JSON.stringify({
@@ -819,7 +775,7 @@ describe("what is read from an element's row is kept by the row", () => {
     const element = row();
     expect(deriveElementContent(element)).toBe(deriveElementContent(element));
     expect(parsePreviewManifest(element)).toBe(parsePreviewManifest(element));
-    for (const show of ["elements", "media", "media-only"] as const) {
+    for (const show of ["elements", "media"] as const) {
       expect(deriveElementLayoutDescriptor(element, show)).toBe(deriveElementLayoutDescriptor(element, show));
     }
   });
@@ -828,7 +784,6 @@ describe("what is read from an element's row is kept by the row", () => {
     const element = row();
     expect(deriveElementLayoutDescriptor(element, "elements").textShown).toBe("always");
     expect(deriveElementLayoutDescriptor(element, "media").textShown).toBe("on-lift");
-    expect(deriveElementLayoutDescriptor(element, "media-only").textShown).toBe("never");
     expect(deriveElementLayoutDescriptor(element, "elements").textShown).toBe("always");
     expect(deriveElementLayoutDescriptor(element)).toBe(deriveElementLayoutDescriptor(element, "elements"));
   });

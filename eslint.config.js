@@ -17,12 +17,12 @@ const NODE_GLOBALS = readonlyGlobals([
 const PAGE_GLOBALS = readonlyGlobals([
   "CanvasRenderingContext2D", "DOMMatrixReadOnly", "Element", "Event", "HTMLCanvasElement", "HTMLElement",
   "HTMLImageElement", "Image", "KeyboardEvent", "MessageChannel", "MouseEvent", "MutationObserver", "Node",
-  "NodeFilter", "OffscreenCanvas", "PerformanceObserver", "ResizeObserver", "XMLHttpRequest",
-  "cancelAnimationFrame", "createImageBitmap", "devicePixelRatio", "document", "getComputedStyle", "indexedDB",
+  "NodeFilter", "OffscreenCanvas", "PerformanceObserver", "PointerEvent", "ResizeObserver", "XMLHttpRequest",
+  "cancelAnimationFrame", "createImageBitmap", "devicePixelRatio", "document", "getComputedStyle", "getSelection", "indexedDB",
   "innerWidth", "localStorage", "location", "navigator", "requestAnimationFrame", "window",
 ]);
 // The clipper's worker and pages, where the clipper's checks run their functions.
-const CLIPPER_GLOBALS = readonlyGlobals(["chrome", "clipperOpeningsByTab", "ensurePageReader", "handleContextMenuClick", "openClipperUi", "pendingCallbacks", "reloadCheckTimer", "sendNativeMessage", "startCropInTab"]);
+const CLIPPER_GLOBALS = readonlyGlobals(["MineAgentAccess", "chrome", "clipperOpeningsByTab", "ensurePageReader", "handleContextMenuClick", "openClipperUi", "pendingCallbacks", "reloadCheckTimer", "sendNativeMessage", "startCropInTab"]);
 
 export default tseslint.config(
   eslint.configs.recommended,

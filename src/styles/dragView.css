@@ -19,32 +19,31 @@
    --drag-raised is the share of the way each part of it had gone (global.css,
    «The element lift»). Once it is known who draws it to the end, the rules of
    the lift take it down to rest, by the feed's own times and curve
-   (SPEC_ELEMENT_STATES.md, С10.5). One that does not lift had its buttons
-   alone brought up (SPEC_FEED_DISPLAY.md, Д31). */
-[data-drag-held] [data-drag-raised] :is([data-element-lift], [data-element-lift-fade], [data-element-media-outline], [data-element-hover-more-action], [data-element-hover-connect-action]) {
+   (SPEC_ELEMENT_STATES.md, С10.5). */
+[data-drag-held] [data-drag-raised] :is([data-element-lift], [data-element-lift-fade], [data-element-media-outline], [data-element-hover-more-action]) {
   /* A caption tells how far the element rises once it is laid out: it stands
      there at once. */
   transition: none;
 }
-[data-drag-held] [data-drag-raised="lift"] :is([data-element-lift="text"], [data-element-lift="window"], [data-element-media-outline="on-lift"]) {
+[data-drag-held] [data-drag-raised] :is([data-element-lift="text"], [data-element-lift="window"], [data-element-media-outline="on-lift"]) {
   transform: translateY(calc(-1 * var(--element-lift) * var(--drag-raised)));
 }
-[data-drag-held] [data-drag-raised="lift"] [data-element-lift="plane"] {
+[data-drag-held] [data-drag-raised] [data-element-lift="plane"] {
   transform: translateY(calc((var(--element-lift) - var(--element-lift-drift)) * var(--drag-raised)));
 }
-[data-drag-held] [data-drag-raised="lift"] [data-element-lift="tray"] {
+[data-drag-held] [data-drag-raised] [data-element-lift="tray"] {
   transform: translateY(calc(var(--element-lift) * (1 - var(--drag-raised))));
   opacity: var(--drag-raised);
 }
-[data-drag-held] [data-drag-raised="lift"] [data-element-lift="caption"] {
+[data-drag-held] [data-drag-raised] [data-element-lift="caption"] {
   transform: translateY(calc(100% * (1 - var(--drag-raised))));
   opacity: var(--drag-raised);
 }
-[data-drag-held] [data-drag-raised="lift"] [data-element-lift-fade] {
+[data-drag-held] [data-drag-raised] [data-element-lift-fade] {
   -webkit-mask-position: 0 calc(-24px * (1 - var(--drag-raised)));
   mask-position: 0 calc(-24px * (1 - var(--drag-raised)));
 }
-[data-drag-held] [data-drag-raised] :is([data-element-hover-more-action], [data-element-hover-connect-action]) {
+[data-drag-held] [data-drag-raised] [data-element-hover-more-action] {
   opacity: var(--drag-raised);
 }
 

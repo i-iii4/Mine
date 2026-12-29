@@ -15,7 +15,7 @@ const vite = await startAuditVite([{
       return `
         import React from "react";
         import { createRoot } from "react-dom/client";
-        import { AppSettingsMenu } from "/src/components/AppSettingsMenu.tsx";
+        import { AppSettingsButton } from "/src/components/AppSettingsButton.tsx";
         import { TopCollectionSwitcher } from "/src/components/TopCollectionSwitcher.tsx";
         import { MainSecondaryTopBar } from "/src/components/MainSecondaryChrome.tsx";
         import { ActionButton } from "/src/components/ActionButton.tsx";
@@ -62,7 +62,7 @@ const vite = await startAuditVite([{
           React.createElement(ChromeRow, { as: "header", separator: "bottom", className: "bg-chrome", ...topRowWindowDrag },
             React.createElement(TopCollectionSwitcher, { onRename: async () => undefined, joinsNext: true }),
             React.createElement(MainSecondaryTopBar, props),
-            React.createElement(AppSettingsMenu, { onSelectSection: id => { window.selectedSection = id; } })
+            React.createElement(AppSettingsButton, { onOpen: () => { window.settingsOpened = (window.settingsOpened || 0) + 1; } })
           ),
           React.createElement("main", { className: "flex-1 min-h-0" }),
           React.createElement(ChromeRow, { separator: "top", className: "bg-accent px-4", "data-bottom-action-bar": "", ...bottomBarWindowDrag },
@@ -128,7 +128,7 @@ try {
       // chrome plate (DESIGN_SYSTEM.md, «ActionButton: действующее
       // представление»); its frame is measured after the plates.
       const plates = [
-        "[data-top-chrome-settings-menu] [data-chrome-plate]",
+        "[data-top-chrome-settings] [data-chrome-plate]",
         "[data-main-view-mode-switcher] [data-chrome-plate]",
       ];
       for (const selector of plates) {
@@ -218,9 +218,7 @@ try {
       assert.deepEqual(edgeGeometry, { top: 0, bottom: 600 });
       await page.screenshot({ path: `/private/tmp/mine-chrome-${theme}-${width}-${deviceScaleFactor}x.png`, animations: "disabled" });
       await page.mouse.move(0, 300);
-      // Radix hides the trigger from the accessibility tree while the menu
-      // is open; measure its actual DOM geometry in both states.
-      const readGeometry = () => page.locator("[data-top-chrome-settings-menu] button").evaluate(button => {
+      const readGeometry = () => page.locator("[data-top-chrome-settings] button").evaluate(button => {
         const logo = button.querySelector("svg");
         const path = logo.querySelector("path");
         const ink = path.getBoundingClientRect();
@@ -262,52 +260,14 @@ try {
       assert.equal(hover.rightInset, rest.rightInset);
       assert.equal(hover.inkWidth, rest.inkWidth);
       assert.notEqual(hover.layer, rest.layer);
-      await trigger.click();
-      // The settings window's sections, Design system gone since 07.10.2026
-      // (SPEC_SETTINGS_WINDOW.md; src/lib/settingsSections.ts).
-      assert.equal(await page.getByRole("menuitem").count(), 7);
-      const menu = await page.getByRole("menu").boundingBox();
-      assert.ok(menu.x >= 0 && menu.x + menu.width <= width);
-      assert.equal((await readGeometry()).rightInset, rest.rightInset);
-      await page.screenshot({ path: `/private/tmp/mine-settings-menu-${theme}-${width}.png`, animations: "disabled" });
-      await page.evaluate(() => { window.selectedSection = undefined; });
-      await page.getByRole("menuitem", { name: "New files" }).click();
-      // A chosen item blinks once on every level, Off included, and its
-      // command runs after the blink (SPEC_MOTION_LEVELS.md, РД5; menuBlink.ts).
-      await page.waitForFunction(() => window.selectedSection !== undefined);
-      assert.equal(await page.evaluate(() => window.selectedSection), "layout");
-      await page.getByRole('menu').waitFor({ state: 'hidden' });
-      // Every dropdown opens 4px from its button's visible plate, whatever
-      // the height of the row (DESIGN_SYSTEM.md, «Отступ от кнопки»,
-      // 11.10.2026).
-      const gaps = [];
-      for (const selector of ['[data-top-chrome-settings-menu] button']) {
-        const target = page.locator(selector);
-        const box = await target.boundingBox();
-        assert.equal(box.height, TOP_ROW_HEIGHT);
-        // Click the formerly dead top strip, not the visible plate.
-        await page.mouse.click(box.x + box.width / 2, box.y + 1);
-        await page.getByRole('menu').waitFor();
-        // At Off the menu's entrance lasts 0.01ms, yet its first frame is the
-        // entrance's start (global.css, `[data-motion="off"]`): measure where
-        // it lands.
-        await page.getByRole('menu').evaluate(async menu => {
-          await Promise.all(menu.getAnimations({ subtree: true }).map(animation => animation.finished));
-        });
-        gaps.push(await page.locator(selector).evaluate(button => {
-          const plate = button.querySelector('[data-chrome-plate]').getBoundingClientRect();
-          return document.querySelector('[role="menu"]').getBoundingClientRect().top - plate.bottom;
-        }));
-        await page.keyboard.press('Escape');
-        await page.getByRole('menu').waitFor({ state: 'hidden' });
-        // Let Radix complete close-auto-focus before testing another control.
-        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      }
-      // In a 39px row the 24px plate stands 7.5px down, on a half pixel; the
-      // menu's position is rounded to a device pixel, so at 1x the gap is
-      // 4px give or take half a pixel, and at 2x exactly 4px.
-      assert.equal(gaps.length, 1);
-      assert.ok(Math.abs(gaps[0] - 4) <= (deviceScaleFactor === 1 ? 0.5 : 0), `settings menu gap from its plate: ${gaps[0]}`);
+      // A press on the formerly dead top strip of the logo, not on its plate,
+      // opens Settings and no menu (SPEC_TABS.md, В43, 29.12.2026).
+      const logoBox = await trigger.boundingBox();
+      assert.equal(logoBox.height, TOP_ROW_HEIGHT);
+      const opened = await page.evaluate(() => window.settingsOpened || 0);
+      await page.mouse.click(logoBox.x + logoBox.width / 2, logoBox.y + 1);
+      assert.equal(await page.evaluate(() => window.settingsOpened), opened + 1);
+      assert.equal(await page.getByRole("menu").count(), 0);
       // All controls stay within the row, and extending vertically does not
       // change horizontal placement or create overlapping targets.
       const targets = await page.locator('[data-chrome-control]').evaluateAll(nodes => nodes.map(node => {
@@ -334,7 +294,7 @@ try {
         await action.press('Enter');
         assert.equal(await page.evaluate(() => window.actionCount), count + 2);
       }
-      console.log(`PASS ${theme} ${width}px ${deviceScaleFactor}x: top-row plates centred 7.5px, bottom-bar frame centred, logo box inset 14px, padded logo inherits button colors, menu navigation`);
+      console.log(`PASS ${theme} ${width}px ${deviceScaleFactor}x: top-row plates centred 7.5px, bottom-bar frame centred, logo box inset 14px, padded logo inherits button colors and opens Settings`);
     }
   }
   await page.evaluate(() => window.setDetail(true));
@@ -361,6 +321,7 @@ try {
   // the control under it does not act; a press that stays is its click.
   {
     const counts = () => page.evaluate(() => ({
+      settings: window.settingsOpened || 0,
       drags: window.dragCount || 0,
       closes: window.closeCount || 0,
       actions: window.actionCount || 0,
@@ -388,6 +349,7 @@ try {
     assert.equal(after.drags, before.drags + dragged.length, 'every dragged control asks for the window drag once');
     assert.equal(after.closes, before.closes, 'a dragged Close does not close the element');
     assert.equal(after.actions, before.actions, 'a dragged bar entry does not run');
+    assert.equal(after.settings, before.settings, 'a dragged logo does not open Settings');
     assert.equal(await page.getByRole('menu').count(), 0, 'a dragged menu button opens no menu');
     assert.equal(await page.getByRole('textbox').count(), 0, 'a dragged name opens no field');
     // The name's field keeps its presses for the text.
@@ -404,8 +366,23 @@ try {
     assert.equal((await counts()).doubles, after.doubles + 1, 'a double click on the bar passes to the window');
     console.log(`PASS window drag ${deviceScaleFactor}x: dragged controls ask for the drag and do not act, the field selects, a double click passes on`);
   }
-  await actions.getByRole('button', { name: 'Element actions' }).click();
+  // Every dropdown opens 4px from its button's visible plate, whatever the
+  // height of the row (DESIGN_SYSTEM.md, «Отступ от кнопки», 11.10.2026).
+  const more = actions.getByRole('button', { name: 'Element actions' });
+  const plateBottom = await more.locator('[data-chrome-plate]').evaluate(plate => plate.getBoundingClientRect().bottom);
+  await more.click();
   await page.getByRole('menu').waitFor();
+  // At Off the menu's entrance lasts 0.01ms, yet its first frame is the
+  // entrance's start (global.css, `[data-motion="off"]`): measure where it
+  // lands.
+  const menuTop = await page.getByRole('menu').evaluate(async menu => {
+    await Promise.all(menu.getAnimations({ subtree: true }).map(animation => animation.finished));
+    return menu.getBoundingClientRect().top;
+  });
+  // In a 39px row the 24px plate stands 7.5px down, on a half pixel; the
+  // menu's position is rounded to a device pixel, so at 1x the gap is 4px
+  // give or take half a pixel, and at 2x exactly 4px.
+  assert.ok(Math.abs(menuTop - plateBottom - 4) <= (deviceScaleFactor === 1 ? 0.5 : 0), `menu gap from its plate: ${menuTop - plateBottom}`);
   await page.keyboard.press('Escape');
   await actions.getByRole('button', { name: 'Close', exact: true }).click();
   await page.screenshot({ path: `/private/tmp/mine-detail-chrome-${deviceScaleFactor}x.png`, animations: 'disabled' });

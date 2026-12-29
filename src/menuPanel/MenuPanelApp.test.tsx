@@ -217,8 +217,8 @@ describe("the menu panel's page", () => {
     await waitFor(() => expect(requests()).toEqual([{ source: SOURCE, menu: 3, request: 1, action: null, close: "escape" }]));
   });
 
-  it("closes as escaped on the chord of whichever menu command opened it, rebound included (AUDIT_KEYBOARD.md, 4.13)", async () => {
-    setCommandOverrides({ "sidebar-menu": { key: "j", meta: true } });
+  it("closes as escaped on the chord that opens menus, rebound included (AUDIT_KEYBOARD.md, 4.13)", async () => {
+    setCommandOverrides({ "open-menu": { key: "j", meta: true } });
     try {
       render(<MenuPanelApp />);
       toPage(3, 1, opening());
@@ -324,7 +324,7 @@ describe("the menu panel's page", () => {
 
   it("asks for a choice and a switch without closing, moves the tick with the next description, and lights a choice's row for a key", async () => {
     const panel = (sort: string, wikilinks: boolean): MenuSpec => displaySpec([
-      displayChoice("sort", "Sort", sort, [{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }]),
+      displayChoice("sort", "Sort", sort, [{ value: "newest", label: "Newest First" }, { value: "oldest", label: "Oldest First" }]),
       [{ kind: "caption", text: "Links" }, { kind: "checkbox", id: "links.wikilinks", label: "Wikilinks", checked: wikilinks }],
     ]);
     const first = panel("newest", true);
@@ -333,18 +333,18 @@ describe("the menu panel's page", () => {
     render(<MenuPanelApp />);
     toPage(12, 1, opening(first, true));
     // A key opened it: the first row is a choice's, and takes the highlight.
-    expect(document.activeElement?.textContent).toBe("Newest first");
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "Oldest first" }));
+    expect(document.activeElement?.textContent).toBe("Newest First");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Oldest First" }));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Wikilinks" }));
     await waitFor(() => expect(requests()).toHaveLength(2));
     expect(requests()).toEqual([
       { source: SOURCE, menu: 12, request: 1, action: { kind: "choose", id: "sort", value: "oldest" }, close: null },
       { source: SOURCE, menu: 12, request: 2, action: { kind: "check", id: "links.wikilinks", checked: false }, close: null },
     ]);
-    expect(screen.getByRole("menuitemradio", { name: "Newest first" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("menuitemradio", { name: "Newest First" }).getAttribute("aria-checked")).toBe("true");
     // The page the menu came from applied both and sends the menu anew.
     toPage(12, 2, { kind: "update", spec: panel("oldest", false) });
-    expect(screen.getByRole("menuitemradio", { name: "Oldest first" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("menuitemradio", { name: "Oldest First" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByRole("menuitemcheckbox", { name: "Wikilinks" }).getAttribute("aria-checked")).toBe("false");
   });
 

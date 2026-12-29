@@ -5,8 +5,10 @@
 // stands near or past its edge; an element's press holds that off. The sidebar's
 // list still scrolls near its edges under an element, as the drag library does
 // (`autoScroll` in App.tsx), and a click still gives the element the focus. Real
-// pointer presses and moves over the full App on a Tauri mock. Starts and
-// stops its own Vite.
+// pointer presses and moves over the full App on a Tauri mock. With Shift held
+// the same press draws the selection's marquee instead, from an element and from
+// its buttons (SPEC_GROUP_SELECTION.md, «Marquee With Shift», decision of
+// 29.12.2026). Starts and stops its own Vite.
 import { webkit } from "playwright";
 import { COLD_START_MS, startAuditVite } from "./audit-vite.mjs";
 
@@ -34,7 +36,7 @@ function tauriMock() {
   const find = (args) => elements.find((b) => b.slug === args?.slug) ?? elements[0];
   const answers = {
     get_vault_path: "/vault",
-    open_vault: { indexed: elements.length, derived_store_ready: true, thumbs_root: "/thumbs" },
+    open_vault: { vault_id: "space", indexed: elements.length, derived_store_ready: true, thumbs_root: "/thumbs" },
     selection_generation: 1,
     list_known_vaults: ["/vault"],
     list_spaces: [],
@@ -207,6 +209,66 @@ try {
   after = await scrolls();
   check(after.sidebar > before.sidebar, `the sidebar's list scrolls near its edge under an element (${before.sidebar} → ${after.sidebar})`);
   check(after.feed === before.feed, `the feed stays while the element is over the sidebar (${before.feed} → ${after.feed})`);
+
+  // With Shift the drag is the marquee: from an element, then from the buttons of
+  // a hovered one, whose menu and click stay out of it. Nothing is dragged,
+  // nothing opens, and the second rectangle adds to the first.
+  await page.keyboard.press("Escape");
+  await setFeedScroll(0);
+  await page.waitForTimeout(400);
+  const marks = () => page.evaluate(() => ({
+    marquee: document.querySelector("[data-feed-grid-marquee-selection]") !== null,
+    selected: [...document.querySelectorAll("[data-feed-grid-item-selected] [data-element-slug]")].map((node) => node.getAttribute("data-element-slug")),
+    dimmed: [...document.querySelectorAll("[data-element-slug]")].filter((node) => node.classList.contains("opacity-30")).length,
+    menus: document.querySelectorAll('[role="menu"], [role="dialog"], [data-detail-root]').length,
+    text: String(getSelection()),
+  }));
+  const shiftDrag = async (from, to, label) => {
+    await page.mouse.move(from.x, from.y);
+    await page.waitForTimeout(300);
+    await page.keyboard.down("Shift");
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+    const held = await marks();
+    await page.mouse.up();
+    await page.keyboard.up("Shift");
+    await page.waitForTimeout(300);
+    const released = await marks();
+    check(held.marquee, `${label}: Shift draws the marquee`);
+    check(held.dimmed === 0, `${label}: no element is dragged (${JSON.stringify(held)})`);
+    check(!released.marquee && released.menus === 0 && released.text === "", `${label}: nothing opens and no text is selected (${JSON.stringify(released)})`);
+    return released.selected;
+  };
+  // Without Shift the same drag takes the element: it dims in its place.
+  const first = await elementAt(0);
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 30, first.y + 20, { steps: 12 });
+  const dragged = await marks();
+  check(dragged.dimmed === 1 && !dragged.marquee, `without Shift the element is dragged (${JSON.stringify(dragged)})`);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  const picked = await shiftDrag(first, { x: first.x + 30, y: first.y + 20 }, "from an element");
+  check(picked.length === 1 && picked[0] === first.slug, `the marquee takes the element it began on (${picked})`);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  const second = await elementAt(1);
+  await page.mouse.move(second.x, second.y);
+  await page.mouse.move(second.x + 2, second.y + 2, { steps: 2 });
+  await page.waitForTimeout(500);
+  const button = await page.evaluate((slug) => {
+    const node = document.querySelector(`[data-element-slug="${slug}"] [data-element-hover-more-action] button`);
+    const rect = node.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, shown: getComputedStyle(node.closest("[data-element-hover-more-action]")).opacity };
+  }, second.slug);
+  check(button.shown === "1", `the hovered element shows its buttons (${button.shown})`);
+  const byButton = await shiftDrag(button, { x: button.x - 30, y: button.y + 30 }, "from an element's button");
+  check(byButton.length === 1 && byButton[0] === second.slug, `the marquee takes the element of the button (${byButton})`);
+  const third = await elementAt(2);
+  const added = await shiftDrag(third, { x: third.x + 20, y: third.y + 20 }, "with a selection");
+  check(added.length === 2 && added.includes(second.slug) && added.includes(third.slug), `the marquee adds to the selection (${added})`);
+  await page.keyboard.press("Escape");
 
   // A press still gives the element the focus, as WebKit's own press did.
   // A note, which the click below opens in its editor: which element stands

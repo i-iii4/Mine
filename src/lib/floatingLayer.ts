@@ -5,14 +5,14 @@
 export const FLOATING_LAYER_EDGE_PX = 8;
 
 /**
- * A menu's width comes from its role, never from its rows (user's decision
- * of 11.10.2026; DESIGN_SYSTEM.md, «Всплывающие элементы», «Ширина»):
- * `action` for menus of actions and panels, `search` for a list under a
- * search field. The wrappers put the role on `data-floating-menu`, and
- * global.css alone holds the width of each; a row that does not fit is cut
- * with an ellipsis.
+ * What sets a menu's width (DESIGN_SYSTEM.md, «Всплывающие элементы»,
+ * «Ширина»): `action`, a menu of actions or a panel, is as wide as its
+ * longest row; `list`, a list of names under a search field, and `search`,
+ * one whose rows hold a Connect button beside the name, have one width each.
+ * The wrappers put the role on `data-floating-menu`, and global.css holds the
+ * widths; a row that does not fit is cut with an ellipsis.
  */
-export type FloatingMenuWidth = "action" | "search";
+export type FloatingMenuWidth = "action" | "list" | "search";
 
 /// How far a dropdown menu and a tooltip stand from the visible plate of
 /// their button: the surface inset, `--spacing-surface` (user's decisions of

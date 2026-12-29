@@ -25,7 +25,9 @@
 //   its frames looked at one by one: the first is what was held, no edge goes
 //   back, the last is the window's frame; it stands and waits, its shadow goes
 //   as the window comes through, it fades when none does.
-//   OUTSIDE_GROWTH_STRIP_DIR=<folder> writes the frames as strips.
+//   OUTSIDE_GROWTH_STRIP_DIR=<folder> writes the frames as strips;
+// - dropped anywhere else it goes into its target and fades, or fades where it
+//   was let go (ДП22 to ДП24), every frame read; another drag takes it away.
 //
 // The page's Tauri is a stand-in that delivers the backend's events and
 // records the page's commands, as the menu panel's audit does.
@@ -34,7 +36,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { webkit } from "playwright";
 import { PNG } from "pngjs";
 import { COLD_START_MS, startAuditVite } from "./audit-vite.mjs";
-import { between, captionsBroken, captionsOff, installDragReader, poseJumps } from "./drag-motion-frames.mjs";
+import { between, captionsBroken, captionsOff, installDragReader, landingFaults, poseJumps } from "./drag-motion-frames.mjs";
 import { drawnShare } from "./drawn-pixels.mjs";
 
 /** The column's frame of a short bound, the shadow's field round it
@@ -201,6 +203,72 @@ const FRAME_MS = 1000 / 60;
 const STRIP_DIR = process.env.OUTSIDE_GROWTH_STRIP_DIR ?? null;
 const STRIP_AT_MS = [0, 33, 67, 100, 150, 200, 267, 367];
 
+/** Where a drop may take the element (ДП23): a row of collections under the
+ *  tip, a tab further left than the outside window reaches. */
+const ROW = { x: DRAG_TIP.x - 100, y: DRAG_TIP.y - 26, width: 288, height: 40 };
+const FAR_TAB = { x: -320, y: DRAG_TIP.y - 20, width: 240, height: 40 };
+const LANDINGS = [
+  { name: "a photo let go on a row", element: PHOTO_ELEMENT, into: ROW },
+  { name: "a note let go on a row", element: ELEMENT, into: ROW },
+  { name: "a note let go on its way to its size", element: ELEMENT, into: ROW, afterMs: 60 },
+  { name: "a note whose tab is past the frame", element: ELEMENT, into: FAR_TAB },
+  { name: "a note whose target has no place", element: ELEMENT, into: null },
+  { name: "a note let go on a row, Minimal", element: ELEMENT, into: ROW, level: "minimal" },
+  { name: "a note let go on a row, Off", element: ELEMENT, into: ROW, level: "off" },
+  { name: "a note, and another drag 60 ms on", element: ELEMENT, into: ROW, again: 60 },
+];
+
+/** One element dropped where no window opens, frame by frame (ДП22 to ДП24). */
+async function auditLanding(page, theme, landing, session) {
+  const { element, into, level = "full", afterMs, again } = landing;
+  const fire = (payload) => page.evaluate((payload) => window.__auditFire("outside-window-message", payload), payload);
+  const drag = (session) => ({
+    kind: "drag", session, tip: DRAG_TIP,
+    stack: {
+      elements: [element], width: DRAG_WIDTH, grab: DRAG_GRAB, slack: DRAG_SLACK, raised: 0,
+      thumb_versions: [null], look: { vault_id: null, vault_path: "/vault", thumbs_root_path: "/thumbs", collection_order: [] },
+    },
+  });
+  await page.evaluate(async ({ level, tip }) => {
+    localStorage.setItem("mine.motion", level);
+    (await import("/src/lib/motion.ts")).reloadMotionLevel();
+    window.__auditCommands.length = 0;
+    // The page hears no pointer of its own: it stands at the tip.
+    window.dispatchEvent(new MouseEvent("pointerdown"));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: tip.x, clientY: tip.y }));
+  }, { level, tip: DRAG_TIP });
+  await fire(drag(session));
+  await page.waitForFunction(() => window.__auditCommands.some(({ args }) => args.report?.kind === "drag_shown"), null, { timeout: 5000 });
+  await fire({ kind: "drag_look", session, number: 1, action: "connect", place: { row: "below", beside: false } });
+  await page.waitForTimeout(afterMs ?? SETTLE_MS);
+  await page.evaluate(() => window.__auditRecord());
+  await page.waitForTimeout(afterMs === undefined ? 50 : 20);
+  await page.evaluate(({ session, into }) => {
+    window.__auditRelease();
+    window.__auditFire("outside-window-message", { kind: "drag_land", session, into });
+  }, { session, into });
+  const label = `${theme}, ${landing.name}`;
+  if (again !== undefined) {
+    await page.waitForTimeout(again);
+    await fire(drag(session + 0.5));
+    await page.waitForTimeout(400);
+    const frames = await page.evaluate(() => window.__auditFrames());
+    const doubled = frames.filter(({ views }) => views > 1).length;
+    const { element: now, views } = frames.at(-1);
+    console.log(`${label}: ${doubled} of ${frames.length} frames with two of them`);
+    if (doubled > 0 || views !== 1 || now?.opacity !== 1 || now.scale !== 1) failures.push(`${label}: the new one does not stand alone, whole and at its own size`);
+    await fire({ kind: "drag_end", session: session + 0.5 });
+    return;
+  }
+  await page.waitForTimeout(400);
+  const frames = await page.evaluate(() => window.__auditFrames());
+  const { faults, track } = landingFaults(frames, { into, level, turned: afterMs !== undefined });
+  console.log(`${label}: ${track}`);
+  failures.push(...faults.map((fault) => `${label}: ${fault}`));
+  if (opaqueOutside(PNG.sync.read(await page.screenshot({ omitBackground: true })), { x: 0, y: 0, width: 0, height: 0 }) > 0) failures.push(`${label}: the page is not clear after it`);
+  await fire({ kind: "drag_end", session });
+}
+
 /** What is drawn of the growing window now, from its frame's corner. */
 function readGrowth() {
   const boxOf = (node) => {
@@ -252,7 +320,7 @@ async function auditGrowth(page, theme, growth, session) {
     kind: "drag", session, tip: DRAG_TIP,
     stack: {
       elements: growth.elements, width: DRAG_WIDTH, grab: DRAG_GRAB, slack: DRAG_SLACK, raised: 0,
-      thumb_versions: growth.elements.map(() => null), look: { vault_path: "/vault", thumbs_root_path: "/thumbs", collection_order: [] },
+      thumb_versions: growth.elements.map(() => null), look: { vault_id: null, vault_path: "/vault", thumbs_root_path: "/thumbs", collection_order: [] },
     },
   });
   await heard("drag_shown");
@@ -435,7 +503,7 @@ try {
           number: 1,
           step: { kind: "offer", key: "row", trigger: { x: -300, y: triggerY - 20, width: 280, height: 40 }, content },
         });
-      }, { session, area: AREA, content: shape.content, triggerY: TRIGGER_Y, look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [{ tag: "Reading", count: 5 }] } });
+      }, { session, area: AREA, content: shape.content, triggerY: TRIGGER_Y, look: { vault_id: null, vault_path: "/vault", thumbs_root_path: null, collection_order: [{ tag: "Reading", count: 5 }] } });
       try {
         await page.waitForFunction(() => window.__auditCommands.some(({ args }) => args.report?.kind === "first_frame"), null, { timeout: 5000 });
       } catch {
@@ -483,7 +551,7 @@ try {
           kind: "drag",
           session,
           tip,
-          stack: { elements: [element], width, grab, slack, raised: 1, thumb_versions: [null], look: { vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
+          stack: { elements: [element], width, grab, slack, raised: 1, thumb_versions: [null], look: { vault_id: null, vault_path: "/vault", thumbs_root_path: null, collection_order: [] } },
         });
       }, { session, tip: DRAG_TIP, width: DRAG_WIDTH, grab: DRAG_GRAB, slack: DRAG_SLACK, element: ELEMENT });
       try {
@@ -594,7 +662,7 @@ try {
           kind: "drag",
           session,
           tip,
-          stack: { elements: [element], width, grab, slack, raised: 0, thumb_versions: [null], look: { vault_path: "/vault", thumbs_root_path: "/thumbs", collection_order: [] } },
+          stack: { elements: [element], width, grab, slack, raised: 0, thumb_versions: [null], look: { vault_id: null, vault_path: "/vault", thumbs_root_path: "/thumbs", collection_order: [] } },
         });
         const heard = () => window.__auditCommands.some(({ args }) => args.report?.kind === "drag_shown");
         const read = () => {
@@ -612,6 +680,11 @@ try {
       for (const growth of GROWTHS) {
         session += 1;
         await auditGrowth(page, theme, growth, session);
+      }
+      // The theme changes nothing of how it goes.
+      for (const landing of theme === "dark" ? LANDINGS : []) {
+        session += 1;
+        await auditLanding(page, theme, landing, session);
       }
       await page.setViewportSize(FRAME);
     }

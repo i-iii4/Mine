@@ -8,6 +8,8 @@
 pub mod drag;
 pub mod element_window;
 pub mod file_drag;
+#[cfg(target_os = "macos")]
+mod keyboard;
 pub mod live_resize;
 pub mod native;
 
@@ -705,6 +707,7 @@ fn furnish_window(app: &AppHandle, window: &Window, saved: &SavedWindow) -> anyh
     // window goes full screen: AppKit takes both when the window enters it.
     native::hide_toolbar_in_full_screen(window);
     native::set_compact_title_bar(window);
+    native::keep_keyboard_from_hidden_pages(window);
     // The toolbar in the title bar makes the window 20 points taller than it
     // was asked to be (measured on macOS 27.3): its frame is given again.
     window.set_size(LogicalSize::new(frame.width, frame.height))?;
@@ -956,8 +959,8 @@ fn on_window_focused(app: &AppHandle, window_id: &WindowId) {
         refresh_leads(app, space.vault_id());
     }
     project_current_space(app);
-    // A focused window hands the keyboard to its visible page when nothing
-    // in a page holds it.
+    // A focused window hands the keyboard to its visible page when no page
+    // on the screen holds it.
     if let (Some(window), Some(page)) = (app.get_window(&window_id.label()), app.get_webview(&visible.label())) {
         native::keyboard_to_page(&window, &page);
     }
@@ -2033,40 +2036,6 @@ pub fn open_space_from_outside(app: &AppHandle, path: &std::path::Path) {
             None => new_window(app, TabSpace::Space { vault_id }),
         },
     }
-}
-
-/// Show the space at `path` without moving its tab (В69): the tab of that
-/// space used last, or a new tab in the last window.
-pub fn show_space(app: &AppHandle, path: &std::path::Path) {
-    let Some(vault_id) = space_paths(app)
-        .into_iter()
-        .find(|(_, known)| crate::space_registry::same_path(known, &path.to_string_lossy()))
-        .map(|(id, _)| id)
-    else {
-        return;
-    };
-    let state = app.state::<AppState>();
-    let snapshot = shell(app).snapshot();
-    let tab = state
-        .tabs
-        .lead(&vault_id)
-        .and_then(|label| TabId::from_label(&label))
-        .or_else(|| snapshot.tabs_of_space(&vault_id).into_iter().next());
-    match tab {
-        Some(tab) => {
-            activate(app, &tab);
-            if let Some(window) = window_of(app, &tab) {
-                if let Some(native_window) = app.get_window(&window.label()) {
-                    let _ = native_window.set_focus();
-                }
-            }
-        }
-        None => match last_window(app) {
-            Some(window) => new_tab(app, &window, TabSpace::Space { vault_id }),
-            None => new_window(app, TabSpace::Space { vault_id }),
-        },
-    }
-    emit_spaces_in_tabs(app);
 }
 
 /// The ids of every space shown in some tab (`spaces-open-changed`, В69).

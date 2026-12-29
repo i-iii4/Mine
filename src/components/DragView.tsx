@@ -9,18 +9,20 @@ import { DRAG_ACTION_LOOK, DRAG_ACTIONS } from "@/lib/dragAction";
 import { DRAG_CAPTION_MAX_WIDTH_PX, DRAG_CAPTION_REST, dragCaptionPlace } from "@/lib/dragCaption";
 import { DragCaptionPlate, captionSize } from "@/lib/dragCaptionPlate";
 import { DragPoseMotion } from "@/lib/dragPose";
+import { dragViewBottom } from "@/lib/dragStack";
 import type { DragDrawer, PageDrag } from "@/lib/pageDrag";
 import type { DragLift } from "@/lib/pointDragOverlay";
 import { TOOLTIP_SURFACE_CLASS } from "@/lib/tooltipSurface";
 import { cn } from "@/lib/utils";
-import type { CaptionPlace, DragAction, DragViewSize } from "@/types";
+import type { CaptionPlace, DragAction, DragViewSize, ScreenRect } from "@/types";
 
 /** What is dragged in `view` at its own size, and the widest caption. */
 export function dragViewSize(view: HTMLElement): DragViewSize {
+  const carried = view.querySelector<HTMLElement>("[data-drag-view-element]");
   const plate = view.querySelector<HTMLElement>("[data-drag-caption]");
   const caption = plate === null ? { width: 0, height: 0 } : captionSize(plate);
   return {
-    height: view.querySelector<HTMLElement>("[data-drag-view-element]")?.offsetHeight ?? 0,
+    height: carried === null ? 0 : dragViewBottom(carried),
     caption_width: caption.width,
     caption_height: caption.height,
   };
@@ -30,6 +32,11 @@ export function dragViewSize(view: HTMLElement): DragViewSize {
  *  seen, in the pose and at the speed returned. */
 export interface DragHand {
   letGo: () => ReturnType<DragPoseMotion["letGo"]> | null;
+  /** It goes into the place `into` of the page and fades there, or fades where
+   *  it is; settles once it is gone (ДП22). */
+  land: (into: ScreenRect | null) => Promise<void>;
+  /** It is gone at once, on its way there too. */
+  stop: () => void;
 }
 
 export function DragView({
@@ -53,7 +60,7 @@ export function DragView({
   /** Drawn elsewhere: unseen, its box kept (SPEC_OUTSIDE_WINDOW.md, ПК2). */
   hidden?: boolean;
   ref?: Ref<HTMLDivElement>;
-  /** Lets it go to become a window (ДП17). */
+  /** Lets it go (ДП17, ДП22). */
   hand?: Ref<DragHand>;
   children: ReactNode;
 }) {
@@ -70,6 +77,11 @@ export function DragView({
       moves.current?.caption.show(null, place);
       return moves.current?.pose.letGo() ?? null;
     },
+    land: async (into) => {
+      moves.current?.caption.show(null, place);
+      await moves.current?.pose.land(into);
+    },
+    stop: () => moves.current?.pose.stop(),
   }), [place]);
   const { x: grabX, y: grabY } = lift.grab;
   const { x: slackX, y: slackY } = lift.slack;
@@ -78,15 +90,21 @@ export function DragView({
     const pose = new DragPoseMotion(element.current, anchor.current, { x: grabX, y: grabY }, { x: slackX, y: slackY }, DRAG_CAPTION_REST);
     const caption = new DragCaptionPlate(spot.current, plate.current, DRAG_CAPTION_REST, (next) => pose.hangAt(next));
     moves.current = { pose, caption };
-    const heights = typeof ResizeObserver === "function" ? new ResizeObserver(() => pose.hang()) : null;
-    heights?.observe(element.current);
     return () => {
       moves.current = null;
-      heights?.disconnect();
       caption.dispose();
       pose.stop();
     };
   }, [grabX, grabY, slackX, slackY]);
+  // Every element of a stack has a height of its own, and the caption stands
+  // under the lowest.
+  useLayoutEffect(() => {
+    if (!element.current || typeof ResizeObserver !== "function") return;
+    const heights = new ResizeObserver(() => moves.current?.pose.hang());
+    heights.observe(element.current);
+    for (const one of element.current.querySelectorAll("[data-feed-drag-stack-element]")) heights.observe(one);
+    return () => heights.disconnect();
+  }, [children]);
   const { row, beside } = place;
   useLayoutEffect(() => {
     if (held) return;
@@ -125,11 +143,13 @@ export function PageDragView({
   drag,
   drawer,
   lift,
+  hand,
   children,
 }: {
   drag: PageDrag;
   drawer: DragDrawer;
   lift: Pick<DragLift, "grab" | "slack">;
+  hand?: Ref<DragHand>;
   children: ReactNode;
 }) {
   const shown = useSyncExternalStore(drag.subscribe, drag.shown, drag.shown);
@@ -146,6 +166,7 @@ export function PageDragView({
   return (
     <DragView
       ref={ref}
+      hand={hand}
       action={shown?.action ?? null}
       place={place}
       lift={lift}

@@ -113,11 +113,12 @@ describe("the selection's right click menu in the menu panel", () => {
     expect(args.request.anchor).toEqual({ x: 300, y: 200, width: 0, height: 0 });
     expect(args.request.opener).toEqual({ kind: "point" });
     expect(args.request.spec.entries.map((entry) => ("id" in entry ? entry.id : entry.kind))).toEqual(
-      ["caption", "separator", "connect", "disconnect", "merge", "delete"],
+      ["caption", "separator", "connect", "separator", "merge", "separator", "disconnect", "separator", "delete"],
     );
     // The frame holds the menu with the note of a failed read too: the
-    // caption 28, the separator 9, four rows of 32, then 9 and 28 more.
-    expect(args.request.size.height).toBe(10 + 28 + 9 + 4 * 32 + 9 + 28);
+    // caption 28, four rows of 32 in groups of their own, four separators of
+    // 9, then 9 and a note of three lines more.
+    expect(args.request.size.height).toBe(10 + 28 + 4 * 32 + 4 * 9 + 9 + 28 + 2 * 16);
     expect(screen.queryByText("2 elements")).toBeNull();
   });
 

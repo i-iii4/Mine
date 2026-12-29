@@ -5,17 +5,19 @@
 //! window. The menu panel once crashed in the first watched setter, `setOpaque:`,
 //! after the class of such a window was changed (SPEC_MENU_WINDOW.md, МО62а).
 //! Here no class changes: the window is dressed with the public setters only,
-//! takes the frames and levels of both its uses, and goes with its page,
-//! twice, without an exception or a crash. A crash ends the process: the test
+//! takes the frames and levels of both its uses, each time on the desktop in
+//! front, and goes with its page, twice, without an exception or a crash. A crash ends the process: the test
 //! fails.
 //!
-//! What this cannot hold: the page's frames, and whether the window passes the
-//! pointer to the window under it. No window comes to the screen here.
+//! What this cannot hold: the page's frames, whether the window passes the
+//! pointer to the window under it, and an app window in full screen, which
+//! would take the user's desktop and focus.
 //!
 //! No standard harness (`harness = false` in Cargo.toml): AppKit makes a
-//! window on the process's main thread only. Nothing comes to the screen and
-//! nothing takes the focus: no window is ordered in, and the process may not
-//! be activated (activation policy `prohibited`: no Dock icon). The window's
+//! window on the process's main thread only. Nothing is seen on the screen and
+//! nothing takes the focus: the window comes to the screen clear through, its
+//! alpha 0, and the process may not be activated (activation policy
+//! `prohibited`: no Dock icon). The window's
 //! frames are on the check screen (`mine_lib::check_screen`: the built-in
 //! display while it is on, else the main one; SPEC_SYSTEM_RELIABILITY.md,
 //! INV-05), at the same places from its top left corner as from the main
@@ -152,7 +154,14 @@ mod appkit {
         place(window, frame, what)?;
         let (now, now_level) = frame_and_level(window);
         ensure(now == frame, &format!("the window took {now:?} for {frame:?}"))?;
-        ensure(now_level == level, &format!("the window's level is {now_level}, not {level}"))
+        ensure(now_level == level, &format!("the window's level is {now_level}, not {level}"))?;
+        // Off the screen before it was placed or on it, the window comes to
+        // the desktop in front (НО4).
+        let visible: bool = msg_send![window, isVisible];
+        let in_front: bool = msg_send![window, isOnActiveSpace];
+        let alpha: f64 = msg_send![window, alphaValue];
+        ensure(visible && in_front, &format!("placed, the window is visible={visible} on_active_space={in_front}"))?;
+        ensure(alpha == 0.0, &format!("the test's window is seen, its alpha {alpha}"))
     }
 
     /// One window, as Tauri makes the outside window: tao's, unfocusable,

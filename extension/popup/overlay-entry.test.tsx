@@ -298,19 +298,19 @@ describe("one editor per tab (SPEC_AUDIT_FIXES.md, Г3.1)", () => {
 
     act(() => closeButton());
     expect(editors()).toHaveLength(0);
-    expect(ask("mineClipperIsOpen")).toEqual({ open: false });
+    expect(ask("mineClipperIsOpen")).toMatchObject({ open: false });
   });
 
   it("does not show an editor whose mount a close overtook", async () => {
     await act(async () => {
       ask("showClipperOverlay");
-      expect(ask("mineClipperIsOpen")).toEqual({ open: true });
+      expect(ask("mineClipperIsOpen")).toMatchObject({ open: true });
       closeButton();
-      expect(ask("mineClipperIsOpen")).toEqual({ open: false });
+      expect(ask("mineClipperIsOpen")).toMatchObject({ open: false });
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(editors()).toHaveLength(0);
-    expect(ask("mineClipperIsOpen")).toEqual({ open: false });
+    expect(ask("mineClipperIsOpen")).toMatchObject({ open: false });
   });
 
   it("opens the editor anew once the previous one finished mounting", async () => {

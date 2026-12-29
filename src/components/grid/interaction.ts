@@ -1,5 +1,5 @@
 import { scrollBehavior } from "@/lib/motion";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { LightElement } from "@/types";
 import type { WordWidths } from "@/types/fontMetrics";
 import type { MasonryLayout, MasonryPosition, VisibilityIndex } from "@/lib/masonryLayout";
@@ -50,6 +50,9 @@ export type MarqueeSelection = {
   start: LayoutPoint;
   current: LayoutPoint;
   active: boolean;
+  /** The selection a Shift drag adds to; null for a drag that replaces it
+   *  (SPEC_GROUP_SELECTION.md, «Marquee With Shift»). */
+  added: ReadonlySet<string> | null;
 };
 export type ScrollAnchor = {
   slug: string;
@@ -73,6 +76,15 @@ export type PendingScrollAnchor = {
   routeKey: string;
   anchor: ScrollAnchor;
 };
+
+/** The edge of the feed the key goes to: ⌘↑ and Home, ⌘↓ and End
+ *  (SPEC_KEYBOARD.md, «Feed»). */
+export function feedEdgeOfKey(event: KeyboardEvent): "start" | "end" | null {
+  if (event.altKey || event.ctrlKey || event.shiftKey) return null;
+  const [start, end] = event.metaKey ? ["ArrowUp", "ArrowDown"] : ["Home", "End"];
+  if (event.key === start) return "start";
+  return event.key === end ? "end" : null;
+}
 
 export function isGridArrowKey(key: string): key is GridArrowKey {
   return key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown";
@@ -354,6 +366,11 @@ export function findFirstElementAtOrBelowTop(
   return best ? { slug: best.slug, offsetTop: best.itemTop - scrollTop } : null;
 }
 
+/** Where the feed stands at its very end. */
+export function feedEndScrollTop(layout: MasonryLayout, viewportHeight: number, topInset: number): number {
+  return Math.max(0, topInset + layout.totalHeight + GRID_BOTTOM_INSET_PX - viewportHeight);
+}
+
 export function clampedScrollTopForAnchor(
   layout: MasonryLayout,
   viewportHeight: number,
@@ -362,11 +379,7 @@ export function clampedScrollTopForAnchor(
   topInset: number,
 ): number {
   const unclamped = topInset + position.top - anchor.offsetTop;
-  const maxScrollTop = Math.max(
-    0,
-    topInset + layout.totalHeight + GRID_BOTTOM_INSET_PX - viewportHeight,
-  );
-  return Math.min(Math.max(0, unclamped), maxScrollTop);
+  return Math.min(Math.max(0, unclamped), feedEndScrollTop(layout, viewportHeight, topInset));
 }
 
 export function isPositionVisibleInViewport(
@@ -507,8 +520,8 @@ export function arrowWalkViewportTop(
 
 /// Whether an element may leave the skeleton: its height is exact in the feed's
 /// presentation, or the metrics pass is over. The presentation is required, not
-/// defaulted: an element with media is text-free in `media` and `media-only` and
-/// shows its text in `elements`, and judging one by the other's rules lays its
+/// defaulted: an element with media is text-free in `media` and shows its
+/// text in `elements`, and judging one by the other's rules lays its
 /// text out on the worst allowance and shifts the column once it is measured
 /// (SPEC_FEED_DISPLAY.md, Д15; SPEC_AUDIT_FIXES.md, В5.4).
 export function elementCanRenderFromDeterministicHeight(
@@ -639,6 +652,16 @@ export function isEmptyGridPointerTarget(target: EventTarget | null): boolean {
       "[data-radix-popper-content-wrapper]",
     ].join(","),
   );
+}
+
+/** A primary press with Shift alone, over anything of the feed but a text field:
+ *  its drag is the marquee (SPEC_GROUP_SELECTION.md, «Marquee With Shift»).
+ *  A menu or a dialog of an element is drawn off the feed, though React hands
+ *  the feed its events. */
+export function isShiftMarqueePress(event: ReactMouseEvent<HTMLElement>): boolean {
+  if (event.button !== 0 || !event.shiftKey || event.metaKey || event.altKey || event.ctrlKey) return false;
+  if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return false;
+  return !event.target.closest("input, textarea, select, [contenteditable='true']");
 }
 
 export function elementSlugFromKeyboardTarget(target: EventTarget | null): string | null {

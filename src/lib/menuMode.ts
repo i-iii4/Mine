@@ -1,11 +1,9 @@
 // Where the app's menus are drawn (SPEC_MENU_WINDOW.md, МО33). `window`, the
 // default, draws them in the menu panel, a window of its own that may reach
 // past the edges of the Mine window; `web` draws them on the page, inside the
-// window. The setting `Menus beyond window edges` of the settings window's
-// Appearance section chooses it for the whole app (SPEC_SETTINGS_WINDOW.md,
-// «Appearance»; decision of 24.11.2026).
-
-import { broadcastSettingsChange } from "./settingsChanged";
+// window: the browser checks ask for it by the key, and a menu the panel does
+// not take falls back to it. The settings window has no row for it (user's
+// decision of 29.12.2026).
 
 export type MenuMode = "web" | "window";
 
@@ -27,15 +25,4 @@ export function menuMode(): MenuMode {
   } catch {
     return DEFAULT_MENU_MODE;
   }
-}
-
-/** Store `mode` and tell every page. The default is stored as no key. */
-export function chooseMenuMode(mode: MenuMode): void {
-  try {
-    if (mode === DEFAULT_MENU_MODE) window.localStorage.removeItem(MENU_MODE_STORAGE_KEY);
-    else window.localStorage.setItem(MENU_MODE_STORAGE_KEY, mode);
-  } catch (error) {
-    console.error("Failed to store the menu mode:", error);
-  }
-  broadcastSettingsChange(MENU_MODE_STORAGE_KEY);
 }

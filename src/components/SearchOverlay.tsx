@@ -465,7 +465,7 @@ export function SearchOverlay({
     (event: ReactKeyboardEvent<HTMLInputElement>) => {
       // ⌘K opens the active row's More menu, as on an element in the feed. The
       // menu takes the keyboard while open; ⌘K or Escape there closes it.
-      if (commandById("element-menu").matches?.(event.nativeEvent)) {
+      if (commandById("open-menu").matches?.(event.nativeEvent)) {
         if (!activeElement) return;
         event.preventDefault();
         setMoreMenuRequestSequence((current) => current + 1);
@@ -625,7 +625,7 @@ export function SearchOverlay({
             moreMenuRequestSequence={isActive ? moreMenuRequestSequence : 0}
             // Here ⌘K opens the menu of the row under the pointer: the
             // pointer and the arrows move one active row.
-            moreMenuShortcut={commandById("element-menu").combo}
+            moreMenuShortcut={commandById("open-menu").combo}
             onToggleTag={handleToggleTag}
             onCreateAndAssign={handleCreateAndAssign}
             onRequestRename={handleRequestRename}

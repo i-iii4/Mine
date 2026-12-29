@@ -1,6 +1,6 @@
 # SPEC: Graph View
 
-**Состояние:** реализовано. Источник: раздел «Status» ниже; PLAN.md, Phase 30; меню коллекции и переименование на пилюле PLAN.md, 51.51; коллекция, которой нет в показанном графе, PLAN.md, 51.58. **Сверка с кодом:** 25.11.2026, раздел «Rearranging Around An Opened Collection», ВК1–ВК8; 24.11.2026, раздел «Меню коллекции и переименование на месте»; остальное 15.11.2026, существование названных файлов.
+**Состояние:** реализовано. Источник: раздел «Status» ниже; PLAN.md, Phase 30; меню коллекции и переименование на пилюле PLAN.md, 51.51; коллекция, которой нет в показанном графе, PLAN.md, 51.58. **Сверка с кодом:** 29.12.2026, ГП3, ГП5, ГП7 и место переключателя `Opening a collection` (`src/components/GraphDisplayMenu.tsx`); 25.11.2026, раздел «Rearranging Around An Opened Collection», ВК1–ВК8; 24.11.2026, раздел «Меню коллекции и переименование на месте»; остальное 15.11.2026, существование названных файлов.
 
 Related documents: [ARCHITECTURE.md](ARCHITECTURE.md) | [PLAN.md](PLAN.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)
 
@@ -21,12 +21,13 @@ The verified boundary includes:
   plus explicit large-library materialization;
 - Canvas rendering with screen-fixed thumbnails, collision-safe collection
   labels, stable hover/click/context-menu/drag contracts and resize-safe layout;
-- persisted edge visibility in the common Settings window, selected-node
+- persisted edge visibility in the graph's Display panel, selected-node
   synchronization, conditional centering, keyboard navigation and an
   `aria-live` status model;
-- с 11.10.2026 панель графа на кнопке `Display` и в окне настроек включает и
-  выключает только дополнительные связи между элементами (`Wikilinks`,
-  `Related notes`), коллекции показываются всегда (раздел «Панель графа»);
+- панель графа на кнопке `Display` включает и выключает только дополнительные
+  связи между элементами (`Wikilinks`, `Related notes`) и выбирает, как
+  открывается коллекция; коллекции показываются всегда (раздел «Панель
+  графа»);
 - Rust/unit coverage and dark/light real-browser Canvas pixel, hover, resize,
   request-bound and interaction-performance acceptance.
 
@@ -650,9 +651,8 @@ free and the next snapshot pins it. The one exception is a collection the graph
 on screen does not hold: it has no pill to teleport (below, ВК1–ВК8).
 
 **Коллекция, которой нет в показанном графе.** Решение пользователя
-25.11.2026; переключатель `Opening a collection` в разделе `Graph` окна
-настроек ([SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md), раздел «Graph»;
-PLAN.md, строка 51.58). До решения коллекция без запомненной позиции
+25.11.2026; переключатель `Opening a collection` в панели графа (раздел
+«Панель графа», ГП3; PLAN.md, строка 51.58). До решения коллекция без запомненной позиции
 оставалась без координат, d3 ставил её на свою спираль вокруг начала
 координат графа, а начало координат могло быть у края экрана или за ним.
 Камера после 18 тактов плыла туда, и коллекция «приезжала» из места, которое
@@ -699,7 +699,7 @@ PLAN.md, строка 51.58). До решения коллекция без за
 
 Код: [GraphView.tsx](src/components/GraphView.tsx) (`graphData`: узлы
 показанного графа, центр кадра, спираль), [graphCollectionEntry.ts](src/lib/graphCollectionEntry.ts)
-(вариант и его хранение), [GraphSection.tsx](src/settings/GraphSection.tsx)
+(вариант и его хранение), [GraphDisplayMenu.tsx](src/components/GraphDisplayMenu.tsx)
 (переключатель).
 
 The centring force is aimed at the pinned collection, never at the origin. The
@@ -1251,16 +1251,12 @@ active route determines the snapshot automatically:
 - Everything → `library`;
 - collection route → `current_route`.
 
-Видимость связей меняют два места с одним значением: панель графа на кнопке
-`Display` во втором ряду хрома и раздел `Graph` окна настроек (раздел
-«Панель графа», 11.10.2026). Обе поверхности снаружи холста; страница
-вкладки передаёт в Graph View одно неизменяемое значение. Холст настройки не
-читает и не сохраняет. До 11.10.2026 переключатели были только в окне
-настроек, и среди них был `Collections`.
-
-Вариант `Opening a collection` (ВК1–ВК8, 25.11.2026) меняет только раздел
-`Graph` окна настроек; в панели графа его нет. Страница вкладки передаёт
-его в Graph View так же, одним значением (`collectionEntry`).
+Видимость связей и вариант `Opening a collection` (ВК1–ВК8) меняет одно место:
+панель графа на кнопке `Display` во втором ряду хрома (раздел «Панель графа»).
+Строк графа в окне настроек нет (решение пользователя 29.12.2026). Панель стоит
+снаружи холста; страница вкладки передаёт в Graph View неизменяемые значения
+связей и варианта (`collectionEntry`). Холст настройки не читает и не
+сохраняет.
 
 `Show all` remains a contextual action, shown only for a truncated library
 snapshot with `can_materialize_full = true`. It is session-local and resets when
@@ -1277,9 +1273,8 @@ Graph View remounts; it is not a general preference.
 
 Где живёт: панель в [GraphDisplayMenu.tsx](src/components/GraphDisplayMenu.tsx)
 на общей кнопке и панели [DisplayMenu.tsx](src/components/DisplayMenu.tsx);
-значение в [graphPreferences.ts](src/lib/graphPreferences.ts); раздел Graph
-окна настроек в [GraphSection.tsx](src/settings/GraphSection.tsx) и его
-слушатель в [SettingsApp.tsx](src/settings/SettingsApp.tsx); запрос в
+значения в [graphPreferences.ts](src/lib/graphPreferences.ts) и
+[graphCollectionEntry.ts](src/lib/graphCollectionEntry.ts); запрос в
 `GraphOptions` ([graph.rs](src-tauri/src/storage/graph.rs)).
 
 **ГП1.** Кнопка. В режиме Graph кнопка `Display` (иконка Lucide `Settings2`,
@@ -1292,14 +1287,17 @@ Graph View remounts; it is not a general preference.
 панель ленты.
 
 **ГП2.** Вид. Панель графа собрана из тех же компонентов, что панель ленты, и
-выглядит так же: штатное меню `DropdownMenu` ширины по содержимому (от 128 до
-300px), выровненное по правому краю кнопки, подпись группы как у групп ленты
+выглядит так же: штатное меню `DropdownMenu` той же ширины, что у ленты
+(DESIGN_SYSTEM.md, «Ширина»), выровненное по правому краю кнопки, подпись группы как у групп ленты
 (`px-plate py-1.5 font-mono text-sm text-muted-foreground`). Новых размеров,
 цветов и токенов нет.
 
-**ГП3.** Состав. Одна группа `Links` с двумя переключателями: `Wikilinks`
+**ГП3.** Состав. Первая группа `Links` с двумя переключателями: `Wikilinks`
 (ссылки `[[…]]` из текста заметки на другой элемент или на страницу
 коллекции) и `Related notes` (связи происхождения, которые записывает Mine).
+Вторая группа `Opening a collection` с выбором одного из двух: `Center` (по
+умолчанию) и `Pan to it`. Она решает, как встаёт коллекция, которой нет в
+показанном графе (ВК1–ВК8), и действует со следующего открытия коллекции (ВК7).
 Переключатель это пункт-флажок меню (`DropdownMenuCheckboxItem`): у
 включённого галочка `Check` 13px в обычном слоте иконки, у выключенного слот
 пуст, текст стоит на общей колонке меню, как у пунктов выбора ленты.
@@ -1333,7 +1331,7 @@ Graph View remounts; it is not a general preference.
 16.10.2026 холст сравнивал только число и оставлял прежние линии.
 
 **ГП5.** Коллекции. Узлы коллекций и рёбра членства показываются всегда.
-Переключателя для них нет ни в панели, ни в окне настроек. Поле
+Переключателя для них нет. Поле
 `include_collections` удалено из сохранённых настроек и из запроса графа
 (`GraphOptions`): ядро строит коллекции безусловно, а это поле в запросе от
 старой страницы пропускается как неизвестное. Сохранённое до 11.10.2026
@@ -1348,14 +1346,15 @@ Graph View remounts; it is not a general preference.
 значение читается как значение по умолчанию для того, чего в нём нет. Выбор
 переживает перезапуск и общий для всех вкладок, окон и пространств.
 
-**ГП7.** Синхронизация. Панель и раздел Graph окна настроек меняют одно
-значение одной функцией `setGraphPreference`: запись в хранилище, применение
-на своей странице сразу и событие `settings-changed` с ключом и значением.
-Страница вкладки и окно настроек, получив событие, принимают переданное
-значение и перечитывают его (`reloadGraphPreferences`). Поэтому открытая
-панель, граф в другой вкладке и раздел Graph показывают изменение сразу, в
-какую бы сторону оно ни шло. Равное значение не публикуется: собственное
-событие страницы, вернувшись к ней, не запрашивает снимок повторно.
+**ГП7.** Синхронизация. Панель меняет связи функцией `setGraphPreference`, а
+вариант открытия коллекции функцией `chooseGraphCollectionEntry` (ключ
+`mine.graphCollectionEntry`, значения `center` и `pan`). Каждая пишет значение в
+хранилище, сразу применяет его на своей странице и шлёт событие
+`settings-changed` с ключом и значением. Страницы других вкладок принимают
+переданное значение и перечитывают его (`reloadGraphPreferences`,
+`reloadGraphCollectionEntry`). Поэтому открытая панель и граф в другой вкладке
+показывают изменение сразу. Равное значение не публикуется: собственное событие
+страницы, вернувшись к ней, не запрашивает снимок повторно.
 
 **ГП8.** Внутри холста графа своих элементов управления по-прежнему нет
 (раздел «Controls And Settings»): панель живёт в хроме, как панель ленты.
@@ -1371,7 +1370,7 @@ Graph View remounts; it is not a general preference.
 Проверки: `GraphView.test.tsx` (новые линии без перезапуска симуляции и без
 движения камеры; оседающая раскладка не останавливается; столько же других
 линий доходят до холста; запрос по переключателю панели),
-`GraphDisplayMenu.test.tsx`, `GraphSection.test.tsx`,
+`GraphDisplayMenu.test.tsx`,
 `GraphAuditRoute.test.tsx`, `test:graph` (тёмная тема: выключение обоих
 видов убирает пунктир, включение возвращает, картинки узлов остаются на тех
 же местах, кадров не больше 5 на переключение).
@@ -1382,13 +1381,13 @@ Graph View remounts; it is not a general preference.
 
 1. Та же кнопка `Display` с тем же именем «Display options» и той же иконкой
    в обоих видах; меняется только содержимое панели.
-2. Подпись группы `Links`; порядок пунктов как в окне настроек: `Wikilinks`,
-   затем `Related notes`.
+2. Подпись группы `Links`; порядок пунктов: `Wikilinks`, затем
+   `Related notes`.
 3. Переключатель это пункт-флажок меню с галочкой в слоте иконки.
    `DropdownMenuCheckboxItem` приведён к виду `DropdownMenuRadioItem`: до
    11.10.2026 он нигде не использовался и сдвигал текст на `pl-8`.
-4. Раздел Graph окна настроек остаётся с двумя флажками, строка
-   `Collections` убрана.
+4. Строки `Collections` нет: коллекции видны всегда (ГП5). Раздел Graph окна
+   настроек, который оставляло это решение, снят 29.12.2026.
 5. Ссылка на страницу коллекции считается связью `Wikilinks`, а не частью
    коллекций (ГП5).
 6. Смена вида закрывает открытую панель (ГП1).
@@ -1513,11 +1512,12 @@ neighbor count for assistive technology.
 - persisted graph preferences are forwarded unchanged to the graph snapshot
   request and a settings change reloads the projection.
 - Панель графа (от ГП1 до ГП7): в Graph кнопка `Display` открывает панель графа,
-  в Grid панель ленты; одна группа `Links` с флажками `Wikilinks` и
-  `Related notes`, без `Collections`; флажок срабатывает сразу, панель
+  в Grid панель ленты; группа `Links` с флажками `Wikilinks` и
+  `Related notes`, без `Collections`, и группа `Opening a collection` с выбором
+  `Center` или `Pan to it`; выбор срабатывает сразу, панель
   остаётся открытой, граф запрашивает снимок с новыми связями; значение
   сохраняется; старое `include_collections: false` не доходит до запроса;
-  изменение в панели видно в окне настроек и наоборот.
+  изменение в панели видно в другой вкладке.
 - collection-membership links are straight and solid; wikilink/related-note
   links are curved and dashed with deterministic pair-stable curvature.
 - reference dash segments preserve the `4px / 4px` visual rhythm across zoom.
@@ -1536,8 +1536,8 @@ neighbor count for assistive technology.
   камера меняет только масштаб; коллекция из показанного графа закреплена
   там, где стоит; при `Pan to it` всё как до решения; смена варианта не
   перестраивает граф; переименованная на пилюле открытая коллекция стоит на
-  месте прежней (`GraphView.test.tsx`); переключатель раздела `Graph`
-  (`GraphSection.test.tsx`); хранение и синхронизация варианта
+  месте прежней (`GraphView.test.tsx`); переключатель в панели графа
+  (`GraphDisplayMenu.test.tsx`); хранение и синхронизация варианта
   (`graphCollectionEntry.test.ts`).
 
 ### Browser Acceptance
@@ -1622,7 +1622,7 @@ verification prerequisite.
 4. **DONE: Canvas renderer** — `GraphView`, measured mount, tick-delayed initial
    fit, resize-stable physics, custom paint/hit areas and shared hover preview.
 5. **DONE: Minimal controls and Detail integration** — automatic route scope,
-   persisted Graph preferences in common Settings, selected-node sync and
+   persisted Graph preferences in the graph's Display panel, selected-node sync and
    conditional centering; graph-local search/settings controls removed.
 6. **DONE: Display mode wiring** — persisted secondary-bar switch, route
    preservation and refresh events.

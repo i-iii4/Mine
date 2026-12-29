@@ -6,9 +6,10 @@
 // library tells its target a frame later, and a quick release would then do
 // what the frame before said.
 
-import type { DragAction, ElementDragPlace, ScreenPoint } from "@/types";
+import { TAB_BAR_HEIGHT_PX } from "@/tabbar/constants";
+import type { DragAction, ElementDragPlace, ScreenPoint, ScreenRect } from "@/types";
 import { DRAG_HOME_RADIUS_PX, dragActionAt, type DragCargo, type DragTarget } from "./dragAction";
-import { dropTargetAt } from "./remoteElementDrop";
+import { dropPlaceAt, dropTargetAt, sameDropWord, type DropWord } from "./remoteElementDrop";
 import { sidebarRowKeyFromPoint } from "./sidebarDndCollision";
 
 /** What the page began to drag. */
@@ -37,11 +38,18 @@ export interface PageDragShown {
   action: DragAction | null;
 }
 
+/** How what the page draws goes once it is let go: into a place of the page,
+ *  or with none fading where it is (ДП22). */
+export interface PageLeaving {
+  into: ScreenRect | null;
+}
+
 /** Who draws what is dragged to the drag's end (SPEC_OUTSIDE_WINDOW.md, ПК2):
  *  until it is known, the page holds it as it was lifted. */
 export type DragDrawer = "undecided" | "page" | "outside";
 
 const NO_DROP: PageDrop = { target: { kind: "home" }, action: null };
+const NO_WORD: DropWord = { action: null, into: null };
 
 /** Whether the topmost thing at (`x`, `y`) is the feed's element `slug`. */
 function overFeedElement(slug: string, x: number, y: number): boolean {
@@ -65,6 +73,7 @@ export class PageDrag {
   private begun: PageDragBegin | null = null;
   private point: ScreenPoint = { x: 0, y: 0 };
   private drop: PageDrop = NO_DROP;
+  private word: DropWord = NO_WORD;
   /** Elements over another page, a bar or nothing: what the backend says a
    *  drop there would do. */
   private elsewhere: { action: DragAction | null } | null = null;
@@ -81,9 +90,27 @@ export class PageDrag {
   /** What the page draws at the pointer; `null` with no drag. */
   shown = (): PageDragShown | null => this.seen;
 
-  /** What a drop on this page would do, whatever is under the pointer
-   *  elsewhere. */
-  ownAction = (): DragAction | null => this.drop.action;
+  /** What a drop on this page would do and where it goes, whatever is under
+   *  the pointer elsewhere. */
+  ownWord = (): DropWord => this.word;
+
+  /** How what is dragged goes if let go now, asked before `end`; `null`: at
+   *  once. `asks`: a question comes before it opens anything (ДП23). */
+  leaving(asks: boolean): PageLeaving | null {
+    switch (this.seen?.action ?? null) {
+      case null:
+        return null;
+      case "open_in_new_window":
+        // The window it would grow into is not the page's to draw (ДП19).
+        return asks ? { into: null } : null;
+      case "open_in_new_tab":
+      case "open_in_new_tabs":
+        // Its tab is over the page: the page's edge cuts it on its way there.
+        return { into: asks ? null : { x: 0, y: -TAB_BAR_HEIGHT_PX, width: window.innerWidth, height: TAB_BAR_HEIGHT_PX } };
+      default:
+        return { into: this.elsewhere === null ? this.word.into : null };
+    }
+  }
 
   begin(begun: PageDragBegin): void {
     this.end();
@@ -117,6 +144,7 @@ export class PageDrag {
     window.removeEventListener("scroll", this.look, true);
     this.begun = null;
     this.drop = NO_DROP;
+    this.word = NO_WORD;
     this.elsewhere = null;
     this.seen = null;
     this.emit();
@@ -131,16 +159,24 @@ export class PageDrag {
   private readonly look = (): void => {
     if (this.begun === null) return;
     const target = targetOf(this.begun, this.point);
-    this.drop = { target, action: dragActionAt(target, this.begun.cargo) };
-    this.publish();
+    const action = dragActionAt(target, this.begun.cargo);
+    const word = { action, into: dropPlaceAt(this.point, action) };
+    // A list scrolled under a pointer at rest brings another row, or the same
+    // one to another place, and changes nothing the page draws.
+    const replaced = !sameDropWord(word, this.word);
+    this.drop = { target, action };
+    this.word = word;
+    if (!this.publish() && replaced) this.emit();
   };
 
-  private publish(): void {
+  /** Whether what the page draws changed. */
+  private publish(): boolean {
     const action = this.elsewhere === null ? this.drop.action : this.elsewhere.action;
     const { seen, point } = this;
-    if (seen !== null && seen.action === action && seen.point.x === point.x && seen.point.y === point.y) return;
+    if (seen !== null && seen.action === action && seen.point.x === point.x && seen.point.y === point.y) return false;
     this.seen = { point, action };
     this.emit();
+    return true;
   }
 
   private emit(): void {

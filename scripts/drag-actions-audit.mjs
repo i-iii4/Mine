@@ -7,11 +7,13 @@
 // taken from under the pointer as the feed shows it there, pixel for pixel, the
 // outside window draws the same pixels over it, no change of its size, place
 // or lift jumps, and one readable caption keeps to its left edge, 4 px under
-// it, or clear of the arrow on it. Starts and stops its own Vite.
+// it, or clear of the arrow on it. Let go, the element goes into the row or the
+// field and fades there, or fades where it is (ДП22 to ДП24), its target bright
+// until it is gone. Starts and stops its own Vite.
 import { readFileSync } from "node:fs";
 import { webkit } from "playwright";
 import { COLD_START_MS, startAuditVite } from "./audit-vite.mjs";
-import { between, captionsBroken, captionsOff, installDragReader, poseJumps, poseTrack } from "./drag-motion-frames.mjs";
+import { between, captionsBroken, captionsOff, installDragReader, landingFaults, poseJumps, poseTrack } from "./drag-motion-frames.mjs";
 import { differingPixels, drawnShare } from "./drawn-pixels.mjs";
 
 /** The width of the window a drop opens, the smallest of Mine's, as the backend
@@ -57,7 +59,7 @@ function tauriMock() {
       sidebar: { width_px: 620, collapsed: window.__auditOpenElement !== undefined }, lead: true, fresh_start: false,
     },
     get_vault_path: "/vault",
-    open_vault: { indexed: elements.length, derived_store_ready: true, thumbs_root: "/thumbs" },
+    open_vault: { vault_id: "space", indexed: elements.length, derived_store_ready: true, thumbs_root: "/thumbs" },
     selection_generation: 1,
     list_shortcut_overrides: {},
     list_known_vaults: ["/vault"],
@@ -114,7 +116,7 @@ function tauriMock() {
         listeners.push({ event: args.event, handler: args.handler });
         return listeners.length;
       }
-      window.__auditCommands.push({ command, args });
+      window.__auditCommands.push({ command, args, time: performance.now() });
       // The outside window drew nothing in its time: the page draws to the end
       // (SPEC_OUTSIDE_WINDOW.md, ПК2).
       if (command === "begin_element_drag" && !window.__auditUndecided) {
@@ -377,7 +379,34 @@ try {
     check(fades(returned) >= 2 && captionsOff(returned).length === 0, `its caption fades out where it stands (${fades(returned)} frames between)`);
     await page.keyboard.press("Escape");
     await page.mouse.up();
+    /** Let go at `to`: every frame from a moment before it to the end of its
+     *  way, and when the drop asked for its command. */
+    const dropped = async (to, { into = null, level = motion, lit = null, command = null, ms = SETTLE_MS }, label) => {
+      await page.evaluate(async (level) => {
+        localStorage.setItem("mine.motion", level);
+        (await import("/src/lib/motion.ts")).reloadMotionLevel();
+      }, level);
+      await pickUp();
+      await page.waitForTimeout(150);
+      await page.mouse.move(to.x, to.y);
+      await page.waitForTimeout(ms);
+      const frames = await record(async () => {
+        await page.mouse.up();
+        await page.waitForTimeout(450);
+      });
+      const { faults, track } = landingFaults(frames, { into, level, lit });
+      console.log(`${say}: ${label}: ${track}`);
+      check(faults.length === 0, `${label} (${faults.length === 0 ? "every frame" : faults.join("; ")})`);
+      if (command !== null) {
+        const asked = await page.evaluate((command) => window.__auditCommands.find((one) => one.command === command)?.time ?? null, command);
+        const wait = asked === null ? null : asked - frames.at(-1).released;
+        check(wait !== null && wait < 100, `${label}: its command waits for no motion (${wait?.toFixed(0)} ms)`);
+      }
+    };
+    const connects = await row("Collection 2");
+    const held = await row("Inbox");
     if (width < 1000) {
+      await dropped(connects, { command: "add_tag" }, "15. let go on a row at Off it is gone at once");
       await page.close();
       continue;
     }
@@ -496,6 +525,71 @@ try {
       asked = await letGo();
       check(gone !== null && gone <= 1 && asked.length === 0, `9. Escape ${where}: gone in ${gone} frame, nothing asked (${JSON.stringify(asked)})`);
     }
+
+    // 16. A right press lets go of it and opens no menu, and the left button's
+    // release then does nothing (ДП5).
+    const menus = () => page.evaluate(() => [
+      document.querySelectorAll('[role="menu"]').length,
+      window.__auditCommands.filter(({ command }) => /menu/.test(command) && command !== "report_focused_editor").map(({ command }) => command),
+    ]);
+    await pickUp();
+    await move(free);
+    await settled();
+    await page.mouse.down({ button: "right" });
+    await page.waitForTimeout(100);
+    const [opened, askedMenus] = await menus();
+    shown = await drag();
+    await page.mouse.up({ button: "right" });
+    asked = await letGo();
+    check(shown.element === null && opened === 0 && askedMenus.length === 0 && asked.length === 0, `16. a right press lets go of it, opens no menu, and the release does nothing (${describe(shown)}, ${opened} menus, ${JSON.stringify([...askedMenus, ...asked])})`);
+
+    // 17. ⌘A takes every element of the feed; the stack's caption stands under
+    // the lowest element it shows, whichever that is (ДП8).
+    await page.evaluate(() => window.__auditFire("edit-menu-command", "select_all"));
+    const every = await page.getByText("60 elements selected").waitFor({ timeout: 2000 }).then(() => true, () => false);
+    check(every, "17. Select All takes all 60 elements of the feed");
+    const short = await centre('[data-element-slug="element-3"]');
+    await page.mouse.move(short.x, short.y);
+    await page.mouse.down();
+    await page.mouse.move(short.x + 12, short.y, { steps: 4 });
+    for (const [where, point] of [["free place", home], ["a row", connects]]) {
+      await move(point);
+      shown = await settled();
+      const bottoms = await page.evaluate(() => [...document.querySelectorAll("[data-drag-view] [data-feed-drag-stack-element]")].map((node) => node.getBoundingClientRect().bottom));
+      const lowest = Math.max(...bottoms);
+      check(bottoms.length === 4 && lowest > shown.element.bottom + 8 && near(shown.caption.top - lowest, 4, 1), `17. on ${where} a stack's caption stands 4 px under its lowest element (${(shown.caption.top - lowest).toFixed(1)} px; the front one ends ${(lowest - shown.element.bottom).toFixed(0)} px higher)`);
+    }
+    // The row is named before the release, for the outside window (ДП25).
+    const said = await page.evaluate(() => window.__auditCommands.filter(({ command }) => command === "report_element_action").at(-1)?.args);
+    check(said?.action === "connect" && near(said.into?.y ?? -1, connects.box.y, 1) && near(said.into?.height ?? -1, connects.box.height, 1), `17. and the page has named the row they go into (${JSON.stringify(said)})`);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await page.keyboard.press("Escape");
+
+    // 15. Let go, it goes where it was let go (ДП22 to ДП24).
+    await dropped(connects, { into: connects.box, lit: "tag:Collection 2", command: "add_tag" }, "15. let go on a row it goes into it and fades");
+    await dropped(field, { into: field.box, lit: "field", command: "create_untitled_channel" }, "15. let go on the field it goes into it and fades");
+    await dropped(held, { lit: "tag:Inbox" }, "15. let go on the row that has it, it fades where it is");
+    await dropped(connects, { level: "minimal", lit: "tag:Collection 2", command: "add_tag" }, "15. let go on a row at Minimal it fades where it is");
+    await page.evaluate(async () => {
+      localStorage.setItem("mine.motion", "full");
+      (await import("/src/lib/motion.ts")).reloadMotionLevel();
+    });
+    // Another drag while it goes: the new one stands alone.
+    await pickUp();
+    await move(connects);
+    await settled();
+    const again = await record(async () => {
+      await page.mouse.up();
+      await page.mouse.move(home.x, home.y);
+      await page.mouse.down();
+      await page.mouse.move(home.x + 12, home.y);
+      await page.waitForTimeout(300);
+    });
+    const doubled = again.filter(({ views }) => views > 1).length;
+    check(doubled === 0 && again.at(-1).views === 1 && isScale(again.at(-1), 1), `15. another drag while it goes: the new one alone is seen (${doubled} of ${again.length} frames with two)`);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
 
     // Past the page the backend names the drop and takes it (ДП12, ДП16).
     await pickUp();
@@ -621,7 +715,7 @@ try {
   }
 
   // 14. The window a drop opens, its sidebar folded and its element open: the
-  // element stands full page from its first frame, whatever «Element view», and
+  // element stands full page from its first frame, whatever «Open elements in», and
   // on in a wider one; past 470 px it stands in its window over the feed (ДП6).
   for (const width of [NEW_WINDOW_WIDTH, FULL_PAGE_WIDTH, FULL_PAGE_WIDTH + 1]) {
     const page = await browser.newPage({ viewport: { width, height: 640 } });

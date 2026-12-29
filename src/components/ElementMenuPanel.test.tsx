@@ -93,17 +93,8 @@ describe("the feed element's menu with the menu mode Window", () => {
     const spec = openedSpec();
     expect((opens()[0]?.[1] as { request: { opener: unknown } }).request.opener).toEqual({ kind: "plate" });
     expect(spec?.entries.map((entry) => (entry.kind === "item" ? entry.label : entry.kind))).toEqual([
-      "submenu",
-      "separator",
-      "Source",
-      "Copy Link",
-      "separator",
-      "Reveal in Finder",
-      "Copy Path",
-      "separator",
-      "Rename…",
-      "Disconnect from “Web”",
-      "Delete",
+      "submenu", "Source", "separator", "Copy Link", "separator", "Reveal in Finder", "Copy Path", "Rename…",
+      "separator", "Disconnect from “Web”", "separator", "Delete",
     ]);
   });
 

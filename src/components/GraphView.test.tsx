@@ -2774,7 +2774,7 @@ describe("GraphView", () => {
       fireEvent.contextMenu(screen.getByRole("button", { name: "Design" }));
 
       const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
-      expect(items).toEqual(["Rename", "Reveal in Finder", "Delete"]);
+      expect(items).toEqual(["Reveal in Finder", "Rename", "Delete"]);
       // The menu's corner stands on the point of the right click.
       expect(document.querySelector('[style*="left: 144px"][style*="top: 188px"]')).not.toBeNull();
       await waitFor(() => expect(commandMocks.collectionPagePath).toHaveBeenCalledWith("Design"));

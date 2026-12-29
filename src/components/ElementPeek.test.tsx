@@ -218,13 +218,22 @@ describe("ElementPeek", () => {
     }
   });
 
-  /** The scrim's opacity frame by frame until the window rests or is gone:
-   *  the way to and from the full page writes the window's share there. */
-  const scrimShares = (view: ReturnType<typeof peek>, frames: ReturnType<typeof handFrames>, count = 60) => {
+  /** The window's share as its line's opacity, which the way to and from
+   *  the full page writes there; null with no line. The scrim stays whole on
+   *  that way (О17, п. 1). */
+  const lineShare = (view: ReturnType<typeof peek>) => {
+    const opacity = view.container.querySelector<HTMLElement>('[data-peek-piece="lineTop"]')?.style.opacity ?? "";
+    if (opacity === "") return null;
+    expect(view.container.querySelector<HTMLElement>("[data-element-peek-scrim]")!.style.opacity).toBe("1");
+    return Number(opacity);
+  };
+
+  /** That share frame by frame until the window rests or is gone. */
+  const lineShares = (view: ReturnType<typeof peek>, frames: ReturnType<typeof handFrames>, count = 60) => {
     const shares: number[] = [];
     for (let frame = 0; frame < count && view.container.querySelector("[data-element-peek]"); frame += 1) {
-      const opacity = frames.run(() => view.container.querySelector<HTMLElement>("[data-element-peek-scrim]")?.style.opacity ?? "");
-      if (opacity !== "") shares.push(Number(opacity));
+      const share = frames.run(() => lineShare(view));
+      if (share !== null) shares.push(share);
       if (!view.container.querySelector("[data-peek-piece]")) break;
     }
     return shares;
@@ -279,8 +288,9 @@ describe("ElementPeek", () => {
       expect(view.container.querySelector("[data-element-full-page]")).toBeNull();
       // The element is the full page's own, not built again.
       expect(view.getByTestId("content")).toBe(content);
-      // The scrim comes in with the window's share; the window never fades.
-      const shares = scrimShares(view, frames);
+      // The line comes in with the window's share, over a whole scrim; the
+      // window never fades.
+      const shares = lineShares(view, frames);
       expect(shares[0]).toBeLessThan(0.2);
       for (let index = 1; index < shares.length; index += 1) expect(shares[index]!).toBeGreaterThanOrEqual(shares[index - 1]!);
       expect(view.container.querySelector<HTMLElement>("[data-element-peek-window]")!.style.opacity).not.toBe("0");
@@ -346,22 +356,20 @@ describe("ElementPeek", () => {
       expect(view.container.querySelector("[data-element-peek-stance=\"full\"]")).not.toBeNull();
       expect(view.container.querySelector("[data-element-peek]")).not.toHaveAttribute("inert");
       expect(view.container.querySelector("[data-peek-piece]")).not.toBeNull();
-      // Frame by frame: the scrim's share, and whether the page was told yet.
+      // Frame by frame: the line's share, and whether the page was told yet.
       const shares: number[] = [];
       const toldWhileShown: boolean[] = [];
       for (let frame = 0; frame < 60 && !view.container.querySelector("[data-element-full-page]"); frame += 1) {
-        const opacity = frames.run(() => (view.container.querySelector("[data-element-full-page]")
-          ? null
-          : view.container.querySelector<HTMLElement>("[data-element-peek-scrim]")?.style.opacity ?? null));
-        if (opacity === null) break;
-        shares.push(Number(opacity));
+        const share = frames.run(() => lineShare(view));
+        if (share === null) break;
+        shares.push(share);
         toldWhileShown.push(onHandOver.mock.calls.length > 0);
       }
       expect(shares.length).toBeGreaterThan(level === "minimal" ? 4 : 10);
       // Told only once the window's frame has gone: never while it shows.
       expect(toldWhileShown.every((told) => !told)).toBe(true);
-      // The scrim, the line and the shadow go with the window's share; the
-      // window itself never fades.
+      // The line and the shadow go with the window's share; the window itself
+      // and the scrim round it never fade.
       for (let index = 1; index < shares.length; index += 1) expect(shares[index]!).toBeLessThanOrEqual(shares[index - 1]!);
       expect(shares.at(-1)).toBeCloseTo(0, 3);
       expect(window.style.opacity === "" || window.style.opacity === "1").toBe(true);
@@ -408,7 +416,7 @@ describe("ElementPeek", () => {
       await changeView(view, { element, view: "full", opening: restored, onHandOver });
       let share = 1;
       for (let frame = 0; frame < 6; frame += 1) {
-        share = Number(frames.run(() => view.container.querySelector<HTMLElement>("[data-element-peek-scrim]")?.style.opacity ?? "1"));
+        share = frames.run(() => lineShare(view)) ?? 1;
       }
       expect(share).toBeGreaterThan(0);
       expect(share).toBeLessThan(1);
@@ -416,9 +424,9 @@ describe("ElementPeek", () => {
       await changeView(view, { element, view: "peek", opening: restored, onHandOver });
       expect(onHandOver).toHaveBeenCalledWith("window");
       expect(view.container.querySelector("[data-element-peek-stance=\"window\"]")).not.toBeNull();
-      const next = Number(frames.run(() => view.container.querySelector<HTMLElement>("[data-element-peek-scrim]")?.style.opacity ?? "1"));
+      const next = frames.run(() => lineShare(view)) ?? 1;
       expect(Math.abs(next - share)).toBeLessThan(0.2);
-      const shares = scrimShares(view, frames);
+      const shares = lineShares(view, frames);
       for (let index = 1; index < shares.length; index += 1) expect(shares[index]!).toBeGreaterThanOrEqual(shares[index - 1]! - 1e-6);
       for (let frame = 0; frame < 10; frame += 1) frames.run(() => null);
       expect(view.container.querySelector("[data-element-peek]")).not.toBeNull();

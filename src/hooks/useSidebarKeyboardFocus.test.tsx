@@ -65,11 +65,12 @@ const handle: { current: SidebarKeyboardFocus | null } = { current: null };
 /** The sidebar as the page holds it: what is stored, and the one flag of the visit. */
 const sidebar = { shown: false, opened: false, setOpened: (_open: boolean): void => undefined };
 
-function Page({ rows, currentRowKey, sidebarHidden, feedOnScreen, elementOpen, feed, onOpen, onRename, moveRow }: {
+function Page({ rows, currentRowKey, sidebarHidden, overFeed, feedOnScreen, elementOpen, feed, onOpen, onRename, moveRow }: {
   moveRow: (rowKey: string, direction: 1 | -1) => boolean;
   rows: readonly string[];
   currentRowKey: string | null;
   sidebarHidden: boolean;
+  overFeed: boolean;
   feedOnScreen: boolean;
   elementOpen: boolean;
   feed: FeedKeyboardFocus | null;
@@ -90,6 +91,7 @@ function Page({ rows, currentRowKey, sidebarHidden, feedOnScreen, elementOpen, f
     elementOpen,
     sidebarShown,
     openedForKeyboard: opened,
+    overFeed,
     setOpenedForKeyboard: setOpened,
     filterQuery: query,
     setFilterQuery: setQuery,
@@ -131,6 +133,7 @@ function setup(overrides: Partial<Parameters<typeof Page>[0]> = {}) {
     rows: ROWS,
     currentRowKey: "tag:beta",
     sidebarHidden: false,
+    overFeed: false,
     feedOnScreen: true,
     elementOpen: false,
     feed,
@@ -620,6 +623,40 @@ describe("the keyboard's focus on the sidebar's rows (SPEC_KEYBOARD.md, «Sideba
       expect(feed.take).not.toHaveBeenCalled();
     });
 
+    it("over the feed goes on Enter, and the new feed takes the focus", () => {
+      const { onOpen, feed, update } = setup({ sidebarHidden: true, overFeed: true });
+      enter();
+      key({ key: "ArrowUp" });
+      key({ key: "Enter" });
+      expect(onOpen).toHaveBeenCalledWith("tag:alpha");
+      expect(sidebar.shown).toBe(false);
+      expect(focusedRow()).toBeNull();
+      expect(feed.take).not.toHaveBeenCalled();
+      update({ currentRowKey: "tag:alpha" });
+      expect(feed.take).toHaveBeenCalledTimes(1);
+      expect(sidebar.shown).toBe(false);
+    });
+
+    it("over the feed goes on Enter on the current row, and the feed takes the focus back", () => {
+      const { onOpen, feed } = setup({ sidebarHidden: true, overFeed: true });
+      enter();
+      key({ key: "Enter" });
+      expect(onOpen).toHaveBeenCalledWith("tag:beta");
+      expect(sidebar.shown).toBe(false);
+      expect(focusedRow()).toBeNull();
+      expect(feed.take).toHaveBeenCalledTimes(1);
+    });
+
+    it("over the feed stays as Enter toggles the open element's connection", () => {
+      const { onOpen } = setup({ sidebarHidden: true, overFeed: true, elementOpen: true });
+      key({ key: "ArrowLeft" }, document.body);
+      expect(focusedRow()).toBe("tag:beta");
+      key({ key: "Enter" });
+      expect(onOpen).not.toHaveBeenCalled();
+      expect(sidebar.shown).toBe(true);
+      expect(focusedRow()).toBe("tag:beta");
+    });
+
     it("hides on ArrowRight on the row the focus came from", () => {
       const { feed } = setup({ sidebarHidden: true });
       enter();
@@ -771,7 +808,7 @@ describe("the keyboard's focus on the sidebar's rows (SPEC_KEYBOARD.md, «Sideba
     });
 
     it("answers a rebound chord", async () => {
-      setCommandOverrides({ "sidebar-menu": { key: "j", meta: true } });
+      setCommandOverrides({ "open-menu": { key: "j", meta: true } });
       setup();
       enter();
       key({ key: "k", metaKey: true });

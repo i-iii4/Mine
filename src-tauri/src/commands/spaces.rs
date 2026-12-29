@@ -48,6 +48,9 @@ pub struct OpenSpace {
     pub(crate) opening: Mutex<()>,
     /// The watch of the folder itself runs once per open space.
     root_watch_started: AtomicBool,
+    /// Held while the watch looks at the folder and while Mine renames it, so
+    /// a rename of Mine's own reopens the space once.
+    pub(crate) root_look: Mutex<()>,
     /// The startup sync of this opening finished: a later tab of the space
     /// does not run it again, the watcher already follows changes
     /// (SPEC_TABS.md, В7).
@@ -71,6 +74,7 @@ impl OpenSpace {
             publication: Mutex::new(()),
             opening: Mutex::new(()),
             root_watch_started: AtomicBool::new(false),
+            root_look: Mutex::new(()),
             synced: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             identity_presumed: AtomicBool::new(false),

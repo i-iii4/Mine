@@ -62,16 +62,13 @@ describe("validateShortcut", () => {
     // ⌘L already copies the path of an open element.
     const rejection = validateShortcut("copy-path", { key: "k", meta: true }, commands);
     expect(rejection?.reason).toBe("conflict");
-    expect(rejectionMessage(rejection!)).toContain("Command");
+    expect(rejectionMessage(rejection!)).toContain("Open menu");
   });
 
   it("lets mutually exclusive surfaces share a chord", () => {
-    // The feed and an open element never listen at the same time, which is why
-    // ⌘K already means the menu in both.
-    const feedMenu = commands.find((command) => command.id === "element-menu")!;
-    const elementMenu = commands.find((command) => command.id === "element-menu-open")!;
-    expect(feedMenu.combo).toBe(elementMenu.combo);
-    expect(validateShortcut("element-menu-open", { key: "k", meta: true }, commands)).toBeNull();
+    // The feed and an open element never listen at the same time.
+    const inFeed = { ...commands.find((command) => command.id === "copy-path")!, id: "in-feed", context: "feed" as const };
+    expect(validateShortcut("in-feed", { key: "l", meta: true }, [...commands, inFeed])).toBeNull();
   });
 
   it("guards a global chord against every surface", () => {

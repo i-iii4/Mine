@@ -33,7 +33,7 @@ import { MenuIconSlot } from "@/components/ui/menu-icon-slot";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { filterAndRankChannelSearch } from "@/lib/channelSearch";
 import { useMenuRowBlink } from "@/lib/menuBlink";
-import { responseFadeClass } from "@/lib/motionClasses";
+import { RESPONSE_EXIT_CLASS, responseFadeClass } from "@/lib/motionClasses";
 import { cn } from "@/lib/utils";
 import type { MenuSpace } from "@/types";
 
@@ -62,13 +62,12 @@ export function UnavailableSpaceRow({
       title={space.path}
       data-vault-switcher-unavailable={space.path}
     >
-      <MenuIconSlot />
       <span className="min-w-0 flex-1 truncate">{space.name}</span>
       <span className="shrink-0 text-sm group-hover:hidden">Unavailable</span>
       <button
         type="button"
         className={cn(
-          "hidden shrink-0 rounded-1 px-1.5 text-sm group-hover:inline",
+          "hidden h-6 shrink-0 items-center rounded-1 px-plate text-sm -mr-plate group-hover:flex",
           ROW_ACTION_CLASS,
         )}
         onClick={onRequestForget}
@@ -349,7 +348,6 @@ export function SpaceList({
             ))
           ) : visibleUnavailable.length === 0 ? (
             <div className="flex h-[var(--menu-row-height)] items-center gap-2 px-plate text-base text-muted-foreground">
-              <MenuIconSlot />
               No other spaces
             </div>
           ) : null}
@@ -361,43 +359,49 @@ export function SpaceList({
             />
           ))}
         </QuantizedMenuScrollArea>
-        <div className="border-t border-menu-line p-surface" data-vault-switcher-pinned-actions="">
-          <SearchMenuAction
-            id={`${actionIdPrefix}-space-action-${revealActionIndex}`}
-            active={rowLit(revealActionIndex)}
-            blinkOff={rowOff(revealActionIndex)}
-            onActive={() => setActiveIndex(revealActionIndex)}
-            onPress={() => chooseIndex(revealActionIndex)}
-          >
-            <MenuIconSlot>
-              <FolderOpen className="size-[13px]" />
-            </MenuIconSlot>
-            Reveal in Finder
-          </SearchMenuAction>
-          <SearchMenuAction
-            id={`${actionIdPrefix}-space-action-${copyPathActionIndex}`}
-            active={rowLit(copyPathActionIndex)}
-            blinkOff={rowOff(copyPathActionIndex)}
-            onActive={() => setActiveIndex(copyPathActionIndex)}
-            onPress={() => chooseIndex(copyPathActionIndex)}
-          >
-            <MenuIconSlot>
-              <Copy className="size-[13px]" />
-            </MenuIconSlot>
-            Copy Path
-          </SearchMenuAction>
-          <SearchMenuAction
-            id={`${actionIdPrefix}-space-action-${addSpaceActionIndex}`}
-            active={rowLit(addSpaceActionIndex)}
-            blinkOff={rowOff(addSpaceActionIndex)}
-            onActive={() => setActiveIndex(addSpaceActionIndex)}
-            onPress={() => chooseIndex(addSpaceActionIndex)}
-          >
-            <MenuIconSlot>
-              <FolderPlus className="size-[13px]" />
-            </MenuIconSlot>
-            Add space
-          </SearchMenuAction>
+        {/* What is done with the current space's folder, then what adds
+            another: two groups, a line between them. */}
+        <div data-vault-switcher-pinned-actions="">
+          <div className="border-t border-menu-line p-surface">
+            <SearchMenuAction
+              id={`${actionIdPrefix}-space-action-${revealActionIndex}`}
+              active={rowLit(revealActionIndex)}
+              blinkOff={rowOff(revealActionIndex)}
+              onActive={() => setActiveIndex(revealActionIndex)}
+              onPress={() => chooseIndex(revealActionIndex)}
+            >
+              <MenuIconSlot>
+                <FolderOpen className="size-[13px]" />
+              </MenuIconSlot>
+              Reveal in Finder
+            </SearchMenuAction>
+            <SearchMenuAction
+              id={`${actionIdPrefix}-space-action-${copyPathActionIndex}`}
+              active={rowLit(copyPathActionIndex)}
+              blinkOff={rowOff(copyPathActionIndex)}
+              onActive={() => setActiveIndex(copyPathActionIndex)}
+              onPress={() => chooseIndex(copyPathActionIndex)}
+            >
+              <MenuIconSlot>
+                <Copy className="size-[13px]" />
+              </MenuIconSlot>
+              Copy Path
+            </SearchMenuAction>
+          </div>
+          <div className="border-t border-menu-line p-surface">
+            <SearchMenuAction
+              id={`${actionIdPrefix}-space-action-${addSpaceActionIndex}`}
+              active={rowLit(addSpaceActionIndex)}
+              blinkOff={rowOff(addSpaceActionIndex)}
+              onActive={() => setActiveIndex(addSpaceActionIndex)}
+              onPress={() => chooseIndex(addSpaceActionIndex)}
+            >
+              <MenuIconSlot>
+                <FolderPlus className="size-[13px]" />
+              </MenuIconSlot>
+              Add space
+            </SearchMenuAction>
+          </div>
         </div>
       </div>
     </TooltipProvider>
@@ -452,13 +456,13 @@ function SpaceRow({
         blinkOff={blinkOff}
         onActive={onActive}
         onPress={onSwitch}
-        // Room for the row's icon actions: two, or three with a new tab.
-        className={newTab ? "pr-20" : "pr-14"}
+        // The name has the whole row until the row's icon actions show, two
+        // or three with a new tab: it gives them their room at once and takes
+        // it back as they fade out.
+        className={actionsVisible
+          ? (newTab ? "pr-21" : "pr-15")
+          : cn("transition-[padding-right]", RESPONSE_EXIT_CLASS)}
       >
-        {/* Empty leading slot: the pinned actions below the divider carry
-            icons, and one text column through the whole menu is the icon
-            economy rule (DESIGN_SYSTEM.md). */}
-        <MenuIconSlot />
         <span className="min-w-0 truncate">{name}</span>
       </SearchMenuAction>
       <div

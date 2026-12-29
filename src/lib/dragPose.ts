@@ -7,11 +7,14 @@
 // is dragged begins that far behind, on its place in the feed. With an action named its corner comes to the pointer and
 // its size says what the drop would do. The way there is the interface's
 // spring, for the size and each direction a spring of its own: another action
-// halfway turns it from what is on the screen, at the speed it has.
+// halfway turns it from what is on the screen, at the speed it has. Let go, it
+// goes from there into its target the same way (dragLanding.ts).
 
-import type { CaptionPlace, DragAction, ScreenPoint } from "@/types";
+import type { CaptionPlace, DragAction, ScreenPoint, ScreenRect } from "@/types";
 import { DRAG_ACTION_LOOK } from "./dragAction";
 import { captionInset } from "./dragCaption";
+import { DRAG_LANDING_RESPONSE_S, dragLandingMoves, dragLandingMs, dragLandingPlace, fadeLanding } from "./dragLanding";
+import { dragViewBottom } from "./dragStack";
 import { MENU_PLATE_GAP_PX } from "./floatingLayer";
 import { CURSOR_TIP_INSET_PX } from "./pointDragOverlay";
 import { SPRING_SAMPLES, springPath, type SpringPath } from "./spring";
@@ -38,9 +41,10 @@ export function dragPose(action: DragAction | null, grab: ScreenPoint): DragPose
   return { scale: DRAG_ACTION_LOOK[action].scale, x: grab.x - CURSOR_TIP_INSET_PX, y: grab.y - CURSOR_TIP_INSET_PX };
 }
 
-/** Where the caption hangs from in `pose`: its top left corner, over the
- *  element its bottom left one, left of the pointer its right edge. On the
- *  element it stands clear of the pointer's arrow. */
+/** Where the caption hangs from in `pose` by what is dragged, `height` from its
+ *  top to its lowest edge: its top left corner, over the element its bottom
+ *  left one, left of the pointer its right edge. On the element it stands clear
+ *  of the pointer's arrow. */
 export function captionAnchor(pose: DragPose, height: number, grab: ScreenPoint, place: CaptionPlace): ScreenPoint {
   const x = place.beside ? grab.x : pose.x + captionInset(place.row);
   if (place.row === "below") return { x, y: pose.y + height * pose.scale + MENU_PLATE_GAP_PX };
@@ -57,6 +61,15 @@ interface Way {
   animation: Animation;
 }
 
+/** The way of one part to where it is let go to. It keeps the speed it had
+ *  there, but no more than takes it there without passing it, and none that
+ *  leads back: a target stands still under the pointer. */
+function landingPath(from: number, to: number, speed: number, still: number): SpringPath {
+  const way = Math.sign(to - from);
+  const most = ((2 * Math.PI) / DRAG_LANDING_RESPONSE_S) * Math.abs(to - from);
+  return springPath(from, to, way * Math.min(Math.max(speed * way, 0), most), still, DRAG_LANDING_RESPONSE_S);
+}
+
 /**
  * Moves the dragged `node` and the `anchor` its caption hangs from. Both
  * stand by their style where they go, at once, and an animation plays the way
@@ -69,6 +82,8 @@ export class DragPoseMotion {
   private pose: DragPose;
   private way: Way | null = null;
   private hanging: Animation | null = null;
+  /** The way out once it is let go (`land`). */
+  private leaving: Animation[] = [];
 
   constructor(
     private readonly node: HTMLElement,
@@ -118,11 +133,11 @@ export class DragPoseMotion {
     this.hang();
   }
 
-  /** The element's own height changed, or was not known: the caption under it
-   *  goes along. */
+  /** The height of the element, or of one of its stack, changed or was not
+   *  known: the caption under it goes along. */
   hang(): void {
     const { way } = this;
-    const height = this.node.offsetHeight;
+    const height = dragViewBottom(this.node);
     const at = (pose: DragPose) => anchorTransform(captionAnchor(pose, height, this.grab, this.place));
     this.anchor.style.transform = at(this.pose);
     const before = this.hanging;
@@ -152,7 +167,34 @@ export class DragPoseMotion {
     return shown;
   }
 
+  /** It is let go: from where it is seen it goes into the place `into` of the
+   *  page and fades there, or fades where it is. Its caption stays where it
+   *  hung. Settles once nothing of it is seen, also when stopped (ДП22). */
+  async land(into: ScreenRect | null): Promise<void> {
+    const { pose, speed } = this.letGo();
+    const box = this.node.getBoundingClientRect();
+    if (dragLandingMoves(into) && box.height > 0) {
+      const { x, y, share } = dragLandingPlace(box, box.x - pose.x + this.grab.x, into, window.innerWidth);
+      const to = { scale: pose.scale * share, x: pose.x + x - box.x, y: pose.y + y - box.y };
+      this.node.style.transform = poseTransform(to);
+      if (typeof this.node.animate === "function") {
+        const paths = Object.fromEntries(PARTS.map((part) => (
+          [part, landingPath(pose[part], to[part], speed[part], STILL[part])]
+        ))) as Way["paths"];
+        const duration = dragLandingMs(into);
+        this.leaving.push(this.node.animate(this.frames(paths, duration, poseTransform), { duration }));
+      }
+    }
+    const fade = fadeLanding(this.node, into);
+    if (fade !== null) this.leaving.push(fade);
+    for (const one of this.leaving) one.startTime = document.timeline.currentTime;
+    // One taken away rejects: it is gone too.
+    await Promise.allSettled(this.leaving.map((one) => one.finished));
+  }
+
   stop(): void {
+    for (const one of this.leaving) one.cancel();
+    this.leaving = [];
     this.way?.animation.cancel();
     this.hanging?.cancel();
     this.way = null;

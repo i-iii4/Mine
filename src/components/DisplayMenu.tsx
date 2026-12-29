@@ -15,8 +15,8 @@ import { useTopChromeTriggerInteraction } from "@/hooks/useTopChromeTriggerInter
 import { displaySpec, type DisplayGroups } from "@/lib/displayMenu";
 import { menuPlateOf } from "@/lib/floatingLayer";
 import { lastInputIsKey } from "@/lib/motionInput";
+import { useToolbarButtonPlate } from "@/lib/toolbarButtons";
 import type { MenuAction, MenuAnswer } from "@/types";
-import { useElementViewGroups } from "./ElementViewMenu";
 import { MenuSpecView } from "./MenuSpecView";
 
 /** Which view's options the panel holds. */
@@ -24,10 +24,10 @@ export type DisplayPanel = "feed" | "graph";
 
 /**
  * The standard chrome icon button with a command menu aligned to its right
- * edge. The panel holds the view's own groups, then the groups every view
- * shares: the open element's view (SPEC_ELEMENT_PEEK.md, О1).
+ * edge. The panel holds the view's own groups.
  */
 export function DisplayMenu({ panel, view }: { panel: DisplayPanel; view: DisplayGroups }) {
+  const plate = useToolbarButtonPlate();
   // What the press asks for when it lets go: the trigger opens on its click
   // (useTopChromeTriggerInteraction.ts).
   const pointerOpenRef = useRef<() => void>(() => undefined);
@@ -35,29 +35,22 @@ export function DisplayMenu({ panel, view }: { panel: DisplayPanel; view: Displa
     deferPointerOpen: true,
     onPointerOpen: () => pointerOpenRef.current(),
   });
-  const elementView = useElementViewGroups();
 
   // The sidebar has no choices here: its columns and its look below the
   // compact threshold, the List, are fixed (user's decisions of 15.11.2026).
-  const spec = useMemo(
-    () => displaySpec([...view.groups, ...elementView.groups]),
-    [view.groups, elementView.groups],
-  );
-  const largest = useMemo(
-    () => displaySpec([...view.largest, ...elementView.largest]),
-    [view.largest, elementView.largest],
-  );
+  // What is the whole app's, the feed's spacing and the open element's view,
+  // is chosen in the settings window (user's decision of 29.12.2026).
+  const spec = useMemo(() => displaySpec(view.groups), [view.groups]);
 
   // A choice applies at once and the panel stays open (Д3): the setting's
   // owner changes it, and the panel follows the new description.
   const applyView = view.apply;
-  const applyElementView = elementView.apply;
   const act = useCallback(async (action: MenuAction): Promise<MenuAnswer> => {
-    if (!applyView(action)) applyElementView(action);
+    applyView(action);
     return { kind: "done" };
-  }, [applyView, applyElementView]);
+  }, [applyView]);
 
-  const menu = useSpecMenu({ spec, largest, act });
+  const menu = useSpecMenu({ spec, act });
 
   const setOpen = (next: boolean) => {
     const button = triggerProps.ref.current;
@@ -86,6 +79,7 @@ export function DisplayMenu({ panel, view }: { panel: DisplayPanel; view: Displa
           aria-label="Display options"
           variant="chrome"
           size="chrome-icon"
+          plate={plate}
           data-display-trigger={panel}
           // The panel is open in the menu panel: the button looks as it
           // does with its panel open on the page.

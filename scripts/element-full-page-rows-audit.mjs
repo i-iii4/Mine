@@ -225,7 +225,7 @@ try {
     await page.addInitScript(installRowWatch);
     await page.addInitScript(() => {
       const hide = () => {
-        for (const node of document.querySelectorAll("[data-top-chrome-settings-menu]")) node.style.display = "none";
+        for (const node of document.querySelectorAll("[data-top-chrome-settings]")) node.style.display = "none";
       };
       new MutationObserver(hide).observe(document, { childList: true, subtree: true });
     });

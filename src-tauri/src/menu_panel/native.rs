@@ -375,6 +375,9 @@ mod imp {
     /// `NSViewWidthSizable | NSViewHeightSizable`: a view that keeps the
     /// size of its parent.
     const FILLS_ITS_PARENT: usize = (1 << 1) | (1 << 4);
+    /// `NSViewMaxXMargin | NSViewHeightSizable`: a view at the left edge of
+    /// its parent, of one width and the parent's height.
+    const KEEPS_TO_THE_LEFT: usize = (1 << 2) | (1 << 4);
     /// The class of the panel's own window, an `NSWindow`.
     const PANEL_CLASS: &CStr = c"MineMenuPanelWindow";
     /// `NSVisualEffectMaterialHUDWindow`: of the system's materials, the one
@@ -1556,6 +1559,30 @@ mod imp {
         })
     }
 
+    pub fn lay_side_glass(page: &WebviewWindow, width: f64) -> Result<(), String> {
+        let view = web_view_of_panel(page).ok_or("no WKWebView to lay the glass under")?;
+        let effect = AnyClass::get(c"NSVisualEffectView").ok_or("AppKit has no NSVisualEffectView")?;
+        // SAFETY: a live WKWebView and its parent view on the main thread;
+        // `drawsBackground` as in `configure`.
+        guarded("laying the glass under a page", || unsafe {
+            let parent: *mut AnyObject = msg_send![view, superview];
+            let parent = parent.as_ref().ok_or("the page stands in no view")?;
+            let glass: Option<Retained<AnyObject>> = msg_send![effect, new];
+            let glass = glass.ok_or("AppKit made no NSVisualEffectView")?;
+            let _: () = msg_send![&*glass, setMaterial: MATERIAL_HUD_WINDOW];
+            let _: () = msg_send![&*glass, setBlendingMode: BLENDING_BEHIND_WINDOW];
+            let _: () = msg_send![&*glass, setState: STATE_ACTIVE];
+            let frame: NSRect = msg_send![view, frame];
+            let _: () = msg_send![&*glass, setFrame: NSRect::new(frame.origin, NSSize::new(width, frame.size.height))];
+            let _: () = msg_send![&*glass, setAutoresizingMask: KEEPS_TO_THE_LEFT];
+            let _: () = msg_send![parent, addSubview: &*glass, positioned: ORDER_BELOW, relativeTo: view];
+            let no = NSNumber::new_bool(false);
+            let key = NSString::from_str("drawsBackground");
+            let _: () = msg_send![view, setValue: &*no, forKey: &*key];
+            Ok(())
+        })
+    }
+
     /// Whether `window` holds the keyboard.
     pub fn has_key(window: &Window) -> bool {
         // SAFETY: a live NSWindow on the main thread.
@@ -1631,6 +1658,9 @@ mod imp {
         Err("the menu panel is a macOS window".to_string())
     }
     pub fn clear_glass() {}
+    pub fn lay_side_glass(_page: &WebviewWindow, _width: f64) -> Result<(), String> {
+        Err("the glass is macOS's material".to_string())
+    }
     pub fn show(_origin: ScreenPoint, _size: MenuPanelSize) -> ShowReport {
         ShowReport::default()
     }
@@ -1724,6 +1754,18 @@ pub fn set_glass(shapes: &[MenuPanelGlassShape], dark: bool) -> Result<(), Strin
 /// returns.
 pub fn clear_glass() {
     imp::clear_glass();
+}
+/// Lay the material of the menus under the left `width` points of `page`, in
+/// the page's own window, and let the page's clear places show it. It has the
+/// window's height and its appearance through every change of them. Main
+/// thread only.
+///
+/// # Errors
+///
+/// Why the material was not laid; the page then draws its background as
+/// before.
+pub fn lay_side_glass(page: &WebviewWindow, width: f64) -> Result<(), String> {
+    imp::lay_side_glass(page, width)
 }
 pub fn show(origin: ScreenPoint, size: MenuPanelSize) -> ShowReport {
     imp::show(origin, size)

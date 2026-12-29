@@ -366,7 +366,7 @@ describe("the feed's layout against the feed laid out from the first element", (
         } else if (kind === 9) {
           result = driver.change({ parentWidth: 500 + pick(1000) + (next() < 0.3 ? 0.4 : 0) });
         } else if (kind === 10) {
-          result = driver.change(next() < 0.5 ? { gap: [8, 16, 24, 32][pick(4)]! } : { show: (["elements", "media", "media-only"] as const)[pick(3)]! });
+          result = driver.change(next() < 0.5 ? { gap: [8, 16, 24, 32][pick(4)]! } : { show: (["elements", "media"] as const)[pick(2)]! });
         } else {
           // Nothing changed: the layout is made again as it is.
           result = driver.lay();
@@ -462,7 +462,7 @@ describe("everyHeightIsExact", () => {
   it("answers as generationHasExactDeterministicHeights does", () => {
     const elements = Array.from({ length: 16 }, (_, index) => element(index + 1));
     const all = measured(elements);
-    for (const show of ["elements", "media", "media-only"] as const) {
+    for (const show of ["elements", "media"] as const) {
       expect(everyHeightIsExact(elements, all, show)).toBe(true);
       expect(everyHeightIsExact(elements, new Map(), show)).toBe(generationHasExactDeterministicHeights(elements, new Map(), show));
       for (const element of elements) {

@@ -3,8 +3,9 @@ import { beginElementDrag, elementDragHanded, elementDropIsHere, endElementDrag,
 import { reportElements } from "@/lib/elementReports";
 import type { DragDrawer, PageDrag } from "@/lib/pageDrag";
 import { listenPage } from "@/lib/pageEvents";
+import { sameDropWord, type DropWord } from "@/lib/remoteElementDrop";
 import { logTabBarFailure } from "@/lib/tabBarFailure";
-import type { DragAction, ElementDragDrawer, ElementDragPlace, ElementStack, ScreenPoint, TabView } from "@/types";
+import type { ElementDragDrawer, ElementDragPlace, ElementStack, ScreenPoint, TabView } from "@/types";
 
 /** The backend's word of who draws the dragged element to the drag's end
  *  (`ELEMENT_DRAG_VIEW_EVENT` in src-tauri/src/tabs/drag.rs). */
@@ -54,7 +55,8 @@ function logFailure(error: unknown): void {
  * follows the pointer over every window until the button goes up: it draws
  * the element outside, tells the bar or another window's page under the pointer,
  * and lands the elements where they are let go. This page tells the backend
- * what a drop on it would do (`pageDrag`, SPEC_DRAG_ACTIONS.md, ДП12), what
+ * what a drop on it would do and where it goes (`pageDrag`, SPEC_DRAG_ACTIONS.md,
+ * ДП12, ДП25), what
  * came of the element after the drag began (its title and look once read) and
  * that the drag ended; it hears who draws the element to the end, and what a
  * drop elsewhere would do. Once its own is unseen it says so, and the outside
@@ -98,14 +100,14 @@ export function useElementDragAcrossWindows({
       logFailure(error);
       if (!ended) setDrawer("page");
     });
-    let action: DragAction | null = null;
+    let said: DropWord = { action: null, into: null };
     const tellAction = () => {
       // The end of the drag names nothing: the drop is asked for.
       if (pageDrag.shown() === null) return;
-      const now = pageDrag.ownAction();
-      if (now === action) return;
-      action = now;
-      reportElements((seq) => reportElementAction(seq, now)).catch(logFailure);
+      const now = pageDrag.ownWord();
+      if (sameDropWord(now, said)) return;
+      said = now;
+      reportElements((seq) => reportElementAction(seq, now.action, now.into)).catch(logFailure);
     };
     const stopTelling = pageDrag.subscribe(tellAction);
     tellAction();

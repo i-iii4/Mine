@@ -793,8 +793,8 @@
     },
     {
       "paths": [
-        "src/settings/UpdatesSection.tsx",
-        "src/settings/UpdatesSection.test.tsx",
+        "src/settings/UpdatesGroup.tsx",
+        "src/settings/UpdatesGroup.test.tsx",
         "src/settings/SettingsApp.tsx",
         "src/settings/SettingsApp.test.tsx",
         "src/lib/commands.ts",
@@ -802,7 +802,7 @@
       ],
       "requirement": "SPEC_SYSTEM_RELIABILITY.md#### UPD-01. Владельцы доставки",
       "tests": [
-        "src/settings/UpdatesSection.test.tsx",
+        "src/settings/UpdatesGroup.test.tsx",
         "src/settings/SettingsApp.test.tsx",
         "src/lib/commands.test.ts"
       ],
@@ -1146,8 +1146,8 @@
         "src/lib/gridLayoutReadiness.ts",
         "src/lib/gridLayoutReadiness.test.ts",
         "src/lib/layoutGeneration.ts",
-        "src/settings/AppearanceSection.tsx",
-        "src/settings/AppearanceSection.test.tsx"
+        "src/settings/GeneralPage.tsx",
+        "src/settings/GeneralPage.test.tsx"
       ],
       "requirement": "SPEC_FEED_DISPLAY.md### Кнопка и панель",
       "tests": [
@@ -1160,7 +1160,7 @@
         "src/components/ui/dropdown-menu.test.tsx",
         "src/lib/fontMetrics.test.ts",
         "src/lib/layoutGeneration.test.ts",
-        "src/settings/AppearanceSection.test.tsx"
+        "src/settings/GeneralPage.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -1787,7 +1787,7 @@
         "src/components/VaultSwitcher.tsx",
         "src/components/ui/button.tsx",
         "src/components/ui/dialog.tsx",
-        "src/settings/SpacesSection.tsx",
+        "src/settings/SettingsApp.tsx",
         "src/components/ArticleAudioControls.test.tsx"
       ],
       "requirement": "DESIGN_SYSTEM.md#### Иконки 13 px",
@@ -1802,7 +1802,7 @@
         "src/components/VaultSwitcher.test.tsx",
         "src/components/ui/button.test.tsx",
         "extension/popup/overlayUnits.test.ts",
-        "src/settings/SpacesSection.test.tsx"
+        "src/settings/SettingsApp.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -1980,8 +1980,8 @@
         "src/components/ui/button.test.tsx",
         "src/components/ui/chrome-control.test.tsx",
         "src/components/MainSecondaryChrome.tsx",
-        "src/settings/AppearanceSection.tsx",
-        "src/settings/AppearanceSection.test.tsx",
+        "src/settings/GeneralPage.tsx",
+        "src/settings/GeneralPage.test.tsx",
         "extension/popup/PopupApp.test.tsx",
         "extension/popup/overlayUnits.test.ts"
       ],
@@ -1989,7 +1989,7 @@
       "tests": [
         "src/components/ui/tabs.test.tsx",
         "src/components/ui/button.test.tsx",
-        "src/settings/AppearanceSection.test.tsx",
+        "src/settings/GeneralPage.test.tsx",
         "extension/popup/PopupApp.test.tsx",
         "extension/popup/overlayUnits.test.ts",
         "src/components/ui/chrome-control.test.tsx",
@@ -2183,8 +2183,6 @@
         "src/tabbar/constants.test.ts",
         "src/tabbar/constants.ts",
         "src/tabbar/main.tsx",
-        "src/tabbar/settingsMenu.ts",
-        "src/tabbar/settingsMenu.test.ts",
         "src/tabbar/sourceGuard.test.ts",
         "src/tabbar/tabDrag.test.ts",
         "src/tabbar/tabDrag.ts",
@@ -2212,7 +2210,6 @@
         "src/tabbar/TabBar.test.tsx",
         "src/tabbar/TabBarApp.test.tsx",
         "src/tabbar/constants.test.ts",
-        "src/tabbar/settingsMenu.test.ts",
         "src/tabbar/sourceGuard.test.ts",
         "src/tabbar/tabDrag.test.ts",
         "src/tabbar/tabKeyboard.test.ts",
@@ -2336,29 +2333,26 @@
     },
     {
       "paths": [
-        "src/settings/LayoutSection.tsx",
-        "src/settings/LayoutSection.test.tsx",
-        "src/settings/OrphansSection.tsx",
-        "src/settings/OrphansSection.test.tsx",
-        "src/settings/ShortcutsSection.tsx",
-        "src/settings/ShortcutsSection.test.tsx",
-        "src/settings/SpacesSection.test.tsx",
+        "src/settings/NewFilesGroup.tsx",
+        "src/settings/SpacePage.test.tsx",
+        "src/settings/UnusedMediaGroup.tsx",
+        "src/settings/ShortcutsPage.tsx",
+        "src/settings/ShortcutsPage.test.tsx",
+        "src/settings/SettingsApp.test.tsx",
         "src/lib/commandRegistry.ts",
         "src/lib/commandRegistry.test.ts",
         "src/lib/shortcutValidation.ts",
         "src/lib/shortcutValidation.test.ts",
-        "src/settings/useOpenSpaces.ts",
-        "src/settings/useOpenSpaces.test.ts"
+        "src/settings/useSpaces.ts",
+        "src/settings/SpacePage.tsx"
       ],
       "requirement": "SPEC_TABS.md### Связи с остальным приложением",
       "tests": [
-        "src/settings/SpacesSection.test.tsx",
-        "src/settings/OrphansSection.test.tsx",
-        "src/settings/LayoutSection.test.tsx",
-        "src/settings/ShortcutsSection.test.tsx",
+        "src/settings/SettingsApp.test.tsx",
+        "src/settings/SpacePage.test.tsx",
+        "src/settings/ShortcutsPage.test.tsx",
         "src/lib/commandRegistry.test.ts",
-        "src/lib/shortcutValidation.test.ts",
-        "src/settings/useOpenSpaces.test.ts"
+        "src/lib/shortcutValidation.test.ts"
       ],
       "command": "test:frontend"
     },
@@ -2754,8 +2748,6 @@
         "src/components/MainSecondaryChrome.test.tsx",
         "src/components/GraphView.tsx",
         "src/components/GraphView.test.tsx",
-        "src/settings/GraphSection.tsx",
-        "src/settings/GraphSection.test.tsx",
         "src/settings/SettingsApp.tsx",
         "src/settings/SettingsApp.test.tsx",
         "src/App.tsx",
@@ -2768,7 +2760,6 @@
         "src/components/FeedDisplayMenu.test.tsx",
         "src/components/MainSecondaryChrome.test.tsx",
         "src/components/GraphView.test.tsx",
-        "src/settings/GraphSection.test.tsx",
         "src/settings/SettingsApp.test.tsx",
         "src/App.test.tsx",
         "src/components/ui/dropdown-menu.test.tsx"
@@ -2837,7 +2828,7 @@
         "src/components/RenameElementDialog.tsx",
         "src/components/YoutubeSourcePlayer.tsx",
         "src/components/SearchOverlay.tsx",
-        "src/settings/OrphansSection.tsx",
+        "src/settings/UnusedMediaGroup.tsx",
         "src/components/DeleteElementDialog.test.tsx",
         "src/dev/PopupsPage.tsx",
         "src/dev/PopupsPage.test.tsx"
@@ -2852,7 +2843,7 @@
         "src/components/MergeElementsDialog.test.tsx",
         "src/components/RenameElementDialog.test.tsx",
         "src/components/YoutubeSourcePlayer.test.tsx",
-        "src/settings/OrphansSection.test.tsx",
+        "src/settings/SpacePage.test.tsx",
         "src/dev/PopupsPage.test.tsx"
       ],
       "command": "test:frontend"
@@ -2977,8 +2968,8 @@
         "src/components/VaultSwitcher.test.tsx",
         "src/components/CreateCollectionDialog.tsx",
         "src/components/CreateCollectionDialog.test.tsx",
-        "src/settings/OrphansSection.tsx",
-        "src/settings/OrphansSection.test.tsx",
+        "src/settings/UnusedMediaGroup.tsx",
+        "src/settings/SpacePage.test.tsx",
         "src/components/RemoveSpaceDialog.tsx",
         "src/components/RemoveSpaceDialog.test.tsx"
       ],
@@ -2993,7 +2984,7 @@
         "src/components/RenameElementDialog.test.tsx",
         "src/components/VaultSwitcher.test.tsx",
         "src/components/CreateCollectionDialog.test.tsx",
-        "src/settings/OrphansSection.test.tsx",
+        "src/settings/SpacePage.test.tsx",
         "src/components/RemoveSpaceDialog.test.tsx"
       ],
       "command": "test:frontend"
@@ -3254,7 +3245,7 @@
     },
     {
       "paths": [
-        "src/components/AppSettingsMenu.tsx"
+        "src/components/AppSettingsButton.tsx"
       ],
       "requirement": "SPEC_SYSTEM_RELIABILITY.md#### UPD-01. Владельцы доставки",
       "tests": [
@@ -3265,13 +3256,11 @@
     {
       "paths": [
         "src/App.tsx",
-        "src/App.test.tsx",
-        "src/components/AppSettingsMenu.test.tsx"
+        "src/App.test.tsx"
       ],
       "requirement": "SPEC_SYSTEM_RELIABILITY.md#### UPD-01. Владельцы доставки",
       "tests": [
-        "src/App.test.tsx",
-        "src/components/AppSettingsMenu.test.tsx"
+        "src/App.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -3538,13 +3527,32 @@
         "src/main.tsx",
         "src/main.test.tsx",
         "src/settings/main.tsx",
-        "src/settings/main.test.tsx"
+        "src/settings/main.test.tsx",
+        "src/settings/SettingsNav.tsx",
+        "src/settings/SettingsPage.tsx",
+        "src/settings/NavSearch.tsx",
+        "src/settings/NavSearch.test.tsx",
+        "src/settings/ValueControls.tsx",
+        "src/settings/ValueControls.test.tsx",
+        "src/settings/foundSetting.ts",
+        "src/settings/pageHistory.ts",
+        "src/settings/settingsIndex.ts",
+        "src/settings/settingsIndex.test.ts",
+        "settings.html",
+        "src/components/ui/checkbox.tsx",
+        "src/settings/SettingsPage.test.tsx",
+        "src/components/PanelSection.tsx"
       ],
       "requirement": "SPEC_SETTINGS_WINDOW.md### Appearance",
       "tests": [
         "src/lib/themeMode.test.ts",
         "src/main.test.tsx",
-        "src/settings/main.test.tsx"
+        "src/settings/main.test.tsx",
+        "src/settings/SettingsPage.test.tsx",
+        "src/settings/NavSearch.test.tsx",
+        "src/settings/ValueControls.test.tsx",
+        "src/settings/settingsIndex.test.ts",
+        "src/lib/pageSurface.test.ts"
       ],
       "command": "test:frontend"
     },
@@ -4055,6 +4063,32 @@
     },
     {
       "paths": [
+        "src/hooks/useFeedEdgeJump.ts",
+        "src/hooks/useFeedEdgeJump.test.ts",
+        "src/hooks/useGridScroll.ts",
+        "src/hooks/useGridScroll.test.tsx"
+      ],
+      "requirement": "SPEC_FEED_SCROLL_PERFORMANCE.md#### Переход в начало и в конец ленты",
+      "tests": [
+        "src/hooks/useFeedEdgeJump.test.ts",
+        "src/components/Grid.test.tsx",
+        "src/hooks/useGridScroll.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/feed-edge-jump-audit.mjs",
+        "scripts/page-recording.mjs"
+      ],
+      "requirement": "SPEC_FEED_SCROLL_PERFORMANCE.md#### Переход в начало и в конец ленты",
+      "tests": [
+        "scripts/feed-edge-jump-audit.mjs"
+      ],
+      "command": "test:feed-edge-jump"
+    },
+    {
+      "paths": [
         "src/lib/barCommands.ts",
         "src/lib/barCommands.test.tsx"
       ],
@@ -4267,8 +4301,6 @@
         "src/lib/graphCollectionEntry.test.ts",
         "src/components/GraphView.tsx",
         "src/components/GraphView.test.tsx",
-        "src/settings/GraphSection.tsx",
-        "src/settings/GraphSection.test.tsx",
         "src/App.tsx",
         "src/App.test.tsx"
       ],
@@ -4276,7 +4308,6 @@
       "tests": [
         "src/lib/graphCollectionEntry.test.ts",
         "src/components/GraphView.test.tsx",
-        "src/settings/GraphSection.test.tsx",
         "src/App.test.tsx"
       ],
       "command": "test:frontend"
@@ -4492,7 +4523,6 @@
     {
       "paths": [
         "src/components/ElementPeek.tsx",
-        "src/components/ElementViewMenu.tsx",
         "src/components/DetailView.tsx",
         "src/components/detailFrame.ts",
         "src/components/detailMotionGate.ts",
@@ -4502,7 +4532,6 @@
         "src/lib/elementView.ts",
         "src/components/ViewToggleIcon.tsx",
         "src/components/ElementPeek.test.tsx",
-        "src/components/ElementViewMenu.test.tsx",
         "src/components/DetailView.test.tsx",
         "src/components/detailMotionGate.test.tsx",
         "src/hooks/useElementAssociations.test.tsx",
@@ -4513,7 +4542,6 @@
       "requirement": "SPEC_ELEMENT_PEEK.md### Правила",
       "tests": [
         "src/components/ElementPeek.test.tsx",
-        "src/components/ElementViewMenu.test.tsx",
         "src/components/DetailView.test.tsx",
         "src/components/detailMotionGate.test.tsx",
         "src/hooks/useElementAssociations.test.tsx",
@@ -5759,6 +5787,7 @@
       "paths": [
         "src/lib/menuSpec.ts",
         "src/lib/menuSpec.test.ts",
+        "src/lib/menuGroups.test.ts",
         "src/lib/elementMenuEntries.test.ts",
         "src/components/MenuSpecView.tsx",
         "src/components/MenuSpecView.test.tsx",
@@ -5779,8 +5808,6 @@
         "src/lib/displayMenu.ts",
         "src/lib/displayMenu.test.ts",
         "src/components/DisplayMenu.menuPanel.test.tsx",
-        "src/settings/OpenSpaceSelect.tsx",
-        "src/settings/OpenSpaceSelect.test.tsx",
         "src/tabbar/barMenus.ts",
         "src/tabbar/barMenus.test.ts",
         "src/tabbar/useBarMenu.ts",
@@ -5804,12 +5831,12 @@
         "src/menuPanel/menuPanel.css",
         "menu-panel.html",
         "src/components/ElementMenuPanel.test.tsx",
-        "src/components/Grid.menuPanel.test.tsx",
-        "src/tabbar/settingsMenu.test.ts"
+        "src/components/Grid.menuPanel.test.tsx"
       ],
       "requirement": "DESIGN_SYSTEM.md#### Меню в отдельном окне",
       "tests": [
         "src/lib/menuSpec.test.ts",
+        "src/lib/menuGroups.test.ts",
         "src/lib/elementMenuEntries.test.ts",
         "src/components/MenuSpecView.test.tsx",
         "src/hooks/usePanelMenu.test.tsx",
@@ -5821,7 +5848,6 @@
         "src/components/NewElementCollectionPicker.test.tsx",
         "src/lib/displayMenu.test.ts",
         "src/components/DisplayMenu.menuPanel.test.tsx",
-        "src/settings/OpenSpaceSelect.test.tsx",
         "src/tabbar/barMenus.test.ts",
         "src/tabbar/useBarMenu.test.tsx",
         "src/components/SpaceList.test.tsx",
@@ -5831,8 +5857,7 @@
         "src/menuPanel/MenuPanelApp.test.tsx",
         "src/menuPanel/main.test.tsx",
         "src/components/ElementMenuPanel.test.tsx",
-        "src/components/Grid.menuPanel.test.tsx",
-        "src/tabbar/settingsMenu.test.ts"
+        "src/components/Grid.menuPanel.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -6320,7 +6345,14 @@
         "src/lib/cancelledDragClick.test.ts",
         "src/lib/sidebarDndCollision.ts",
         "src/App.tsx",
-        "src/lib/elementPeek.ts"
+        "src/lib/elementPeek.ts",
+        "src/lib/dragLanding.ts",
+        "src/lib/dragLanding.test.ts",
+        "src/lib/dragPose.ts",
+        "src/lib/spring.ts",
+        "src/hooks/useLandingTarget.ts",
+        "src/hooks/useLandingTarget.test.ts",
+        "src/tabbar/TabBar.tsx"
       ],
       "requirement": "SPEC_DRAG_ACTIONS.md### Поведение",
       "tests": [
@@ -6329,7 +6361,11 @@
         "src/lib/cancelledDragClick.test.ts",
         "src/lib/sidebarDndCollision.test.ts",
         "src/App.test.tsx",
-        "src/lib/elementPeek.test.ts"
+        "src/lib/elementPeek.test.ts",
+        "src/lib/dragLanding.test.ts",
+        "src/lib/spring.test.ts",
+        "src/hooks/useLandingTarget.test.ts",
+        "src/tabbar/TabBar.test.tsx"
       ],
       "command": "test:frontend"
     },
@@ -6354,11 +6390,14 @@
         "src/lib/dragCaptionPlate.ts",
         "src/lib/dragCaption.test.ts",
         "src/lib/dragCaptionPlaces.json",
+        "src/lib/dragStack.ts",
+        "src/lib/dragStack.test.ts",
         "src/outsideWindow/OutsideWindowApp.tsx"
       ],
       "requirement": "SPEC_DRAG_ACTIONS.md### Подпись",
       "tests": [
         "src/components/DragView.test.tsx",
+        "src/lib/dragStack.test.ts",
         "src/lib/dragCaption.test.ts",
         "src/outsideWindow/OutsideWindowApp.test.tsx"
       ],
@@ -6444,6 +6483,17 @@
         "scripts/drag-actions-audit.mjs"
       ],
       "command": "test:drag-actions"
+    },
+    {
+      "paths": [
+        "src-tauri/src/tabs/keyboard.rs",
+        "src-tauri/tests/tab_keyboard_window.rs"
+      ],
+      "requirement": "SPEC_TABS.md### Результаты пробы Э0",
+      "tests": [
+        "src-tauri/tests/tab_keyboard_window.rs"
+      ],
+      "command": "test:rust"
     },
     {
       "paths": [
@@ -7239,7 +7289,8 @@
         "src-tauri/src/lib.rs",
         "src-tauri/tests/menu_panel_window.rs",
         "src-tauri/tests/frame_context_menu_window.rs",
-        "src-tauri/tests/outside_window.rs"
+        "src-tauri/tests/outside_window.rs",
+        "src-tauri/tests/tab_keyboard_window.rs"
       ],
       "requirement": "SPEC_SYSTEM_RELIABILITY.md#### INV-05. Окна проверок",
       "tests": [
@@ -7249,6 +7300,7 @@
         "src-tauri/tests/menu_panel_window.rs",
         "src-tauri/tests/frame_context_menu_window.rs",
         "src-tauri/tests/outside_window.rs",
+        "src-tauri/tests/tab_keyboard_window.rs",
         "src-tauri/src/lib.rs"
       ],
       "command": "test:rust"
@@ -7502,6 +7554,70 @@
         "src-tauri/src/commands/display_options.rs"
       ],
       "command": "test:rust"
+    },
+    {
+      "paths": [
+        "extension/lib/agentAccess.js",
+        "extension/lib/agentClip.js",
+        "extension/lib/agentClip.test.ts"
+      ],
+      "requirement": "SPEC_AGENT_CLIP.md### АК5. Как команда доходит до расширения",
+      "tests": [
+        "extension/lib/agentClip.test.ts"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "extension/popup/hooks/useAgentClip.ts",
+        "extension/popup/hooks/useAgentClip.test.tsx",
+        "extension/popup/lib/agentClip.ts"
+      ],
+      "requirement": "SPEC_AGENT_CLIP.md### АК6. Что делает расширение",
+      "tests": [
+        "extension/popup/hooks/useAgentClip.test.tsx"
+      ],
+      "command": "test:frontend"
+    },
+    {
+      "paths": [
+        "scripts/agent-clip-smoke.mjs"
+      ],
+      "requirement": "SPEC_AGENT_CLIP.md### АК6. Что делает расширение",
+      "tests": [
+        "scripts/agent-clip-smoke.mjs"
+      ],
+      "command": "test:agent-clip"
+    },
+    {
+      "paths": [
+        "src-tauri/src/agent_clip.rs"
+      ],
+      "requirement": "SPEC_AGENT_CLIP.md### АК5. Как команда доходит до расширения",
+      "tests": [
+        "src-tauri/src/agent_clip.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src-tauri/src/cli_clip.rs"
+      ],
+      "requirement": "SPEC_AGENT_CLIP.md### АК7. Ответ и отказы",
+      "tests": [
+        "src-tauri/src/cli_clip.rs"
+      ],
+      "command": "test:rust"
+    },
+    {
+      "paths": [
+        "src/lib/toolbarButtons.ts"
+      ],
+      "requirement": "DESIGN_SYSTEM.md##### Иконочные кнопки хрома",
+      "tests": [
+        "src/settings/GeneralPage.test.tsx"
+      ],
+      "command": "test:frontend"
     }
   ],
   "release": null

@@ -708,8 +708,10 @@ List и таблицей и окна превью: `src/lib/spring.ts`. Общи
 движении. Проверки: `Sidebar.test.tsx`, `FeedDisplayMenu.test.tsx` (панель не
 держит выборов меню), `spring.test.ts`, `test:sidebar-actions`.
 
-Группа «Element view» той же панели (Full page или Peek, ширина окна Fit element
-или Fill; `ElementViewMenu.tsx`, состояние в `src/lib/elementView.ts`) описана в
+Вид открытого элемента (`Open elements in`: `Full page` или `Peek`,
+`Peek width`: `Fit element` или `Fill`) выбирают в окне настроек, на странице
+`General`, в группе `Elements`;
+состояние в `src/lib/elementView.ts`, правила в
 [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>), О1.
 
 ### Sidebar
@@ -1182,6 +1184,11 @@ SPEC_TABS.md, В86 и В87; с 16.11.2026 и за окно, SPEC_OUTSIDE_WINDOW.
 - Возврат на место, откуда элемент взяли, и `Escape` отменяют перетаскивание.
   Щелчок, которым браузер завершает отпускание кнопки после `Escape`, страница
   гасит (`src/lib/cancelledDragClick.ts`).
+- Элемент, брошенный на строку, поле или полосу вкладок, уходит туда и гаснет,
+  на другую цель гаснет на месте (ДП22–ДП25). Место называет страница, над
+  которой отпустили (`elementDropLands`), движение считает
+  `src/lib/dragLanding.ts`. Строку и поле до его конца держит яркими
+  `useLandingTarget` (`src/hooks/useLandingTarget.ts`).
 - Проверка сценария человека: `bun run test:drag-actions`.
 
 #### Лента не прокручивается под перетаскиванием элемента
@@ -1569,9 +1576,7 @@ text+media paragraphs remain `<div>` wrappers with `display: block` to avoid inv
   плюсом; `Connect` открывает `CollectionPicker` для связи элемента с
   каналами, имя коллекции открывает её. Все кнопки `icon-xs`. Ряд выезжает с
   подъёмом элемента (SPEC_ELEMENT_STATES.md, С8, С8.8, С8.9).
-- Overflow `…` menu содержит `Connect` submenu, `Source`, `Reveal in Finder`,
-  `Copy Path`, `Rename…`, collection-scoped `Disconnect from “…”` и `Delete`.
-  Правый клик (`ElementPointMenuHost`, то же описание меню) зеркалит этот контракт.
+- Состав overflow `…` menu задаёт SPEC_MENU_WINDOW.md, 2.3. Правый клик (`ElementPointMenuHost`, то же описание меню) зеркалит этот контракт.
 - Членство элемента в меню, в правом клике и в плюсе `Connect` берёт один хук
   `useElementMembership`: с первого кадра это коллекции, которые знает лента
   (`collections` лёгкого элемента, `tags` полного), а пока меню открыто, файл
@@ -1591,14 +1596,13 @@ text+media paragraphs remain `<div>` wrappers with `display: block` to avoid inv
 - Overflow `…` dropdown and right-click context menu shells use the feed element
   surface (`bg-card text-card-foreground`), not `bg-popover`, so floating lists
   and hover preview elements sit on the same fill.
-- Ширина меню задаётся ролью, а не строками (решение пользователя
-  11.10.2026; DESIGN_SYSTEM.md, «Всплывающие элементы», «Ширина»; правило
-  07.10.2026 «по самой длинной строке, от `128px` до `300px`» снято). Меню
-  `…` и правый клик элемента имеют роль `action` (`240px`); подменю
+- Ширину меню задаёт его роль (DESIGN_SYSTEM.md, «Всплывающие элементы»,
+  «Ширина»). Меню `…` и правый клик элемента имеют роль `action`: по самой
+  длинной строке, от `160px` до `240px`; подменю
   `Connect` в них и отдельная кнопка `Connect` нижнего ряда открывают список
   под полем поиска с ролью `search` (`300px`). Роль передаётся свойством
-  `widthRole` обёртки, ширину держит только `global.css`; не помещающаяся
-  строка режется многоточием, при фильтрации ширина не меняется.
+  `widthRole` обёртки, границы ширины держит `global.css`; не помещающаяся
+  строка режется многоточием, при фильтрации ширина списка не меняется.
 - Каждое выпадающее меню открывается в `4px` от видимой плашки своей кнопки и
   вровень с её краем (решение пользователя 11.10.2026; DESIGN_SYSTEM.md,
   «Всплывающие элементы», «Отступ от кнопки» и «Выравнивание»). Оба сдвига
@@ -1607,11 +1611,9 @@ text+media paragraphs remain `<div>` wrappers with `display: block` to avoid inv
   в `src/lib/floatingLayer.ts`). Свойств `sideOffset` и `alignOffset` у
   обёртки нет: место вызова называет только сторону (`side`) и край
   (`align`, `start` или `end`). Контекстные меню и подменю правило не трогает.
-- Overflow/right-click menu icon policy is conservative: only `Connect` and
-  `Source` render icons. `Reveal in Finder`, `Copy Path`, `Rename…`,
-  `Disconnect…` and `Delete` reserve the same leading icon slot but render it
-  empty, so labels stay aligned. Element membership removal is always named
-  `Disconnect`, never `Remove`.
+- A menu's group has icons on all its rows or on none, and only a group with
+  icons keeps a place for them (SPEC_MENU_WINDOW.md, 2.3). Element membership
+  removal is always named `Disconnect`, never `Remove`.
 - Programmatic `Cmd+K` requests toggle this overflow menu: first request opens,
   repeated request closes, including when focus is already inside the menu or
   its `Connect` submenu. Keyboard-opened element menus pin only top-right `…`;
@@ -1632,8 +1634,9 @@ Frontend rules:
   embeds;
 - show one `Button variant="default" size="icon"` ellipsis trigger in the
   media's top-right corner;
-- menu items are `Create Element`, `Reveal in Finder`, `Copy Path`, `Copy Media`,
-  `Rename Media...`, `Remove from Element`, `Delete`;
+- menu items are `Create Element`, `Copy Media`, `Rename Media…`,
+  `Reveal in Finder`, `Copy Path`, `Remove from Element`, `Delete Media`
+  (SPEC_MENU_WINDOW.md, 2.3);
 - `Copy Media` blinks like every chosen item; a successful copy closes the menu,
   a copy that waits for iCloud or fails keeps it open with a line under the row
   (decision of the user 20.11.2026; SPEC_MEDIA_ASSET_ACTIONS.md, «Что видит
@@ -1698,7 +1701,8 @@ Image media expansion:
 - Host dropdown/submenu content takes the `search` width role (`300px`,
   11.10.2026; DESIGN_SYSTEM.md, «Ширина»): the width does not depend on the
   rows and does not change while the search filters them; a collection label
-  that does not fit beside the fixed action slot is cut with an ellipsis.
+  that does not fit is cut with an ellipsis, at the count or, while it shows,
+  at the action button («Поля строки меню», 28.12.2026).
   The scrollable list height is owned by
   `QuantizedMenuScrollArea`, not by raw `max-h-*` classes: visible height is
   `list padding + N × rowHeight` after subtracting the fixed search header and
@@ -1818,7 +1822,7 @@ Image media expansion:
   открытом элементе, превью бокового меню), строка результатов поиска (поиск
   модальный и держит фокус у себя), боковое меню поверх ленты в узком окне (всё
   под ним `inert`), элемент, который уже закрывается.
-- Пункт `Rename Media...` на медиа открытого элемента переименовывает файл медиа,
+- Пункт `Rename Media…` на медиа открытого элемента переименовывает файл медиа,
   а не элемент, и этим правилом не затронут.
 
 Переименование на месте (решение пользователя 05.10.2026). Имя файла
@@ -1856,11 +1860,11 @@ Image media expansion:
   остаётся входом для фильтрации Grid route: Everything или текущей коллекции.
   Permanent top chrome uses `bg-chrome`, the app-shell surface midway between
   `bg-background` and the bottom/action/search `bg-accent` surface.
-  Settings exposes `Hide bottom menu`, persisted in `localStorage` as
-  `mine.bottomActionBarHidden`. When enabled, the bottom app bar is not
-  rendered at all, no placeholder row remains, and the same Settings control
-  is rendered in permanent top chrome with `side="bottom"` so the user can
-  restore the bar. `Cmd+,` targets whichever Settings control is mounted.
+  The settings window has the switch `Bottom bar` (General, `Appearance`),
+  persisted in `localStorage` as `mine.bottomActionBarHidden`. When it is off,
+  the bottom app bar is not rendered at all and no placeholder row remains. The
+  settings window opens by the logo button and `Cmd+,` whatever the switch says
+  (SPEC_SETTINGS_WINDOW.md, «Кнопка логотипа»).
   The `80px` traffic-light reserve is not a transparent spacer: it receives
   the same surface class as permanent top chrome and is marked with
   `data-traffic-light-reserve`; since 03.10.2026 it lives in the tab bar and
@@ -1975,10 +1979,12 @@ Image media expansion:
 - Space dropdown renders a `Search spaces` input, only destination spaces and
   three pinned actions in this order: `Reveal in Finder`, `Copy Path` (the
   current space's folder path, user's decision of 24.11.2026) and `Add space`,
-  each with its icon (DESIGN_SYSTEM.md, space dropdown). The current space is
+  each with its icon; the spaces have none (SPEC_MENU_WINDOW.md, 2.3). The
+  current space is
   omitted entirely, with no checkmark/selected/disabled duplicate row.
-  The dropdown takes the `search` width role (`300px`, 11.10.2026;
-  DESIGN_SYSTEM.md, «Ширина»), the same while the search filters. The dropdown is
+  The dropdown takes the `list` width role (`240px`, 28.12.2026;
+  DESIGN_SYSTEM.md, «Ширина»), the same while the search filters. A name has
+  the whole row until the row's actions show («Поля строки меню»). The dropdown is
   anchored to the visible inner selector pill, not to the invisible root
   layout slot: Radix `align="start"`, and the `DropdownMenuContent` wrapper
   measures both offsets from the pill on every opening (DESIGN_SYSTEM.md,
@@ -2184,8 +2190,8 @@ Image media expansion:
 - Между `⋯` и `×` этого ряда стоит кнопка «свернуть в окно» (`Minimize2`
   из lucide в `ViewToggleIcon`, тот же вариант `chrome` и размер
   `chrome-icon`, что у соседних кнопок), пока правой части хватает места
-  для окна элемента, при любом значении «Element view». Она ставит группе
-  «Element view» значение «Peek», как выбор в панели Display, и открытый
+  для окна элемента, при любом значении «Open elements in». Она ставит этой
+  настройке значение «Peek», как выбор в окне настроек, и открытый
   элемент сразу встаёт в своё окно. Пока правая часть не шире 470 px, кнопки
   нет (решения пользователя 30.10.2026;
   [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>),
@@ -2691,7 +2697,9 @@ Image media expansion:
 - While group selection is active, plain element click also toggles the clicked
   element and does not open Detail.
 - Empty-area pointer drag renders a marquee rectangle and selects every
-  committed element whose `layout.positions` rectangle intersects it.
+  committed element whose `layout.positions` rectangle intersects it. With
+  `Shift` held the drag starts anywhere in the feed, over an element too, and
+  adds to the selection (решение пользователя 29.12.2026).
 - Grid owns `selectedSlugs` and transient `marqueeSelection`; `FeedElement` receives
   only derived visual state.
 - Starting group selection deactivates empty main search state; non-empty
@@ -2717,9 +2725,8 @@ Image media expansion:
   batch menu anchored to the focused element's top-right overflow action; the menu
   contains a muted selected-count header plus `Connect`, collection-scoped
   `Disconnect` outside Everything, `Merge` when at least two elements are
-  selected, and `Delete`. Its icon policy matches the element menu: icon only for
-  `Connect`, empty leading slots for `Disconnect`, `Merge` and `Delete`. The
-  menu shell takes the `action` width role (`240px`) and its `Connect`
+  selected, and `Delete`, in the order and with the icons of
+  SPEC_MENU_WINDOW.md, 2.3. The menu shell takes the `action` width role and its `Connect`
   submenu the `search` role (`300px`) (11.10.2026; DESIGN_SYSTEM.md,
   «Ширина»).
 - Команды выделения стоят в ряду вторичного хрома, а не в плавающем

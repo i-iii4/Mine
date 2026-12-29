@@ -3,26 +3,28 @@ import { describe, expect, it } from "vitest";
 import { elementConnectSpec, elementMenuSpec, type ElementMenuPicker } from "./elementMenuEntries";
 import { FLOATING_LAYER_EDGE_PX, MENU_PLATE_GAP_PX, MENU_POINT_OFFSET_PX } from "./floatingLayer";
 import { groupConnectSpec, groupSelectionSpec } from "./groupSelectionMenu";
-import { COLLECTION_PICKER_MAX_HEIGHT_PX, MENU_SHADOW_FIELD_PX, MENU_WIDTH_PX, SPACE_LIST_MAX_HEIGHT_PX, menuActionCloses, menuItem, menuSpecSize, menuSubmenu } from "./menuSpec";
+import { COLLECTION_PICKER_MAX_HEIGHT_PX, MENU_LIST_WIDTH_PX, MENU_SHADOW_FIELD_PX, SPACE_LIST_MAX_HEIGHT_PX, menuActionCloses, menuItem, menuSpecSize, menuSubmenu } from "./menuSpec";
 import type { MenuSpec, MenuWidgetAction } from "@/types";
 
 const PICKER: ElementMenuPicker = { element: "element", selected: [], tags: [{ tag: "Web", count: 1 }], currentTag: null };
 
 describe("menuSpecSize", () => {
   it("counts a menu of commands from its rows, separators, inset and border", () => {
-    // Connect, Table, Source, Copy Link, Reveal, Copy Path, Rename,
-    // Disconnect and Delete: nine rows; three separators.
+    // Connect and Source, Table, Copy Link, the file's three commands,
+    // Disconnect, Delete: nine rows in six groups. The longest row is
+    // Disconnect's: 21 signs, 7.5 px each on the test's canvas, an icon
+    // with its gap 21, the row's padding 16, the surface's inset and border.
     const full = elementMenuSpec({
       hasUrl: true,
       disconnectFrom: "Web",
       tableCommands: [{ id: "a", label: "A", destructive: false, separatorBefore: false }],
       picker: PICKER,
     });
-    expect(menuSpecSize(full).size).toEqual({ width: 240, height: 9 * 32 + 3 * 9 + 2 * 5 });
+    expect(menuSpecSize(full).size).toEqual({ width: Math.ceil(21 * 7.5 + 21 + 16 + 10), height: 9 * 32 + 5 * 9 + 2 * 5 });
     // The browser check measures the same menus (scripts/menu-panel-audit.mjs).
-    expect(menuSpecSize(full).size.height).toBe(325);
+    expect(menuSpecSize(full).size.height).toBe(343);
     const bare = elementMenuSpec({ hasUrl: false, disconnectFrom: null, tableCommands: [], picker: PICKER });
-    expect(menuSpecSize(bare).size).toEqual({ width: 240, height: 188 });
+    expect(menuSpecSize(bare).size).toEqual({ width: "Reveal in Finder".length * 7.5 + 21 + 16 + 10, height: 188 });
   });
 
   it("counts each submenu and the row it opens off", () => {
@@ -39,32 +41,49 @@ describe("menuSpecSize", () => {
       // Connect: the first row, under the border and the surface's inset;
       // the picker at its tallest, a list under a search field.
       { row_top: 5, width: 300, height: COLLECTION_PICKER_MAX_HEIGHT_PX + 2 },
-      // Table: the second row; two commands and the separator between them.
-      { row_top: 5 + 32, width: 240, height: 2 * 32 + 9 + 2 * 5 },
+      // Table: under Connect's group; two commands and the separator between
+      // them.
+      { row_top: 5 + 32 + 9, width: 160, height: 2 * 32 + 9 + 2 * 5 },
     ]);
   });
 
   it("counts a list under a search field at its tallest, to the surface's border", () => {
-    // The search field 41, eight rows of 32, the list's own inset 4.
-    expect(COLLECTION_PICKER_MAX_HEIGHT_PX).toBe(41 + 8 * 32 + 4);
-    expect(menuSpecSize(elementConnectSpec(PICKER))).toEqual({ size: { width: 300, height: 303 }, submenus: [] });
+    // The search field 41, eight rows of 32, the surface's inset 4 above and below the list.
+    expect(COLLECTION_PICKER_MAX_HEIGHT_PX).toBe(41 + 8 * 32 + 8);
+    expect(menuSpecSize(elementConnectSpec(PICKER))).toEqual({ size: { width: 300, height: 307 }, submenus: [] });
   });
 
   it("counts a caption and a line of text as one line each, and a selection's picker as an element's", () => {
     const picker = { elements: ["one", "two"], tags: [{ tag: "Web", count: 1 }], lookup: new Map<string, string[]>() };
     const plain = groupSelectionSpec({ count: 2, inCollection: true, error: null, picker });
-    // The caption 28, a separator 9, Connect, Disconnect, Merge and Delete.
-    expect(menuSpecSize(plain).size).toEqual({ width: 240, height: 10 + 28 + 9 + 4 * 32 });
+    // The caption 28, then Connect, Merge, Disconnect and Delete, each a
+    // group of its own.
+    expect(menuSpecSize(plain).size).toEqual({ width: 160, height: 10 + 28 + 4 * (9 + 32) });
     // Connect's row starts under the caption and the separator.
-    expect(menuSpecSize(plain).submenus).toEqual([{ row_top: 5 + 28 + 9, width: 300, height: 303 }]);
-    const failed = groupSelectionSpec({ count: 2, inCollection: true, error: "The index is busy.", picker });
+    expect(menuSpecSize(plain).submenus).toEqual([{ row_top: 5 + 28 + 9, width: 300, height: 307 }]);
+    const failed = groupSelectionSpec({ count: 2, inCollection: true, error: "The disk is full.", picker });
     expect(menuSpecSize(failed).size.height).toBe(menuSpecSize(plain).size.height + 9 + 28);
-    expect(menuSpecSize(groupConnectSpec(picker)).size).toEqual({ width: 300, height: 303 });
+    // A note wraps in the menu's width: 160 less 26 holds 17 signs of the test's canvas.
+    const long = groupSelectionSpec({ count: 2, inCollection: true, error: "The collections of these elements cannot be read.", picker });
+    expect(menuSpecSize(long).size.height).toBe(menuSpecSize(failed).size.height + 2 * 16);
+    expect(menuSpecSize(groupConnectSpec(picker)).size).toEqual({ width: 300, height: 307 });
+  });
+
+  it("makes a menu of commands as wide as its longest row, from 160 to 240, a note never widening it", () => {
+    const width = (...entries: MenuSpec["entries"]) => menuSpecSize({ role: "action", entries }).size.width;
+    expect(width(menuItem("a", "Delete"))).toBe(160);
+    expect(width(menuItem("a", "Delete"), menuItem("b", "Open in New Window"))).toBe(18 * 7.5 + 16 + 10);
+    // A submenu's row holds its arrow; with an icon in the group, a slot too.
+    const submenu = menuSubmenu("c", "Copy to Another Space", { role: "action", entries: [] });
+    expect(width(submenu)).toBe(Math.ceil(21 * 7.5 + 21 + 16 + 10));
+    expect(width(submenu, menuItem("a", "Delete", { icon: "trash" }))).toBe(Math.ceil(21 * 7.5 + 2 * 21 + 16 + 10));
+    expect(width(menuItem("a", "Disconnect from a collection of a long name", { truncate: true }))).toBe(240);
+    expect(width(menuItem("a", "Delete"), { kind: "note", text: "Waiting for the files to come from iCloud", tone: "waiting" })).toBe(160);
   });
 
   it("counts an empty menu as its surface alone", () => {
     const empty: MenuSpec = { role: "action", entries: [] };
-    expect(menuSpecSize(empty)).toEqual({ size: { width: 240, height: 10 }, submenus: [] });
+    expect(menuSpecSize(empty)).toEqual({ size: { width: 160, height: 10 }, submenus: [] });
   });
 });
 
@@ -79,11 +98,8 @@ describe("a command's row", () => {
       truncate: false,
       disabled: false,
       stays_open: false,
-      plain: false,
       detail: null,
     });
-    // A row of a menu with no column of icons.
-    expect(menuItem("appearance", "Appearance", { plain: true })).toMatchObject({ icon: null, plain: true });
     expect(menuItem("delete", "Delete", { icon: "trash", variant: "destructive", disabled: true })).toMatchObject({
       icon: "trash",
       variant: "destructive",
@@ -104,10 +120,10 @@ describe("a command's row", () => {
     expect(["copy", "reveal", "pin", "rename"].map((id) => menuActionCloses(spec, { kind: "run", id }))).toEqual([false, true, false, true]);
   });
 
-  it("opens a menu beside it, with an empty leading slot unless it is plain", () => {
+  it("opens a menu beside it, with an icon only when it is given one", () => {
     const content: MenuSpec = { role: "action", entries: [] };
-    expect(menuSubmenu("more", "More", content)).toEqual({ kind: "submenu", id: "more", label: "More", icon: null, plain: false, content });
-    expect(menuSubmenu("menus", "Menus", content, { plain: true })).toMatchObject({ icon: null, plain: true });
+    expect(menuSubmenu("more", "More", content)).toEqual({ kind: "submenu", id: "more", label: "More", icon: null, content });
+    expect(menuSubmenu("more", "More", content, { icon: "plus" })).toMatchObject({ icon: "plus" });
   });
 
   it("is two lines of text tall with a second line under its label", () => {
@@ -144,13 +160,13 @@ describe("a choice of a value and a switch", () => {
 
 describe("the list of spaces", () => {
   const spec: MenuSpec = {
-    role: "search",
+    role: "list",
     entries: [{ kind: "widget", id: "spaces", widget: { kind: "space_list", spaces: [], unavailable: [], tabs: true } }],
   };
 
-  it("counts at its tallest: the field, eight rows with the list's inset, the line and the three pinned actions", () => {
-    expect(SPACE_LIST_MAX_HEIGHT_PX).toBe(41 + (8 * 32 + 8) + (1 + 8 + 3 * 32));
-    expect(menuSpecSize(spec).size).toEqual({ width: 300, height: 410 + 2 });
+  it("counts at its tallest: the field, eight rows with the list's inset, the three pinned actions in two groups under lines", () => {
+    expect(SPACE_LIST_MAX_HEIGHT_PX).toBe(41 + (8 * 32 + 8) + 2 * (1 + 8) + 3 * 32);
+    expect(menuSpecSize(spec).size).toEqual({ width: 240, height: 419 + 2 });
   });
 
   it("ends the menu on a space chosen, a space to forget and the pinned actions, not on a folder shown", () => {
@@ -189,8 +205,8 @@ describe("the measures the backend shares", () => {
 
   it("take their widths from the roles of global.css", () => {
     const css = readFileSync("src/styles/global.css", "utf8");
-    expect(css).toMatch(new RegExp(`\\[data-floating-menu="search"\\] \\{\\s*--floating-menu-width: ${MENU_WIDTH_PX.search}px;`));
-    expect(css).toMatch(new RegExp(`\\[data-floating-menu="action"\\] \\{\\s*--floating-menu-width: ${MENU_WIDTH_PX.action}px;`));
+    expect(css).toMatch(new RegExp(`\\[data-floating-menu="list"\\] \\{\\s*--floating-menu-width: ${MENU_LIST_WIDTH_PX.list}px;`));
+    expect(css).toMatch(new RegExp(`\\[data-floating-menu="search"\\] \\{\\s*--floating-menu-width: ${MENU_LIST_WIDTH_PX.search}px;`));
   });
 });
 

@@ -239,7 +239,7 @@ export function VaultSelect({ value, options, onChange, onReveal, onAddSpace, on
         <DropdownMenuContent
           align="start"
           side="bottom"
-          widthRole="search"
+          widthRole="list"
           className="overflow-hidden bg-accent p-0 text-foreground"
           // Radix hears Escape on the document before the field does and
           // would close the whole list: with a query typed, the first Escape
@@ -276,7 +276,7 @@ export function VaultSelect({ value, options, onChange, onReveal, onAddSpace, on
             rowCount={Math.max(visibleVaults.length, 1)}
             rowSize="clipper"
             maxRows={7}
-            innerClassName="p-1"
+            innerClassName="p-surface"
           >
             {visibleVaults.length > 0 ? (
               visibleVaults.map((path, index) => (
@@ -289,46 +289,49 @@ export function VaultSelect({ value, options, onChange, onReveal, onAddSpace, on
                   onActive={() => setActiveIndex(index)}
                   onPress={() => chooseIndex(index)}
                 >
-                  <MenuIconSlot />
                   <span className="min-w-0 truncate">
                     {vaultName(path)}
                   </span>
                 </SearchMenuAction>
               ))
             ) : (
-              <div className="flex h-[var(--menu-row-height)] items-center gap-2 px-2 text-base text-muted-foreground">
-                <MenuIconSlot />
+              <div className="flex h-[var(--menu-row-height)] items-center gap-2 px-plate text-base text-muted-foreground">
                 No other spaces
               </div>
             )}
           </QuantizedMenuScrollArea>
-          <div className="border-t border-menu-line p-1" data-clipper-space-pinned-actions="">
-            <SearchMenuAction
-              id={`${actionIdPrefix}-clipper-space-action-${revealActionIndex}`}
-              active={rowLit(revealActionIndex)}
-              blinkOff={rowOff(revealActionIndex)}
-              rowSize="clipper"
-              onActive={() => setActiveIndex(revealActionIndex)}
-              onPress={() => chooseIndex(revealActionIndex)}
-            >
-              <MenuIconSlot>
-                <FolderOpen className="size-[13px]" />
-              </MenuIconSlot>
-              Reveal in Finder
-            </SearchMenuAction>
-            <SearchMenuAction
-              id={`${actionIdPrefix}-clipper-space-action-${addSpaceActionIndex}`}
-              active={rowLit(addSpaceActionIndex)}
-              blinkOff={rowOff(addSpaceActionIndex)}
-              rowSize="clipper"
-              onActive={() => setActiveIndex(addSpaceActionIndex)}
-              onPress={() => chooseIndex(addSpaceActionIndex)}
-            >
-              <MenuIconSlot>
-                <FolderPlus className="size-[13px]" />
-              </MenuIconSlot>
-              Add space
-            </SearchMenuAction>
+          {/* The two groups of the app's menu, a line between them. */}
+          <div data-clipper-space-pinned-actions="">
+            <div className="border-t border-menu-line p-surface">
+              <SearchMenuAction
+                id={`${actionIdPrefix}-clipper-space-action-${revealActionIndex}`}
+                active={rowLit(revealActionIndex)}
+                blinkOff={rowOff(revealActionIndex)}
+                rowSize="clipper"
+                onActive={() => setActiveIndex(revealActionIndex)}
+                onPress={() => chooseIndex(revealActionIndex)}
+              >
+                <MenuIconSlot>
+                  <FolderOpen className="size-[13px]" />
+                </MenuIconSlot>
+                Reveal in Finder
+              </SearchMenuAction>
+            </div>
+            <div className="border-t border-menu-line p-surface">
+              <SearchMenuAction
+                id={`${actionIdPrefix}-clipper-space-action-${addSpaceActionIndex}`}
+                active={rowLit(addSpaceActionIndex)}
+                blinkOff={rowOff(addSpaceActionIndex)}
+                rowSize="clipper"
+                onActive={() => setActiveIndex(addSpaceActionIndex)}
+                onPress={() => chooseIndex(addSpaceActionIndex)}
+              >
+                <MenuIconSlot>
+                  <FolderPlus className="size-[13px]" />
+                </MenuIconSlot>
+                Add space
+              </SearchMenuAction>
+            </div>
           </div>
         </DropdownMenuContent>
       </DropdownMenu>

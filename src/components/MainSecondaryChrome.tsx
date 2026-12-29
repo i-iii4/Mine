@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { getFileName } from "@/lib/displayTitle";
 import { commandById } from "@/lib/commandRegistry";
+import { useToolbarButtonPlate } from "@/lib/toolbarButtons";
 import { cn } from "@/lib/utils";
 import type {
   IndexedElement,
@@ -105,9 +106,9 @@ export function MainSecondaryTopBar({
   nameFieldRef?: Ref<ChromeNameFieldHandle>;
   onRequestDelete: (slug: string) => void;
   onDetailClose: () => void;
-  /// Chooses «Element view: Peek» and gives the open element to its window
+  /// Chooses «Open elements in» Peek and gives the open element to its window
   /// (SPEC_ELEMENT_PEEK.md, О9, О16): offered while the right part holds the
-  /// window, whatever «Element view» was, else absent.
+  /// window, whatever «Open elements in» was, else absent.
   onDetailCollapse?: () => void;
   detailMenuOpenRequestSequence: number;
   /// A group selection exists: its commands take this half over.
@@ -115,6 +116,7 @@ export function MainSecondaryTopBar({
   /// Where the feed portals the selection's commands into.
   selectionHostRef?: (node: HTMLDivElement | null) => void;
 }) {
+  const buttonPlate = useToolbarButtonPlate();
   const detailLayerEntered = Boolean(detailElement && detailEntered);
   // The selection's commands belong over the feed they act on.
   const contentMainLayerEntered = !detailLayerEntered && !selectionActive;
@@ -191,7 +193,7 @@ export function MainSecondaryTopBar({
             onRequestRename={onRequestRename}
             onRequestDelete={onRequestDelete}
             triggerVariant="chrome"
-            triggerShortcut={commandById("element-menu-open").combo}
+            triggerShortcut={commandById("open-menu").combo}
             openRequestSequence={detailMenuOpenRequestSequence}
             topChromeInteraction
           />
@@ -202,14 +204,15 @@ export function MainSecondaryTopBar({
               type="button"
               variant="chrome"
               size="chrome-icon"
-              aria-label="Collapse to window"
+              plate={buttonPlate}
+              aria-label="Open in peek"
               onClick={onDetailCollapse}
               data-secondary-detail-collapse=""
             >
               <ViewToggleIcon to="window" />
             </Button>
           )}
-          <ChromeCloseButton onClick={onDetailClose} />
+          <ChromeCloseButton plate={buttonPlate} onClick={onDetailClose} />
           </ChromeActions>
         </div>
       )}

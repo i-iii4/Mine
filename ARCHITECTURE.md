@@ -1,6 +1,6 @@
 # Architecture: Mine
 
-Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md) | [SPEC_OPEN_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OPEN_ELEMENT_UNIFIED.md>) (открытый элемент без веток по типу, реализовано 13.12.2026) | [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_GLASS_ROW.md](SPEC_GLASS_ROW.md) | [SPEC_GLASS_MENUS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_GLASS_MENUS.md>) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_EDITING.md>) | [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_CODE_QUALITY.md>) | [AUDIT_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_KEYBOARD.md>) (аудит клавиатурных команд и их подсказок, 08.12.2026) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_DRAG_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_DRAG_ACTIONS.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>) | [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_NAMING.md>) | [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>) (решения 30.11.2026, реализовано в коде 01.12.2026, PLAN 51.82) | [SPEC_PRODUCT_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_PRODUCT_EXTRACTION.md>)
+Related documents: [PRINCIPLES.md](PRINCIPLES.md) | [PLAN.md](PLAN.md) | [DEVLOG.md](DEVLOG.md) | [CLAUDE.md](CLAUDE.md) | [SPEC_PRD.md](SPEC_PRD.md) | [SPEC_USECASES.md](SPEC_USECASES.md) | [SPEC_ELEMENT.md](SPEC_ELEMENT.md) | [SPEC_DISPLAY_TITLE.md](SPEC_DISPLAY_TITLE.md) | [SPEC_DOMAIN.md](SPEC_DOMAIN.md) | [SPEC_STORAGE.md](SPEC_STORAGE.md) | [SPEC_INTEGRATION.md](SPEC_INTEGRATION.md) | [SPEC_FRONTEND.md](SPEC_FRONTEND.md) | [SPEC_SEARCH.md](SPEC_SEARCH.md) | [SPEC_SEARCH_OVERLAY.md](SPEC_SEARCH_OVERLAY.md) | [SPEC_SETTINGS_WINDOW.md](SPEC_SETTINGS_WINDOW.md) | [SPEC_GROUP_SELECTION.md](SPEC_GROUP_SELECTION.md) | [SPEC_ELEMENT_STATES.md](SPEC_ELEMENT_STATES.md) | [SPEC_ELEMENT_MERGE.md](SPEC_ELEMENT_MERGE.md) | [SPEC_FEED_SCROLL_PERFORMANCE.md](SPEC_FEED_SCROLL_PERFORMANCE.md) | [SPEC_GRID_LAYOUT_READINESS.md](SPEC_GRID_LAYOUT_READINESS.md) | [SPEC_CLIPPER.md](SPEC_CLIPPER.md) | [SPEC_DISTRIBUTION.md](SPEC_DISTRIBUTION.md) | [SPEC_STARTUP_PERFORMANCE.md](SPEC_STARTUP_PERFORMANCE.md) | [SPEC_GRID.md](SPEC_GRID.md) | [SPEC_THUMBNAILS.md](SPEC_THUMBNAILS.md) | [SPEC_ELEMENT_MEDIA_GEOMETRY.md](SPEC_ELEMENT_MEDIA_GEOMETRY.md) | [SPEC_DISPLAY_MODES.md](SPEC_DISPLAY_MODES.md) | [SPEC_GRAPH_VIEW.md](SPEC_GRAPH_VIEW.md) | [SPEC_FEED_VIDEO.md](SPEC_FEED_VIDEO.md) | [SPEC_ARTICLE_AUDIO.md](SPEC_ARTICLE_AUDIO.md) | [SPEC_MEDIA_ASSET_ACTIONS.md](SPEC_MEDIA_ASSET_ACTIONS.md) | [SPEC_INLINE_MEDIA_EXTRACTION.md](SPEC_INLINE_MEDIA_EXTRACTION.md) | [SPEC_TEXT_SELECTION_EXTRACTION.md](SPEC_TEXT_SELECTION_EXTRACTION.md) | [SPEC_IDENTITY_ROBUSTNESS.md](SPEC_IDENTITY_ROBUSTNESS.md) | [SPEC_OBSIDIAN_WIKILINKS.md](SPEC_OBSIDIAN_WIKILINKS.md) | [SPEC_OBSIDIAN_MARKDOWN_COMPAT.md](SPEC_OBSIDIAN_MARKDOWN_COMPAT.md) | [SPEC_COLLECTIONS_OBSIDIAN_LINKS.md](SPEC_COLLECTIONS_OBSIDIAN_LINKS.md) | [SPEC_ONBOARDING.md](SPEC_ONBOARDING.md) | [SPEC_VAULT_LIFECYCLE.md](SPEC_VAULT_LIFECYCLE.md) | [SPEC_CLOUD_STORAGE.md](SPEC_CLOUD_STORAGE.md) | [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md) | [SPEC_AGENT_CLIP.md](SPEC_AGENT_CLIP.md) | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | [SPEC_SAVE_CORE.md](SPEC_SAVE_CORE.md) | [SPEC_X_THREADS.md](SPEC_X_THREADS.md) | [SPEC_AUDIT_FIXES.md](SPEC_AUDIT_FIXES.md) | [SPEC_FEED_DISPLAY.md](SPEC_FEED_DISPLAY.md) | [SPEC_TABS.md](SPEC_TABS.md) | [SPEC_CLIPPER_DRAFTS_REMOVAL.md](SPEC_CLIPPER_DRAFTS_REMOVAL.md) | [SPEC_COLOR_RULES.md](SPEC_COLOR_RULES.md) | [SPEC_ELEMENT_UNIFIED.md](SPEC_ELEMENT_UNIFIED.md) | [SPEC_OPEN_ELEMENT_UNIFIED.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OPEN_ELEMENT_UNIFIED.md>) (открытый элемент без веток по типу, реализовано 13.12.2026) | [SPEC_ELEMENT_ASSOCIATIONS.md](SPEC_ELEMENT_ASSOCIATIONS.md) | [SPEC_ICLOUD_CONFLICTS.md](SPEC_ICLOUD_CONFLICTS.md) | [SPEC_DEEP_AUDIT.md](SPEC_DEEP_AUDIT.md) | [SPEC_NARROW_WINDOW.md](SPEC_NARROW_WINDOW.md) | [SPEC_GLASS_ROW.md](SPEC_GLASS_ROW.md) | [SPEC_GLASS_MENUS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_GLASS_MENUS.md>) | [SPEC_KEYBOARD.md](SPEC_KEYBOARD.md) | [SPEC_READING_MODE.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_READING_MODE.md>) | [SPEC_EDITING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_EDITING.md>) | [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>) | [SPEC_SIDEBAR_STRIP.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_SIDEBAR_STRIP.md>) | [SPEC_MOTION_LEVELS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MOTION_LEVELS.md>) | [AUDIT_FEED_IMAGES.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_FEED_IMAGES.md>) | [AUDIT_MENU_PLACEMENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_MENU_PLACEMENT.md>) | [AUDIT_CODE_QUALITY.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_CODE_QUALITY.md>) | [AUDIT_KEYBOARD.md](</Users/i_iii/Проекты/Личные проекты/Mine/AUDIT_KEYBOARD.md>) (аудит клавиатурных команд и их подсказок, 08.12.2026) | [SPEC_MENU_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_MENU_WINDOW.md>) | [SPEC_OUTSIDE_WINDOW.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_OUTSIDE_WINDOW.md>) | [SPEC_DRAG_ACTIONS.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_DRAG_ACTIONS.md>) | [SPEC_COLLECTION_ORDER.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_COLLECTION_ORDER.md>) | [SPEC_ELEMENT_NAMING.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_NAMING.md>) | [SPEC_NOTE_BODY_CONTENT.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_NOTE_BODY_CONTENT.md>) (решения 30.11.2026, реализовано в коде 01.12.2026, PLAN 51.82) | [SPEC_PRODUCT_EXTRACTION.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_PRODUCT_EXTRACTION.md>)
 
 ## Context
 
@@ -490,6 +490,7 @@ Frontend feed-video runtime теперь использует единый poste
 | Import | Импорт каналов из Are.na | Rust, ureq (sync HTTP) |
 | Web Clipper | Chrome/Safari расширение: сохранение из браузера | Manifest V3, Defuddle, native messaging |
 | Native Host | Мост между расширением и vault (stdin/stdout JSON + локальный HTTP upload) | Rust (bin/native_host.rs), ureq, tiny_http, url, getrandom, pulldown-cmark |
+| Agent Clip | Команда `mine clip`: путь от агента к расширению через сокет помощника (SPEC_AGENT_CLIP.md) | Rust (agent_clip.rs, cli_clip.rs), extension/lib/agentClip.js |
 | Vault | Пользовательские файлы на диске | Файловая система |
 
 ## Article Audio Contract
@@ -1643,6 +1644,14 @@ role to its width, narrowed only by the window's room. A row that does not
 fit is cut with an ellipsis. With a fixed width a filtered list cannot
 narrow, so `useHeldMenuWidth` is gone.
 
+Since 29.12.2026 the fixed width is the lists' alone: a menu of actions is as
+wide as its longest row again, from 160px, which both Display panels take, to
+240px. The two panels' different widths, the reason of 11.10.2026, stay gone.
+A menu described as data counts its width itself (`menuSpecWidth`,
+`src/lib/menuSpec.ts`), in whole pixels, because the menu window is sized
+before its menu is drawn; the page draws the menu with the counted width, so
+both places show one menu.
+
 Отступ от кнопки (решение пользователя 11.10.2026): каждое выпадающее меню
 стоит в `4px` (`--spacing-surface`) от видимой плашки своей кнопки и вровень с
 её краем. Оба сдвига Radix считает обёртка `DropdownMenuContent` при каждом
@@ -2219,7 +2228,7 @@ Canvas перезапускает симуляцию всякий раз, ког
 будущие схемы MCP-инструментов, чтобы второй слой не потребовал второго
 контракта. Реализовано целиком 27.08.2026: ядро, CLI (чтение, полевые и
 структурные мутации, установка `bun run cli:install`) и MCP-адаптер
-`mine mcp` (`mcp.rs`) — stdio JSON-RPC без внешних зависимостей, 19
+`mine mcp` (`mcp.rs`) — stdio JSON-RPC без внешних зависимостей, 20
 инструментов транслируются в argv и проходят через `cli::run`, так что
 поведение совпадает с CLI по построению. Требования —
 [SPEC_AI_ACCESS.md](SPEC_AI_ACCESS.md).
@@ -2911,7 +2920,7 @@ Phase 50 в [PLAN.md](PLAN.md). Источник требований: конт�
 
 Требования пользователя 23.10.2026 и 24.10.2026. Контракт:
 [SPEC_ELEMENT_PEEK.md](</Users/i_iii/Проекты/Личные проекты/Mine/SPEC_ELEMENT_PEEK.md>), О1 по О16.
-Вид «Peek» группы «Element view» панели Display рядом с полным видом; функция
+Вид «Peek» рядом с полным видом, выбор `Open elements in` окна настроек; функция
 продукта по решению пользователя 15.11.2026 (до него проба). Код:
 `src/components/ElementPeek.tsx` (замеры и запись в DOM), `src/lib/elementPeek.ts`
 (правила движения), `src/lib/elementPeekSource.ts` (где стоят элемент и его
@@ -3187,14 +3196,13 @@ SPEC_MOTION_LEVELS.md, «Решение пользователя 13.11.2026»).
 [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), «Меню в отдельном окне». Первым в
 окне открылось меню элемента ленты, и в тот же день пользователь решил
 перевести в отдельное окно все меню. С 24.11.2026 окно меню режим по
-умолчанию (решение пользователя): выбор места меню стоит в окне настроек,
-строка `Menus beyond window edges` раздела `Appearance`, а переключателя
-`Menus: Web / Window` в меню логотипа больше нет
+умолчанию (решение пользователя). Место меню хранит ключ `mine.menus`,
+переключателя в интерфейсе с 29.12.2026 нет
 ([SPEC_MENU_WINDOW.md](SPEC_MENU_WINDOW.md), МО33). Требования и план в
 [SPEC_MENU_WINDOW.md](SPEC_MENU_WINDOW.md): этап 1
 (дефекты первого запуска и правила расположения), общий механизм этапа 2, этапы 3 и 4
 (меню выделения, меню содержимого открытого элемента) и часть этапа 5
-(`Display`, меню логотипа) реализованы 15.11.2026, этапы 6 и 7 (окно
+(`Display`, меню логотипа, снятое 29.12.2026) реализованы 15.11.2026, этапы 6 и 7 (окно
 настроек, полоса вкладок) 16.11.2026; пункты ниже описывают состояние
 после них.
 
@@ -3783,6 +3791,13 @@ WebKit. Страница получает `style-src` приложения с no
   такой, что над ровным фоном выходит `--border`; стили считают его сами.
   Кода на странице, наблюдателей и замеров нет (SPEC_GLASS_MENUS.md, ГМ9;
   PLAN 51.117, 51.137).
+- **Боковое меню окна настроек** (29.12.2026, ГМ11). Материал того же вида
+  бэкенд кладёт под страницу полосой во всю высоту окна
+  (`lay_side_glass` в `menu_panel/native.rs`), подкраску и линии красит
+  `glassMenu.css` тем же числом прозрачности. Метку `data-nav-glass` ставит
+  на корень страницы бэкенд, поэтому без материала меню остаётся сплошным.
+  Ширина полосы записана в двух местах, `commands/settings.rs` и
+  `SettingsNav.tsx`; равенство держит тест.
 
 Новой зависимости нет.
 
@@ -3832,8 +3847,34 @@ WebKit. Страница получает `style-src` приложения с no
   принимает события и называет действия. Любой необычный случай кончается
   одинаково: окно видно сразу, рисунок снят. Поэтому окно не остаётся
   невидимым.
+- **Остальные броски ведёт тот же автомат** (27.12.2026, ДП22–ДП25; PLAN
+  51.143). Элемент ждёт, пока тот, кто его принял, назовёт место
+  (`element_drop_lands`), не дольше 100 мс. Уход в цель считает
+  `src/lib/dragLanding.ts`, один для наружной страницы и страницы-источника.
 - **Одна рамка роста.** Окно элемента (`ElementPeek`) и новое окно растут
   частями `src/components/PeekFrame.tsx` по расчётам `elementPeek.ts` и на
   одной пружине.
 
 Новой зависимости нет.
+
+### 088: Агент сохраняет страницу тем же клиппером, через сокет помощника
+
+Требование пользователя 27.12.2026 ([SPEC_AGENT_CLIP.md](SPEC_AGENT_CLIP.md); PLAN 51.145).
+
+- **Один путь сохранения.** Команда `mine clip` открывает на странице обычное
+  окно расширения с выбором агента и вызывает то же сохранение, что кнопка
+  `Save`. Своего извлечения и своей записи у команды нет.
+- **Сокет вместо управления браузером.** Команда соединяется с помощником
+  через unix-сокет в папке данных Mine, помощник передаёт её расширению по
+  порту, который расширение держит открытым. Так работает любой браузер на
+  Chromium, и сетевого порта нет. Обе стороны сокета лежат в
+  `src-tauri/src/agent_clip.rs`.
+- **Включать ничего не нужно.** Связь открывается сама в каждом профиле, где
+  стоит расширение. Переключатель, который разрешал команду, убран
+  27.12.2026 по решению пользователя.
+- **Вперёд браузер выводит команда.** Расширение выбирает вкладку и окно, а
+  программу делает активной `open -a`: macOS не даёт программе вывести вперёд
+  саму себя.
+
+Новой зависимости нет. Расширению добавлено право `alarms`: паузу длиннее 30
+секунд фоновый обработчик без открытого порта иначе не переживает.

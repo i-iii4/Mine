@@ -32,7 +32,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, PhysicalPosition, Position};
+use tauri::{AppHandle, Manager, PhysicalPosition, Position, Webview};
 
 use super::{create_window, element_window, emit_bar_state, file_drag, lock, new_id, shell, window_of, TabShell};
 use crate::commands::space_events::emit_to_labels;
@@ -42,6 +42,7 @@ use crate::domain::windows::{
     TAB_BAR_HEIGHT_PX,
 };
 use crate::menu_panel::geometry::{ScreenPoint, ScreenRect};
+use crate::menu_panel::native::anchor_on_screen;
 use crate::outside_window::{self, ElementStack};
 
 /// The event that tells a bar what is held over it (В63, В86).
@@ -214,13 +215,21 @@ impl Under {
     }
 }
 
+/// What a page said a drop at the pointer on it would do, and the place of
+/// the screen what is dropped then goes into, if there is one (ДП12, ДП25).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct PageWord {
+    action: Option<DragAction>,
+    into: Option<ScreenRect>,
+}
+
 /// What the page of another window said of the point under the elements.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Answer {
     /// Not yet: the action shown before stays for [`ANSWER_WAIT`], so the
     /// caption does not blink on the way from window to window.
     Awaited,
-    Given(Option<DragAction>),
+    Given(PageWord),
 }
 
 /// What a running drag may not outlive (ДП5, ПК5).
@@ -228,6 +237,9 @@ enum Answer {
 pub enum DragLoss<'a> {
     /// The page of this label closes or starts again.
     Page(&'a str),
+    /// The right button went down over a window of Mine: it lets go of the
+    /// elements and opens no menu (decision of the user 28.12.2026).
+    RightPress,
     /// Another desktop is shown.
     Desktop,
     /// The system says something of the screens is new, their brightness too:
@@ -258,7 +270,7 @@ struct ElementDrag {
     /// The pointer has not left the press's own place yet.
     near: bool,
     /// What the page that drags them said of its own places.
-    own: Option<DragAction>,
+    own: PageWord,
     answer: Answer,
     /// Counts the pages the elements came over: a wait that ran out names
     /// the page it was for.
@@ -284,7 +296,7 @@ impl ElementDrag {
     /// What letting the elements go now would do (ДП12).
     fn named_action(&self) -> Option<DragAction> {
         match &self.under {
-            Under::Own => self.own,
+            Under::Own => self.own.action,
             Under::Target(ElementDropTarget::Bar { .. }) => Some(over_bar(self.views.len())),
             Under::Target(target @ ElementDropTarget::Page { .. }) => {
                 let named = match self.answer {
@@ -292,7 +304,7 @@ impl ElementDrag {
                     // in it.
                     Answer::Awaited if copied_from(target, &self.space).is_some() => Some(DragAction::CopyToSpace),
                     Answer::Awaited => self.action,
-                    Answer::Given(action) => action,
+                    Answer::Given(word) => word.action,
                 };
                 at_pointer(named, self.near)
             }
@@ -315,42 +327,62 @@ impl ElementDrag {
         (left, entered)
     }
 
+    /// Where the page under the elements said they go, let go at `at`. A place
+    /// that does not hold that point is of a point before it: the page then
+    /// says it anew (`element_drop_lands`).
+    fn named_place(&self, at: ScreenPoint) -> Option<ScreenRect> {
+        let word = match (&self.under, self.answer) {
+            (Under::Own, _) => self.own,
+            (Under::Target(ElementDropTarget::Page { .. }), Answer::Given(word)) => word,
+            _ => return None,
+        };
+        word.into.filter(|into| into.contains(at))
+    }
+
     /// The page `label` says what a drop on it would do. A page the elements
     /// are over no longer changes nothing.
-    fn hear_action(&mut self, label: &str, action: Option<DragAction>) {
+    fn hear_action(&mut self, label: &str, word: PageWord) {
         if self.source == label {
-            self.own = action;
+            self.own = word;
         } else if matches!(self.under.target(), Some(ElementDropTarget::Page { tab, .. }) if tab.label() == label) {
-            self.answer = Answer::Given(action);
+            self.answer = Answer::Given(word);
         }
     }
 
     /// The wait for the page entered as `entered` ran out.
     fn give_up(&mut self, entered: u32) {
         if self.entered == entered && self.answer == Answer::Awaited {
-            self.answer = Answer::Given(None);
+            self.answer = Answer::Given(PageWord::default());
         }
     }
 
     /// The page they are over had its time and named nothing: a drop there
     /// does nothing (ДП16).
     fn unanswered(&self) -> bool {
-        self.answer == Answer::Given(None) && matches!(self.under.target(), Some(ElementDropTarget::Page { .. }))
+        matches!(self.answer, Answer::Given(PageWord { action: None, .. })) && matches!(self.under.target(), Some(ElementDropTarget::Page { .. }))
     }
 
     /// Whether `loss` cancels the drag.
     fn ends_by(&self, loss: &DragLoss) -> bool {
         match loss {
             DragLoss::Page(label) => self.source == *label,
-            DragLoss::Desktop => true,
+            DragLoss::RightPress | DragLoss::Desktop => true,
             DragLoss::Screens(now) => *now != self.screens,
         }
     }
 
-    /// Whether the element let go now grows into its window (ДП17): the
-    /// outside window draws it, and no question comes first.
-    fn becomes_window(&self) -> bool {
-        self.action == Some(DragAction::OpenInNewWindow) && self.outside == Some(true) && !self.confirm
+    /// How the element drawn in the outside window goes if let go now (ДП22,
+    /// ДП23); `full_screen` says how the window it came from stands.
+    fn leaving(&self, full_screen: bool) -> Leaving {
+        use DragAction::{OpenInNewTab, OpenInNewTabs, OpenInNewWindow};
+        match self.action {
+            _ if self.outside != Some(true) => Leaving::AtOnce,
+            None => Leaving::AtOnce,
+            // The question stands over whatever would take it.
+            Some(OpenInNewTab | OpenInNewTabs | OpenInNewWindow) if self.confirm => Leaving::InPlace,
+            Some(OpenInNewWindow) if full_screen => Leaving::AtOnce,
+            Some(_) => Leaving::Named,
+        }
     }
 
     /// The elements let go at `at`: what is kept of them for the page they are
@@ -370,6 +402,7 @@ impl ElementDrag {
             Under::Nothing => Landing::None,
             Under::Target(over) if unanswered => Landing::Leave(over),
             Under::Target(ElementDropTarget::Bar { window, x }) => {
+                kept.over = Some(window.bar_label());
                 Landing::Bar { x, elements: PendingElements { window, space: self.space, views: new_window.views } }
             }
             Under::Target(target @ ElementDropTarget::Page { .. }) => {
@@ -396,14 +429,27 @@ impl ElementDrag {
     }
 }
 
+/// How what is drawn of elements let go leaves the screen (ДП23).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Leaving {
+    /// In the frame of the release.
+    AtOnce,
+    /// It fades where it is.
+    InPlace,
+    /// Into the place the page under them named before, or else whoever took
+    /// them says where it goes (`element_drop_lands`), or a new window grows
+    /// of it.
+    Named,
+}
+
 static ELEMENT_DRAG: Mutex<Option<ElementDrag>> = Mutex::new(None);
 
 /// Elements let go, kept until the page under them says nothing there takes
 /// them (ДП13), or the next drag begins.
 struct LetGo {
     source: String,
-    /// The page they were let go over; none: the drop is taken already, or
-    /// cancelled.
+    /// The page or the bar they were let go over; none: the drop is taken
+    /// already, or cancelled.
     over: Option<String>,
     confirm: bool,
     elements: Option<NewWindowElements>,
@@ -537,10 +583,12 @@ pub fn begin_element_drag(app: &AppHandle, label: &str, seq: u32, begin: Element
         return;
     };
     // Elements let go over a bar or a page that never answered stay where
-    // they are; a window the last ones grow into is seen at once.
+    // they are; a window the last ones grow into is seen at once, and what is
+    // still drawn of them goes.
     *pending_elements() = None;
     *let_go() = None;
     element_window::stop(app);
+    outside_window::clear_drag(app);
     let press = page_origin(app, &window).map(|origin| ScreenPoint { x: origin.x + begin.press.x, y: origin.y + begin.press.y });
     *element_drag() = Some(ElementDrag {
         source: label.to_string(),
@@ -556,7 +604,7 @@ pub fn begin_element_drag(app: &AppHandle, label: &str, seq: u32, begin: Element
         screens: outside_window::native::screens(),
         under: Under::Own,
         near: true,
-        own: None,
+        own: PageWord::default(),
         answer: Answer::Awaited,
         entered: 0,
         action: None,
@@ -688,14 +736,22 @@ fn cancel_elements(app: &AppHandle, running: ElementDrag) {
     *let_go() = Some(LetGo { source: running.source, over: None, confirm: false, elements: None });
 }
 
-/// The page `label` says what letting the elements go at the pointer on it
-/// would do (ДП12; `seq` as for the rest).
-pub fn report_element_action(app: &AppHandle, label: &str, seq: u32, action: Option<DragAction>) {
-    if !take_element_report(label, seq) {
+/// The page or the bar's place `into` on the screen.
+fn on_screen(webview: &Webview, into: Option<ScreenRect>) -> Option<ScreenRect> {
+    into.and_then(|into| anchor_on_screen(webview, into)).map(|placed| placed.anchor)
+}
+
+/// The page `webview` says what letting the elements go at the pointer on it
+/// would do (ДП12; `seq` as for the rest), and into which place of it they
+/// then go: known before the release, they are on their way in its own event
+/// (ДП25).
+pub fn report_element_action(app: &AppHandle, webview: &Webview, seq: u32, action: Option<DragAction>, into: Option<ScreenRect>) {
+    if !take_element_report(webview.label(), seq) {
         return;
     }
+    let word = PageWord { action, into: on_screen(webview, into) };
     if let Some(running) = element_drag().as_mut() {
-        running.hear_action(label, action);
+        running.hear_action(webview.label(), word);
     }
     show_action(app);
 }
@@ -721,6 +777,15 @@ pub fn element_drop_is_here(app: &AppHandle, label: &str) -> bool {
         on_element_released(app);
     }
     drop_is_here(let_go().as_ref(), label)
+}
+
+/// Where on the page or the bar `webview` the elements let go over it go, or
+/// nowhere (ДП25): it draws no way out itself, the outside window does. Heard
+/// of what is on its way already, it changes nothing.
+pub fn element_drop_lands(app: &AppHandle, webview: &Webview, into: Option<ScreenRect>) {
+    if let_go().as_ref().is_some_and(|kept| kept.over(webview.label())) {
+        element_window::lands(app, on_screen(webview, into));
+    }
 }
 
 /// Nothing on the page `label` took the elements let go over it: they open in
@@ -908,12 +973,20 @@ fn on_element_released(app: &AppHandle) {
     let Some(running) = element_drag().take() else { return };
     stop_following(app);
     let full_screen = shell(app).snapshot().window(&running.window).is_some_and(|window| window.fullscreen);
-    if running.becomes_window() && !full_screen {
-        element_window::hold(app);
-    } else {
-        outside_window::end_drag(app);
-    }
     let at = outside_window::native::cursor().unwrap_or(ScreenPoint { x: 0.0, y: 0.0 });
+    match running.leaving(full_screen) {
+        Leaving::AtOnce => outside_window::end_drag(app),
+        Leaving::InPlace => {
+            element_window::hold(app);
+            element_window::lands(app, None);
+        }
+        Leaving::Named => {
+            element_window::hold(app);
+            if let Some(into) = running.named_place(at) {
+                element_window::lands(app, Some(into));
+            }
+        }
+    }
     let title = running.title.clone();
     let (released, landing) = running.released(at);
     let (source, confirm) = (released.source.clone(), released.confirm);
@@ -1287,6 +1360,13 @@ mod monitor {
                     } else {
                         super::on_element_released(&events);
                     }
+                } else if kind == NSEventType::RightMouseDown {
+                    if !tab && !medium {
+                        super::lose_element_drag(&events, super::DragLoss::RightPress);
+                        // The press is spent on the drag: no page or bar under
+                        // it opens its menu.
+                        return std::ptr::null_mut();
+                    }
                 } else if kind == NSEventType::KeyDown && event_ref.keyCode() == ESCAPE_KEY_CODE {
                     if tab {
                         super::on_drag_cancelled(&events);
@@ -1311,7 +1391,7 @@ mod monitor {
             // returned monitor is removed when the drag ends.
             let monitor = unsafe {
                 NSEvent::addLocalMonitorForEventsMatchingMask_handler(
-                    NSEventMask::LeftMouseDragged | NSEventMask::LeftMouseUp | NSEventMask::KeyDown,
+                    NSEventMask::LeftMouseDragged | NSEventMask::LeftMouseUp | NSEventMask::RightMouseDown | NSEventMask::KeyDown,
                     &handler,
                 )
             };
@@ -1357,7 +1437,7 @@ pub(super) fn stop_following(app: &AppHandle) {
 mod tests {
     use super::{
         drop_is_here, element_target, moving_position, newer_report, take_let_go, under_elements, Answer, DragLoss,
-        ElementDrag, ElementDragPlace, ElementDropTarget, Landing, Under,
+        ElementDrag, ElementDragPlace, ElementDropTarget, Landing, Leaving, PageWord, Under,
     };
     use crate::domain::drag_action::DragAction;
     use crate::menu_panel::geometry::{ScreenPoint, ScreenRect};
@@ -1468,13 +1548,17 @@ mod tests {
             screens: vec![SCREEN],
             under: Under::Own,
             near: false,
-            own: None,
+            own: PageWord::default(),
             answer: Answer::Awaited,
             entered: 0,
             action: None,
             told: None,
             outside: None,
         }
+    }
+
+    fn word(action: DragAction) -> PageWord {
+        PageWord { action: Some(action), into: None }
     }
 
     fn over(drag: &mut ElementDrag, target: ElementDropTarget) {
@@ -1539,23 +1623,56 @@ mod tests {
         assert_eq!(drag.named_action(), Some(DragAction::OpenInNewTab));
         // Free place of another window that begins by the press waits too.
         drag.move_over(Under::Target(page("two", "t2", "mine")));
-        drag.hear_action("tab-t2", Some(DragAction::OpenInNewWindow));
+        drag.hear_action("tab-t2", word(DragAction::OpenInNewWindow));
         assert_eq!(drag.named_action(), None);
-        drag.hear_action("tab-t2", Some(DragAction::Connect));
+        drag.hear_action("tab-t2", word(DragAction::Connect));
         assert_eq!(drag.named_action(), Some(DragAction::Connect));
     }
 
-    /// ДП5, ПК5: the page that drags closed or begun again, another desktop
-    /// and other screens cancel the drag; another page does not, nor does a
+    /// ДП5, ПК5: the page that drags closed or begun again, a right press,
+    /// another desktop and other screens cancel the drag; another page does not, nor does a
     /// word of the same screens, as at a new brightness.
     #[test]
     fn the_drag_ends_with_its_page_its_desktop_and_its_screens() {
         let drag = dragged(1);
         assert!(drag.ends_by(&DragLoss::Page("tab-t1")));
         assert!(!drag.ends_by(&DragLoss::Page("tab-t2")));
+        assert!(drag.ends_by(&DragLoss::RightPress));
         assert!(drag.ends_by(&DragLoss::Desktop));
         assert!(!drag.ends_by(&DragLoss::Screens(vec![SCREEN])));
         assert!(drag.ends_by(&DragLoss::Screens(vec![SCREEN, ScreenRect { x: 1512.0, ..SCREEN }])));
+    }
+
+    /// ДП23: what is drawn of the elements waits for its place, fades under a
+    /// question, and goes at once where nothing is done with them, where their
+    /// page draws them, and off a full screen.
+    #[test]
+    fn elements_let_go_leave_by_what_the_drop_does() {
+        let leaving = |action, confirm, outside, full_screen| {
+            let mut drag = dragged(1);
+            (drag.action, drag.confirm, drag.outside) = (action, confirm, outside);
+            drag.leaving(full_screen)
+        };
+        let actions = [
+            DragAction::Connect,
+            DragAction::Connected,
+            DragAction::NewCollection,
+            DragAction::CopyToSpace,
+            DragAction::OpenInNewTab,
+            DragAction::OpenInNewTabs,
+            DragAction::OpenInNewWindow,
+        ];
+        for action in actions {
+            let opens = matches!(action, DragAction::OpenInNewTab | DragAction::OpenInNewTabs | DragAction::OpenInNewWindow);
+            assert_eq!(leaving(Some(action), false, Some(true), false), Leaving::Named);
+            assert_eq!(leaving(Some(action), true, Some(true), false), if opens { Leaving::InPlace } else { Leaving::Named });
+            let window = action == DragAction::OpenInNewWindow;
+            assert_eq!(leaving(Some(action), false, Some(true), true), if window { Leaving::AtOnce } else { Leaving::Named });
+            for outside in [None, Some(false)] {
+                assert_eq!(leaving(Some(action), false, outside, false), Leaving::AtOnce);
+            }
+        }
+        assert_eq!(leaving(None, false, Some(true), false), Leaving::AtOnce);
     }
 
     /// ДП13, ДП16: the page under the elements, and no other, does the drop and
@@ -1608,6 +1725,8 @@ mod tests {
                 Landing::Page { .. } => "page",
             };
             assert_eq!(landed, expected);
+            // The bar alone names the tab they go into.
+            assert_eq!(kept.as_ref().is_some_and(|kept| kept.over("tabbar-two")), expected == "bar");
             // No page does it after.
             assert!(!drop_is_here(kept.as_ref(), "tab-t1"));
             assert!(take_let_go(&mut kept, "tab-t2").is_none());
@@ -1619,12 +1738,12 @@ mod tests {
     #[test]
     fn the_page_under_the_elements_names_the_action() {
         let mut drag = dragged(1);
-        drag.hear_action("tab-t1", Some(DragAction::OpenInNewWindow));
+        drag.hear_action("tab-t1", word(DragAction::OpenInNewWindow));
         drag.renew_place();
         assert_eq!(drag.action, Some(DragAction::OpenInNewWindow));
         over(&mut drag, page("two", "t2", "mine"));
         assert_eq!(drag.action, Some(DragAction::OpenInNewWindow));
-        drag.hear_action("tab-t2", Some(DragAction::Connect));
+        drag.hear_action("tab-t2", word(DragAction::Connect));
         drag.renew_place();
         assert_eq!(drag.action, Some(DragAction::Connect));
         // The page's next word on the same page counts without a new wait.
@@ -1635,16 +1754,40 @@ mod tests {
         assert_eq!(drag.named_action(), Some(DragAction::OpenInNewWindow));
     }
 
+    /// ДП25: the place the page under the elements named with its action is
+    /// known at the release; one the pointer has left since, or of a page or a
+    /// bar that names none before, is asked for.
+    #[test]
+    fn the_place_named_before_the_release_takes_the_elements() {
+        const ROW: ScreenRect = ScreenRect { x: 10.0, y: 300.0, width: 288.0, height: 40.0 };
+        const ON_ROW: ScreenPoint = ScreenPoint { x: 60.0, y: 310.0 };
+        const BELOW: ScreenPoint = ScreenPoint { x: 60.0, y: 350.0 };
+        let row = PageWord { action: Some(DragAction::Connect), into: Some(ROW) };
+        let mut drag = dragged(1);
+        drag.hear_action("tab-t1", row);
+        assert_eq!(drag.named_place(ON_ROW), Some(ROW));
+        assert_eq!(drag.named_place(BELOW), None);
+        // What this page said last is not of another window's page or its bar.
+        over(&mut drag, page("two", "t2", "mine"));
+        assert_eq!(drag.named_place(ON_ROW), None);
+        drag.hear_action("tab-t2", row);
+        assert_eq!(drag.named_place(ON_ROW), Some(ROW));
+        drag.hear_action("tab-t2", word(DragAction::Connect));
+        assert_eq!(drag.named_place(ON_ROW), None);
+        over(&mut drag, bar("two", 40.0));
+        assert_eq!(drag.named_place(ON_ROW), None);
+    }
+
     /// ДП12: a page the elements left says nothing of where they are now.
     #[test]
     fn a_late_answer_of_a_page_the_elements_left_changes_nothing() {
         let mut drag = dragged(1);
         over(&mut drag, page("two", "t2", "mine"));
         over(&mut drag, page("three", "t3", "mine"));
-        drag.hear_action("tab-t2", Some(DragAction::NewCollection));
+        drag.hear_action("tab-t2", word(DragAction::NewCollection));
         assert_eq!(drag.answer, Answer::Awaited);
         drag.move_over(Under::Nothing);
-        drag.hear_action("tab-t3", Some(DragAction::Connect));
+        drag.hear_action("tab-t3", word(DragAction::Connect));
         assert_eq!(drag.named_action(), Some(DragAction::OpenInNewWindow));
         // Come over it again, they wait for a new answer.
         over(&mut drag, page("three", "t3", "mine"));
@@ -1664,7 +1807,7 @@ mod tests {
         drag.give_up(asked);
         assert_eq!(drag.named_action(), None);
         assert!(drag.unanswered());
-        drag.hear_action("tab-t2", Some(DragAction::Connect));
+        drag.hear_action("tab-t2", word(DragAction::Connect));
         assert_eq!(drag.named_action(), Some(DragAction::Connect));
         assert!(!drag.unanswered());
         // A wait that ran out for the page before names nothing here.
@@ -1684,7 +1827,7 @@ mod tests {
         drag.give_up(drag.entered);
         assert_eq!(drag.named_action(), None);
         assert!(drag.unanswered());
-        drag.hear_action("tab-t2", Some(DragAction::CopyToSpace));
+        drag.hear_action("tab-t2", word(DragAction::CopyToSpace));
         assert_eq!(drag.named_action(), Some(DragAction::CopyToSpace));
     }
 
@@ -1693,7 +1836,7 @@ mod tests {
     #[test]
     fn the_page_that_drags_hears_where_its_elements_are() {
         let mut drag = dragged(1);
-        drag.hear_action("tab-t1", Some(DragAction::OpenInNewWindow));
+        drag.hear_action("tab-t1", word(DragAction::OpenInNewWindow));
         let place = |here, action| Some(ElementDragPlace { seq: 7, here, action });
         assert_eq!(drag.renew_place(), place(true, Some(DragAction::OpenInNewWindow)));
         assert_eq!(drag.renew_place(), None);

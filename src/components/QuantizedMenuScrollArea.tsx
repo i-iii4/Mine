@@ -8,17 +8,14 @@ import {
 import { cn } from "@/lib/utils";
 
 export type MenuRowSize = "default" | "clipper";
-export type MenuListPadding = "compact" | "default";
 
 export const MENU_ROW_HEIGHT_PX: Record<MenuRowSize, number> = {
   default: 32,
   clipper: 40,
 };
 
-export const MENU_LIST_PADDING_Y_PX: Record<MenuListPadding, number> = {
-  compact: 4,
-  default: 8,
-};
+/** The surface's inset, 4 px, above a menu's list and below it. */
+export const MENU_LIST_PADDING_Y_PX = 8;
 
 /** The most rows a menu's list shows before it scrolls. */
 export const MENU_MAX_VISIBLE_ROWS = 8;
@@ -96,7 +93,6 @@ interface QuantizedMenuScrollAreaProps {
   rowCount: number;
   children: ReactNode;
   rowSize?: MenuRowSize;
-  paddingY?: MenuListPadding;
   maxRows?: number;
   className?: string;
   innerClassName?: string;
@@ -110,18 +106,16 @@ export function QuantizedMenuScrollArea({
   rowCount,
   children,
   rowSize = "default",
-  paddingY = "default",
   maxRows = MENU_MAX_VISIBLE_ROWS,
   className,
   innerClassName,
 }: QuantizedMenuScrollAreaProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const rowHeightPx = MENU_ROW_HEIGHT_PX[rowSize];
-  const paddingYPx = MENU_LIST_PADDING_Y_PX[paddingY];
   const fallbackMaxHeight = quantizedMenuListMaxHeight({
     rowCount,
     rowHeightPx,
-    paddingYPx,
+    paddingYPx: MENU_LIST_PADDING_Y_PX,
     maxRows,
   });
   const [maxHeight, setMaxHeight] = useState(fallbackMaxHeight);
@@ -134,7 +128,7 @@ export function QuantizedMenuScrollArea({
       const nextMaxHeight = quantizedMenuListMaxHeight({
         rowCount,
         rowHeightPx,
-        paddingYPx,
+        paddingYPx: MENU_LIST_PADDING_Y_PX,
         maxRows,
         availableHeightPx: readAvailableHeight(node),
         fixedHeightPx: measuredFixedSiblingHeight(node),
@@ -165,7 +159,7 @@ export function QuantizedMenuScrollArea({
       observer.disconnect();
       window.removeEventListener("resize", updateMaxHeight);
     };
-  }, [maxRows, paddingYPx, rowCount, rowHeightPx]);
+  }, [maxRows, rowCount, rowHeightPx]);
 
   return (
     <div

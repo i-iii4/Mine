@@ -390,9 +390,71 @@ pub mod test_seam {
     }
 }
 
+/// `path` in the words the Finder uses: the home folder as `~`, a folder of
+/// iCloud Drive from the Drive on, an app's folder there by the app's name.
+/// On disk both lie in `~/Library/Mobile Documents` under the containers'
+/// technical names (`com~apple~CloudDocs`), an app's files one level deeper,
+/// in the `Documents` the Finder leaves out.
+pub fn finder_path(path: &Path, home: &Path, name_of: impl Fn(&Path) -> String) -> String {
+    let containers = home.join("Library/Mobile Documents");
+    let inside = path.strip_prefix(&containers).ok().and_then(|inside| {
+        let mut parts = inside.components();
+        parts.next().map(|container| (container.as_os_str().to_owned(), parts.as_path().to_path_buf()))
+    });
+    let (mut shown, rest) = match inside {
+        Some((container, rest)) if container == "com~apple~CloudDocs" => ("iCloud Drive".to_string(), rest),
+        Some((container, rest)) => (
+            format!("iCloud Drive/{}", name_of(&containers.join(&container))),
+            rest.strip_prefix("Documents").map(Path::to_path_buf).unwrap_or(rest),
+        ),
+        None => match path.strip_prefix(home) {
+            Ok(rest) => ("~".to_string(), rest.to_path_buf()),
+            Err(_) => return path.display().to_string(),
+        },
+    };
+    if !rest.as_os_str().is_empty() {
+        shown.push('/');
+        shown.push_str(&rest.to_string_lossy());
+    }
+    shown
+}
+
+/// The name the Finder shows for `path`: an app's own for its iCloud folder.
+pub fn finder_name(path: &Path) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{NSFileManager, NSString};
+        objc2::rc::autoreleasepool(|_| {
+            NSFileManager::defaultManager()
+                .displayNameAtPath(&NSString::from_str(&path.to_string_lossy()))
+                .to_string()
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_is_written_as_the_finder_names_it() {
+        let shown = |path: &str| {
+            finder_path(Path::new(path), Path::new("/Users/me"), |container| {
+                assert_eq!(container, Path::new("/Users/me/Library/Mobile Documents/iCloud~md~obsidian"));
+                "Obsidian".to_string()
+            })
+        };
+        assert_eq!(shown("/Users/me"), "~");
+        assert_eq!(shown("/Users/me/Notes"), "~/Notes");
+        assert_eq!(shown("/Users/merry/Notes"), "/Users/merry/Notes");
+        assert_eq!(shown("/Volumes/Disk/Mine"), "/Volumes/Disk/Mine");
+        let cloud = "/Users/me/Library/Mobile Documents";
+        assert_eq!(shown(&format!("{cloud}/com~apple~CloudDocs")), "iCloud Drive");
+        assert_eq!(shown(&format!("{cloud}/com~apple~CloudDocs/Mine")), "iCloud Drive/Mine");
+        assert_eq!(shown(&format!("{cloud}/iCloud~md~obsidian/Documents/Work")), "iCloud Drive/Obsidian/Work");
+    }
 
     /// The flags of a note of an iCloud Desktop space as `stat` read them
     /// on 13.10.2026 (`ls -lO`: `compressed,dataless`), and of a local file.

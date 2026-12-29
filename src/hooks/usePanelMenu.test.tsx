@@ -14,7 +14,7 @@ import { usePanelMenu, type PanelMenuRequest } from "./usePanelMenu";
 
 const SPEC: MenuSpec = {
   role: "action",
-  entries: [{ kind: "item", id: "reveal", label: "Reveal in Finder", icon: null, variant: "default", truncate: false, disabled: false, stays_open: false, plain: false, detail: null }],
+  entries: [{ kind: "item", id: "reveal", label: "Reveal in Finder", icon: null, variant: "default", truncate: false, disabled: false, stays_open: false, detail: null }],
 };
 
 function request(on: Partial<Pick<PanelMenuRequest, "onAction" | "onClosed">> = {}): PanelMenuRequest {

@@ -87,9 +87,8 @@ export function NewElementCollectionPicker({
       <QuantizedMenuScrollArea
         rowCount={listRowCount}
         rowSize="default"
-        paddingY="compact"
         className="min-h-0 flex-1"
-        innerClassName="px-surface py-0.5"
+        innerClassName="p-surface"
       >
         {filtered.map((row) => (
           <Item
@@ -116,17 +115,17 @@ export function NewElementCollectionPicker({
             }}
           >
             <Plus className="size-[13px] shrink-0" />
-            <span>Create &ldquo;{trimmed}&rdquo;</span>
+            <span className="min-w-0 truncate">Create &ldquo;{trimmed}&rdquo;</span>
           </Item>
         )}
 
         {filtered.length === 0 && !canCreate && (
-          <p className="flex h-[var(--menu-row-height)] items-center justify-center px-2 text-center text-sm text-muted-foreground">
+          <p className="flex h-[var(--menu-row-height)] items-center px-plate text-base text-muted-foreground">
             No collections
           </p>
         )}
       </QuantizedMenuScrollArea>
-      {failure && <p role="alert" className="p-2 text-sm text-destructive">{failure}</p>}
+      {failure && <p role="alert" className="mx-surface px-plate py-1.5 text-sm text-destructive">{failure}</p>}
     </>
   );
 }

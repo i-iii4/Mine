@@ -1,168 +1,197 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { open } from "@tauri-apps/plugin-dialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { emit } from "@tauri-apps/api/event";
-import { setCommandOverrides } from "@/lib/commandRegistry";
-import { GRAPH_PREFERENCES_STORAGE_KEY, reloadGraphPreferences } from "@/lib/graphPreferences";
+import {
+  addKnownVault, forgetKnownVault, getVaultWriteLayout, listOrphanMedia, listSpaces, spaceFolder, spaceStats, spacesInTabs,
+} from "@/lib/commands";
+import { ELEMENT_VIEW_STORAGE_KEY, reloadElementView } from "@/lib/elementView";
+import type { SpaceEntry } from "@/types";
 import { SettingsApp } from "./SettingsApp";
+import { reorderedSpaces } from "./useSpaces";
 
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@/lib/commands", () => ({
   reportWindowSurface: vi.fn().mockResolvedValue(undefined),
-  listSpaces: vi.fn().mockResolvedValue([]),
-  spacesInTabs: vi.fn().mockResolvedValue([]),
-  showSpace: vi.fn(),
-  addKnownVault: vi.fn(),
-  forgetKnownVault: vi.fn(),
-  reorderKnownVaults: vi.fn(),
-  spaceStats: vi.fn().mockResolvedValue({
-    file_count: 0,
-    markdown_count: 0,
-    media_count: 0,
-    total_bytes: 0,
-    element_count: null,
-  }),
-  listOrphanMedia: vi.fn().mockResolvedValue({ vault_id: "space-id", orphans: [] }),
+  listSpaces: vi.fn(),
+  spacesInTabs: vi.fn(),
+  addKnownVault: vi.fn().mockResolvedValue([]),
+  forgetKnownVault: vi.fn().mockResolvedValue([]),
+  reorderKnownVaults: vi.fn().mockResolvedValue([]),
+  spaceFolder: vi.fn(),
+  spaceStats: vi.fn(),
+  listOrphanMedia: vi.fn().mockResolvedValue({ vault_id: "notes", orphans: [] }),
   promoteOrphanMedia: vi.fn(),
   deleteOrphanMedia: vi.fn(),
+  getVaultWriteLayout: vi.fn().mockResolvedValue({ elements: "Elements", media: "Media", collections: "Collections" }),
+  setVaultWriteLayout: vi.fn(),
+  getUpdateStatus: vi.fn().mockReturnValue(new Promise(() => {})),
 }));
 
-function renderSettings() {
-  return render(
-    <TooltipProvider>
-      <SettingsApp />
-    </TooltipProvider>,
-  );
+const space = (name: string, extra: Partial<SpaceEntry> = {}): SpaceEntry =>
+  ({ path: `/Users/me/${name}`, name, vault_id: name, available: true, current: false, ...extra });
+
+const nav = () => screen.getByRole("navigation", { name: "Settings sections" });
+const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
+const say = (event: string, payload: unknown) =>
+  act(() => void window.dispatchEvent(new CustomEvent(event, { detail: { payload } })));
+
+function renderSettings(section?: string) {
+  if (section) window.history.replaceState(null, "", `/settings.html?section=${section}`);
+  return render(<TooltipProvider><SettingsApp /></TooltipProvider>);
+}
+
+/** The window on the page of the space Work. */
+async function renderWork() {
+  renderSettings();
+  fireEvent.click(await within(nav()).findByRole("button", { name: "Work" }));
 }
 
 describe("SettingsApp", () => {
   beforeEach(() => {
     localStorage.clear();
-    setCommandOverrides({});
+    vi.mocked(listSpaces).mockResolvedValue([
+      space("Notes"),
+      space("Work", { current: true }),
+      space("Old", { available: false }),
+    ]);
+    vi.mocked(spacesInTabs).mockResolvedValue(["Work"]);
+    vi.mocked(spaceFolder).mockImplementation((path) => Promise.resolve(path.replace("/Users/me", "~")));
+    vi.mocked(spaceStats).mockResolvedValue({ file_count: 3, markdown_count: 1, media_count: 2, total_bytes: 2048, element_count: 1 });
   });
 
   afterEach(() => {
     window.history.replaceState(null, "", "/");
+    vi.clearAllMocks();
   });
 
-  it("opens a new window directly on the requested section", () => {
-    window.history.replaceState(null, "", "/settings.html?section=graph");
-    renderSettings();
-    expect(screen.getByRole("heading", { name: "Graph" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Graph" })).toHaveAttribute("aria-current", "true");
+  it.each([
+    [undefined, "General"],
+    ["shortcuts", "Shortcuts"],
+    ["unknown", "General"],
+  ])("opens on the page %s asks for and marks its row", async (section, name) => {
+    renderSettings(section);
+    expect(await heading(name)).toBeInTheDocument();
+    expect(within(nav()).getByRole("button", { name })).toHaveAttribute("aria-current", "true");
+    expect(within(nav()).getAllByRole("button").filter((row) => row.hasAttribute("aria-current"))).toHaveLength(1);
   });
 
-  it("switches an existing window on settings-section and ignores unknown sections", () => {
+  it("turns an open window to Shortcuts for ⌘/ and ignores anything else", async () => {
     renderSettings();
-    act(() => window.dispatchEvent(new CustomEvent("settings-section", { detail: { payload: "graph" } })));
-    expect(screen.getByRole("heading", { name: "Graph" })).toBeInTheDocument();
-    act(() => window.dispatchEvent(new CustomEvent("settings-section", { detail: { payload: "unknown" } })));
-    expect(screen.getByRole("heading", { name: "Graph" })).toBeInTheDocument();
+    say("settings-section", "shortcuts");
+    expect(await heading("Shortcuts")).toBeInTheDocument();
+    say("settings-section", "unknown");
+    expect(await heading("Shortcuts")).toBeInTheDocument();
   });
 
-  it("shows a change made through the graph's Display panel in a tab at once (SPEC_GRAPH_VIEW.md, «Панель графа»)", async () => {
-    window.history.replaceState(null, "", "/settings.html?section=graph");
+  it("shows the view an open element's button chose in a tab at once (SPEC_ELEMENT_PEEK.md, О9)", () => {
     renderSettings();
-    expect(screen.getByRole("checkbox", { name: "Wikilinks" })).toBeChecked();
-    expect(screen.queryByRole("checkbox", { name: "Collections" })).not.toBeInTheDocument();
-
-    // The tab's page stored the value and announced it; this window's own
-    // storage may still hold the old one, so the announcement carries it.
-    const value = JSON.stringify({ include_wikilinks: false, include_related_notes: true });
-    act(() => window.dispatchEvent(new CustomEvent("settings-changed", {
-      detail: { payload: { key: GRAPH_PREFERENCES_STORAGE_KEY, value } },
-    })));
-
+    expect(screen.getByRole("tab", { name: "Full page" })).toHaveAttribute("aria-selected", "true");
     try {
-      expect(screen.getByRole("checkbox", { name: "Wikilinks" })).not.toBeChecked();
-      expect(screen.getByRole("checkbox", { name: "Related notes" })).toBeChecked();
-      expect(localStorage.getItem(GRAPH_PREFERENCES_STORAGE_KEY)).toBe(value);
-      // Switching it back here is heard by the tab through the same event.
-      fireEvent.click(screen.getByRole("checkbox", { name: "Wikilinks" }));
-      expect(screen.getByRole("checkbox", { name: "Wikilinks" })).toBeChecked();
-      expect(vi.mocked(emit)).toHaveBeenLastCalledWith("settings-changed", {
-        key: GRAPH_PREFERENCES_STORAGE_KEY,
-        value: JSON.stringify({ include_wikilinks: true, include_related_notes: true }),
-      });
+      say("settings-changed", { key: ELEMENT_VIEW_STORAGE_KEY, value: "peek" });
+      expect(screen.getByRole("tab", { name: "Peek" })).toHaveAttribute("aria-selected", "true");
     } finally {
       localStorage.clear();
-      reloadGraphPreferences();
+      act(() => reloadElementView());
     }
   });
 
-  it("falls back to Appearance for an unknown deep link", () => {
-    window.history.replaceState(null, "", "/settings.html?section=unknown");
+  it("shows a space's unused files as soon as a tab has it open", async () => {
+    vi.mocked(listOrphanMedia).mockResolvedValue({ vault_id: "Notes", orphans: [{ file_name: "a.png", size_bytes: 2048, modified_secs: 0 }] });
     renderSettings();
-    expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
+    fireEvent.click(await within(nav()).findByRole("button", { name: "Notes" }));
+    expect(await screen.findByText("1 element · 2 media files · 2 KB")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Elements: Elements" })).toBeInTheDocument();
+    expect(screen.getByText("Open this space to see its unused files")).toBeInTheDocument();
+    vi.mocked(spacesInTabs).mockResolvedValue(["Work", "Notes"]);
+    say("spaces-open-changed", ["Work", "Notes"]);
+    expect(await screen.findByRole("checkbox", { name: "Select a.png" })).toBeInTheDocument();
+    expect(screen.queryByText("Open this space to see its unused files")).not.toBeInTheDocument();
   });
 
-  it("renders the section navigation with Appearance active by default", () => {
+  it("says why a space is unavailable and offers nothing of its folder", async () => {
     renderSettings();
-
-    const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    const appearance = screen.getByRole("button", { name: "Appearance" });
-    expect(nav).toContainElement(appearance);
-    expect(appearance).toHaveAttribute("aria-current", "true");
-    expect(appearance.className).toContain("state-active");
-    expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
+    fireEvent.click(await within(nav()).findByRole("button", { name: /Old/ }));
+    expect(await screen.findByText(/^Folder unavailable/)).toBeInTheDocument();
+    expect(getVaultWriteLayout).not.toHaveBeenCalled();
+    expect(listOrphanMedia).not.toHaveBeenCalled();
+    expect(spaceStats).not.toHaveBeenCalledWith("/Users/me/Old");
   });
 
-  it("switches sections and moves the active row", async () => {
+  it("goes back and forward through the pages, past a space that left the list", async () => {
     renderSettings();
-
-    fireEvent.click(screen.getByRole("button", { name: "Spaces" }));
-    expect(await screen.findByRole("heading", { name: "Spaces" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Spaces" }).className).toContain("state-active");
-    expect(
-      screen.getByRole("button", { name: "Appearance" }).className,
-    ).not.toContain("state-active");
-
-    fireEvent.click(screen.getByRole("button", { name: "Graph" }));
-    expect(await screen.findByRole("heading", { name: "Graph" })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Orphans" }));
-    expect(await screen.findByRole("heading", { name: /Orphans/ })).toBeInTheDocument();
+    const back = () => screen.getByRole("button", { name: "Back" });
+    const forward = () => screen.getByRole("button", { name: "Forward" });
+    expect(back()).toBeDisabled();
+    expect(forward()).toBeDisabled();
+    fireEvent.click(await within(nav()).findByRole("button", { name: "Work" }));
+    fireEvent.click(within(nav()).getByRole("button", { name: "Shortcuts" }));
+    // The page already shown is no new place.
+    fireEvent.click(within(nav()).getByRole("button", { name: "Shortcuts" }));
+    fireEvent.click(back());
+    await heading("Work");
+    expect(within(nav()).getByRole("button", { current: true })).toHaveTextContent("Work");
+    fireEvent.click(back());
+    await heading("General");
+    expect(back()).toBeDisabled();
+    vi.mocked(listSpaces).mockResolvedValue([space("Notes")]);
+    say("spaces-open-changed", []);
+    await waitFor(() => expect(within(nav()).queryByRole("button", { name: "Work" })).not.toBeInTheDocument());
+    fireEvent.click(forward());
+    await heading("Shortcuts");
+    expect(forward()).toBeDisabled();
+    // Another page drops the ones ahead.
+    fireEvent.click(back());
+    fireEvent.click(within(nav()).getByRole("button", { name: "Notes" }));
+    await heading("Notes");
+    expect(forward()).toBeDisabled();
   });
 
-  it("leaves the chrome bar without a title, a drag surface only (07.10.2026)", () => {
-    renderSettings();
-    const header = screen.getByRole("banner");
-    expect(header).toHaveClass("chrome-row");
-    expect(header).toHaveAttribute("data-chrome-separator", "bottom");
-    expect(header).not.toHaveClass("border-b");
-    expect(header).toHaveTextContent(/^$/);
-    expect(header.querySelector("[data-traffic-light-reserve]")).toHaveAttribute("data-tauri-drag-region");
+  it("asks before removing a space, then shows the first one left", async () => {
+    await renderWork();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from Mine" }));
+    expect(forgetKnownVault).not.toHaveBeenCalled();
+    vi.mocked(listSpaces).mockResolvedValue([space("Notes")]);
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(forgetKnownVault).toHaveBeenCalledWith("/Users/me/Work"));
+    expect(await heading("Notes")).toBeInTheDocument();
   });
 
-  it("sets the window's text in the interface font at 14px (07.10.2026)", () => {
+  it("adds the folder chosen, and nothing when the choice is cancelled", async () => {
     renderSettings();
-    const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    for (const item of within(nav).getAllByRole("button")) {
-      expect(item).toHaveClass("font-sans", "text-base");
-      expect(item).not.toHaveClass("font-mono", "text-sm");
-    }
-    const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading).toHaveClass("text-base", "font-semibold");
-    expect(heading).not.toHaveClass("text-lg");
-    const offSize = Array.from(document.querySelectorAll("main .text-sm, main .text-xs, main .text-lg"))
-      .filter((node) => !node.closest("[data-slot='button']"))
-      .map((node) => node.className);
-    expect(offSize).toEqual([]);
+    vi.mocked(open).mockResolvedValueOnce(null);
+    fireEvent.click(screen.getByRole("button", { name: "Add space" }));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    expect(addKnownVault).not.toHaveBeenCalled();
+    vi.mocked(open).mockResolvedValueOnce("/Users/me/New");
+    fireEvent.click(screen.getByRole("button", { name: "Add space" }));
+    await waitFor(() => expect(addKnownVault).toHaveBeenCalledWith("/Users/me/New"));
   });
 
-  it("filters shortcut rows when typing in the opened Settings section", async () => {
-    const user = userEvent.setup();
-    renderSettings();
+  it("finds a setting, opens its page and holds its row lit until the next press", async () => {
+    const seen = vi.fn();
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { seen(this.getAttribute("data-setting")); };
+    renderSettings("shortcuts");
+    const field = screen.getByRole("combobox", { name: "Search settings" });
+    fireEvent.change(field, { target: { value: "dark" } });
+    expect(within(nav()).queryByRole("button", { name: "General" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("option").map((row) => row.textContent)).toEqual(["Theme"]);
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(await heading("General")).toBeInTheDocument();
+    const row = document.querySelector('[data-setting="theme"]');
+    expect(row).toHaveAttribute("data-found");
+    expect(seen).toHaveBeenCalledWith("theme");
+    // The words stay for the next result; Escape gives the navigation back.
+    expect(field).toHaveValue("dark");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(row).not.toHaveAttribute("data-found");
+    expect(within(nav()).getByRole("button", { name: "General" })).toHaveAttribute("aria-current", "true");
+  });
 
-    await user.click(screen.getByRole("button", { name: "Shortcuts" }));
-    const search = screen.getByRole("searchbox", { name: "Search shortcuts" });
-    await user.type(search, "copy path");
-    expect(document.querySelectorAll("[data-shortcut-row]")).toHaveLength(1);
-    expect(document.querySelector('[data-shortcut-row="copy-path"]')).toBeInTheDocument();
-
-    await user.clear(search);
-    await user.type(search, "cmd+f");
-    expect(document.querySelector('[data-shortcut-row="find-elements"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-shortcut-row="copy-path"]')).toBeNull();
+  it("moves a dragged space to the place it was let go over", () => {
+    const list = ["a", "b", "c"].map((name) => space(name));
+    expect(reorderedSpaces(list, "/Users/me/a", "/Users/me/c")?.map(({ name }) => name)).toEqual(["b", "c", "a"]);
+    expect(reorderedSpaces(list, "/Users/me/a", "/Users/me/a")).toBeNull();
+    expect(reorderedSpaces(list, "/Users/me/a", "/Users/me/gone")).toBeNull();
   });
 });

@@ -72,9 +72,9 @@ export function elementHasExactDeterministicHeight(
 ): boolean {
   if (wordWidthsMap.has(element.id)) return true;
   // Wrapped lines exist only where the element draws its title or text in the
-  // text part: an element with media in `media` and `media-only` draws none, and
-  // its caption on a lift takes no room in the layout (SPEC_FEED_DISPLAY.md,
-  // Д15, Д31; SPEC_ELEMENT_UNIFIED.md, Е11, Е12). The author is one line and
+  // text part: an element with media in `media` draws none, and its caption on a
+  // lift takes no room in the layout (SPEC_FEED_DISPLAY.md, Д15;
+  // SPEC_ELEMENT_UNIFIED.md, Е11, Е12). The author is one line and
   // needs no metrics; the name wraps like the title (Д32).
   const descriptor = deriveElementLayoutDescriptor(element, show, parts);
   return descriptor.textShown !== "always"

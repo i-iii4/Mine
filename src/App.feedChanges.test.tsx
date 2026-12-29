@@ -139,6 +139,7 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => {
 });
 
 const VAULT_OPEN: VaultOpenResult = {
+  vault_id: "space",
   indexed: 0,
   errors: 0,
   sync_in_progress: false,

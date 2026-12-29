@@ -115,6 +115,7 @@ function Page({ currentRowKey, sidebarHidden, elementOpen, sizedBy, feed, onOpen
     elementOpen,
     sidebarShown,
     openedForKeyboard: opened,
+    overFeed: false,
     setOpenedForKeyboard: setOpened,
     filterQuery: query,
     setFilterQuery: setQuery,

@@ -1,105 +1,129 @@
-import { useEffect, useState } from "react";
-import { cn } from "@/lib/utils";
-import { ChromeRow, ChromeShell } from "@/components/ChromeRow";
-import { SETTINGS_SECTIONS, isSettingsSection, type SettingsSection } from "@/lib/settingsSections";
-import { GRAPH_PREFERENCES_STORAGE_KEY, reloadGraphPreferences } from "@/lib/graphPreferences";
+// The settings window (SPEC_SETTINGS_WINDOW.md; made anew by the user's
+// request of 29.12.2026), in the form of the Mac's own: the navigation on the
+// left from the window's top edge, with the traffic lights in it, and the page
+// chosen there on the right. A page is the app's, General or Shortcuts, or one
+// space's.
+
+import { useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { ELEMENT_VIEW_STORAGE_KEY, reloadElementView } from "@/lib/elementView";
+import { useNativeWindowChromeSurface } from "@/lib/nativeWindowChromeSurface";
 import {
   adoptSettingsChange,
   SETTINGS_CHANGED_EVENT,
   type SettingsChangedPayload,
 } from "@/lib/settingsChanged";
-import { useNativeWindowChromeSurface } from "@/lib/nativeWindowChromeSurface";
-import { AppearanceSection } from "./AppearanceSection";
-import { GraphSection } from "./GraphSection";
-import { listen } from "@tauri-apps/api/event";
-import { ShortcutsSection } from "./ShortcutsSection";
-import { SpacesSection } from "./SpacesSection";
-import { OrphansSection } from "./OrphansSection";
-import { LayoutSection } from "./LayoutSection";
-import { UpdatesSection } from "./UpdatesSection";
+import { FoundSettingContext, type FoundSetting } from "./foundSetting";
+import { GeneralPage } from "./GeneralPage";
+import { PageStepsContext, usePageHistory } from "./pageHistory";
+import { SettingsNav } from "./SettingsNav";
+import type { SettingsNavPage } from "./settingsIndex";
+import { ShortcutsPage } from "./ShortcutsPage";
+import { SpacePage } from "./SpacePage";
+import { spaceKey, useSpaces } from "./useSpaces";
 
-function initialSection(): SettingsSection {
-  const asked = new URLSearchParams(window.location.search).get("section");
-  return isSettingsSection(asked) ? asked : "appearance";
+const GENERAL: SettingsNavPage = { kind: "general" };
+const SHORTCUTS: SettingsNavPage = { kind: "shortcuts" };
+
+/** ⌘/ asks for this page; everything else opens the window on General. */
+const SHORTCUTS_SECTION = "shortcuts";
+
+function initialPage(): SettingsNavPage {
+  return new URLSearchParams(window.location.search).get("section") === SHORTCUTS_SECTION ? SHORTCUTS : GENERAL;
 }
 
 export function SettingsApp() {
-  const [section, setSection] = useState<SettingsSection>(initialSection);
+  const { chosen, visit, steps } = usePageHistory(initialPage);
+  const [found, setFound] = useState<FoundSetting | null>(null);
+  const list = useSpaces();
+  const { spaces, reload } = list;
 
-  // An already-open window is told which section to show, since its URL was
-  // decided when it was created.
+  const latestVisit = useRef(visit);
+  useEffect(() => { latestVisit.current = visit; });
+
+  // An already-open window is told of ⌘/, since its URL was decided when it
+  // was created.
   useEffect(() => {
     const unlisten = listen<string>("settings-section", (event) => {
-      if (isSettingsSection(event.payload)) {
-        setSection(event.payload);
-      }
+      if (event.payload === SHORTCUTS_SECTION) latestVisit.current(SHORTCUTS);
     });
     return () => { void unlisten.then((stop) => stop()); };
   }, []);
 
-  // The graph's Display panel in a tab changes the same links as the Graph
-  // section (SPEC_GRAPH_VIEW.md, «Панель графа»): adopt the value it stored
-  // and re-read it, so the section shows what the graph draws.
+  // The view elements open in is chosen by the open element's own buttons too
+  // (SPEC_ELEMENT_PEEK.md, О9): the value the tab stored is adopted and read
+  // again, so the page shows what the tab does.
   useEffect(() => {
     const unlisten = listen<SettingsChangedPayload>(SETTINGS_CHANGED_EVENT, (event) => {
-      if (event.payload.key !== GRAPH_PREFERENCES_STORAGE_KEY) return;
+      if (event.payload.key !== ELEMENT_VIEW_STORAGE_KEY) return;
       adoptSettingsChange(event.payload);
-      reloadGraphPreferences();
+      reloadElementView();
     });
     return () => { void unlisten.then((stop) => stop()); };
   }, []);
 
-  // Keep the native window background in sync with the chrome token so the
-  // titlebar overlay area never flashes a mismatched color (same as main).
+  // The setting the search led to stays lit until the person's next press.
+  useEffect(() => {
+    if (found === null) return;
+    const goOn = () => setFound(null);
+    window.addEventListener("pointerdown", goOn, true);
+    window.addEventListener("keydown", goOn, true);
+    return () => {
+      window.removeEventListener("pointerdown", goOn, true);
+      window.removeEventListener("keydown", goOn, true);
+    };
+  }, [found]);
+
+  // The native window's background follows the chrome token, as every
+  // window's does.
   useNativeWindowChromeSurface("--chrome");
 
+  const space = chosen.kind === "space" ? spaces?.find((candidate) => spaceKey(candidate) === chosen.key) : undefined;
+  // The page of a space that left the list gives way to the first one's.
+  const left = chosen.kind === "space" && spaces !== null && space === undefined;
+  const shown = left ? spaces[0] : space;
+  const page: SettingsNavPage | null = chosen.kind !== "space" ? chosen
+    : shown ? { kind: "space", key: spaceKey(shown) } : left ? GENERAL : null;
+
+  const listed = (visited: SettingsNavPage) =>
+    visited.kind !== "space" || spaces?.some((candidate) => spaceKey(candidate) === visited.key) === true;
+
+  const choose = (next: SettingsNavPage) => {
+    visit(next);
+    // A folder may have come back or gone since the list was read.
+    if (next.kind === "space") void reload();
+  };
+
   return (
-    <ChromeShell>
-      <ChromeRow as="header" separator="bottom"
-        data-tauri-drag-region
-        className="bg-chrome"
-      >
-        {/* No visible title (user's decision of 07.10.2026): the row is
-            the drag surface and the traffic lights' reserve. The native
-            window title stays "Settings" for the Window menu and Mission
-            Control, hidden from the chrome (commands/settings.rs). */}
-        <div data-tauri-drag-region data-traffic-light-reserve="" className="w-20 shrink-0" />
-        <div data-tauri-drag-region className="flex-1" />
-      </ChromeRow>
-
-      <div className="flex min-h-0 flex-1">
-        <nav
-          aria-label="Settings sections"
-          className="flex w-[176px] shrink-0 flex-col gap-1 border-r border-border p-2"
-        >
-          {SETTINGS_SECTIONS.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={section === id ? "true" : undefined}
-              onClick={() => setSection(id)}
-              className={cn(
-                "flex h-8 shrink-0 items-center rounded-1 px-2 text-left font-sans text-base focus-visible:outline-none",
-                section === id
-                  ? "state-active text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-
-        <main className="min-w-0 flex-1 overflow-y-auto p-s4">
-          {section === "appearance" && <AppearanceSection />}
-          {section === "shortcuts" && <ShortcutsSection />}
-          {section === "graph" && <GraphSection />}
-          {section === "spaces" && <SpacesSection />}
-          {section === "layout" && <LayoutSection />}
-          {section === "updates" && <UpdatesSection />}
-          {section === "orphans" && <OrphansSection />}
-        </main>
+    <div data-settings-window="" className="flex h-screen w-screen text-foreground">
+      <SettingsNav
+        page={page}
+        list={list}
+        onChoose={choose}
+        onFind={(result) => {
+          choose(result.page);
+          setFound(result.setting === undefined ? null : { setting: result.setting });
+        }}
+      />
+      {/* The navigation is glass over what lies under the window
+          (SPEC_GLASS_MENUS.md, ГМ11); the page is not. */}
+      <div className="flex min-w-0 flex-1 bg-background">
+        <FoundSettingContext value={found}>
+          <PageStepsContext value={steps(page, listed)}>
+            {page?.kind === "general" && <GeneralPage />}
+            {page?.kind === "shortcuts" && <ShortcutsPage />}
+            {page?.kind === "space" && shown && (
+              <SpacePage
+                key={spaceKey(shown)}
+                space={shown}
+                isOpen={shown.vault_id !== null && list.openIds.has(shown.vault_id)}
+                onRename={list.rename}
+                onRemove={(path) => void list.remove(path)}
+              />
+            )}
+          </PageStepsContext>
+        </FoundSettingContext>
       </div>
-    </ChromeShell>
+    </div>
   );
 }

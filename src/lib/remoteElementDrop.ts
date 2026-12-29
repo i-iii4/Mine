@@ -4,7 +4,8 @@
 // backend's (src-tauri/src/tabs/drag.rs).
 
 import { NO_DRAG_TARGET, type DragTarget } from "./dragAction";
-import { SIDEBAR_SEARCH_DROP_ID, sidebarDropIdFromPoint, sidebarPanelCovers } from "./sidebarDndCollision";
+import { SIDEBAR_SEARCH_DROP_ID, sidebarDropAt, sidebarDropIdFromPoint, sidebarPanelCovers } from "./sidebarDndCollision";
+import type { DragAction, ScreenPoint, ScreenRect } from "@/types";
 
 /** Dragged elements are over this page, or left it (`ElementDragOver`). */
 export const ELEMENT_DRAG_OVER_EVENT = "element-drag-over";
@@ -37,4 +38,30 @@ export function dropTargetAt(x: number, y: number, { feed }: { feed: boolean }):
   if (id !== null) return { kind: "collection", tag: id.slice("tag:".length), at: "row" };
   const open = feed ? openCollectionAt(x, y) : null;
   return open === null ? NO_DRAG_TARGET : { kind: "collection", tag: open, at: "feed" };
+}
+
+/** What a drop on this page would do now, and the place of the page what is
+ *  dropped then goes into, as the backend hears it (ДП12, ДП25). */
+export interface DropWord {
+  action: DragAction | null;
+  into: ScreenRect | null;
+}
+
+export function sameDropWord(a: DropWord, b: DropWord): boolean {
+  if (a.action !== b.action) return false;
+  if (a.into === null || b.into === null) return a.into === b.into;
+  return a.into.x === b.into.x && a.into.y === b.into.y && a.into.width === b.into.width && a.into.height === b.into.height;
+}
+
+/** The place on this page into which what does `action` at `point` goes once
+ *  it is let go: the row or the sidebar's field under it. `null`: there is
+ *  none, or the drop changes nothing (SPEC_DRAG_ACTIONS.md, ДП23, ДП25). */
+export function dropPlaceAt(point: ScreenPoint, action: DragAction | null): ScreenRect | null {
+  if (action === null || action === "connected") return null;
+  const found = sidebarDropAt(point);
+  // The field takes nothing but a new collection: elements of another space
+  // are copied past it (ПК9).
+  if (found === null || (found.id === SIDEBAR_SEARCH_DROP_ID) !== (action === "new_collection")) return null;
+  const { x, y, width, height } = found.node.getBoundingClientRect();
+  return { x, y, width, height };
 }

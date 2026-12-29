@@ -1,9 +1,13 @@
+/// The local link of `mine clip` to the clipper (SPEC_AGENT_CLIP.md, АК5).
+pub mod agent_clip;
 #[cfg(feature = "desktop")]
 mod asset_protocol;
 #[cfg(feature = "desktop")]
 pub mod bindings;
 #[cfg(feature = "desktop")]
 pub mod cli;
+#[cfg(feature = "desktop")]
+mod cli_clip;
 pub mod cli_mutations;
 #[cfg(feature = "desktop")]
 mod commands;
@@ -168,7 +172,6 @@ pub fn run() {
             commands::tabs::start_window_drag,
             commands::tabs::chrome_double_click,
             commands::tabs::report_window_surface,
-            commands::tabs::show_space,
             commands::tabs::spaces_in_tabs,
             commands::tabs::move_tab_to_new_window,
             commands::tabs::begin_tab_drag,
@@ -180,6 +183,7 @@ pub fn run() {
             commands::tabs::end_element_drag,
             commands::tabs::report_element_action,
             commands::tabs::element_drop_is_here,
+            commands::tabs::element_drop_lands,
             commands::tabs::open_dropped_elements,
             commands::tabs::answer_element_tabs,
             #[cfg(feature = "article-audio")]
@@ -286,6 +290,8 @@ pub fn run() {
             commands::settings::add_known_vault,
             commands::settings::forget_known_vault,
             commands::settings::reorder_known_vaults,
+            commands::vault::rename_space_folder,
+            commands::settings::space_folder,
             commands::settings::space_stats,
             commands::settings::list_orphan_media,
             commands::settings::promote_orphan_media,

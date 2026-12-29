@@ -132,7 +132,7 @@ describe("MainSecondaryTopBar in a row that drags the window", () => {
     const targets = [
       screen.getByTitle("nogal-house"),
       screen.getByRole("button", { name: "Element actions" }),
-      screen.getByRole("button", { name: "Collapse to window" }),
+      screen.getByRole("button", { name: "Open in peek" }),
       screen.getByRole("button", { name: "Close" }),
       screen.getByRole("tab", { name: "Graph" }),
     ];
@@ -145,7 +145,7 @@ describe("MainSecondaryTopBar in a row that drags the window", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
 
     windowCommands.startWindowDrag.mockClear();
-    press(screen.getByRole("button", { name: "Collapse to window" })).release();
+    press(screen.getByRole("button", { name: "Open in peek" })).release();
     press(screen.getByRole("button", { name: "Close" })).release();
     press(screen.getByRole("tab", { name: "Graph" })).release();
     expect(onCollapse).toHaveBeenCalledTimes(1);
@@ -381,9 +381,9 @@ describe("MainSecondaryTopBar", () => {
     const menu = document.querySelector<HTMLElement>("[data-secondary-detail-top-menu]")!;
     const group = menu.querySelector<HTMLElement>("[data-chrome-actions]")!;
     const buttons = within(group).getAllByRole("button");
-    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(["Element actions", "Collapse to window", "Close"]);
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(["Element actions", "Open in peek", "Close"]);
     const actions = within(group).getByRole("button", { name: "Element actions" });
-    const collapse = within(group).getByRole("button", { name: "Collapse to window" });
+    const collapse = within(group).getByRole("button", { name: "Open in peek" });
     const close = within(group).getByRole("button", { name: "Close" });
     expect(collapse.getAttribute("data-variant")).toBe(close.getAttribute("data-variant"));
     expect(collapse.getAttribute("data-size")).toBe(close.getAttribute("data-size"));
@@ -392,7 +392,7 @@ describe("MainSecondaryTopBar", () => {
     expect(onDetailCollapse).toHaveBeenCalledTimes(1);
     // Not offered (Full page, or a right part too narrow for the window): absent.
     rerender(bar(ELEMENT));
-    expect(screen.queryByRole("button", { name: "Collapse to window" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open in peek" })).toBeNull();
     expect(within(group).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Element actions", "Close"]);
   });
 
@@ -462,7 +462,7 @@ describe("Display options (SPEC_FEED_DISPLAY.md, Д1, Д4; SPEC_GRAPH_VIEW.md, �
     expect(screen.getByRole("group", { name: "Links" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Sort" })).not.toBeInTheDocument();
     // The feed's choices are not here (the trial «Light canvas» is, PLAN 47.7).
-    expect(screen.queryByRole("menuitemradio", { name: "Newest first" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitemradio", { name: "Newest First" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("menuitemcheckbox", { name: "Related notes" }));
     expect(getGraphPreferences()).toEqual({ include_wikilinks: true, include_related_notes: false });

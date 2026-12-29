@@ -108,6 +108,14 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     context: "global",
     binding: { key: "]", meta: true },
   },
+  // The menu of what the keyboard stands on: an element of the feed, the
+  // selection, the open element, a row of its panel or of the sidebar.
+  {
+    id: "open-menu",
+    name: "Open menu",
+    context: "global",
+    binding: { key: "k", meta: true },
+  },
   {
     id: "commands-overlay",
     name: "Commands",
@@ -251,12 +259,6 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     fixed: "structural",
   },
   {
-    id: "element-menu",
-    name: "Command",
-    context: "feed",
-    binding: { key: "k", meta: true },
-  },
-  {
     id: "clear-focus",
     name: "Unfocus",
     context: "feed",
@@ -271,12 +273,6 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     context: "element",
     binding: { key: "Escape" },
     fixed: "structural",
-  },
-  {
-    id: "element-menu-open",
-    name: "Command",
-    context: "element",
-    binding: { key: "k", meta: true },
   },
   {
     id: "copy-path",
@@ -328,12 +324,6 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     fixed: "structural",
   },
   {
-    id: "batch-menu",
-    name: "Command",
-    context: "selection",
-    binding: { key: "k", meta: true },
-  },
-  {
     id: "delete-selection",
     name: "Delete selected",
     context: "selection",
@@ -357,12 +347,6 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
     context: "sidebar",
     binding: { key: "Enter" },
     fixed: "structural",
-  },
-  {
-    id: "sidebar-menu",
-    name: "Command",
-    context: "sidebar",
-    binding: { key: "k", meta: true },
   },
   {
     id: "sidebar-go",
@@ -396,8 +380,8 @@ export const DEFAULT_COMMANDS: readonly CommandDefinition[] = [
 
   // ── Related (the keyboard on a button or a row of the open element's
   // panel) ─ The bottom bar's entries while one holds the focus
-  // (SPEC_KEYBOARD.md, СК9, СК10). The row's menu is the element's own chord,
-  // `element-menu-open`; ↵ on a button is named by the button.
+  // (SPEC_KEYBOARD.md, СК9, СК10). The row's menu is `open-menu`, as
+  // everywhere; ↵ on a button is named by the button.
   {
     id: "related-navigate",
     name: "Navigate",

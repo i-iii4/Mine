@@ -39,7 +39,7 @@ pub mod spec;
 /// (`tests/menu_panel_window.rs`; SPEC_MENU_WINDOW.md, МО62а).
 #[cfg(target_os = "macos")]
 pub mod window {
-    pub use super::native::{adopt, clear_glass, forget_panel as forget, set_glass};
+    pub use super::native::{adopt, clear_glass, forget_panel as forget, lay_side_glass, set_glass};
     pub use super::geometry::ScreenPoint as Point;
     pub use super::{MenuPanelGlassMotion as GlassMotion, MenuPanelGlassPaint as GlassPaint, MenuPanelGlassPose as GlassPose};
     pub use super::{MenuPanelGlassShadow as GlassShadow, MenuPanelGlassShape as GlassShape};

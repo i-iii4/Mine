@@ -40,13 +40,14 @@ import {
   newTab,
   openSettingsWindow,
   openTabSearch,
+  elementDropLands,
   reportDropSlot,
   stepTabHistory,
   toggleWindowSidebar,
 } from "@/lib/commands";
 import { cn } from "@/lib/utils";
 import type { DropHover, TabBarState, TabBarTab, TabId } from "@/types";
-import { DROP_MARKER_WIDTH_PX, TAB_CLOSE_ROOM_PX, TAB_LABEL_CLASS, TRAFFIC_LIGHT_RESERVE_PX } from "./constants";
+import { DROP_MARKER_WIDTH_PX, TAB_BAR_HEIGHT_PX, TAB_CLOSE_ROOM_PX, TAB_LABEL_CLASS, TRAFFIC_LIGHT_RESERVE_PX } from "./constants";
 import {
   draggedOffset,
   dropMarkerLeft,
@@ -70,20 +71,16 @@ import {
   wheelScrollLeft,
   type FrozenTabWidth,
 } from "./tabLayout";
-import { createSettingsMenu, type SettingsMenu, type SettingsMenuActions } from "./settingsMenu";
 import {
   adoptWindowButtonStyleSet,
-  chooseWindowButtonStyle,
   sendWindowButtonStyle,
   shownButtonStyle,
   WINDOW_BUTTON_STYLE_SET_EVENT,
   type WindowButtonStyleSetPayload,
 } from "@/lib/buttonStyle";
 import { createTabMenu, type TabMenu, type TabMenuActions } from "./tabMenu";
-import { barSettingsChoice, barSettingsSpec, tabMenuItemId, tabMenuSpec } from "./barMenus";
+import { tabMenuItemId, tabMenuSpec } from "./barMenus";
 import { useBarMenu } from "./useBarMenu";
-import { menuPlateOf } from "@/lib/floatingLayer";
-import { lastInputIsKey } from "@/lib/motionInput";
 import { listenHere } from "./useTabBarState";
 import { logTabBarFailure, type TabBarAction } from "@/lib/tabBarFailure";
 import { roleEasing, roleMs } from "@/lib/motion";
@@ -108,12 +105,11 @@ export const CLOSE_TAB_BUTTON_LABEL = "Close Tab";
 export const TAB_LIST_LABEL = "Tabs";
 export const BACK_LABEL = "Back";
 export const FORWARD_LABEL = "Forward";
-export const SETTINGS_MENU_LABEL = "Mine settings";
+export const SETTINGS_LABEL = "Mine settings";
 export const SEARCH_LABEL = "Find elements";
 
-/** The bar's menus in the menu panel, told apart by these. */
+/** A tab's menu in the menu panel. */
 const TAB_MENU_KEY = "tab";
-const SETTINGS_MENU_KEY = "settings";
 
 /** The traffic lights' reserve (В83). */
 const TRAFFIC_LIGHT_RESERVE_STYLE = { width: TRAFFIC_LIGHT_RESERVE_PX };
@@ -299,22 +295,20 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
   // The bar owns its window's button style: each tab page gets it whenever
   // the tabs change (a new tab, a tab dragged in), and a step made in one
   // page (⌃⌥B) is stored here and spread to the others.
-  const latestWindow = useRef({ windowId: bar.window_id, tabs: sourceTabs, activeTab });
+  const latestWindow = useRef({ windowId: bar.window_id, tabs: sourceTabs });
   useLayoutEffect(() => {
-    latestWindow.current = { windowId: bar.window_id, tabs: sourceTabs, activeTab };
+    latestWindow.current = { windowId: bar.window_id, tabs: sourceTabs };
   });
   const tabIdsKey = sourceTabs.map((tab) => tab.id).join(" ");
   useEffect(() => {
-    // Sent when the window's tabs change, not when the visible one does.
-    const { activeTab: active } = latestWindow.current;
-    sendWindowButtonStyle(bar.window_id, shownButtonStyle(), tabIdsKey.split(" ").filter(Boolean), active, false);
+    sendWindowButtonStyle(bar.window_id, shownButtonStyle(), tabIdsKey.split(" ").filter(Boolean));
   }, [bar.window_id, tabIdsKey]);
   useEffect(
     () =>
       listenHere<WindowButtonStyleSetPayload>(WINDOW_BUTTON_STYLE_SET_EVENT, (payload) => {
-        const { windowId, tabs: current, activeTab: active } = latestWindow.current;
+        const { windowId, tabs: current } = latestWindow.current;
         if (payload.window !== windowId) return;
-        adoptWindowButtonStyleSet(windowId, payload.style, current.map((tab) => tab.id), active);
+        adoptWindowButtonStyleSet(windowId, payload.style, current.map((tab) => tab.id));
       }),
     [],
   );
@@ -455,46 +449,6 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
     if (index < 0) closeBarMenu();
     else updateBarMenu(tabMenuSpec(index, tabs.length));
   }, [barMenuKey, tabs, closeBarMenu, updateBarMenu]);
-
-  // ── The logo's settings menu (В43) ────────────────────────────────────────
-  const settingsMenuActions = useRef<SettingsMenuActions>({
-    openSection: (section) => run(openSettingsWindow(section), "open Settings"),
-    // Dev button styles: this window only; its visible tab says what
-    // is on.
-    chooseButtonStyle: (style) => {
-      const { windowId, tabs: current, activeTab: active } = latestWindow.current;
-      chooseWindowButtonStyle(windowId, style, current.map((tab) => tab.id), active);
-    },
-  });
-  const settingsMenu = useRef<Promise<SettingsMenu> | null>(null);
-  const openSystemSettingsMenu = useCallback((button: HTMLElement) => {
-    settingsMenu.current ??= createSettingsMenu(settingsMenuActions.current);
-    const pending = settingsMenu.current;
-    const { left, bottom } = button.getBoundingClientRect();
-    pending
-      .then((built) => built.open({ x: left, y: bottom }))
-      .catch((error: unknown) => {
-        if (settingsMenu.current === pending) settingsMenu.current = null;
-        tellFailure("show the settings menu", error);
-      });
-  }, []);
-  const openSettingsMenu = useCallback((button: HTMLElement) => {
-    openBarMenu({
-      key: SETTINGS_MENU_KEY,
-      anchor: menuPlateOf(button).getBoundingClientRect(),
-      opener: { kind: "plate" },
-      spec: barSettingsSpec(shownButtonStyle()),
-      byKey: lastInputIsKey(),
-      contextMenu: false,
-      onAction: (action) => {
-        const choice = barSettingsChoice(action);
-        if (choice === null) return;
-        if (choice.kind === "section") settingsMenuActions.current.openSection(choice.section);
-        else settingsMenuActions.current.chooseButtonStyle(choice.style);
-      },
-      native: () => openSystemSettingsMenu(button),
-    });
-  }, [openBarMenu, openSystemSettingsMenu]);
 
   // ── Dragging: tabs reorder or tear off, the rest drags the window ────────
   const windowDrag = useChromeDragGesture();
@@ -692,14 +646,23 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
   }, [elementGapX, placeElementGap, syncEdges]);
 
   // Let go over the bar: the slot at the pointer goes back once, read at
-  // that moment with the row as it stands.
-  const landingSlot = useRef((x: number) => slotAt(x) ?? count);
+  // that moment with the row as it stands, and with it the place of the first
+  // of its tabs, not of a neighbour still gliding aside: what is drawn of the
+  // elements goes there (SPEC_DRAG_ACTIONS.md, ДП25).
+  const land = useRef<(x: number) => void>(() => undefined);
   useLayoutEffect(() => {
-    landingSlot.current = (x: number) => slotAt(x) ?? count;
+    land.current = (x) => {
+      const slot = slotAt(x) ?? count;
+      const strip = stripRef.current;
+      const into = strip === null
+        ? null
+        : { x: strip.getBoundingClientRect().left + slot * width - strip.scrollLeft, y: 0, width, height: TAB_BAR_HEIGHT_PX };
+      run(elementDropLands(into), "name where the dropped elements go");
+      run(reportDropSlot(slot), "open the elements in new tabs");
+    };
   });
   useEffect(() => {
-    if (landing === null || landing.x === null) return;
-    run(reportDropSlot(landingSlot.current(landing.x)), "open the elements in new tabs");
+    if (landing !== null && landing.x !== null) land.current(landing.x);
   }, [landing]);
 
   // The gap closes on the same curve when the elements leave the bar or the
@@ -1038,8 +1001,8 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
         </div>
         <div {...windowDrag} data-tab-bar-drag-area="" className="h-full min-w-0 flex-1" />
       </div>
-      {/* The logo's settings menu closes the row at the window's right edge,
-          as it did in the tab page's chrome (В43). With the tabs filling the
+      {/* The logo, which opens Settings, closes the row at the window's right
+          edge (В43). With the tabs filling the
           row it stands right after +, 4 px apart like neighbouring chrome
           buttons: the + slot's own padding. The search button stands just
           before the logo, 4 px apart (user's decision of 07.10.2026). Like
@@ -1070,13 +1033,12 @@ export function TabBar({ bar, dropHover, landing = null }: TabBarProps) {
           type="button"
           variant="chrome"
           size="chrome-icon"
-          aria-label={SETTINGS_MENU_LABEL}
+          aria-label={SETTINGS_LABEL}
           // The tab bar's page is one row tall: a tooltip would be cut off.
           tooltip={false}
-          onClick={(event) => openSettingsMenu(event.currentTarget)}
-          // The menu is open in the menu panel: the button looks as a
-          // button with its menu open.
-          {...(barMenuKey === SETTINGS_MENU_KEY ? { "data-state": "open", "aria-expanded": true } : {})}
+          // The settings window as ⌘, opens it: on General, or an open one
+          // on the page it shows.
+          onClick={() => run(openSettingsWindow(), "open Settings")}
         >
           <MineLogo />
         </Button>

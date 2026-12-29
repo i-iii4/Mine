@@ -18,13 +18,14 @@ use crate::domain::vault::VaultLayout;
 use crate::storage::{element_queries, db, media_refs, search_engine};
 
 /// Exit codes per SPEC_AI_ACCESS: 0 success, 2 bad arguments, 3 space
-/// unavailable, 4 not found.
+/// unavailable, 4 not found, 5 the browser or its page (SPEC_AGENT_CLIP.md).
 pub const EXIT_OK: i32 = 0;
 pub const EXIT_USAGE: i32 = 2;
 pub const EXIT_SPACE: i32 = 3;
 pub const EXIT_NOT_FOUND: i32 = 4;
+pub const EXIT_BROWSER: i32 = 5;
 
-const CONTRACT_VERSION: u32 = 2;
+pub(crate) const CONTRACT_VERSION: u32 = 2;
 
 /// Where the app keeps its config and derived stores. Overridable so tests
 /// run against a fixture directory instead of the user's real one.
@@ -250,7 +251,7 @@ pub(crate) struct CliError {
 }
 
 impl CliError {
-    fn usage(message: String) -> Self {
+    pub(crate) fn usage(message: String) -> Self {
         Self {
             code: EXIT_USAGE,
             message,
@@ -262,13 +263,19 @@ impl CliError {
             message,
         }
     }
+    pub(crate) fn browser(message: String) -> Self {
+        Self {
+            code: EXIT_BROWSER,
+            message,
+        }
+    }
     fn not_found(message: String) -> Self {
         Self {
             code: EXIT_NOT_FOUND,
             message,
         }
     }
-    fn internal(message: String) -> Self {
+    pub(crate) fn internal(message: String) -> Self {
         // Internal errors are space-class: the caller can do nothing finer.
         Self {
             code: EXIT_SPACE,
@@ -406,6 +413,8 @@ const USAGE: &str = "mine — read access to Mine spaces\n\n\
   mine element rename <slug> <new-name>\n\
   mine element delete <slug> [--delete-unused-media] [--dry-run]\n\
   mine merge <slug> <slug> [...]\n\
+  mine clip [<url>] [--type content|screenshot|link] [--dry-run] [--area X,Y,W,H] [--select TEXT]\n\
+    [--image URL] [--space P] [--collection C]... [--browser NAME|NUMBER] [--json]\n\
   mine collection create <name>\n\
   mine collection rename <old> <new>\n\
   mine collection delete <name>\n\
@@ -418,6 +427,9 @@ fn run_inner(env: &CliEnv, args: &[String]) -> Result<String, CliError> {
     };
     if command == "--version" {
         return Ok(version_text(env));
+    }
+    if command == "clip" {
+        return crate::cli_clip::cmd_clip(env, rest);
     }
     let flags = parse_flags(rest)?;
     match command.as_str() {
@@ -459,7 +471,7 @@ fn run_inner(env: &CliEnv, args: &[String]) -> Result<String, CliError> {
 /// index of a space Mine never opened and ran a full reconciliation of one
 /// still being built. An index not built, still being built or damaged is
 /// said so; Mine builds and repairs it when it opens the space.
-fn open_index(vault: &VaultLayout) -> Result<rusqlite::Connection, CliError> {
+pub(crate) fn open_index(vault: &VaultLayout) -> Result<rusqlite::Connection, CliError> {
     if !vault.index_db_path().is_file() {
         return Err(index_not_built(vault));
     }

@@ -57,8 +57,8 @@ describe("the bottom bar's offered commands", () => {
   });
 
   it("names an entry by its command and by the name the state gives it", () => {
-    render(<><Owner offers={{ "element-menu": { run: () => {}, command: "batch-menu" }, "related-open": { run: () => {}, name: "Source" } }} /><Bar /></>);
-    expect(seen.entries.get("element-menu")).toMatchObject({ command: "batch-menu", name: null });
+    render(<><Owner offers={{ "element-menu": { run: () => {}, command: "open-menu" }, "related-open": { run: () => {}, name: "Source" } }} /><Bar /></>);
+    expect(seen.entries.get("element-menu")).toMatchObject({ command: "open-menu", name: null });
     expect(seen.entries.get("related-open")).toMatchObject({ command: "related-open", name: "Source" });
   });
 });

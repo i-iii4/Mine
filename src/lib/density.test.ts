@@ -14,8 +14,8 @@ describe("density", () => {
     document.documentElement.removeAttribute("style");
   });
 
-  it("offers 32, 24, 16, 8 and 2, in this order (user's decision of 15.11.2026)", () => {
-    expect(DENSITY_STEPS).toEqual([32, 24, 16, 8, 2]);
+  it("offers 2, 8, 16, 24 and 32, growing (SPEC_FEED_DISPLAY.md, Д17)", () => {
+    expect(DENSITY_STEPS).toEqual([2, 8, 16, 24, 32]);
   });
 
   it("defaults to the widest step", () => {
@@ -71,7 +71,7 @@ describe("density", () => {
       const text = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
       return text.includes("--edge-rhythm") || /\buseDensity\b/.test(text);
     });
-    expect(readers.sort()).toEqual(["src/components/FeedDisplayMenu.tsx", "src/components/Grid.tsx", "src/lib/density.ts"]);
+    expect(readers.sort()).toEqual(["src/components/Grid.tsx", "src/lib/density.ts", "src/settings/GeneralPage.tsx"]);
     const css = readFileSync("src/styles/global.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).toMatch(/--shell-rhythm:\s*var\(--spacing-s3\);/);
     expect(css).toMatch(/--spacing-s3:\s*16px;/);

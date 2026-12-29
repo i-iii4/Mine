@@ -14,7 +14,7 @@ import { useSpecMenu } from "@/hooks/useSpecMenu";
 import { lastInputIsKey } from "@/lib/motionInput";
 import { useContextMenuPresence, useMenuGuard } from "@/lib/openMenus";
 import type { MenuAction, MenuAnswer, MenuSpec } from "@/types";
-import { MenuSpecView, menuSurfaceClass } from "./MenuSpecView";
+import { MenuSpecView, menuSurfaceProps } from "./MenuSpecView";
 
 export interface SpecPointMenuHandle {
   /** Open the menu at `point` of the page, in the input's own handler. */
@@ -81,8 +81,7 @@ export function SpecPointMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           anchor="point"
-          widthRole={spec.role}
-          className={menuSurfaceClass(spec.role)}
+          {...menuSurfaceProps(spec)}
           onCloseAutoFocus={(event) => event.preventDefault()}
           {...surface}
         >
